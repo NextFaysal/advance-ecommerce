@@ -5,11 +5,15 @@
 // a post is public iff status = "PUBLISHED" and deletedAt is null.
 // The CMS store sets publishedAt = now at the moment a post is
 // published (and back to null on draft/scheduled), so PUBLISHED rows
-// always carry the date they went live. SCHEDULED is a label only —
-// the schema has NO scheduledAt column, so scheduled posts are NOT
-// public and never auto-publish from here. Soft-deleted rows
-// (deletedAt set) are never public. Display date = publishedAt,
-// falling back to createdAt for safety.
+// always carry the date they went live. SCHEDULED posts are NOT
+// public from here — they become public when the worker's
+// cms-scheduled-publish sweep (src/cms/scheduled-publish.ts) flips
+// them to PUBLISHED once their stored scheduledAt (column added in
+// migration 20261031150000_cms_scheduled_at) is due; the sweep sets
+// publishedAt = scheduledAt, so the display date is the moment the
+// post was scheduled to go live. Soft-deleted rows (deletedAt set)
+// are never public. Display date = publishedAt, falling back to
+// createdAt for safety.
 //
 // Like src/catalog/server-read.ts, every DB helper resolves to an
 // empty result instead of throwing when the DB is not ready — the

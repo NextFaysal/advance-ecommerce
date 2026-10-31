@@ -1,11 +1,16 @@
 // CMS service — Step 29 (page/blog CRUD, menu, SEO/redirect).
 // DB-backed (Prisma): kind "page" -> CmsPage table, kind "post" ->
 // CmsPost table; slug renames record an SeoRedirect row; deletes are
-// soft (deletedAt). Contract notes — fields the input schema accepts
-// but the schema has no column for are NOT persisted: scheduledAt
-// (reads return null; the SCHEDULED status itself persists) and
-// seo.canonical. CmsPage has no category/tags columns, so pages read
-// back with tags: [] and no category (posts persist both).
+// soft (deletedAt). scheduledAt IS persisted (column added in
+// migration 20261031150000_cms_scheduled_at): it is kept while the
+// status is SCHEDULED and cleared when the row leaves SCHEDULED —
+// published manually or back to draft — mirroring the publishedAt
+// lifecycle; the worker's cms-scheduled-publish sweep
+// (src/cms/scheduled-publish.ts) flips due rows to PUBLISHED.
+// Contract note — the one field the input schema accepts but the
+// schema has no column for is seo.canonical (not persisted).
+// CmsPage has no category/tags columns, so pages read back with
+// tags: [] and no category (posts persist both).
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
 
@@ -55,6 +60,7 @@ interface CmsRow {
   status: string;
   seoTitle: string | null;
   seoDescription: string | null;
+  scheduledAt?: Date | null;
   category?: string | null;
   tags?: string[];
   createdAt: Date;
@@ -71,13 +77,27 @@ function rowToPage(kind: CmsKind, row: CmsRow): CmsPage {
     bodyBn: row.bodyBn,
     bodyEn: row.bodyEn ?? "",
     status: STATUS_FROM_DB[row.status] ?? "draft",
-    scheduledAt: null, // no column in the schema — see header note
+    scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
     category: row.category ?? undefined,
     tags: row.tags ?? [],
     seo: { title: row.seoTitle ?? "", description: row.seoDescription ?? "" },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/**
+ * The scheduledAt to persist for an input: the provided time, kept
+ * ONLY while the status is SCHEDULED. Any other status clears it
+ * (null) — a row published manually or moved back to draft must not
+ * carry a stale schedule the sweep could act on later. An absent or
+ * unparseable value also stores null: a SCHEDULED row without a time
+ * is never due (the sweep's where clause requires scheduledAt <= now).
+ */
+function scheduledAtFor(input: PageInput): Date | null {
+  if (input.status !== "scheduled" || !input.scheduledAt) return null;
+  const parsed = new Date(input.scheduledAt);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function isUniqueViolation(e: unknown): boolean {
@@ -92,6 +112,7 @@ export class CmsStore {
     if (clash) throw new Error("slug_already_exists");
     const status = STATUS_TO_DB[input.status];
     const publishedAt = input.status === "published" ? new Date() : null;
+    const scheduledAt = scheduledAtFor(input);
     try {
       if (input.kind === "page") {
         const row = await prisma.cmsPage.create({
@@ -99,7 +120,7 @@ export class CmsStore {
             slug: input.slug, titleBn: input.titleBn, titleEn: input.titleEn || null,
             bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
             seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
-            publishedAt,
+            publishedAt, scheduledAt,
           },
         });
         return rowToPage("page", row);
@@ -110,7 +131,7 @@ export class CmsStore {
           bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
           category: input.category ?? null, tags: input.tags,
           seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
-          publishedAt,
+          publishedAt, scheduledAt,
         },
       });
       return rowToPage("post", row);
@@ -140,6 +161,7 @@ export class CmsStore {
       });
     }
     const publishedAt = input.status === "published" ? new Date() : null;
+    const scheduledAt = scheduledAtFor(input);
     try {
       if (existing.kind === "page") {
         const row = await prisma.cmsPage.update({
@@ -148,7 +170,7 @@ export class CmsStore {
             slug: input.slug, titleBn: input.titleBn, titleEn: input.titleEn || null,
             bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
             seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
-            publishedAt,
+            publishedAt, scheduledAt,
           },
         });
         return rowToPage("page", row);
@@ -160,7 +182,7 @@ export class CmsStore {
           bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
           category: input.category ?? null, tags: input.tags,
           seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
-          publishedAt,
+          publishedAt, scheduledAt,
         },
       });
       return rowToPage("post", row);

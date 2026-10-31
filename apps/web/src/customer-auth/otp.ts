@@ -55,6 +55,7 @@
  */
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
+import { createCustomerWithReferralCode, ensureCustomerReferralCode } from "../loyalty/referral-code";
 import { hashSessionToken } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { SMS_PROVIDERS, type SmsProvider, type SmsProviderName } from "@/integrations/sms";
@@ -214,13 +215,23 @@ export async function findOrCreateCustomerForPhone(
       where: { id: existing.id },
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
     });
+    // Wave 4B: an existing row claimed by OTP may predate referral
+    // codes — lazily mint one (never fatal to a login; the account
+    // referral card retries).
+    try {
+      await ensureCustomerReferralCode(updated.id);
+    } catch {
+      // best-effort only
+    }
     return toPublicCustomer(updated);
   }
   // No name is known yet on an OTP-first signup — a neutral label the
   // customer-facing profile shows until staff/the customer set one.
-  const created = await prisma.customer.create({
-    data: { name: "গ্রাহক", phone: normalizedPhone, email: null, passwordHash: null, tags: [] },
-  });
+  // Wave 4B: fresh rows are born with their loyalty referral code.
+  const created = await createCustomerWithReferralCode(
+    { name: "গ্রাহক", phone: normalizedPhone, email: null, passwordHash: null, tags: [] },
+    (data) => prisma.customer.create({ data }),
+  );
   // Registration producer (wave 52): a brand-new account created by
   // OTP fires CUSTOMER_REGISTERED exactly once, through the same seam
   // the password path uses. This line is reachable ONLY on creation —

@@ -29,6 +29,11 @@ export interface LoyaltyConfig {
    *  src/loyalty/attribution.ts (?aff=CODE capture -> localStorage ->
    *  Order.affiliatePartnerId). */
   affiliateCookieWindowDays: number;
+  /** Referral attribution window (days) — realised since wave 4B by
+   *  src/loyalty/referral-capture.ts (?referral=CODE capture ->
+   *  localStorage -> checkout referralCode -> Referral row at order
+   *  create). */
+  referralCookieWindowDays: number;
   /** Days after delivery before affiliate commission becomes payable
    *  (fraud guard: covers the return window). */
   affiliateReturnWindowDays: number;
@@ -43,6 +48,7 @@ export const DEFAULT_LOYALTY_CONFIG: LoyaltyConfig = {
   refereeRewardPoints: 50,
   affiliateDefaultCommissionBps: 500, // 5%
   affiliateCookieWindowDays: 30,
+  referralCookieWindowDays: 30,
   affiliateReturnWindowDays: 7,
 };
 

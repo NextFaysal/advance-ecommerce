@@ -89,6 +89,12 @@
 //  report-schedules       NONE yet — same entrypoint-scheduler     handlers.ts reportSchedules -> worker-deps  WIRED, AWAITS
 //                         gap; admin run-due route is the manual   reportScheduleRunner -> src/reports/        SCHEDULER
 //                         trigger until the scheduler lands        schedules.ts processDueReportSchedules
+//  cms-scheduled-publish  worker entrypoint repeatable job         handlers.ts cmsScheduledPublish ->         LIVE
+//                         (scripts/worker.ts, every 5 minutes)     worker-deps cmsScheduledPublishRunner ->
+//                                                                    src/cms/scheduled-publish.ts
+//                                                                    processDueCmsPublications (flips due
+//                                                                    SCHEDULED CmsPost/CmsPage rows to
+//                                                                    PUBLISHED, publishedAt = scheduledAt)
 //
 // Cross-cutting honesty notes:
 //  - Notification failure recording (notification-retry's input)
@@ -119,6 +125,7 @@ export const QUEUE_NAMES = {
   reportSchedules: "report-schedules",
   webhookSweep: "webhook-delivery-sweep",
   webPush: "web-push",
+  cmsScheduledPublish: "cms-scheduled-publish",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -325,3 +332,13 @@ export interface ReportScheduleJob { sweepKey: string; }
  * ref, same convention as the other sweeps.
  */
 export interface WebhookSweepJob { sweepKey: string; }
+
+/**
+ * CMS scheduled-publish sweep (audit doc 36, wave 4E): ONE job asks
+ * the worker to publish every CMS row whose scheduled time has come
+ * (src/cms/scheduled-publish.ts processDueCmsPublications — CmsPost
+ * + CmsPage rows with status SCHEDULED and scheduledAt <= now flip
+ * to PUBLISHED with publishedAt = scheduledAt). `sweepKey` is the
+ * job idempotency ref, same convention as the other sweeps.
+ */
+export interface CmsScheduledPublishJob { sweepKey: string; }

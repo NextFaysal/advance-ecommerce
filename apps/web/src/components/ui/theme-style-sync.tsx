@@ -34,6 +34,11 @@ import { useEffect } from "react";
 import { THEME_COOKIE, themeToFullStyleString } from "@/lib/theme-engine";
 import type { AppTheme } from "@/lib/themes";
 
+/** Same-tab event ThemeProvider.setTheme dispatches after a theme
+ *  switch, so listeners (the account preference sync, doc 36 A2) can
+ *  react — the `storage` event never fires in the tab that wrote. */
+export const THEME_CHANGE_EVENT = "advance-ecommerce:theme-changed";
+
 /** localStorage key holding the last computed theme CSS. */
 export const THEME_CSS_STORAGE_KEY = "ae-theme-css";
 /** localStorage key holding the theme id THEME_CSS_STORAGE_KEY belongs to. */
@@ -126,7 +131,7 @@ export async function applyStoreDefaultThemeCss(): Promise<boolean> {
 }
 
 /** Read the selected_theme cookie value (null when unset/empty). */
-function readSelectedThemeId(): string | null {
+export function readSelectedThemeId(): string | null {
   const match = document.cookie
     .split(";")
     .map((c) => c.trim())

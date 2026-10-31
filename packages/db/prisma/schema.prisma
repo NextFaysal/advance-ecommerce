@@ -719,6 +719,18 @@ model Customer {
   // claim in src/customer-auth/google.ts) and looked up FIRST on
   // later sign-ins, so a changed Google email still finds the row.
   googleId            String?   @unique
+  // Loyalty referral code (wave 4B, 2026-10-31): the customer's OWN
+  // shareable code (REF-XXXX-XXXX, src/loyalty/referral-code.ts),
+  // generated at customer creation on every create path and lazily
+  // backfilled for older rows when the customer views it in their
+  // account. It is the LOOKUP key for referral binding: a visitor
+  // arriving via /?referral=CODE carries it to checkout, where the
+  // order-create transaction resolves it to the referrer and writes
+  // the Referral row (Referral.code stores this value). NULL only on
+  // rows created before this column that have not been viewed since.
+  // Deliberately NOT the reseller ?ref= namespace — see
+  // src/loyalty/referral-capture.ts.
+  referralCode        String?   @unique
   // Facebook sign-in binding (ADV-15 remainder, 2026-10-26): the
   // Facebook user id, with the SAME claim rules as googleId —
   // stamped on the first verified-email match (one-time claim in
@@ -1707,10 +1719,12 @@ model CmsPage {
   seoTitle    String?
   seoDescription String?
   publishedAt DateTime?
+  scheduledAt DateTime?
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   @@index([status, publishedAt])
+  @@index([status, scheduledAt])
 }
 
 model CmsPost {
@@ -1726,10 +1740,12 @@ model CmsPost {
   seoTitle    String?
   seoDescription String?
   publishedAt DateTime?
+  scheduledAt DateTime?
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   @@index([status, publishedAt])
+  @@index([status, scheduledAt])
   @@index([category])
 }
 

@@ -53,6 +53,7 @@
  * form as "—".
  */
 import { prisma } from "@advance-ecommerce/db";
+import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import { getSetting } from "@/lib/settings";
 import { toPublicCustomer, type PublicCustomer } from "./auth";
 
@@ -259,8 +260,10 @@ export async function findOrCreateCustomerForFacebook(
   }
 
   // 4) Brand-new Facebook-first customer.
-  const created = await prisma.customer.create({
-    data: {
+  // Wave 4B: born with their loyalty referral code, like every
+  // other create path.
+  const created = await createCustomerWithReferralCode(
+    {
       name: profile.name !== "" ? profile.name : profile.email.split("@")[0] ?? "গ্রাহক",
       phone: placeholder,
       email: profile.email,
@@ -268,6 +271,7 @@ export async function findOrCreateCustomerForFacebook(
       passwordHash: null,
       tags: [],
     },
-  });
+    (data) => prisma.customer.create({ data }),
+  );
   return toPublicCustomer(created);
 }

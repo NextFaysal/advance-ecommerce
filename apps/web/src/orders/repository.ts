@@ -89,6 +89,8 @@ import { publishPaymentSucceeded } from "./event-bus";
 import { emitAutomationEvent } from "../automation/producers";
 import { dispatchWebhookEvent } from "../webhooks/dispatch";
 import { redeemGiftCardInTx } from "../marketing/gift-cards";
+import { pickReferralCodeInTx } from "../loyalty/referral-code";
+import { bindReferralInTx } from "../loyalty/referral-binding";
 import { postOrderPaidErp } from "../erp/auto-posting";
 import { transitionOrder, type TransitionResult } from "./state-machine";
 import type {
@@ -810,6 +812,16 @@ export interface CreateOrderRecordInput {
    *  create instead of patched later — the delivered-order hook
    *  reads it to record the partner's commission. */
   affiliatePartnerId?: string;
+  /** Loyalty referral code (wave 4B): the optional ?referral= code
+   *  captured client-side (src/loyalty/referral-capture.ts). Unlike
+   *  reseller/affiliate attribution there is no Order column for it —
+   *  the binding target is the Referral row, and it can only be
+   *  resolved once the referee Customer exists, so the RAW code rides
+   *  in and bindReferralInTx resolves + binds it inside the create
+   *  transaction, in the same region where the upserted customer's
+   *  identity is known. An unknown/ineligible code binds nothing and
+   *  never fails the order. */
+  referralCode?: string;
   /** Advance requirement (wave 21, doc 17 batch O3): the winning
    *  amount from the caller's MAX computation over the rules
    *  threshold, the fraud band, prepaid-full-total, preorder deposits
@@ -1079,12 +1091,17 @@ export async function createOrderRecord(
 
       const orderNo = isReusingIncomplete ? existingIncomplete.orderNo : await nextOrderNoTx(tx);
       const { componentNeeds, bundleVariantIds } = await validateProductTypeRules(tx, input.items);
+      // Wave 4B: every NEW customer gets their loyalty referral code
+      // at creation (picked inside this transaction; the upsert's
+      // update branch leaves an existing customer's code untouched).
+      const newCustomerReferralCode = await pickReferralCodeInTx(tx);
       const customer = await tx.customer.upsert({
         where: { phone: input.customerPhone },
         create: {
           name: input.customerName,
           phone: input.customerPhone,
           email: input.customerEmail || null,
+          referralCode: newCustomerReferralCode,
         },
         update: {
           name: input.customerName,
@@ -1105,6 +1122,15 @@ export async function createOrderRecord(
           },
         });
       }
+      // Wave 4B: loyalty referral binding — the referee Customer now
+      // exists (just upserted), so a submitted ?referral= code can
+      // resolve to its owner and write the Referral row in THIS
+      // transaction (src/loyalty/referral-binding.ts: exactly once
+      // per referee, self/same-phone refused, never fails the order).
+      await bindReferralInTx(tx, {
+        rawCode: input.referralCode,
+        referee: { id: customer.id, phone: customer.phone },
+      });
       if (isReusingIncomplete) {
         await tx.orderItem.deleteMany({ where: { orderId: existingIncomplete.id } });
       }

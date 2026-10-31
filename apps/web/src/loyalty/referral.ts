@@ -18,7 +18,8 @@ import {
   type ReferralValidationError,
 } from "./types";
 
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
+/** Shared by referral-code.ts (random DB codes) — one alphabet only. */
+export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
 
 /** Deterministic readable referral code from any stable seed string. */
 export function generateReferralCode(seed: string): string {
@@ -30,9 +31,17 @@ export function generateReferralCode(seed: string): string {
   return `REF-${body.slice(0, 4)}-${body.slice(4)}`;
 }
 
-/** Public referral link shape (storefront origin is configuration, not code). */
+/**
+ * Public referral link shape (storefront origin is configuration, not
+ * code). The param is ?referral= — wave 4B fix: this used to emit
+ * ?ref=, which is the RESELLER programme's param (wave 6), so a
+ * loyalty referral link would have been captured as reseller
+ * attribution and the referral itself lost. Each programme owns its
+ * param: ?ref= reseller, ?aff= affiliate, ?referral= loyalty referral.
+ * The capture side is src/loyalty/referral-capture.ts.
+ */
 export function buildReferralLink(origin: string, code: string): string {
-  return `${origin.replace(/\/$/, "")}/?ref=${encodeURIComponent(code)}`;
+  return `${origin.replace(/\/$/, "")}/?referral=${encodeURIComponent(code)}`;
 }
 
 export interface ReferralSignupInput {

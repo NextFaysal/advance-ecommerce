@@ -29,6 +29,7 @@
  *  - Soft delete (deletedAt) is respected: deleted rows never list.
  */
 import { prisma } from "@advance-ecommerce/db";
+import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import type { PreOrder, PreOrderStatus } from "./types";
 import type { StockTransfer, TransferLine, TransferStatus } from "./inventory-advanced";
 import type { AdvancedOrderStore } from "./store";
@@ -81,10 +82,12 @@ export class PrismaAdvancedOrderStore implements AdvancedOrderStore {
       select: { id: true },
     });
     if (existing) return existing.id;
-    const created = await prisma.customer.create({
-      data: { name: "Pre-order customer", phone, tags: [] },
-      select: { id: true },
-    });
+    // Wave 4B: born with their loyalty referral code, like every
+    // other create path.
+    const created = await createCustomerWithReferralCode(
+      { name: "Pre-order customer", phone, tags: [] },
+      (data) => prisma.customer.create({ data, select: { id: true } }),
+    );
     return created.id;
   }
 

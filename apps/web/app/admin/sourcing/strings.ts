@@ -57,6 +57,17 @@ const bn = {
   applyFailed: "খরচ বসানো যায়নি।",
   appliedMsg: "✅ {label}-এর খরচ বসানো হয়েছে: {landed} (আগে ছিল {prev})",
   applying: "বসানো হচ্ছে…", applyBtn: "ভ্যারিয়েন্টে খরচ বসান",
+  // calculation history (doc 36 A18)
+  histProductLabel: "পণ্যের লেবেল *", histProductPlaceholder: "যেমন: ওয়্যারলেস ইয়ারবাড (1688 ব্যাচ ৩)",
+  histSupplierLabel: "সরবরাহকারী / শপ (ঐচ্ছিক)", histSupplierPlaceholder: "যেমন: Shenzhen XYZ Trading",
+  saveCalc: "হিসাবটি সেভ করুন", savingCalc: "সেভ হচ্ছে…",
+  savedCalcMsg: "✅ হিসাব সেভ হয়েছে — নিচের ইতিহাসে দেখুন।", saveCalcFailed: "হিসাব সেভ করা যায়নি।",
+  labelRequired: "পণ্যের লেবেল লিখুন — ইতিহাসে চেনার জন্য লেবেল লাগে।",
+  histTitle: "সেভ করা হিসাবের ইতিহাস", histSub: "সর্বশেষ হিসাব আগে — সর্বোচ্চ ১০০টি রাখা হয়",
+  histEmpty: "এখনো কোনো হিসাব সেভ করা হয়নি। হিসাব করে উপরে সেভ করুন।",
+  histDelete: "মুছুন", histDeleting: "মোছা হচ্ছে…", histDeleteFailed: "মোছা যায়নি।",
+  histLoadFailed: "হিসাবের ইতিহাস আনা যায়নি।",
+  histQty: "পরিমাণ: {count} পিস", histUnit: "প্রতি পিস {price}",
 };
 export type SourcingStrings = { [K in keyof typeof bn]: string };
 const en: SourcingStrings = {
@@ -115,5 +126,16 @@ const en: SourcingStrings = {
   applyFailed: "The cost could not be applied.",
   appliedMsg: "✅ Cost applied for {label}: {landed} (was {prev})",
   applying: "Applying…", applyBtn: "Apply cost to variant",
+  // calculation history (doc 36 A18)
+  histProductLabel: "Product label *", histProductPlaceholder: "e.g. Wireless earbuds (1688 batch 3)",
+  histSupplierLabel: "Supplier / shop (optional)", histSupplierPlaceholder: "e.g. Shenzhen XYZ Trading",
+  saveCalc: "Save this calculation", savingCalc: "Saving…",
+  savedCalcMsg: "✅ Calculation saved — see the history below.", saveCalcFailed: "The calculation could not be saved.",
+  labelRequired: "Write a product label — the history needs it to recognise the calculation.",
+  histTitle: "Saved calculation history", histSub: "Newest first — at most 100 are kept",
+  histEmpty: "No calculation has been saved yet. Run a calculation and save it above.",
+  histDelete: "Delete", histDeleting: "Deleting…", histDeleteFailed: "Could not delete.",
+  histLoadFailed: "The calculation history could not be loaded.",
+  histQty: "Quantity: {count} pcs", histUnit: "Per piece {price}",
 };
 export const SOURCING_STRINGS: Record<Locale, SourcingStrings> = { bn, en };

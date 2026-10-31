@@ -23,6 +23,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
+import { createCustomerWithReferralCode, ensureCustomerReferralCode } from "../loyalty/referral-code";
 import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import {
   hashPassword,
@@ -137,13 +138,23 @@ export async function registerCustomer(input: CustomerRegisterInput): Promise<Re
         lockedUntil: null,
       },
     });
+    // Wave 4B: a claimed guest row predates referral codes — lazily
+    // mint the customer's own code now that they are registered (a
+    // code failure must never fail a registration).
+    try {
+      await ensureCustomerReferralCode(claimed.id);
+    } catch {
+      // The account page's referral card retries the lazy mint.
+    }
     await fireCustomerRegistered(claimed.id);
     return { status: "ok", customer: toPublicCustomer(claimed) };
   }
 
-  const created = await prisma.customer.create({
-    data: { name, phone, email, passwordHash: hashPassword(password), tags: [] },
-  });
+  // Wave 4B: fresh rows are born with their loyalty referral code.
+  const created = await createCustomerWithReferralCode(
+    { name, phone, email, passwordHash: hashPassword(password), tags: [] },
+    (data) => prisma.customer.create({ data }),
+  );
   await fireCustomerRegistered(created.id);
   return { status: "ok", customer: toPublicCustomer(created) };
 }

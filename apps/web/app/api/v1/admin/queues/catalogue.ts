@@ -100,6 +100,11 @@ const QUEUE_PRESENTATION: Record<QueueName, QueuePresentation> = {
     purposeBn: "আটকে থাকা ওয়েবহুক ডেলিভারি পুনরায় পাঠানো",
     purposeEn: "Re-enqueue stale FAILED webhook deliveries whose retry time has passed (sweep; DEAD rows are never resurrected; awaits the worker scheduler)",
   },
+  [QUEUE_NAMES.cmsScheduledPublish]: {
+    handlerName: "cmsScheduledPublish",
+    purposeBn: "নির্ধারিত CMS পেজ/পোস্ট স্বয়ংক্রিয় প্রকাশ",
+    purposeEn: "Auto-publish due scheduled CMS pages/posts (sweep every 5 minutes; publishedAt = the scheduled time)",
+  },
   [QUEUE_NAMES.webPush]: {
     handlerName: "webPush (src/platform/push-lifecycle.ts)",
     purposeBn: "ওয়েব পুশ নোটিফিকেশন — অর্ডার পাঠানো / ডেলিভারি / বাতিল হলে গ্রাহকের ব্রাউজারে পুশ",

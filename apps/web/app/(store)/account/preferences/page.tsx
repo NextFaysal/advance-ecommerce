@@ -8,6 +8,12 @@
  * via the ThemeProvider hook; the language control
  * (language-preference.tsx) switches the root LocaleProvider, which
  * persists the choice (cookie + localStorage) store-wide.
+ * Since doc 36 A2 the choices ALSO persist server-side per customer
+ * (Setting doc `customers.prefs.<id>`): CustomerPreferenceSync
+ * (mounted in the root layout) applies the server copy on load/login
+ * and writes local changes through via
+ * /api/v1/public/account/preferences, so preferences follow the
+ * customer across devices. Guests stay cookie/localStorage-only.
  */
 import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { useLocale } from "@/i18n/LocaleProvider";

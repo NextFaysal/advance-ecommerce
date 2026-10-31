@@ -1339,6 +1339,13 @@ async function processCreate(
     giftMessage,
     resellerId: attribution?.id,
     affiliatePartnerId: affiliateAttribution?.id,
+    // Loyalty referral (wave 4B): the RAW ?referral= code rides in —
+    // unlike reseller/affiliate it cannot be resolved here, because
+    // the binding target (the Referral row) needs the referee
+    // Customer, which only exists inside createOrderRecord's
+    // transaction. It resolves + binds there (bindReferralInTx);
+    // an unknown/ineligible code binds nothing.
+    referralCode: form.referralCode,
     appliedCoupon:
       coupon.status === "applied" && coupon.code
         ? { code: coupon.code, discountPoisha: coupon.discountPoisha }

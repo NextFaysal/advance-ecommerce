@@ -1,16 +1,18 @@
 /**
- * E2E SCAFFOLDING — admin settings sandbox test. NOT RUN.
- * Requires: dev server, DB + Prisma client (settings routes return
- * 503 DB_NOT_READY until Prisma generate succeeds), seeded staff user
- * with settings.integrations permission. Env:
- *   E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD
+ * E2E — admin settings sandbox test. First run: 2026-10-31 (Wave 4D)
+ * via tests/e2e/run-e2e.sh.
+ * Requires: seeded staff user with settings.integrations permission.
+ * Env: E2E_SETTINGS_EMAIL (falls back to E2E_ADMIN_EMAIL),
+ * E2E_ADMIN_PASSWORD. A dedicated account is used because the login
+ * rate limiter budgets 5 attempts / 15 min per IP+identifier
+ * (successes included) — see seed-e2e.ts header.
  * Contract under test (POST /api/v1/admin/settings/test): sandbox mode
  * passes as a SIMULATED test; live mode must never fake success, and no
  * credential value may ever appear in the page or the API response.
  */
 import { expect, test, type Page } from "@playwright/test";
 
-const adminEmail = process.env["E2E_ADMIN_EMAIL"];
+const adminEmail = process.env["E2E_SETTINGS_EMAIL"] ?? process.env["E2E_ADMIN_EMAIL"];
 const adminPassword = process.env["E2E_ADMIN_PASSWORD"];
 const hasCreds = typeof adminEmail === "string" && typeof adminPassword === "string";
 

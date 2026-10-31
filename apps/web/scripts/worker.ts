@@ -186,6 +186,7 @@ async function main(): Promise<void> {
 
   /* 4b — repeatable schedulers (ADV-18 Subscription generation) ------- */
   let subscriptionsQueue: { close(): Promise<void> } | null = null;
+  let cmsScheduledPublishQueue: { close(): Promise<void> } | null = null;
   if (bullmq.Queue) {
     try {
       const q = new bullmq.Queue("subscription-generation", { connection });
@@ -203,6 +204,23 @@ async function main(): Promise<void> {
       console.log("[worker] ⏰ Scheduled repeatable sweep for subscriptions (every 15m)");
     } catch (schedErr) {
       console.warn("[worker] ⚠️ Could not schedule subscription repeatable job:", schedErr);
+    }
+    try {
+      const q = new bullmq.Queue("cms-scheduled-publish", { connection });
+      cmsScheduledPublishQueue = q;
+      await q.add(
+        "sweep",
+        { sweepKey: "repeatable-cms-scheduled-publish" },
+        {
+          repeat: { every: 5 * 60 * 1000 },
+          jobId: "cms-scheduled-publish-repeatable-sweep",
+          removeOnComplete: 10,
+          removeOnFail: 50,
+        },
+      );
+      console.log("[worker] ⏰ Scheduled repeatable sweep for CMS scheduled publish (every 5m)");
+    } catch (schedErr) {
+      console.warn("[worker] ⚠️ Could not schedule CMS scheduled-publish repeatable job:", schedErr);
     }
   }
 
@@ -223,6 +241,7 @@ async function main(): Promise<void> {
     void (async () => {
       try {
         await subscriptionsQueue?.close();
+        await cmsScheduledPublishQueue?.close();
         await created.close();
         await connection.quit();
         console.log(`[worker] ✅ Worker bondho hoyeche. / Worker closed cleanly.`);

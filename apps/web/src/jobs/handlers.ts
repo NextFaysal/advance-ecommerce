@@ -40,6 +40,7 @@ import {
   type ReportScheduleJob,
   type WebhookJob,
   type WebhookSweepJob,
+  type CmsScheduledPublishJob,
 } from "./queues";
 import type { NotificationFailureInput } from "./notification-failures";
 import type { EmailProvider, EmailSendInput } from "../integrations/email";
@@ -245,6 +246,13 @@ export interface HandlerDeps {
    *  (sweepStaleWebhookDeliveries). Unwired deployments skip honestly. */
   webhookSweepRunner?: (
     job: WebhookSweepJob,
+  ) => Promise<{ processedRef: string; detail?: string }>;
+  /** Wave 4E: CMS scheduled-publish sweep — wired by the worker
+   *  deps assembly to src/cms/scheduled-publish.ts
+   *  (processDueCmsPublications). Unwired deployments skip honestly;
+   *  scheduled CMS rows then simply never auto-publish. */
+  cmsScheduledPublishRunner?: (
+    job: CmsScheduledPublishJob,
   ) => Promise<{ processedRef: string; detail?: string }>;
   /** C4: send path for call-center automation SMS jobs (payloads with
    *  jobKind === "callcenter-automation" on the SMS queue), wired by
@@ -996,8 +1004,29 @@ export function createHandlers(
       return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
     });
 
+  const cmsScheduledPublish: (e: JobEnvelope<CmsScheduledPublishJob>) => Promise<HandlerResult> = (
+    envelope,
+  ) =>
+    runIdempotent(store, envelope, envelope.payload.sweepKey, async () => {
+      if (!deps.cmsScheduledPublishRunner) {
+        return {
+          status: "skipped",
+          ref: envelope.payload.sweepKey,
+          detail: "cms scheduled-publish runner not configured in this deployment",
+        };
+      }
+      const out = await deps.cmsScheduledPublishRunner(envelope.payload);
+      logger.info("cms.scheduled_publish_sweep", {
+        jobId: envelope.jobId,
+        sweepKey: envelope.payload.sweepKey,
+        processedRef: out.processedRef,
+      });
+      return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
+    });
+
   return {
     [QUEUE_NAMES.bulkActions]: bulkActions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
+    [QUEUE_NAMES.cmsScheduledPublish]: cmsScheduledPublish as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.subscriptions]: subscriptions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.orderAutoCancel]: orderAutoCancel as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.reportSchedules]: reportSchedules as (e: JobEnvelope<never>) => Promise<HandlerResult>,

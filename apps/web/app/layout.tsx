@@ -8,6 +8,7 @@ import ThemeStyleSync from "@/components/ui/theme-style-sync";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { getStoreDefaultLocale } from "@/i18n/server";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 
 export const metadata: Metadata = {
   title: "Advance Ecommerce — Storefront",
@@ -146,6 +147,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             this layout) and mounts the ThemeView context the theme
             slot system consumes. Renders no markup of its own. */}
         <LocaleProvider defaultLocale={defaultLocale}>
+          <CustomerPreferenceSync />
           <ThemeShell>
             <StorefrontShell>
               <TrackingShell>{children}</TrackingShell>

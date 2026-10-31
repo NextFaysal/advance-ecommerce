@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { cmsStore, type CmsPage } from "@/reports/cms";
 import { readSiteContent } from "@/cms/site-content";
 import SiteContentEditor from "./site-content-editor";
+import ScheduleEditor from "./schedule-editor";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { CONTENT_STRINGS, type ContentStrings } from "./strings";
@@ -15,6 +16,10 @@ import { CONTENT_STRINGS, type ContentStrings } from "./strings";
 // CmsPage/CmsPost, the same store the Pages API uses). An empty DB
 // shows honest zeros and an empty table. Create/edit happens through
 // /api/v1/admin/pages (slug rename records an SEO redirect there).
+// Status + publish scheduling are editable inline below the list
+// (schedule-editor.tsx, wave 4E): SCHEDULED + a time persists
+// scheduledAt and the worker's cms-scheduled-publish sweep publishes
+// the item automatically when the time comes.
 // Menus + homepage hero slides are REAL too: the site-content editor
 // below is seeded from the DB (Setting table, cms.* keys —
 // src/cms/site-content.ts) and saves through
@@ -98,6 +103,8 @@ export default async function AdminContentPage() {
             : interpolate(s.redirectsSome, { count: redirects.length, list: redirects.map((r) => `/${r.from} → /${r.to}`).join(" · ") })}
         </p>
       </Card>
+
+      <ScheduleEditor items={all} />
 
       <div className="space-y-3">
         <h2 className="font-display text-lg font-semibold text-text-main">{s.menuHeroTitle}</h2>

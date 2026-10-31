@@ -22,16 +22,19 @@
  *   app/api maps onto the path under /api.)
  *
  * Registry exclusions: entries added with x(...) in openapi.ts carry
- * includeInSpec: false + a reason (today: the two signature-verified
- * third-party webhooks and the internal system health probe). They are
- * part of the registry <-> filesystem comparison — they must exist on
- * disk — and are only withheld from the published OpenAPI document.
- * This script reports them as "exclusions applied" and counts them.
+ * includeInSpec: false + a reason (signature-verified third-party
+ * webhooks and payment-gateway callbacks, OAuth redirect targets, and
+ * internal probes). They are part of the registry <-> filesystem
+ * comparison — they must exist on disk — and are only withheld from
+ * the published OpenAPI document. This script reports them as
+ * "exclusions applied" and counts them.
  *
  * Method stubs: a handler whose entire body returns
  * 405 METHOD_NOT_ALLOWED is a deliberate method guard on a POST-only
- * endpoint, not an API operation (4 exist today: GET on admin login,
- * public contact, public orders, public track-events). Stubs are
+ * endpoint, not an API operation. The delegating form
+ * `return methodNotAllowed();` (the shared helper in
+ * src/customer-auth/http.ts, used by the public account routes) is the
+ * same stub through one indirection and is detected as well. Stubs are
  * listed separately and excluded from the operation set. If a registry
  * entry ever points at a stub-only handler, the entry shows up as
  * "in registry but NOT on disk" and the check fails — misclassification
@@ -156,7 +159,12 @@ function extractHandlers(apiRoot: string, appRoot: string, file: string): DiskHa
     if (seen.has(method)) continue;
     seen.add(method);
     const body = extractBody(source, match.index) ?? source.slice(match.index, match.index + 1000);
-    const isMethodStub = body.includes("405") && body.includes("METHOD_NOT_ALLOWED");
+    // A body that only delegates to the shared methodNotAllowed() helper
+    // (src/customer-auth/http.ts) is the same 405 stub through one
+    // indirection — the literal 405/METHOD_NOT_ALLOWED lives in the helper.
+    const isDelegatingStub = /^\{\s*return\s+methodNotAllowed\s*\(\s*\)\s*;?\s*\}$/.test(body.trim());
+    const isMethodStub =
+      (body.includes("405") && body.includes("METHOD_NOT_ALLOWED")) || isDelegatingStub;
     handlers.push({ method, apiPath, file: display, isMethodStub });
   }
   return handlers;

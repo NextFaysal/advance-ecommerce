@@ -41,6 +41,7 @@ import { getB2bProfileByPhone } from "@/b2b/portal";
 import { coursesEnabled } from "@/courses/flags";
 import { listCustomerCourses } from "@/courses/service";
 import MembershipTierCard from "./membership-tier-card";
+import ReferralCard from "./referral-card";
 import {
   getOrderWarrantyCards,
   type OrderWarrantyItem,
@@ -360,6 +361,11 @@ export default async function AccountPage({
       {isFeatureEnabled("module.marketing_mechanics") ? (
         <MembershipTierCard customerId={customer.id} />
       ) : null}
+
+      {/* Loyalty referral (wave 4B): the customer's own referral code
+          + share link. Viewing this card is also the lazy-backfill
+          point for customers created before referral codes existed. */}
+      <ReferralCard customerId={customer.id} />
 
       {b2bProfile ? (
         <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.b2bPortal}>

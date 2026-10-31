@@ -8,11 +8,11 @@
 // variant's costPoisha changed (PATCH replaces variants by SKU —
 // sending a partial list would soft-delete the rest), and always
 // attaches a reason, per the PATCH contract for price/cost changes.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { formatPoisha } from "@/components/ui/money";
-import { computeLandedCost, poishaToTakaInput, type LandedResult } from "@/sourcing/landed";
+import { computeLandedCost, poishaToTakaInput, type LandedInputs, type LandedResult } from "@/sourcing/landed";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { SOURCING_STRINGS } from "./strings";
@@ -41,6 +41,18 @@ interface ProductView {
   variants: VariantView[];
 }
 
+/** One saved calculation as returned by GET /api/v1/admin/sourcing/calculations
+ *  (src/sourcing/history.ts — a view shape only; that module is server-side). */
+interface SavedCalculationView {
+  id: string;
+  label: string;
+  supplier: string;
+  currency: string;
+  inputs: LandedInputs;
+  breakdown: { landedPoishaPerUnit: number; landedPoishaTotal: number };
+  createdAt: string;
+}
+
 async function readError(res: Response, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
   return body?.error?.message ?? fallback;
@@ -63,6 +75,86 @@ export function LandedCostPanel() {
   const [duty, setDuty] = useState("");
   const [localTransport, setLocalTransport] = useState("");
   const [result, setResult] = useState<LandedResult | null>(null);
+
+  // Saved-calculation history (doc 36 A18) — persisted server-side in
+  // the `sourcing.calculations` Setting doc via the calculations API.
+  const [histLabel, setHistLabel] = useState("");
+  const [histSupplier, setHistSupplier] = useState("");
+  const [savingCalc, setSavingCalc] = useState(false);
+  const [saveCalcMsg, setSaveCalcMsg] = useState<string | null>(null);
+  const [saveCalcError, setSaveCalcError] = useState<string | null>(null);
+  const [history, setHistory] = useState<SavedCalculationView[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const loadHistory = async () => {
+    try {
+      const res = await fetch("/api/v1/admin/sourcing/calculations");
+      if (!res.ok) throw new Error(await readError(res, s.histLoadFailed));
+      const body = (await res.json()) as { data: SavedCalculationView[] };
+      setHistory(body.data);
+      setHistoryError(null);
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : s.histLoadFailed);
+    }
+  };
+
+  useEffect(() => {
+    void loadHistory();
+    // Load once on mount; save/delete below refresh the list explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const saveCalculation = async () => {
+    setSaveCalcMsg(null);
+    setSaveCalcError(null);
+    if (!result?.ok) return;
+    if (histLabel.trim() === "") {
+      setSaveCalcError(s.labelRequired);
+      return;
+    }
+    setSavingCalc(true);
+    try {
+      const res = await fetch("/api/v1/admin/sourcing/calculations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: histLabel.trim(),
+          supplier: histSupplier.trim(),
+          currency,
+          inputs: {
+            unitPriceForeign: unitPrice,
+            rateTaka: rate,
+            quantity: Number(quantity),
+            shippingForeign: shipping,
+            dutyPercent: duty,
+            localTransportTaka: localTransport,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error(await readError(res, s.saveCalcFailed));
+      setSaveCalcMsg(s.savedCalcMsg);
+      await loadHistory();
+    } catch (e) {
+      setSaveCalcError(e instanceof Error ? e.message : s.saveCalcFailed);
+    } finally {
+      setSavingCalc(false);
+    }
+  };
+
+  const deleteCalculation = async (id: string) => {
+    setDeletingId(id);
+    setHistoryError(null);
+    try {
+      const res = await fetch(`/api/v1/admin/sourcing/calculations?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await readError(res, s.histDeleteFailed));
+      setHistory((rows) => rows.filter((row) => row.id !== id));
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : s.histDeleteFailed);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   // Apply-to-variant state.
   const [query, setQuery] = useState("");
@@ -323,6 +415,49 @@ export function LandedCostPanel() {
           </Card>
 
           <Card className="space-y-4">
+            <h2 className="font-display text-base font-semibold text-text-main">{s.saveCalc}</h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className={labelCls} htmlFor="lc-hist-label">
+                  {s.histProductLabel}
+                </label>
+                <input id="lc-hist-label" value={histLabel} onChange={(e) => setHistLabel(e.target.value)} placeholder={s.histProductPlaceholder} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="lc-hist-supplier">
+                  {s.histSupplierLabel}
+                </label>
+                <input id="lc-hist-supplier" value={histSupplier} onChange={(e) => setHistSupplier(e.target.value)} placeholder={s.histSupplierPlaceholder} className={inputCls} />
+              </div>
+            </div>
+            {saveCalcError ? (
+              <div role="alert" className="anim-pop-in flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800">
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+                  <Icon name="alert" size={16} />
+                </span>
+                <p className="leading-relaxed">{saveCalcError}</p>
+              </div>
+            ) : null}
+            {saveCalcMsg ? (
+              <div role="status" className="anim-pop-in flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900">
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                  <Icon name="check" size={16} />
+                </span>
+                <p className="leading-relaxed">{saveCalcMsg}</p>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={saveCalculation}
+              disabled={savingCalc}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-md transition motion-fast hover:brightness-105 disabled:opacity-50 max-sm:w-full"
+            >
+              <Icon name="check" size={16} />
+              {savingCalc ? s.savingCalc : s.saveCalc}
+            </button>
+          </Card>
+
+          <Card className="space-y-4">
             <div className="flex items-center gap-3">
               <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
                 <Icon name="package" size={20} />
@@ -424,6 +559,50 @@ export function LandedCostPanel() {
           </Card>
         </>
       ) : null}
+
+      <Card className="space-y-3">
+        <div>
+          <h2 className="font-display text-base font-semibold text-text-main">{s.histTitle}</h2>
+          <p className="text-xs text-text-subtle">{s.histSub}</p>
+        </div>
+        {historyError ? (
+          <div role="alert" className="anim-pop-in flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800">
+            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+              <Icon name="alert" size={16} />
+            </span>
+            <p className="leading-relaxed">{historyError}</p>
+          </div>
+        ) : null}
+        {history.length === 0 && !historyError ? (
+          <p className="text-sm text-text-muted">{s.histEmpty}</p>
+        ) : null}
+        {history.length > 0 ? (
+          <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70">
+            {history.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-3 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-text-main">{row.label}</span>
+                  <span className="block text-xs text-text-subtle">
+                    {row.supplier ? `${row.supplier} · ` : ""}
+                    {row.currency} · {interpolate(s.histQty, { count: row.inputs.quantity })} · {new Date(row.createdAt).toLocaleString()}
+                  </span>
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-text-main">
+                  {interpolate(s.histUnit, { price: formatPoisha(row.breakdown.landedPoishaPerUnit) })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => deleteCalculation(row.id)}
+                  disabled={deletingId === row.id}
+                  className="inline-flex min-h-[36px] items-center rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold shadow-sm transition motion-fast hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {deletingId === row.id ? s.histDeleting : s.histDelete}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
     </div>
   );
 }

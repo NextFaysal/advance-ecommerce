@@ -1,17 +1,22 @@
 /**
  * Playwright config — Agent 12 (E2E scaffolding, Step 36 base).
+ * First real run: 2026-10-31 (Wave 4D) against a local PRODUCTION
+ * server. Single documented command:  bash tests/e2e/run-e2e.sh
+ * (loads env, seeds fixtures + a fresh PENDING order, starts the
+ * server, runs the suite, kills the server).
  *
- * SCAFFOLDING ONLY — these tests have NOT been run and must not be
- * reported as passing. Prerequisites before any run:
- *   1. Install the runner (not yet a dependency of this repo):
- *        pnpm add -Dw @playwright/test
- *        pnpm exec playwright install chromium
- *   2. Start the dev server with a working DB + generated Prisma client:
- *        cp apps/web/.env.example apps/web/.env.local   (fill local values)
- *        pnpm --filter web dev                          (http://localhost:3000)
- *   3. Seed data + test env (see tests/e2e/*.spec.ts headers):
- *        E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD,
- *        E2E_SEED_PRODUCT_SLUG, E2E_SEED_ORDER_ID (optional per spec)
+ * Manual prerequisites:
+ *   1. Runner + browser (already devDependencies of the root package):
+ *        npx playwright install chromium
+ *   2. Local stack up (Postgres/Redis/Meilisearch), base seed run
+ *      (`pnpm db:seed`), first Owner created with the E2E credentials.
+ *   3. Test env in apps/web/.env.local (local only, never committed):
+ *        E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_SEED_PRODUCT_SLUG,
+ *        E2E_ORDERS_EMAIL, E2E_SETTINGS_EMAIL (per-spec login accounts
+ *        — the login rate limiter budgets per identifier, see
+ *        tests/e2e/seed-e2e.ts). Fixture order ids
+ *        (E2E_SEED_ORDER_ID_MOBILE / _DESKTOP) are minted fresh per
+ *        run by seed-e2e.ts (the order-status spec mutates its order).
  *
  * Projects: a 360px low-end Android-sized mobile viewport (the primary
  * BD admin device class) and a desktop viewport.
@@ -56,9 +61,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Reuse a server the developer already started; only auto-start in
-    // a dedicated E2E environment where DB/env are known to be ready.
-    command: "pnpm --filter web dev",
+    // Production server (pnpm is not on PATH on this VM — use the
+    // pinned npx invocation). Reuses a server already on the port;
+    // run-e2e.sh normally starts/stops it explicitly.
+    command: "npx --yes pnpm@10.0.0 --filter web start",
     url: baseURL,
     reuseExistingServer: true,
     timeout: 120_000,

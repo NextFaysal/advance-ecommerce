@@ -452,6 +452,17 @@ export const workerDeps: WorkerRuntimeDeps = {
       detail: "webhook sweep complete",
     };
   },
+  // Wave 4E: CMS scheduled-publish sweep — flips due SCHEDULED
+  // CmsPost/CmsPage rows to PUBLISHED (publishedAt = scheduledAt).
+  // Lazy import as above.
+  cmsScheduledPublishRunner: async () => {
+    const { processDueCmsPublications } = await import("../cms/scheduled-publish");
+    const out = await processDueCmsPublications(new Date());
+    return {
+      processedRef: `posts:${out.posts} pages:${out.pages} published:${out.published}`,
+      detail: "cms scheduled-publish sweep complete",
+    };
+  },
   // ADV-15: customer-login OTP SMS jobs (sms queue, jobKind
   // "auth-otp") delegate here. Lazy import for the same reason as
   // orderOtpSmsSend above.

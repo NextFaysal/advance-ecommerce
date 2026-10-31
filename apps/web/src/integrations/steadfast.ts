@@ -453,9 +453,11 @@ export interface SteadfastCourierProvider extends CourierProvider {
   getBalance(): Promise<SteadfastBalance>;
   /** Bulk create: POST /create_order/bulk-order, chunked at the doc's
    *  500-per-call max. NOT part of the shared CourierProvider
-   *  interface (it has no bulk hook) and no caller is wired to it yet —
-   *  it exists so a bulk booking path can adopt the provider's real
-   *  bulk endpoint instead of looping createShipment. */
+   *  interface (it has no bulk hook). Caller: POST
+   *  /api/v1/admin/shipments/bulk (Wave 4C, doc 36) — the orders
+   *  bulk-actions executor stays sandbox-only by contract, so the
+   *  live bulk dispatch lives in that route, beside the single
+   *  booking route it mirrors. */
   createBulkShipments(inputs: CreateShipmentInput[]): Promise<SteadfastBulkCreateItemResult[]>;
 }
 

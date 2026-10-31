@@ -1,21 +1,31 @@
 /**
- * E2E SCAFFOLDING — admin order status transition. NOT RUN.
- * Requires: dev server, DB + Prisma client, seeded staff user, and a
- * seeded PENDING order. Env:
- *   E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_SEED_ORDER_ID
+ * E2E — admin order status transition. First run: 2026-10-31
+ * (Wave 4D) via tests/e2e/run-e2e.sh.
+ * Requires: seeded staff user and a seeded PENDING order PER PROJECT
+ * (the transition mutates the order, so mobile/desktop cannot share
+ * one). Env:
+ *   E2E_ORDERS_EMAIL (falls back to E2E_ADMIN_EMAIL),
+ *   E2E_ADMIN_PASSWORD,
+ *   E2E_SEED_ORDER_ID_MOBILE / E2E_SEED_ORDER_ID_DESKTOP
+ *   (minted fresh per run by tests/e2e/seed-e2e.ts)
+ * This spec logs in as E2E_ORDERS_EMAIL because the login rate
+ * limiter budgets 5 attempts / 15 min per IP+identifier (successes
+ * included) — see seed-e2e.ts header.
  * The transition under test is PENDING -> CONFIRMED, which the order
  * state machine allows; an invalid transition must be rejected by the
  * UI/API and is covered at unit level, not here.
  */
 import { expect, test, type Page } from "@playwright/test";
 
-const adminEmail = process.env["E2E_ADMIN_EMAIL"];
+const adminEmail = process.env["E2E_ORDERS_EMAIL"] ?? process.env["E2E_ADMIN_EMAIL"];
 const adminPassword = process.env["E2E_ADMIN_PASSWORD"];
-const orderId = process.env["E2E_SEED_ORDER_ID"];
-const ready =
-  typeof adminEmail === "string" &&
-  typeof adminPassword === "string" &&
-  typeof orderId === "string";
+const ready = typeof adminEmail === "string" && typeof adminPassword === "string";
+
+function orderIdForProject(projectName: string): string | undefined {
+  return projectName.startsWith("mobile")
+    ? process.env["E2E_SEED_ORDER_ID_MOBILE"]
+    : process.env["E2E_SEED_ORDER_ID_DESKTOP"];
+}
 
 async function loginAsAdmin(page: Page): Promise<void> {
   await page.goto("/admin/login");
@@ -26,9 +36,13 @@ async function loginAsAdmin(page: Page): Promise<void> {
 }
 
 test.describe("admin order status transition", () => {
-  test.skip(!ready, "E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD / E2E_SEED_ORDER_ID not set");
+  test.skip(!ready, "E2E_ORDERS_EMAIL / E2E_ADMIN_PASSWORD not set");
 
-  test("PENDING order can be confirmed from the order detail page", async ({ page }) => {
+  test("PENDING order can be confirmed from the order detail page", async ({
+    page,
+  }, testInfo) => {
+    const orderId = orderIdForProject(testInfo.project.name);
+    test.skip(typeof orderId !== "string", "No fixture order id for this project");
     await loginAsAdmin(page);
     await page.goto(`/admin/orders/${orderId as string}`);
 
@@ -41,7 +55,14 @@ test.describe("admin order status transition", () => {
       .click();
 
     await expect(page.getByText(/CONFIRMED/i).first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/PENDING/i)).toHaveCount(0);
+    // The detail page confirms the transition with a saved-status
+    // message naming both states ("PENDING → CONFIRMED") — which is
+    // why the scaffolding's "no PENDING text anywhere" assertion
+    // could never pass: the confirmation itself contains the word.
+    // Asserting the from→to message is the stronger check anyway.
+    await expect(page.getByText(/PENDING\s*→\s*CONFIRMED/i).first()).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test("order list filters by status", async ({ page }) => {

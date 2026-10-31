@@ -102,6 +102,17 @@ export const checkoutFormSchema = z.object({
    */
   affiliateCode: z.string().max(32).optional(),
   /**
+   * Optional loyalty referral code (wave 4B): captured client-side
+   * from a ?referral=CODE link into localStorage (the referral
+   * programme's own param — ?ref= is reseller, ?aff= is affiliate;
+   * see src/loyalty/referral-capture.ts). Same permissive contract
+   * as the codes above — createOrderRecord normalizes it and binds
+   * the referee to the code's owner inside the create transaction
+   * (src/loyalty/referral-binding.ts); an unknown or ineligible code
+   * never fails the order, it simply binds nothing.
+   */
+  referralCode: z.string().max(32).optional(),
+  /**
    * Optional gift-card code (ADV-18): a bearer code submitted at
    * checkout. Same permissive contract as resellerCode — the server
    * normalizes it (case/dash tolerant), validates it read-only for
@@ -252,9 +263,48 @@ export const checkoutFormSchema = z.object({
 
 export type CheckoutForm = z.infer<typeof checkoutFormSchema>;
 
+// Single-address-mode variants (checkout.fields `addressMode:
+// "single"`): the checkout collects ONE free-text address, so
+// division / district / upazila arrive as "" and must not be
+// required. These mirror the public orders route's
+// createOrderBodySingleSchema EXACTLY (the same bdAddressSchema
+// extension: the three cascade fields optional with a "" default;
+// union stays optional; addressLine keeps its min-5 requirement;
+// every other field keeps the strict cascade parse), so the
+// client gate and the server gate accept and reject the same
+// payloads. checkoutFormSchema itself is NOT relaxed — it also
+// backs the staff manual-create seam and the landing
+// QuickOrderForm, which always collect the cascade.
+export const bdAddressSingleSchema = bdAddressSchema.extend({
+  division: z.string().trim().optional().default(""),
+  district: z.string().trim().optional().default(""),
+  upazila: z.string().trim().optional().default(""),
+});
+
+export type BdAddressSingle = z.infer<typeof bdAddressSingleSchema>;
+
+export const checkoutFormSingleSchema = checkoutFormSchema.extend({
+  address: bdAddressSingleSchema,
+});
+
+export type CheckoutFormSingle = z.infer<typeof checkoutFormSingleSchema>;
+
 export function validateCheckoutForm(
   input: unknown,
+  options?: { addressMode?: "cascade" | "single" },
 ): { ok: true; data: CheckoutForm } | { ok: false; errors: string[] } {
+  // Address-mode-aware (wave 4F): single mode parses with the
+  // single-address variant above; cascade (the default, and the
+  // only mode every pre-existing caller knows) parses with the
+  // strict shared schema, byte-identical to before.
+  if (options?.addressMode === "single") {
+    const parsedSingle = checkoutFormSingleSchema.safeParse(input);
+    if (parsedSingle.success) return { ok: true, data: parsedSingle.data };
+    return {
+      ok: false,
+      errors: parsedSingle.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+    };
+  }
   const parsed = checkoutFormSchema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
   return {

@@ -30,6 +30,7 @@ import {
   applyStoreDefaultThemeCss,
   clearThemeCss,
   storeAndApplyThemeCss,
+  THEME_CHANGE_EVENT,
 } from "@/components/ui/theme-style-sync";
 
 /* ------------------------------------------------------------------ */
@@ -110,6 +111,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           storeAndApplyThemeCss(id, themeToFullStyleString(theme));
         }
       }
+      // Notify same-tab listeners (account preference sync, doc 36
+      // A2) — mirrors LOCALE_CHANGE_EVENT / NUMERALS_CHANGE_EVENT.
+      window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
     },
     [themes],
   );

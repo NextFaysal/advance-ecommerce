@@ -43,6 +43,7 @@
  * real phone is attached (no self-serve UI for that yet).
  */
 import { prisma } from "@advance-ecommerce/db";
+import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import { getSetting } from "@/lib/settings";
 import { toPublicCustomer, type PublicCustomer } from "./auth";
 
@@ -261,9 +262,10 @@ export async function findOrCreateCustomerForGoogle(
     return toPublicCustomer(updated);
   }
 
-  // 4) Brand-new Google-first customer.
-  const created = await prisma.customer.create({
-    data: {
+  // 4) Brand-new Google-first customer. Wave 4B: born with their
+  // loyalty referral code, like every other create path.
+  const created = await createCustomerWithReferralCode(
+    {
       name: profile.name !== "" ? profile.name : profile.email.split("@")[0] ?? "গ্রাহক",
       phone: placeholder,
       email: profile.email,
@@ -271,6 +273,7 @@ export async function findOrCreateCustomerForGoogle(
       passwordHash: null,
       tags: [],
     },
-  });
+    (data) => prisma.customer.create({ data }),
+  );
   return toPublicCustomer(created);
 }

@@ -1,11 +1,14 @@
 /**
- * E2E SCAFFOLDING — admin login flow. NOT RUN.
- * Requires: dev server on http://localhost:3000, DB + Prisma client,
- * a seeded staff user, and env:
+ * E2E — admin login flow. First run: 2026-10-31 (Wave 4D) via
+ * tests/e2e/run-e2e.sh against a local production server.
+ * Requires: seeded staff user, and env:
  *   E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD
  * The whole suite skips when those env vars are missing — it never
  * hardcodes a credential. If the seeded user has 2FA enabled, the
  * happy-path test needs a TOTP step added once enrolment lands.
+ * NOTE: this spec is the only one that logs in as E2E_ADMIN_EMAIL —
+ * the login rate limiter (5 attempts / 15 min per IP+identifier,
+ * counting successes) forces per-spec accounts; see seed-e2e.ts.
  */
 import { expect, test } from "@playwright/test";
 
@@ -34,7 +37,10 @@ test.describe("admin login", () => {
     await page.getByLabel(/^password$/i).fill("wrong-password-123");
     await page.getByRole("button", { name: /^login$/i }).click();
 
-    const alert = page.getByRole("alert");
+    // The app renders the message in a <p role="alert">; a bare
+    // getByRole("alert") also matches Next's route announcer div
+    // (strict-mode violation, first-run finding).
+    const alert = page.locator("p[role='alert']");
     await expect(alert).toBeVisible();
     await expect(alert).not.toContainText(/not found|no such user/i);
     await expect(page).toHaveURL(/\/admin\/login/);

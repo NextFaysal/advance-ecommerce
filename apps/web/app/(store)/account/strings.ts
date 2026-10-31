@@ -91,6 +91,13 @@ const bn = {
   tierRemaining: "{tier} টিয়ারে পৌঁছাতে আরও {amount} কেনাকাটা বাকি।",
   tierTop: "আপনি সর্বোচ্চ টিয়ারে আছেন — ধন্যবাদ!",
 
+  // ---- referral card (wave 4B) ----
+  referralTitle: "বন্ধুদের আমন্ত্রণ জানান",
+  referralDesc: "আপনার লিংক দিয়ে বন্ধু প্রথম অর্ডার করলে এবং তা ডেলিভারি হলে আপনি {referrerPoints} পয়েন্ট পাবেন, বন্ধু পাবেন {refereePoints} পয়েন্ট।",
+  referralCodeLabel: "আপনার রেফারেল কোড",
+  referralLinkLabel: "আপনার আমন্ত্রণ লিংক",
+  referralUnavailable: "আপনার রেফারেল কোড এখন তৈরি করা যাচ্ছে না — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+
   // ---- birth date field ----
   birthDateLabel: "জন্মতারিখ (ঐচ্ছিক)",
   birthDateAria: "জন্মতারিখ",
@@ -556,6 +563,13 @@ const en: AccountStrings = {
   tierProgressAria: "Progress to the {tier} tier",
   tierRemaining: "Shop {amount} more to reach the {tier} tier.",
   tierTop: "You are on the highest tier — thank you!",
+
+  // ---- referral card (wave 4B) ----
+  referralTitle: "Invite friends",
+  referralDesc: "When a friend places their first order through your link and it is delivered, you earn {referrerPoints} points and your friend earns {refereePoints} points.",
+  referralCodeLabel: "Your referral code",
+  referralLinkLabel: "Your invite link",
+  referralUnavailable: "Your referral code could not be prepared just now — please try again shortly.",
 
   // ---- birth date field ----
   birthDateLabel: "Date of birth (optional)",

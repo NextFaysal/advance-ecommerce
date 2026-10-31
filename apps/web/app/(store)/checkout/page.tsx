@@ -49,6 +49,7 @@ import { cartSubtotalPoisha } from "../../../src/cart/types";
 import { clearGuestCart, loadGuestCart } from "../../../src/cart/persistence";
 import { readStoredResellerRef } from "../../../src/reseller/attribution";
 import { readStoredAffiliateCode } from "../../../src/loyalty/attribution";
+import { readStoredReferralCode } from "../../../src/loyalty/referral-capture";
 import { findStockProblems } from "../../../src/checkout/stock";
 import { computePricing, formatBdt } from "../../../src/checkout/pricing";
 import { lineTotalPoisha } from "../../../src/lib/quantity";
@@ -1158,6 +1159,13 @@ export default function CheckoutPage() {
       // ref it is NOT cleared after ordering — repeat orders inside
       // the window attribute to the same partner.
       affiliateCode: readStoredAffiliateCode() ?? undefined,
+      // Loyalty referral (wave 4B): the ?referral= code the storefront
+      // shell captured into localStorage, while inside its window.
+      // The server binds this customer to the code's owner inside the
+      // order-create transaction (first order carrying a valid code
+      // binds exactly once); an expired/absent code simply omits the
+      // field. Like the other codes it is NOT cleared after ordering.
+      referralCode: readStoredReferralCode() ?? undefined,
       // Abandoned-checkout session key (wave 22): the server stamps
       // this session's capture RECOVERED when the order commits.
       checkoutSessionKey,
@@ -1219,7 +1227,12 @@ export default function CheckoutPage() {
               printColor: podColor || undefined,
             }
           : undefined,
-    });
+      // Address-mode-aware client validation (wave 4F): in single
+      // mode the cascade fields above are "" BY DESIGN, so the
+      // validator must use the single-address schema (the same one
+      // the orders route parses with) — the strict cascade schema
+      // rejected every single-mode submit before it reached the API.
+    }, { addressMode: fieldsConfig.addressMode });
     if (!result.ok) {
       setErrors(result.errors);
       return;
