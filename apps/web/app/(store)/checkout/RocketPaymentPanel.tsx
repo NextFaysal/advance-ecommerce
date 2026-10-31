@@ -164,10 +164,10 @@ export default function RocketPaymentPanel({
   const config = state.config;
   const busy = state.kind === "submitting";
   const inputClass =
-    "h-11 w-full rounded-[10px] border border-border bg-surface-2 px-3 text-sm outline-none focus:border-brand-500";
+    "h-12 w-full rounded-xl border border-border bg-surface-2 px-3.5 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
 
   return (
-    <div className="mt-4 rounded-xl border border-border bg-card px-4 py-4 text-left">
+    <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-4 text-left sm:px-5">
       <p className="text-sm font-bold text-text-main">🚀 Rocket দিয়ে পরিশোধ করুন (ম্যানুয়াল যাচাই)</p>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-6 text-text-muted">
         <li>

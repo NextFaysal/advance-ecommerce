@@ -34,6 +34,11 @@ const bn = {
     "শুধু নাম, ফোন নম্বর আর ঠিকানা দিলেই অর্ডার হয়ে যাবে। ঠিকানা দিন ধাপে ধাপে: বিভাগ › জেলা › উপজেলা।",
   checkoutIntroSingle:
     "শুধু নাম, ফোন নম্বর আর পুরো ঠিকানা একসাথে লিখলেই অর্ডার হয়ে যাবে।",
+  heroBadge: "নিরাপদ চেকআউট",
+  heroOnePage: "এক পেজে অর্ডার",
+  heroCod: "ক্যাশ অন ডেলিভারি",
+  summarySecureNote:
+    "আপনার তথ্য সুরক্ষিতভাবে পাঠানো হয়। ক্যাশ অন ডেলিভারিতে পণ্য হাতে পেয়ে টাকা দিতে পারবেন।",
   stepsAria: "চেকআউটের ধাপ",
   stepInfo: "তথ্য",
   stepAddress: "ঠিকানা",
@@ -272,6 +277,11 @@ const en: CheckoutStrings = {
     "Just your name, phone number and address — that's all it takes to order. Give your address step by step: Division › District › Upazila.",
   checkoutIntroSingle:
     "Just your name, phone number and your full address written in one place — that's all it takes to order.",
+  heroBadge: "Secure checkout",
+  heroOnePage: "One-page ordering",
+  heroCod: "Cash on delivery",
+  summarySecureNote:
+    "Your details are sent securely, and cash on delivery lets you pay when your order arrives.",
   stepsAria: "Checkout steps",
   stepInfo: "Info",
   stepAddress: "Address",

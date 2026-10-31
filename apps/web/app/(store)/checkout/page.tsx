@@ -1441,7 +1441,7 @@ export default function CheckoutPage() {
     }
     if (def.key === "email") {
       return (
-        <label key={def.key} className="block">
+        <label key={def.key} className="block sm:col-span-2">
           <span className="mb-1.5 block text-sm font-medium text-text-main">{fieldLabel(def)}</span>
           <input
             name="email"
@@ -1568,7 +1568,7 @@ export default function CheckoutPage() {
       }
       if (def.extra) {
         return (
-          <label key={def.key} className="block">
+          <label key={def.key} className="block sm:col-span-2">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{fieldLabel(def)}</span>
             <input
               name={def.key}
@@ -1603,7 +1603,7 @@ export default function CheckoutPage() {
         // mode keeps the original one-line input, untouched.
         if (singleAddress) {
           return (
-            <label key={def.key} className="block">
+            <label key={def.key} className="block sm:col-span-2">
               <span className="mb-1.5 block text-sm font-medium text-text-main">{fieldLabel(def)}</span>
               <textarea
                 name="addressLine"
@@ -1618,7 +1618,7 @@ export default function CheckoutPage() {
           );
         }
         return (
-          <label key={def.key} className="block">
+          <label key={def.key} className="block sm:col-span-2">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{fieldLabel(def)}</span>
             <input
               name="addressLine"
@@ -1632,7 +1632,7 @@ export default function CheckoutPage() {
       }
       if (def.key === "note") {
         return (
-          <label key={def.key} className="block">
+          <label key={def.key} className="block sm:col-span-2">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{fieldLabel(def)}</span>
             <input
               name="note"
@@ -1650,19 +1650,28 @@ export default function CheckoutPage() {
 
   if (!loaded) {
     return (
-      <main className="mx-auto w-full max-w-[720px] px-4 pb-32 pt-6 sm:px-6 lg:pb-12">
-        <h1 className="font-display text-h1">{s.pageTitle}</h1>
-        <p className="mt-4 text-sm text-text-muted">{s.cartLoading}</p>
+      <main className="mx-auto w-full max-w-[820px] px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10" aria-busy="true">
+        <div className="overflow-hidden rounded-[28px] border border-border bg-card p-6 shadow-card sm:p-8">
+          <div className="h-9 w-56 max-w-full animate-pulse rounded-lg bg-surface-2" />
+          <div className="mt-3 h-4 w-96 max-w-full animate-pulse rounded bg-surface-2" />
+          <div className="mt-8 grid gap-4">
+            <div className="h-[52px] animate-pulse rounded-2xl bg-surface-2" />
+            <div className="h-[52px] animate-pulse rounded-2xl bg-surface-2" />
+            <div className="h-[52px] animate-pulse rounded-2xl bg-surface-2" />
+          </div>
+          <p className="mt-6 text-sm text-text-muted">{s.cartLoading}</p>
+        </div>
       </main>
     );
   }
 
   if (placedOrder) {
     return (
-      <main className="mx-auto w-full max-w-[720px] px-4 pb-32 pt-6 sm:px-6 lg:pb-12">
-        <section className="rounded-2xl border border-border bg-card p-6 text-center shadow-card" aria-label={s.orderSuccessAria}>
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <Icon name="check" size={28} strokeWidth={2} />
+      <main className="mx-auto w-full max-w-[760px] px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
+        <section className="relative overflow-hidden rounded-[28px] border border-border bg-card p-6 text-center shadow-card sm:p-8" aria-label={s.orderSuccessAria}>
+          <div aria-hidden="true" className="brand-gradient absolute inset-x-0 top-0 h-1.5" />
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 shadow-[0_0_0_10px_rgba(16,185,129,0.08)]">
+            <Icon name="check" size={30} strokeWidth={2} />
           </span>
           <h1 className="font-display mt-4 text-h1">{s.orderSuccessTitle}</h1>
           <p className="mt-2 text-sm leading-6 text-text-muted">
@@ -1906,11 +1915,11 @@ export default function CheckoutPage() {
 
   if (!cart || items.length === 0) {
     return (
-      <main className="mx-auto w-full max-w-[720px] px-4 pb-32 pt-6 sm:px-6 lg:pb-12">
+      <main className="mx-auto w-full max-w-[760px] px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
         <h1 className="font-display text-h1">{s.pageTitle}</h1>
-        <section className="mt-6 rounded-2xl border border-border bg-card px-4 py-10 text-center shadow-card" aria-label={s.emptyCartAria}>
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-600">
-            <Icon name="cart" size={26} />
+        <section className="mt-6 rounded-[28px] border border-border bg-card px-5 py-12 text-center shadow-card sm:px-8" aria-label={s.emptyCartAria}>
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[20px] bg-brand-50 text-brand-600">
+            <Icon name="cart" size={28} />
           </span>
           <p className="mt-4 text-base font-semibold text-text-main">{s.emptyCartTitle}</p>
           <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-text-muted">
@@ -1928,19 +1937,39 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[720px] px-4 pb-32 pt-6 sm:px-6 lg:max-w-[1080px] lg:pb-12">
-      <h1 className="font-display text-h1">{s.pageTitle}</h1>
-      <p className="mt-2 text-sm leading-6 text-text-muted">
-        {singleAddress ? s.checkoutIntroSingle : s.checkoutIntro}
-      </p>
+    <main className="relative mx-auto w-full max-w-[720px] px-4 pb-36 pt-5 sm:px-6 lg:max-w-[1180px] lg:pb-16 lg:pt-8">
+      <header className="relative overflow-hidden rounded-[28px] border border-border bg-card px-5 pb-6 pt-7 shadow-card sm:px-7">
+        <div aria-hidden="true" className="brand-gradient absolute inset-x-0 top-0 h-1.5" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full bg-brand-100/60 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700">
+            <Icon name="shield" size={14} />
+            {s.heroBadge}
+          </span>
+          <h1 className="font-display mt-3.5 text-h1">{s.pageTitle}</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-text-muted sm:text-[15px]">
+            {singleAddress ? s.checkoutIntroSingle : s.checkoutIntro}
+          </p>
+          <ul className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-text-main">
+            <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5">
+              <Icon name="sparkles" size={13} className="text-brand-600" />
+              {s.heroOnePage}
+            </li>
+            <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5">
+              <Icon name="banknote" size={13} className="text-brand-600" />
+              {s.heroCod}
+            </li>
+          </ul>
+        </div>
+      </header>
 
       {/* Progress header (OD3): the four steps of the single-page
           form below, as a slim visual rhythm — not links or pages.
           The step numerals stay Bangla digits on purpose: digit
           script is the separate numerals preference (doc 30), not
           coupled to the UI locale. */}
-      <nav aria-label={s.stepsAria} className="mt-5">
-        <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
+      <nav aria-label={s.stepsAria} className="mt-4 sm:mt-5">
+        <ol className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {(
             [
               { n: "১", label: s.stepInfo, icon: "user" },
@@ -1948,15 +1977,14 @@ export default function CheckoutPage() {
               { n: "৩", label: s.stepDelivery, icon: "truck" },
               { n: "৪", label: s.stepPayment, icon: "credit-card" },
             ] as const
-          ).map((step, i) => (
-            <li key={step.n} className="flex items-center gap-2">
-              {i > 0 && <Icon name="chevron-right" size={14} className="text-text-subtle" />}
-              <span className="flex items-center gap-1.5 text-sm font-medium text-text-main">
-                <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
-                  {step.n}
-                </span>
-                <Icon name={step.icon} size={15} className="text-brand-600" />
-                {step.label}
+          ).map((step) => (
+            <li key={step.n} className="flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-sm">
+              <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white shadow-sm">
+                {step.n}
+              </span>
+              <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-text-main">
+                <Icon name={step.icon} size={15} className="shrink-0 text-brand-600" />
+                <span className="truncate">{step.label}</span>
               </span>
             </li>
           ))}
@@ -1966,21 +1994,31 @@ export default function CheckoutPage() {
       {/* Summary rail (OD3): on mobile the summary keeps its place
           above the form; on desktop it becomes the sticky right rail.
           The figures are the page's existing preview computation. */}
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="mt-5 grid items-start gap-5 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
       <section className={`${SUMMARY_PANEL_CLASS} lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1`} aria-label={s.yourCart}>
-        <h2 className="text-base font-semibold text-text-main">{s.yourCart}</h2>
-        <ul className="mt-3 divide-y divide-border">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
+            <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+              <Icon name="cart" size={17} />
+            </span>
+            {s.yourCart}
+          </h2>
+          <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700">
+            {interpolate(s.stickyItemsCount, { count: totalQuantity })}
+          </span>
+        </div>
+        <ul className="mt-4 max-h-60 divide-y divide-border overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible lg:pr-0">
           {items.map((item) => (
-            <li key={item.variantId} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
-              <span className="min-w-0">
+            <li key={item.variantId} className="flex items-baseline justify-between gap-3 py-3 text-sm">
+              <span className="min-w-0 leading-5">
                 {item.name} <span className="text-text-muted">({item.sku})</span>
-                <span className="text-text-muted"> × {item.quantity}</span>
+                <span className="ml-1 inline-flex translate-y-[-1px] rounded-full bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-text-muted">× {item.quantity}</span>
               </span>
-              <span className="shrink-0 font-medium tabular-nums">{digits(formatBdt(item.unitPricePoisha * item.quantity))}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{digits(formatBdt(item.unitPricePoisha * item.quantity))}</span>
             </li>
           ))}
         </ul>
-        <dl className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
+        <dl className="mt-4 space-y-2 rounded-2xl bg-surface-2/70 px-4 py-3.5 text-sm">
           <div className="flex justify-between">
             <dt className="text-text-muted">{t.subtotal}</dt>
             <dd className="tabular-nums">{digits(formatBdt(pricing.subtotalPoisha))}</dd>
@@ -1997,13 +2035,17 @@ export default function CheckoutPage() {
               <dd className="tabular-nums">{digits(formatBdt(pricing.rentalDepositPoisha))}</dd>
             </div>
           )}
-          <div className="flex justify-between pt-1 text-base font-bold text-text-main">
+          <div className="flex justify-between border-t border-border pt-2.5 text-lg font-bold text-text-main">
             <dt>{s.grandTotal}</dt>
             <dd className="tabular-nums">{digits(formatBdt(pricing.grandTotalPoisha))}</dd>
           </div>
         </dl>
-        <p className="mt-2 text-xs text-text-subtle">
+        <p className="mt-3 text-xs leading-5 text-text-subtle">
           {s.shippingNote}
+        </p>
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-brand-50 px-3.5 py-3 text-[13px] leading-5 text-text-main">
+          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-brand-600" />
+          <span>{s.summarySecureNote}</span>
         </p>
         {/* EMI note (ADV-18B) — display-only; never changes totals. */}
         <EmiCheckoutNote subtotalPoisha={pricing.subtotalPoisha} />
@@ -2024,26 +2066,26 @@ export default function CheckoutPage() {
         )}
       </section>
 
-      <form ref={formRef} id="checkout-form" onSubmit={onSubmit} onChange={(e) => { scheduleCapture(); trackPaymentMethod(e); }} className="grid gap-4 lg:col-start-1 lg:row-start-1">
+      <form ref={formRef} id="checkout-form" onSubmit={onSubmit} onChange={(e) => { scheduleCapture(); trackPaymentMethod(e); }} className="grid gap-4 sm:gap-5 lg:col-start-1 lg:row-start-1">
         {/* Step ১ — তথ্য */}
-        <section aria-label={s.step1Aria} className={SECTION_CARD_CLASS}>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-main">
-            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">১</span>
+        <section aria-label={s.step1Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
+          <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">১</span>
             {s.step1Title}
           </h2>
-          <div className="mt-4 grid gap-4">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
         {infoFieldDefs.map((def) => renderInfoField(def))}
           </div>
         </section>
         {/* Step ২ — ঠিকানা */}
-        <section aria-label={s.step2Aria} className={SECTION_CARD_CLASS}>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-main">
-            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">২</span>
+        <section aria-label={s.step2Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
+          <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">২</span>
             {t.address}
           </h2>
-          <div className="mt-4 grid gap-4">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
         {geoTree && !singleAddress ? (
-          <label className="block">
+          <label className="block sm:col-span-2">
             <span className="mb-1.5 block text-sm font-medium text-text-main">
               {s.pasteAddressLabel}
             </span>
@@ -2058,7 +2100,7 @@ export default function CheckoutPage() {
         {suggestion ? (
           <div
             role="status"
-            className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50 px-4 py-3 text-sm text-text-main"
+            className="flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-text-main sm:col-span-2"
           >
             <span>
               {interpolate(s.suggestionPrompt, { label: suggestionLabel })}
@@ -2083,12 +2125,12 @@ export default function CheckoutPage() {
           </div>
         </section>
         {/* Step ৩ — ডেলিভারি */}
-        <section aria-label={s.step3Aria} className={SECTION_CARD_CLASS}>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-main">
-            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">৩</span>
+        <section aria-label={s.step3Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
+          <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">৩</span>
             {s.stepDelivery}
           </h2>
-          <div className="mt-4 grid gap-4">
+          <div className="mt-5 grid gap-4">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-text-main">{s.deliveryMethodLabel}</span>
           <select
@@ -2484,8 +2526,8 @@ export default function CheckoutPage() {
             </div>
           </fieldset>
         )}
-        <div className="rounded-xl border border-border bg-surface-2/60 px-4 py-3.5">
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-text-main">
+        <div className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3.5">
+          <label className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-sm font-medium text-text-main">
             <input
               type="checkbox"
               checked={gift}
@@ -2508,19 +2550,15 @@ export default function CheckoutPage() {
           </div>
         </section>
         {/* Step ৪ — পেমেন্ট */}
-        <section aria-label={s.step4Aria} className={SECTION_CARD_CLASS}>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-main">
-            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">৪</span>
+        <section aria-label={s.step4Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
+          <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">৪</span>
             {s.stepPayment}
           </h2>
-          <div className="mt-4 grid gap-4">
+          <div className="mt-5 grid gap-4">
         <fieldset className="m-0 border-0 p-0">
           <legend className="mb-2 text-sm font-semibold text-text-main">{s.paymentMethodLegend}</legend>
-          <div className="flex flex-wrap gap-2">
-            <label className={PAYMENT_TILE_CLASS}>
-              <input type="radio" name="paymentMethod" value="cod" defaultChecked className="h-4 w-4 shrink-0 accent-brand-600" />
-              <CodMark locale={locale} />
-            </label>
+          <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2 xl:grid-cols-3">
             <label className={PAYMENT_TILE_CLASS}>
               <input type="radio" name="paymentMethod" value="cod" defaultChecked className="h-4 w-4 shrink-0 accent-brand-600" />
               <CodMark locale={locale} />
@@ -2635,7 +2673,7 @@ export default function CheckoutPage() {
       </div>
 
       {errors.length > 0 && (
-        <ul role="alert" className="mt-4 space-y-1 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">
+        <ul role="alert" className="mt-4 space-y-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">
           {errors.map((err) => (
             <li key={err}>{err}</li>
           ))}
