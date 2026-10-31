@@ -69,6 +69,7 @@ export const RETRY_POLICY_BY_QUEUE: Record<QueueName, JobRetryPolicy> = {
   [QUEUE_NAMES.orderAutoCancel]: DEFAULT_RETRY,
   [QUEUE_NAMES.reportSchedules]: DEFAULT_RETRY,
   [QUEUE_NAMES.webhookSweep]: DEFAULT_RETRY,
+  [QUEUE_NAMES.webPush]: DEFAULT_RETRY,
 };
 
 export const CONCURRENCY_BY_QUEUE: Record<QueueName, number> = {
@@ -86,6 +87,7 @@ export const CONCURRENCY_BY_QUEUE: Record<QueueName, number> = {
   [QUEUE_NAMES.orderAutoCancel]: 1,
   [QUEUE_NAMES.reportSchedules]: 1,
   [QUEUE_NAMES.webhookSweep]: 1,
+  [QUEUE_NAMES.webPush]: 5,
 };
 
 /** BullMQ-shaped job options derived from the retry policy. */

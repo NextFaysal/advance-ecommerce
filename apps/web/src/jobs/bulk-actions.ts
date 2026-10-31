@@ -33,6 +33,16 @@
  *    per-order with ADVANCE_NOT_PAID / OTP_NOT_VERIFIED. The bulk
  *    pipeline has NO override channel (no per-order reason/permissions
  *    in the job model) — overrides happen on the single-order PATCH.
+ *    The pharmacy Rx confirm gate and the pickup-OTP delivery gate are
+ *    enforced the same way (per-order failures, same block codes).
+ *  - a SUCCESSFUL status move persists via saveOrder, which runs the
+ *    same post-transition seams as the single-order funnel
+ *    (applyOrderTransition): delivered fan-out, cancel release +
+ *    reversal, stage reconcile, pickup-OTP issue, automation +
+ *    webhook order.status_changed, and the lifecycle email under the
+ *    shared idempotencyKey — so bulk moves notify exactly like single
+ *    ones (doc 36 A11). A failed per-order transition saves nothing
+ *    and fires nothing.
  *  - print_label builds the print PAYLOAD only (orders/print.ts). Nothing
  *    is sent to a printer; the result carries a payload ref saying so.
  *  - book_courier books through the SANDBOX courier adapter only. The
@@ -498,6 +508,22 @@ async function runForOrder(
         // Disabled in Settings = fail-open.
         const approvalBlock = await discountApprovalConfirmBlockByOrderId(orderId, job.requestedBy);
         if (approvalBlock) return fail(orderId, approvalBlock.code, approvalBlock.message);
+        // Pharmacy Rx gate (ADV-22): same third confirm gate as the
+        // single-order funnel — an order with prescription-required
+        // items cannot be bulk-confirmed before pharmacist approval.
+        // rxConfirmBlock exits cheaply when the pack is off.
+        const { rxConfirmBlock } = await import("../business-modules/pharmacy-orders");
+        const rxBlock = await rxConfirmBlock(order.id);
+        if (rxBlock) return fail(orderId, rxBlock.code, rxBlock.message);
+      }
+      // Pickup-OTP delivery gate (ADV-19): same gate as the
+      // single-order funnel — a pickup order whose handover code was
+      // issued but never verified cannot be bulk-marked DELIVERED.
+      // pickupDeliveryBlock no-ops when no code was ever issued.
+      if (to === "DELIVERED") {
+        const { pickupDeliveryBlock } = await import("../orders/pickup-otp");
+        const pickupBlock = await pickupDeliveryBlock(order.id);
+        if (pickupBlock) return fail(orderId, pickupBlock.code, pickupBlock.message);
       }
       const result = transitionOrder(order, to, job.requestedBy, job.reason);
       if (!result.ok) return fail(orderId, "INVALID_TRANSITION", result.error);

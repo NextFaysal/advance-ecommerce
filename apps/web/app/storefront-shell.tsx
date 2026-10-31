@@ -22,6 +22,7 @@ import type {
 import InstallPrompt from "@/pwa/install-prompt";
 import { ChatBubble } from "@/storefront-shell/ChatBubble";
 import ResellerRefCapture from "@/reseller/RefCapture";
+import AffiliateCapture from "@/loyalty/AffiliateCapture";
 import dynamic from "next/dynamic";
 
 // Exit-intent popup, lazy-mounted (perf wave, audit item 2): it is
@@ -230,6 +231,11 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
           localStorage on any storefront page; renders nothing. Only
           mounted in this storefront branch — never on /admin. */}
       <ResellerRefCapture />
+      {/* Affiliate attribution (wave 3B): captures ?aff=CODE into
+          localStorage on any storefront page; renders nothing. The
+          ?aff= param is the affiliate programme's own — ?ref= stays
+          the reseller programme's. */}
+      <AffiliateCapture />
       {/* Exit-intent popup (ADV-18 remainder): self-gating — renders
           nothing unless the public config endpoint returns an
           enabled config; suppression + page exclusions live inside.

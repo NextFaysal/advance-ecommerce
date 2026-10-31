@@ -961,6 +961,13 @@ model Order {
   // as a reseller sale; the delivered-order hook credits this reseller).
   resellerId       String?
   reseller         Reseller?    @relation(fields: [resellerId], references: [id])
+  // Affiliate attribution (wave 3B, audit doc 36 item A10): set only
+  // when the order was placed inside an affiliate partner's 30-day
+  // ?aff=CODE capture window; the delivered-order hook records this
+  // partner's commission (src/orders/delivered-hooks.ts) and the
+  // reversal hook VOIDs it on return/refund.
+  affiliatePartnerId String?
+  affiliatePartner   AffiliatePartner? @relation(fields: [affiliatePartnerId], references: [id])
   source           String?
   idempotencyKey   String       @unique
   deletedAt        DateTime?
@@ -987,6 +994,7 @@ model Order {
   rentalBooking    RentalBooking?
   @@index([customerId])
   @@index([resellerId])
+  @@index([affiliatePartnerId])
   @@index([status])
   @@index([paymentStatus])
   @@index([createdAt])
@@ -2195,6 +2203,7 @@ model AffiliatePartner {
   status        String   @default("ACTIVE")
   createdAt     DateTime @default(now())
   commissions   AffiliateCommission[]
+  orders        Order[]
 }
 
 model AffiliateCommission {

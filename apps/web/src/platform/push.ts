@@ -3,11 +3,14 @@
  *
  * The sender in THIS module is the sandbox one: it records intent in
  * memory and performs NO network call. The REAL sender (RFC 8291
- * encryption + VAPID, keys from server env) and the subscription
- * persistence live in src/platform/push-server.ts (2026-10-25) — use
- * sendWebPush / sendPushToCustomer there for production sends; this
- * module stays the source of the payload templates and types both
- * senders share.
+ * encryption + VAPID, keys Settings-first / env fallback) and the
+ * subscription persistence live in src/platform/push-server.ts
+ * (2026-10-25) — use sendWebPush / sendPushToCustomer there for
+ * production sends, or resolveDefaultPushSender() there for a
+ * PushSender behind this module's interface (real VAPID sender when
+ * configured, this sandbox ONLY as the unconfigured fallback).
+ * This module stays the source of the payload templates and types
+ * both senders share.
  *
  * Subscription `keys` below are the browser-issued Web Push subscription
  * keys (p256dh/auth). They identify a subscription; they are stored
@@ -203,9 +206,15 @@ export interface PushSendIntent {
 
 export interface PushSendResult {
   ok: boolean;
-  /** "sandbox-noop" until a real Web Push sender is wired. */
-  mode: "sandbox-noop";
-  delivered: false;
+  /**
+   * "sandbox-noop" — the in-memory fallback below (nothing sent);
+   * "vapid" — the real RFC 8291/8292 sender in push-server.ts;
+   * "not-configured" — the real sender with no VAPID keys (nothing
+   * sent, said honestly). `delivered` is true ONLY for "vapid" sends
+   * the push service accepted (2xx).
+   */
+  mode: "sandbox-noop" | "vapid" | "not-configured";
+  delivered: boolean;
   note: string;
 }
 
@@ -215,8 +224,10 @@ export interface PushSender {
 
 /**
  * Records send intent in memory and returns WITHOUT any network call.
- * Swap for a real Web Push implementation (VAPID keys from encrypted
- * admin settings, server-side only) behind this same interface.
+ * This is ONLY the unconfigured fallback: push-server.ts's
+ * resolveDefaultPushSender() returns the real VapidPushSender
+ * whenever VAPID keys resolve (Settings or env), and this sandbox
+ * solely when they do not — its result always says delivered: false.
  */
 export class SandboxPushSender implements PushSender {
   readonly intents: PushSendIntent[] = [];
@@ -232,5 +243,7 @@ export class SandboxPushSender implements PushSender {
   }
 }
 
-/** Shared sandbox instance for this process (demo wiring only). */
+/** Shared sandbox instance for this process — the UNCONFIGURED
+ *  fallback only (see resolveDefaultPushSender in push-server.ts,
+ *  which production callers must use instead of importing this). */
 export const sandboxPushSender = new SandboxPushSender();

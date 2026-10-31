@@ -27,6 +27,11 @@
 //                         (checkout confirmation, staff invite,    emailSend -> src/email/send.ts
 //                         scheduled report delivery; automation    processEmailJob (real Resend transport
 //                         send_email effects reuse it)             from Settings, honest skip unconfigured)
+//  web-push               src/platform/push-lifecycle.ts           handlers.ts webPush -> worker-deps         LIVE (wave 3A)
+//                         enqueueOrderStatusPush (order lifecycle  pushSend -> push-lifecycle.ts
+//                         seam in src/orders/repository.ts,        processPushJob (real VAPID sender
+//                         SHIPPED / DELIVERED / CANCELLED)           from src/platform/push-server.ts,
+//                                                                      honest skip unconfigured / no subs)
 //  courier-booking        RETIRED (doc 23 wave 54-6): the queue     —                                        RETIRED
 //                         never had a producer in its entire life —
 //                         booking is synchronous in the admin
@@ -113,6 +118,7 @@ export const QUEUE_NAMES = {
   orderAutoCancel: "order-auto-cancel",
   reportSchedules: "report-schedules",
   webhookSweep: "webhook-delivery-sweep",
+  webPush: "web-push",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -254,6 +260,28 @@ export interface EmailJob {
   noticeText?: string;
 }
 export interface WebhookJob { event: string; payloadId: string; }
+
+/**
+ * Web Push lifecycle job (wave 3A): produced by
+ * src/platform/push-lifecycle.ts from the order-transition seam in
+ * src/orders/repository.ts (SHIPPED / DELIVERED / CANCELLED — the
+ * lifecycle email set). Ids only: the send path
+ * (processPushJob) re-reads the order for its number / tracking id
+ * and the customer's stored PushSubscription rows at send time —
+ * subscription keys never ride on a job. `templateKey` is a
+ * PushTemplateKey from src/platform/push.ts (order_shipped /
+ * order_delivered / order_cancelled). `idempotencyKey` doubles as
+ * the BullMQ jobId (the EmailJob precedent), so one (order, status)
+ * transition can never enqueue two pushes.
+ */
+export interface PushJob {
+  orderId: string;
+  customerId: string;
+  templateKey: string;
+  recipientRef: string;
+  /** Stable dedupe key (also used as the BullMQ jobId by the producer). */
+  idempotencyKey?: string;
+}
 
 /**
  * Subscription generation sweep (ADV-18 remainder): ONE job asks the

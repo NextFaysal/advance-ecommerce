@@ -34,6 +34,12 @@
  *   the delivered-order reseller credit fire. Unknown/ineligible
  *   codes attribute nothing and never fail the order; the outcome is
  *   reported as meta.resellerAttributed.
+ * - Affiliate attribution (wave 3B): the same pattern for the
+ *   affiliate programme's own ?aff=CODE param — resolved by
+ *   src/loyalty/affiliate-attribution.resolveAffiliateAttribution
+ *   (ACTIVE partners only) and persisted as Order.affiliatePartnerId,
+ *   which is what makes the delivered-order affiliate commission
+ *   fire. Reported as meta.affiliateAttributed.
  * - Idempotency: a duplicate idempotencyKey returns the ORIGINAL order
  *   (a replay never re-applies a coupon or re-scores), never a second
  *   order. The durable backstop is the UNIQUE Order.idempotencyKey
@@ -208,6 +214,7 @@ import {
 } from "@/orders/advance";
 import { publishOrderCreated } from "@/orders/event-bus";
 import { resolveResellerAttribution } from "@/reseller/store";
+import { resolveAffiliateAttribution } from "@/loyalty/affiliate-attribution";
 import {
   RentalCapacityError,
   ServiceBookingCapacityError,
@@ -1201,6 +1208,15 @@ async function processCreate(
   // is persisted on the Order row in the same transaction.
   const attribution = await resolveResellerAttribution(form.resellerCode);
 
+  // Affiliate attribution (wave 3B): the optional ?aff= code captured
+  // client-side resolves to an ACTIVE affiliate partner or to nothing
+  // — same never-fail contract as the reseller code above (see
+  // resolveAffiliateAttribution). Resolved before the create so the
+  // id is persisted on Order.affiliatePartnerId in the same
+  // transaction; the delivered-order hook reads it to record the
+  // partner's commission.
+  const affiliateAttribution = await resolveAffiliateAttribution(form.affiliateCode);
+
   // Delivery slot + gift (wave 27, doc 17 batch O9-2): the submitted
   // slot id is resolved against the configured set (Settings
   // orders.delivery_slots) — only a match is persisted, as the slot
@@ -1322,6 +1338,7 @@ async function processCreate(
     deliverySlot: deliverySlot?.id,
     giftMessage,
     resellerId: attribution?.id,
+    affiliatePartnerId: affiliateAttribution?.id,
     appliedCoupon:
       coupon.status === "applied" && coupon.code
         ? { code: coupon.code, discountPoisha: coupon.discountPoisha }
@@ -1669,6 +1686,7 @@ async function processCreate(
         couponApplied: coupon.status === "applied",
         couponStatus: coupon.status,
         resellerAttributed: attribution !== null,
+        affiliateAttributed: affiliateAttribution !== null,
         fraudScored: true,
         advanceRequired: order.advanceRequired,
         // Wave 20 compat: advancePoisha now reports the PERSISTED

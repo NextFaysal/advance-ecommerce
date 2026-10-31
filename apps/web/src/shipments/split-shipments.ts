@@ -58,6 +58,7 @@ export interface SplitAllocation {
 
 export interface ShipmentLineCoverage {
   orderItemId: string;
+  variantId: string;
   productName: string;
   sku: string;
   quantity: number;
@@ -172,6 +173,7 @@ export async function getOrderShipmentCoverage(orderId: string): Promise<OrderSh
     const d = delivered.get(i.id) ?? 0;
     return {
       orderItemId: i.id,
+      variantId: i.variantId,
       productName: i.productName,
       sku: i.sku,
       quantity: qtyNumber(i.quantity),

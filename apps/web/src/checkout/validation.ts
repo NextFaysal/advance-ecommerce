@@ -90,6 +90,18 @@ export const checkoutFormSchema = z.object({
    */
   resellerCode: z.string().max(32).optional(),
   /**
+   * Optional affiliate attribution code (wave 3B): captured
+   * client-side from a ?aff=CODE link into localStorage (the
+   * affiliate programme's own param — ?ref= is the reseller
+   * programme's and is never overloaded). Same permissive contract
+   * as resellerCode — the server normalizes it and resolves it
+   * against ACTIVE affiliate partners only
+   * (src/loyalty/affiliate-attribution.resolveAffiliateAttribution);
+   * an unknown or ineligible code never fails the order, it simply
+   * attributes nothing.
+   */
+  affiliateCode: z.string().max(32).optional(),
+  /**
    * Optional gift-card code (ADV-18): a bearer code submitted at
    * checkout. Same permissive contract as resellerCode — the server
    * normalizes it (case/dash tolerant), validates it read-only for

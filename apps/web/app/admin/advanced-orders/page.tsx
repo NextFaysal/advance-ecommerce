@@ -19,9 +19,13 @@ import { demoAdvancedOrdersFlag, isAdvancedOrdersEnabled } from "./flags";
 // false, and the panel says so); payment figures are the selected
 // order's real totals (order detail + refund workbench summary);
 // preorder fulfilment posts to /api/v1/admin/preorders/[id]/fulfil,
-// which creates the actual order server-side. Order MERGE has no
-// backend anywhere in the system — its panel is an honest note, not
-// a fake action.
+// which creates the actual order server-side. Wave 3D (doc 36 A12)
+// wired the remaining executions into the panels: split plans book
+// real split shipments (POST .../advanced-orders/execute-split),
+// partial payments and PENDING refunds are recorded from the
+// payment panel, exchanges execute through the returns route, and
+// order merge drives the real POST /api/v1/admin/orders/merge
+// (src/orders/merge, ADV-19) with its dry-run preflight.
 // Flag gating: `module.advanced_orders` (seeded OFF, paid add-on) —
 // while OFF this page renders the established lock panel, the same
 // pattern as automation / fraud / riders / b2b. The gate reads

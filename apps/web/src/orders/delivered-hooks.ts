@@ -26,13 +26,14 @@
  *  - Vendor commission: VendorCommissionLine @@unique([orderId,
  *    vendorId]) + the store's read-before-write make it one line per
  *    order per vendor.
- *
- * WHAT IS *NOT* HERE, honestly:
- *  - Affiliate commission (loyalty/db-store's
- *    recordAffiliateCommissionForDelivery) needs an attributed
- *    partnerId; orders carry NO affiliate attribution (the cookie
- *    window in loyalty/types.ts is a type-level contract only), so
- *    there is nothing truthful to record yet.
+ *  - Affiliate commission (wave 3B): orders now carry attribution —
+ *    Order.affiliatePartnerId, resolved at create from the ?aff=CODE
+ *    capture (src/loyalty/attribution.ts) — so
+ *    recordAffiliateCommissionForDelivery finally has a truthful
+ *    partnerId. Its entry id is derived from (orderId, partnerId)
+ *    (com_<orderId>_<partnerId>) and the section below also
+ *    read-checks for an existing commission row for the order before
+ *    writing, so a replay is a no-op, never a second row.
  */
 import { prisma } from "@advance-ecommerce/db";
 import { loadTierConfig } from "../reseller/tier-config";
@@ -127,6 +128,55 @@ async function creditReseller(order: {
   });
 }
 
+/**
+ * Affiliate commission for the order's attributed partner (wave 3B).
+ * The rate is the partner's OWN configured commissionBps on the
+ * AffiliatePartner row — never a global default and never invented:
+ * a partner with commissionBps <= 0 has configured no rate, so no
+ * commission is recorded and the skip is logged server-side. A
+ * partner suspended AFTER attribution earns nothing (the same
+ * ACTIVE-only money guard as capture time and the reseller wallet).
+ * Recorded as PENDING; it becomes PAYABLE after the return window
+ * (refreshAffiliateCommissionStatuses / payout run) and is VOIDED by
+ * the reversal hooks if the order is returned/refunded.
+ */
+async function creditAffiliate(order: {
+  id: string;
+  totalPoisha: number;
+  affiliatePartnerId: string;
+}): Promise<void> {
+  const partner = await prisma.affiliatePartner.findUnique({
+    where: { id: order.affiliatePartnerId },
+    select: { id: true, status: true, commissionBps: true },
+  });
+  if (!partner) return;
+  if (partner.status !== "ACTIVE") return;
+  if (partner.commissionBps <= 0) {
+    console.error(
+      `[delivered-hooks] affiliate: partner ${partner.id} has no configured commission rate (commissionBps=${partner.commissionBps}); no commission recorded for order ${order.id}`,
+    );
+    return;
+  }
+  // Idempotency: one commission per order. (The recorder's entry id
+  // is also derived from (orderId, partnerId) as a backstop.)
+  const existing = await prisma.affiliateCommission.findFirst({
+    where: { orderId: order.id },
+    select: { id: true },
+  });
+  if (existing) return;
+  // Dynamic import: same cycle discipline as creditLoyalty.
+  const loyalty = await import("../loyalty/db-store");
+  const nowIso = new Date().toISOString();
+  await loyalty.recordAffiliateCommissionForDelivery({
+    partnerId: partner.id,
+    orderId: order.id,
+    orderTotalPoisha: order.totalPoisha,
+    commissionBps: partner.commissionBps,
+    deliveredAt: nowIso,
+    nowIso,
+  });
+}
+
 /** One commission line per vendor whose APPROVED listing (of an ACTIVE
  *  vendor) matches an order item's variant. Flag-gated: the vendor
  *  module is a paid add-on and computeCommission asserts the flag. */
@@ -198,6 +248,7 @@ export async function runDeliveredOrderHooks(orderId: string): Promise<void> {
         customerId: true,
         totalPoisha: true,
         resellerId: true,
+        affiliatePartnerId: true,
         status: true,
         items: { select: { variantId: true, unitPricePoisha: true, quantity: true } },
       },
@@ -217,6 +268,13 @@ export async function runDeliveredOrderHooks(orderId: string): Promise<void> {
         await creditReseller({ ...orderWithItems, resellerId: row.resellerId });
       } catch (err) {
         logHookError("reseller", row.id, err);
+      }
+    }
+    if (row.affiliatePartnerId) {
+      try {
+        await creditAffiliate({ ...orderWithItems, affiliatePartnerId: row.affiliatePartnerId });
+      } catch (err) {
+        logHookError("affiliate", row.id, err);
       }
     }
     try {

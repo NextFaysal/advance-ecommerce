@@ -10,16 +10,26 @@
  *  - Sending implements the Web Push protocol directly — RFC 8291
  *    payload encryption (aes128gcm) + RFC 8292 VAPID (ES256 JWT) —
  *    with node:crypto only; the project has no web-push dependency.
- *  - VAPID keys come from env (server-side only, never shipped to the
- *    client except the PUBLIC key, which the browser needs to
- *    subscribe):
- *      WEB_PUSH_VAPID_PUBLIC_KEY   base64url uncompressed P-256 point
- *      WEB_PUSH_VAPID_PRIVATE_KEY  base64url P-256 private scalar
- *      WEB_PUSH_VAPID_SUBJECT      https: URL or mailto: (optional)
+ *  - VAPID keys resolve Settings-first / env-fallback, per field
+ *    (wave 3A, 2026-10-31 — the wave-1D Meilisearch pattern in
+ *    src/catalog/indexer.ts resolveMeilisearchConfig):
+ *      1. Admin Settings (encrypted): notification.web_push.public_key
+ *         / notification.web_push.private_key /
+ *         notification.web_push.subject — edited from
+ *         Admin > Settings > Notifications (private key write-only).
+ *      2. Runtime env fallback (server-side only, never shipped to
+ *         the client except the PUBLIC key, which the browser needs
+ *         to subscribe):
+ *           WEB_PUSH_VAPID_PUBLIC_KEY   base64url uncompressed P-256 point
+ *           WEB_PUSH_VAPID_PRIVATE_KEY  base64url P-256 private scalar
+ *           WEB_PUSH_VAPID_SUBJECT      https: URL or mailto: (optional)
+ *    resolveVapidConfig() below is THE resolver — every consumer
+ *    (sender, public config route, subscribe route, settings probe)
+ *    shares it, so no env-only private copy survives.
  *  - When the keys are absent, sending returns an honest
  *    NOT_CONFIGURED result and performs NO network call — a push is
  *    never reported as sent when it was not. Use generateVapidKeys()
- *    once (ops side) to mint a key pair for the env.
+ *    once (ops side) to mint a key pair.
  */
 import {
   createCipheriv,
@@ -30,7 +40,14 @@ import {
 } from "node:crypto";
 import { sign as cryptoSign } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
-import type { PushPayload, PushSubscriptionRecord } from "./push";
+import { getSetting } from "../lib/settings";
+import {
+  SandboxPushSender,
+  type PushPayload,
+  type PushSender,
+  type PushSendResult,
+  type PushSubscriptionRecord,
+} from "./push";
 
 /* ------------------------------------------------------------------ */
 /* VAPID configuration                                                 */
@@ -42,7 +59,12 @@ export interface VapidConfig {
   subject: string;
 }
 
-/** VAPID config from env, or null when push sending is not configured. */
+/**
+ * VAPID config from ENV ONLY (synchronous). Kept for the one caller
+ * that cannot await (none in the request path should use this) —
+ * production consumers use resolveVapidConfig() below, which layers
+ * Admin Settings on top of exactly these env values.
+ */
 export function getVapidConfig(): VapidConfig | null {
   const publicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.trim();
@@ -54,8 +76,44 @@ export function getVapidConfig(): VapidConfig | null {
   };
 }
 
-export function isPushConfigured(): boolean {
-  return getVapidConfig() !== null;
+function cleanSetting(value: string | null | undefined): string {
+  return (value ?? "").trim();
+}
+
+/**
+ * THE VAPID config resolution (see the header contract): encrypted
+ * Admin Settings first, per field, env as fallback — behaviour is
+ * identical to the old env-only code when no Settings value exists.
+ * Never throws: an unreachable settings store simply means the env
+ * values (if any) decide. Returns null when public or private key
+ * is missing from BOTH sources (the "not configured" rule).
+ */
+export async function resolveVapidConfig(): Promise<VapidConfig | null> {
+  let settingsPublic = "";
+  let settingsPrivate = "";
+  let settingsSubject = "";
+  try {
+    settingsPublic = cleanSetting(await getSetting("notification.web_push.public_key").catch(() => null));
+    settingsPrivate = cleanSetting(await getSetting("notification.web_push.private_key").catch(() => null));
+    settingsSubject = cleanSetting(await getSetting("notification.web_push.subject").catch(() => null));
+  } catch {
+    settingsPublic = "";
+    settingsPrivate = "";
+    settingsSubject = "";
+  }
+  const publicKey = settingsPublic || (process.env.WEB_PUSH_VAPID_PUBLIC_KEY ?? "").trim();
+  const privateKey = settingsPrivate || (process.env.WEB_PUSH_VAPID_PRIVATE_KEY ?? "").trim();
+  if (!publicKey || !privateKey) return null;
+  return {
+    publicKey,
+    privateKey,
+    subject: settingsSubject || (process.env.WEB_PUSH_VAPID_SUBJECT ?? "").trim() || "mailto:webpush@localhost",
+  };
+}
+
+/** True when VAPID keys resolve from Settings or env. */
+export async function isPushConfigured(): Promise<boolean> {
+  return (await resolveVapidConfig()) !== null;
 }
 
 /** Mint a fresh VAPID key pair (ops helper — run once, store in env). */
@@ -237,13 +295,13 @@ export async function sendWebPush(
   payload: PushPayload,
   options: { ttlSeconds?: number } = {},
 ): Promise<WebPushSendResult> {
-  const config = getVapidConfig();
+  const config = await resolveVapidConfig();
   if (!config) {
     return {
       ok: false,
       mode: "not-configured",
       delivered: false,
-      note: "Web push is NOT_CONFIGURED: WEB_PUSH_VAPID_PUBLIC_KEY / WEB_PUSH_VAPID_PRIVATE_KEY are not set. No push was sent.",
+      note: "Web push is NOT_CONFIGURED: no VAPID keys in Admin Settings (notification.web_push.*) or env (WEB_PUSH_VAPID_PUBLIC_KEY / WEB_PUSH_VAPID_PRIVATE_KEY). No push was sent.",
     };
   }
   let body: Buffer;
@@ -317,4 +375,45 @@ export async function sendPushToCustomer(
     }
   }
   return { attempted: subscriptions.length, delivered, removed, notConfigured };
+}
+
+/* ------------------------------------------------------------------ */
+/* PushSender interface (src/platform/push.ts) — real implementation   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The REAL sender behind the shared PushSender interface: a thin
+ * adapter over sendWebPush() above, translating its result into the
+ * interface's PushSendResult shape. Wave 3A retired the split-brain
+ * where the template/trigger module's interface had ONLY the sandbox
+ * implementation — production callers resolve through
+ * resolveDefaultPushSender() below and never import the sandbox
+ * directly.
+ */
+export class VapidPushSender implements PushSender {
+  async send(subscription: PushSubscriptionRecord, payload: PushPayload): Promise<PushSendResult> {
+    const result = await sendWebPush(subscription, payload);
+    if (result.mode === "not-configured") {
+      return { ok: false, mode: "not-configured", delivered: false, note: result.note };
+    }
+    if (result.ok) {
+      return {
+        ok: true,
+        mode: "vapid",
+        delivered: true,
+        note: `Push accepted by the subscription's push service (HTTP ${result.statusCode}).`,
+      };
+    }
+    return { ok: false, mode: "vapid", delivered: false, note: result.note };
+  }
+}
+
+/**
+ * THE default PushSender for production code: the real VAPID sender
+ * when keys resolve (Settings or env); the in-memory SandboxPushSender
+ * ONLY as the unconfigured fallback, whose results always carry
+ * delivered: false and say nothing was sent.
+ */
+export async function resolveDefaultPushSender(): Promise<PushSender> {
+  return (await resolveVapidConfig()) !== null ? new VapidPushSender() : new SandboxPushSender();
 }

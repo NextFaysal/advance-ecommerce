@@ -32,6 +32,7 @@ import {
   DEFAULT_RETRY,
   QUEUE_NAMES,
   type EmailJob,
+  type PushJob,
   type QueueName,
   type SmsJob,
   type SubscriptionJob,
@@ -307,6 +308,16 @@ export interface HandlerDeps {
    *  an empty subject/body and report a phantom success. Deployments
    *  without the dep keep the legacy sandbox fallback. */
   emailSend?: (job: EmailJob) => Promise<HandlerResult>;
+  /** Wave 3A: send path for lifecycle Web Push jobs (the web-push
+   *  queue's producer is src/platform/push-lifecycle.ts), wired by
+   *  the worker deps assembly to processPushJob there. It builds the
+   *  payload at send time and calls the REAL VAPID sender
+   *  (src/platform/push-server.ts); unconfigured VAPID / vanished
+   *  order / customer without subscriptions SKIP honestly. When this
+   *  dep is NOT wired the handler below only SKIPs — there is no
+   *  sandbox push fallback in the worker path, because a sandbox
+   *  "sent" here would be a phantom success. */
+  pushSend?: (job: PushJob) => Promise<HandlerResult>;
   /** ADV-10 (doc 22 / doc 21 G3-12): notification failure recorder.
    *  Called ONLY when a direct notification send (generic SMS path,
    *  generic email path, or the emailSend delegation above) fails on
@@ -723,6 +734,24 @@ export function createHandlers(
     });
   };
 
+  const webPush: (e: JobEnvelope<PushJob>) => Promise<HandlerResult> = (envelope) => {
+    // Wave 3A: lifecycle push jobs delegate to their own send path
+    // (payload built at send time, real VAPID sender, honest SKIP
+    // when unconfigured / no subscriptions). Without the dep wired
+    // the handler SKIPs — never a sandbox claim of delivery.
+    if (!deps.pushSend) {
+      return Promise.resolve({
+        status: "skipped" as const,
+        ref: envelope.payload.recipientRef,
+        detail: "push send path not configured in this deployment",
+      });
+    }
+    const sendPush = deps.pushSend;
+    return runIdempotent(store, envelope, envelope.payload.recipientRef, async () =>
+      sendPush(envelope.payload),
+    );
+  };
+
   const courierSync: (e: JobEnvelope<CourierSyncJob>) => Promise<HandlerResult> = (
     envelope,
   ) =>
@@ -975,6 +1004,7 @@ export function createHandlers(
     [QUEUE_NAMES.webhookSweep]: webhookSweep as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.sms]: sms as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.email]: email as (e: JobEnvelope<never>) => Promise<HandlerResult>,
+    [QUEUE_NAMES.webPush]: webPush as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.courierSync]: courierSync as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.webhook]: webhook as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.report]: report as (e: JobEnvelope<never>) => Promise<HandlerResult>,

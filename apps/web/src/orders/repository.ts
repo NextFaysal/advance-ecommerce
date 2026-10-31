@@ -803,6 +803,13 @@ export interface CreateOrderRecordInput {
    *  resellers only) and pass the id here, so attribution is recorded
    *  at create instead of patched later. */
   resellerId?: string;
+  /** Affiliate attribution stored on Order.affiliatePartnerId
+   *  (wave 3B): the public checkout route resolves the submitted
+   *  ?aff= code via resolveAffiliateAttribution (ACTIVE partners
+   *  only) and passes the id here, so attribution is recorded at
+   *  create instead of patched later — the delivered-order hook
+   *  reads it to record the partner's commission. */
+  affiliatePartnerId?: string;
   /** Advance requirement (wave 21, doc 17 batch O3): the winning
    *  amount from the caller's MAX computation over the rules
    *  threshold, the fraud band, prepaid-full-total, preorder deposits
@@ -1134,6 +1141,7 @@ export async function createOrderRecord(
               giftMessage: input.giftMessage ?? null,
               source: input.source ?? "website",
               resellerId: input.resellerId ?? null,
+              affiliatePartnerId: input.affiliatePartnerId ?? null,
               idempotencyKey: input.idempotencyKey,
               items: {
                 create: input.items.map((i) => ({
@@ -1178,6 +1186,7 @@ export async function createOrderRecord(
               giftMessage: input.giftMessage ?? null,
               source: input.source ?? "website",
               resellerId: input.resellerId ?? null,
+              affiliatePartnerId: input.affiliatePartnerId ?? null,
               idempotencyKey: input.idempotencyKey,
               items: {
                 create: input.items.map((i) => ({
@@ -1426,6 +1435,97 @@ export type ApplyTransitionResult =
   | { kind: "invalid"; error: string }
   | { kind: "blocked"; code: AdvanceBlockCode | "APPROVAL_REQUIRED" | "RX_NOT_APPROVED" | "PICKUP_OTP_INVALID"; error: string };
 
+/**
+ * Lifecycle email seam — SHARED by both transition funnels
+ * (applyOrderTransition below and saveOrder, the bulk-actions path),
+ * so a bulk status move queues exactly the same customer email as a
+ * single-order move, under exactly the same idempotencyKey.
+ *
+ * A committed transition INTO SHIPPED / DELIVERED / CANCELLED queues
+ * the matching customer email (order_shipped / order_delivered /
+ * order_cancelled) on the email-send queue. The worker resolves the
+ * recipient from the order's customer and SKIPs honestly when the
+ * customer has no email address, so the enqueue here is
+ * unconditional. Fire-and-forget: the floating promise is fully
+ * self-caught, so a queue failure can never fail or roll back the
+ * committed transition — failures only log (order id + template key,
+ * nothing sensitive). The idempotencyKey doubles as the BullMQ
+ * jobId, so repeat transitions and producer retries re-enqueue the
+ * SAME job instead of a duplicate — a customer can never be emailed
+ * twice for one transition into a status.
+ */
+function enqueueLifecycleStatusEmail(orderId: string, to: OrderStatus): void {
+  if (to !== "SHIPPED" && to !== "DELIVERED" && to !== "CANCELLED") return;
+  const templateKey = `order_${to.toLowerCase()}`;
+  void (async () => {
+    try {
+      const emailSend = await import("../email/send");
+      const outcome = await emailSend.enqueueEmailJob(
+        {
+          orderId,
+          templateKey,
+          recipientRef: orderId,
+          idempotencyKey: `order-${templateKey}-${orderId}`,
+        },
+        "order-lifecycle-email",
+      );
+      if (outcome.email === "not_queued") {
+        console.error(
+          `lifecycle email not queued (order ${orderId}, template ${templateKey}): ${outcome.reason}`,
+        );
+      }
+    } catch (error) {
+      console.error(
+        `lifecycle email enqueue failed (order ${orderId}, template ${templateKey}):`,
+        error instanceof Error ? error.name : "unknown-error",
+      );
+    }
+  })();
+}
+
+/**
+ * Lifecycle Web Push seam (wave 3A) — the push twin of the email
+ * seam above, called from the same ok-exit in applyOrderTransition
+ * for the SAME status set (SHIPPED / DELIVERED / CANCELLED).
+ *
+ * A committed transition queues a push job
+ * (src/platform/push-lifecycle.ts) for the ORDER'S CUSTOMER; the
+ * worker builds the Bangla-first payload at send time and delivers
+ * it to the customer's stored browser subscriptions via the real
+ * VAPID sender (src/platform/push-server.ts). Fire-and-forget with
+ * the identical discipline as the email seam: the floating promise
+ * is fully self-caught, so a queue failure can never fail or roll
+ * back the committed transition — failures only log (order id +
+ * status, nothing sensitive). The job's idempotencyKey
+ * (`push-<template>-<orderId>`) doubles as the BullMQ jobId, so a
+ * customer can never be pushed twice for one transition into a
+ * status. Unconfigured VAPID / a customer with no subscriptions are
+ * honest SKIPs at send time, never fake sends.
+ */
+function enqueueLifecycleStatusPush(orderId: string, customerId: string, to: OrderStatus): void {
+  if (to !== "SHIPPED" && to !== "DELIVERED" && to !== "CANCELLED") return;
+  void (async () => {
+    try {
+      const pushLifecycle = await import("../platform/push-lifecycle");
+      const outcome = await pushLifecycle.enqueueOrderStatusPush({
+        orderId,
+        customerId,
+        status: to,
+      });
+      if (outcome.push === "not_queued") {
+        console.error(
+          `lifecycle push not queued (order ${orderId}, status ${to}): ${outcome.reason}`,
+        );
+      }
+    } catch (error) {
+      console.error(
+        `lifecycle push enqueue failed (order ${orderId}, status ${to}):`,
+        error instanceof Error ? error.name : "unknown-error",
+      );
+    }
+  })();
+}
+
 export interface ApplyTransitionOptions {
   /**
    * Advance-gate override (wave 21, doc 17 batch O3): honoured ONLY
@@ -1624,47 +1724,15 @@ export async function applyOrderTransition(
   await emitAutomationEvent("order.status_changed", row.id, { dedupeSuffix: to });
   // Webhooks (ADV-26): same emit seam. Never throws.
   await dispatchWebhookEvent("order.status_changed", row.id);
-  // Lifecycle email (notifications wave): a committed transition INTO
-  // SHIPPED / DELIVERED / CANCELLED queues the matching customer email
-  // (order_shipped / order_delivered / order_cancelled) on the
-  // email-send queue. The worker resolves the recipient from the
-  // order's customer and SKIPs honestly when the customer has no email
-  // address, so the enqueue here is unconditional. Fire-and-forget:
-  // the floating promise is fully self-caught, so a queue failure can
-  // never fail or roll back the committed transition — failures only
-  // log (order id + template key, nothing sensitive). The
-  // idempotencyKey doubles as the BullMQ jobId, so repeat transitions
-  // and producer retries re-enqueue the SAME job instead of a
-  // duplicate — a customer can never be emailed twice for one
-  // transition into a status.
-  if (to === "SHIPPED" || to === "DELIVERED" || to === "CANCELLED") {
-    const templateKey = `order_${to.toLowerCase()}`;
-    const orderId = row.id;
-    void (async () => {
-      try {
-        const emailSend = await import("../email/send");
-        const outcome = await emailSend.enqueueEmailJob(
-          {
-            orderId,
-            templateKey,
-            recipientRef: orderId,
-            idempotencyKey: `order-${templateKey}-${orderId}`,
-          },
-          "order-lifecycle-email",
-        );
-        if (outcome.email === "not_queued") {
-          console.error(
-            `lifecycle email not queued (order ${orderId}, template ${templateKey}): ${outcome.reason}`,
-          );
-        }
-      } catch (error) {
-        console.error(
-          `lifecycle email enqueue failed (order ${orderId}, template ${templateKey}):`,
-          error instanceof Error ? error.name : "unknown-error",
-        );
-      }
-    })();
-  }
+  // Lifecycle email (notifications wave): shared seam above — the
+  // bulk-actions path (saveOrder) calls the same helper, so both
+  // funnels queue the same email under the same idempotencyKey.
+  enqueueLifecycleStatusEmail(row.id, to);
+  // Lifecycle Web Push (wave 3A): push twin of the email seam above,
+  // same ok-exit, same status set — queues a push for the order's
+  // customer (worker delivers via the real VAPID sender; honest
+  // SKIP when unconfigured or the customer has no subscriptions).
+  enqueueLifecycleStatusPush(row.id, row.customerId, to);
   return { kind: "ok", order: result.order, from: order.status };
 }
 
@@ -1674,7 +1742,12 @@ export async function applyOrderTransition(
  * any history entries appended beyond what the DB already holds, and
  * tag additions/removals. Callers obtain the mutated order from the
  * state machine (transitionOrder) or from a booking/tag mutation —
- * this function never decides a status itself.
+ * this function never decides a status itself. When the save moves
+ * the stored status, it also runs the same post-transition seams as
+ * applyOrderTransition (delivered fan-out, cancel release, reversal,
+ * stage reconcile, pickup-OTP issue, automation + webhook
+ * order.status_changed, lifecycle email) — each guarded on the
+ * stored status actually changing, so non-status saves fire none.
  */
 export async function saveOrder(order: Order): Promise<void> {
   const row = await prisma.order.findUnique({
@@ -1760,6 +1833,36 @@ export async function saveOrder(order: Order): Promise<void> {
     const { reconcileOrderStageAfterTransition } = await import("./stages");
     await reconcileOrderStageAfterTransition(order.id, order.status);
   }
+  // Doc 36 A11 (wave 3C): the remaining single-funnel seams, on the
+  // same "this save actually moved the stored status" guard — a
+  // courier-booking or tag save (status unchanged) fires none of
+  // these, and a per-order FAILED bulk transition never reaches
+  // save() at all, so no side effect can fire for a failed move.
+  // Together with the delivered / cancel / reversal / stage blocks
+  // above, a bulk status move now produces the same post-transition
+  // effects as applyOrderTransition: pickup-OTP issue on CONFIRMED,
+  // the automation order.status_changed event, the webhook dispatch,
+  // and the lifecycle email (shared helper, same idempotencyKey —
+  // a bulk retry or a later single-path transition into the same
+  // status re-enqueues the SAME BullMQ job, never a duplicate).
+  // The SSE order feed needs no seam here: transitionOrder already
+  // published it on its success branch, which the bulk executor
+  // also goes through.
+  if (row.status !== order.status) {
+    if (order.status === "CONFIRMED") {
+      const { ensurePickupOtpForConfirmedOrder } = await import("./pickup-otp");
+      await ensurePickupOtpForConfirmedOrder(order.id);
+    }
+    await emitAutomationEvent("order.status_changed", order.id, { dedupeSuffix: order.status });
+    await dispatchWebhookEvent("order.status_changed", order.id);
+    enqueueLifecycleStatusEmail(order.id, order.status);
+    // Wave 3A parity (added by parent after both waves landed): the
+    // bulk path enqueues the same order-status web push as
+    // applyOrderTransition — same helper, same idempotencyKey. The
+    // in-memory order shape allows a missing customerId; a push needs
+    // a customer, so it is skipped when there is none.
+    if (order.customerId) enqueueLifecycleStatusPush(order.id, order.customerId, order.status);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1779,7 +1882,12 @@ export type OrderPaymentSource =
   | "exchange_credit"
   // Doc 17 O9-1: the already-paid preorder deposit recorded as a
   // credit Payment on the fulfilment order (src/orders/convert.ts).
-  | "preorder_deposit";
+  | "preorder_deposit"
+  // Wave 3D (doc 36 A12): a partial payment staff recorded directly
+  // against the order from the Advanced Orders panel — the Payment
+  // row is persisted first by src/advanced-orders/record-payment.ts,
+  // then this funnel recomputes the status from rows as always.
+  | "staff_recorded";
 
 export interface MarkOrderPaymentInput {
   /**

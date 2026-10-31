@@ -14,6 +14,8 @@ import {
 } from "./sms-settings-card";
 import { getEmailTransportStatus, type EmailTransportStatus } from "@/email/config";
 import { EmailSettingsCard, type EmailSettingsInitial } from "./email-settings-card";
+import { PushSettingsCard, type PushSettingsInitial } from "./push-settings-card";
+import { resolveVapidConfig } from "@/platform/push-server";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS } from "../strings-b";
@@ -72,6 +74,32 @@ export default async function NotificationsSettingsPage() {
       initial.providers[provider] = { enabled: false, present: {}, senderId: "" };
     }
   }
+  // Web Push editor initial state (wave 3A): the Settings-stored
+  // public key + subject are plain config and shown; the private key
+  // is a SECRET — only a presence boolean (Settings OR env) reaches
+  // the page props, never the value. `configured` is the resolver's
+  // own verdict (resolveVapidConfig: Settings-first, env fallback).
+  const pushInitial: PushSettingsInitial = {
+    publicKey: "",
+    privateKeyPresent: false,
+    publicKeyPresent: false,
+    subject: "",
+    configured: false,
+  };
+  try {
+    pushInitial.publicKey = (await getSetting("notification.web_push.public_key")) ?? "";
+    pushInitial.subject = (await getSetting("notification.web_push.subject")) ?? "";
+    const settingsPrivate = (await getSetting("notification.web_push.private_key")) ?? "";
+    pushInitial.privateKeyPresent =
+      settingsPrivate.trim() !== "" || (process.env.WEB_PUSH_VAPID_PRIVATE_KEY ?? "").trim() !== "";
+    pushInitial.publicKeyPresent =
+      pushInitial.publicKey.trim() !== "" || (process.env.WEB_PUSH_VAPID_PUBLIC_KEY ?? "").trim() !== "";
+    pushInitial.configured = (await resolveVapidConfig()) !== null;
+  } catch {
+    // Keep the not-configured defaults; saves will surface any
+    // settings API failure with its real message.
+  }
+
   const emailStatus: EmailTransportStatus = await getEmailTransportStatus().catch(
     () => ({
       provider: "resend",
@@ -148,6 +176,8 @@ export default async function NotificationsSettingsPage() {
       </div>
 
       <EmailSettingsCard initial={emailInitial} dbReady={dbReady} />
+
+      <PushSettingsCard initial={pushInitial} dbReady={dbReady} />
     </main>
   );
 }

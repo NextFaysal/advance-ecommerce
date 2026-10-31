@@ -508,6 +508,16 @@ export const workerDeps: WorkerRuntimeDeps = {
       },
     });
   },
+  // Wave 3A: lifecycle Web Push jobs (web-push queue) delegate here.
+  // The send path builds the payload at send time and calls the real
+  // VAPID sender (Settings notification.web_push.* / env fallback);
+  // unconfigured VAPID / no subscriptions SKIP honestly. Lazy import
+  // for the same reason as emailSend above: src/platform/push-server
+  // pulls in Prisma at module top level.
+  pushSend: async (job) => {
+    const pushLifecycle = await import("../platform/push-lifecycle");
+    return pushLifecycle.processPushJob(job);
+  },
   courierProvider: resolveCourierProvider,
   bulkActionsRunner: async (job) => {
     // ADV-10: the registry is Redis-backed — getBulkJobAsync reads

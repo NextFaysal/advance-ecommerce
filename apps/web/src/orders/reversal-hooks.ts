@@ -46,6 +46,12 @@
  *    "any REVERSAL row for this order" is a sound section marker.
  *  - Vendor: a VendorRefund chargeback whose reason carries
  *    VENDOR_REVERSAL_REASON_PREFIX, one per commission line.
+ *  - Affiliate: the order's AffiliateCommission rows in PENDING /
+ *    PAYABLE flip to VOID (the status the affiliate status engine in
+ *    loyalty/affiliate.ts assigns a returned/refunded order anyway);
+ *    a replay finds no flippable row. PAID rows are never touched —
+ *    money already paid out is a staff recovery decision, not a
+ *    silent clawback.
  *  - Coupon: deleting an absent row is naturally a no-op.
  *
  * NEVER-THROW RULE (same contract as delivered-hooks): a reversal
@@ -305,6 +311,32 @@ async function reverseVendors(orderId: string): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Affiliate commission                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * VOID the order's affiliate commission (wave 3B): the delivered hook
+ * recorded it as PENDING (PAYABLE once the return window passed) on
+ * an AffiliateCommission row keyed by orderId. Flipping PENDING /
+ * PAYABLE rows to VOID removes the amount from every payout summary
+ * (loyalty/db-store's summarizeAffiliatePayout counts by status), so
+ * a returned/refunded order can never be paid out. PAID rows are
+ * deliberately left alone — see the header. Exactly-once: VOID is
+ * terminal here, so a replay finds nothing to flip.
+ */
+async function reverseAffiliate(orderId: string): Promise<void> {
+  // Dynamic import: same cycle discipline as the loyalty section.
+  const loyalty = await import("../loyalty/db-store");
+  const rows = await prisma.affiliateCommission.findMany({
+    where: { orderId, status: { in: ["PENDING", "PAYABLE"] } },
+    select: { id: true },
+  });
+  for (const row of rows) {
+    await loyalty.loyaltyStore.setCommissionStatus(row.id, "VOID");
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Entry point                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -349,6 +381,11 @@ export async function runReversalHooks(orderId: string): Promise<void> {
       await reverseVendors(row.id);
     } catch (err) {
       logReversalError("vendors", row.id, err);
+    }
+    try {
+      await reverseAffiliate(row.id);
+    } catch (err) {
+      logReversalError("affiliate", row.id, err);
     }
     if (row.status === "REFUNDED") {
       try {

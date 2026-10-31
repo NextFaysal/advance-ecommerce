@@ -100,6 +100,11 @@ const QUEUE_PRESENTATION: Record<QueueName, QueuePresentation> = {
     purposeBn: "আটকে থাকা ওয়েবহুক ডেলিভারি পুনরায় পাঠানো",
     purposeEn: "Re-enqueue stale FAILED webhook deliveries whose retry time has passed (sweep; DEAD rows are never resurrected; awaits the worker scheduler)",
   },
+  [QUEUE_NAMES.webPush]: {
+    handlerName: "webPush (src/platform/push-lifecycle.ts)",
+    purposeBn: "ওয়েব পুশ নোটিফিকেশন — অর্ডার পাঠানো / ডেলিভারি / বাতিল হলে গ্রাহকের ব্রাউজারে পুশ",
+    purposeEn: "Web Push order-lifecycle notifications (shipped / delivered / cancelled) via the real VAPID sender; skips honestly when VAPID is unconfigured or the customer has no subscriptions",
+  },
   [QUEUE_NAMES.bulkActions]: {
     // createHandlers() in src/jobs/handlers.ts DOES have a bulkActions
     // entry: it runs the job through the injected bulkActionsRunner,

@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       data: {
         endpoint: saved.endpoint,
         customerId: saved.customerId ?? null,
-        pushConfigured: isPushConfigured(),
+        pushConfigured: await isPushConfigured(),
       },
       meta: { persistence: "database" },
     },

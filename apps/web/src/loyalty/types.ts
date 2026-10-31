@@ -25,7 +25,9 @@ export interface LoyaltyConfig {
   refereeRewardPoints: number;
   /** Affiliate default commission on attributed delivered orders (bps). */
   affiliateDefaultCommissionBps: number;
-  /** Affiliate attribution cookie window (days) — type-level contract only. */
+  /** Affiliate attribution window (days) — realised since wave 3B by
+   *  src/loyalty/attribution.ts (?aff=CODE capture -> localStorage ->
+   *  Order.affiliatePartnerId). */
   affiliateCookieWindowDays: number;
   /** Days after delivery before affiliate commission becomes payable
    *  (fraud guard: covers the return window). */

@@ -89,6 +89,19 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // (sms.<provider>.api_key / api_token / token / sid / sender_id /
   // enabled) — see sms-resolver.ts for the required-field table.
   "sms.fallback_provider": { category: "sms", value: "", isPublic: false },
+  // Web Push VAPID keys (Wave 3A — src/platform/push-server.ts
+  // resolveVapidConfig). Settings-first, env fallback
+  // (WEB_PUSH_VAPID_PUBLIC_KEY / PRIVATE_KEY / SUBJECT), per field —
+  // the wave-1D Meilisearch pattern. private_key is a secret by the
+  // suffix rule in isSecretSettingKey() ("private_key" is a listed
+  // suffix) and is stored encrypted; the public key is NOT a secret
+  // (it is served to every browser by /api/v1/public/push/config) and
+  // subject is plain config. ALL default empty = NOT configured:
+  // lifecycle pushes resolve to the honest NOT_CONFIGURED skip and
+  // the subscribe UI says so — nothing is ever reported sent.
+  "notification.web_push.public_key": { category: "notification", value: "", isPublic: false },
+  "notification.web_push.private_key": { category: "notification", value: "", isPublic: false },
+  "notification.web_push.subject": { category: "notification", value: "", isPublic: false },
   // Meta / F-commerce channel credentials (ADV-6 — src/inbox/meta-channels.ts).
   // The category enum has no "meta" member, so these ride "general"
   // (settingCategoryForKey's fallback for unlisted prefixes, exactly

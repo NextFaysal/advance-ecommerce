@@ -190,8 +190,14 @@ export default async function AdminSettingsPage() {
     // would report "not set" for a working Settings-configured search.
     const meiliSetting = await getSetting("general.meilisearch.host").catch(() => null);
     const meili = envPresent("MEILISEARCH_HOST") || (meiliSetting !== null && meiliSetting.trim() !== "");
+    // Web Push resolves Settings-first since wave 3A (push-server's
+    // resolveVapidConfig reads notification.web_push.* before the env
+    // fallback), so the probe counts a Settings key pair too — the
+    // same reasoning as the Meilisearch probe above.
+    const pushSetting = await getSetting("notification.web_push.private_key").catch(() => null);
     const push =
-      envPresent("WEB_PUSH_VAPID_PUBLIC_KEY") && envPresent("WEB_PUSH_VAPID_PRIVATE_KEY");
+      (envPresent("WEB_PUSH_VAPID_PUBLIC_KEY") && envPresent("WEB_PUSH_VAPID_PRIVATE_KEY")) ||
+      (pushSetting !== null && pushSetting.trim() !== "");
     const storageConfigured = storage.configured.length > 0;
     return {
       tone: storageConfigured ? "success" : "warning",

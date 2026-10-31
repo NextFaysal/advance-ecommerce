@@ -48,6 +48,7 @@ import type { Cart } from "../../../src/cart/types";
 import { cartSubtotalPoisha } from "../../../src/cart/types";
 import { clearGuestCart, loadGuestCart } from "../../../src/cart/persistence";
 import { readStoredResellerRef } from "../../../src/reseller/attribution";
+import { readStoredAffiliateCode } from "../../../src/loyalty/attribution";
 import { findStockProblems } from "../../../src/checkout/stock";
 import { computePricing, formatBdt } from "../../../src/checkout/pricing";
 import { lineTotalPoisha } from "../../../src/lib/quantity";
@@ -1150,6 +1151,13 @@ export default function CheckoutPage() {
       // is NOT cleared after ordering — repeat orders inside the
       // window attribute to the same reseller.
       resellerCode: readStoredResellerRef() ?? undefined,
+      // Affiliate attribution (wave 3B): the ?aff= code the storefront
+      // shell captured into localStorage, while inside its 30-day
+      // window. The server resolves it (ACTIVE partners only); an
+      // expired/absent code simply omits the field. Like the reseller
+      // ref it is NOT cleared after ordering — repeat orders inside
+      // the window attribute to the same partner.
+      affiliateCode: readStoredAffiliateCode() ?? undefined,
       // Abandoned-checkout session key (wave 22): the server stamps
       // this session's capture RECOVERED when the order commits.
       checkoutSessionKey,

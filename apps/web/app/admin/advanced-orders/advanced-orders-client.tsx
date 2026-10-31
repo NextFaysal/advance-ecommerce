@@ -32,19 +32,29 @@ import { ADVANCED_ORDERS_STRINGS, type AdvancedOrdersStrings } from "./strings";
  *  - Split planner: the selected REAL order's lines + REAL
  *    per-warehouse availability (GET /api/v1/admin/inventory) POSTed
  *    to /api/v1/admin/advanced-orders — a pure preview endpoint that
- *    answers persisted:false; the panel says so. Real shipments are
- *    created from the order workspace, not here.
+ *    answers persisted:false; the panel says so. The preview can be
+ *    EXECUTED from here (wave 3D): POST .../advanced-orders/
+ *    execute-split books one real split Shipment per group through
+ *    the shipments seam (persisted:true; re-executing the same plan
+ *    reports already_booked instead of duplicating).
  *  - Payment panel: the selected order's REAL totals — order detail
  *    (GET /api/v1/admin/orders/[id]) + the refund workbench summary
  *    (GET .../refunds) — read through the same derivePaymentStatus /
- *    duePoisha functions. Recording money stays where the real
- *    endpoints live (order workspace refunds, Payments > manual Trx);
- *    this panel deliberately has no pay/refund buttons.
- *  - Exchange calculator: computeExchange over a real order line's
- *    snapshot price vs a real catalog variant. Actual exchanges are
- *    executed from the order's returns panel; this is the arithmetic.
- *  - Order merge: NO backend exists anywhere (doc 21 §4) — the old
- *    demo panel is replaced by an honest note. Nothing fake-persists.
+ *    duePoisha functions. Recording money now lives here too (wave
+ *    3D): POST .../advanced-orders/record-payment persists a real
+ *    Payment row (gate payments.verify_manual) and refunds are
+ *    recorded through the workbench route as PENDING (gate
+ *    payments.refund). Manual Trx verification stays on Payments.
+ *  - Exchange: computeExchange over a real order line's snapshot
+ *    price vs a real catalog variant (the arithmetic), PLUS real
+ *    execution (wave 3D): when one of the order's returns is
+ *    APPROVED/RECEIVED the panel POSTs the chosen replacement to
+ *    /api/v1/admin/returns/[id]/exchange (gate returns.manage).
+ *  - Order merge: REAL (wave 3D) — the panel drives the same
+ *    POST /api/v1/admin/orders/merge the orders page uses: dry-run
+ *    preflight verdicts first, then the commit (gate orders.edit).
+ *    The old "no backend exists" note was stale; the merge backend
+ *    (src/orders/merge, ADV-19) predates this wiring.
  *  - Pre-order fulfilment: POST /api/v1/admin/preorders/[id]/fulfil
  *    creates the actual order server-side (deposit credited). The old
  *    client-state "১টি সরবরাহ" partial button is gone — partial
@@ -139,7 +149,7 @@ function PanelMessage({ ok, text }: { ok: boolean; text: string }) {
   );
 }
 
-function useOrderDetail(orderId: string | null) {
+function useOrderDetail(orderId: string | null, refreshNonce = 0) {
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -160,7 +170,7 @@ function useOrderDetail(orderId: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [orderId]);
+  }, [orderId, refreshNonce]);
   return { detail, error };
 }
 
@@ -189,6 +199,14 @@ function OrderPicker({
 
 // ---- Split planner ---------------------------------------------------------
 
+interface SplitExecOutcome {
+  key: string;
+  warehouseId: string;
+  status: "created" | "already_booked" | "failed";
+  trackingId?: string | null;
+  error?: string;
+}
+
 function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: InventoryRow[] }) {
   const t = useStrings();
   const [orderId, setOrderId] = useState("");
@@ -197,6 +215,9 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
   const [result, setResult] = useState<AllocationResult | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [execOutcomes, setExecOutcomes] = useState<SplitExecOutcome[] | null>(null);
+  const [execError, setExecError] = useState<string | null>(null);
 
   // Real per-warehouse availability from the inventory ledger rows.
   // No warehouse-name source exists in any API (the inventory page
@@ -245,8 +266,48 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
 
   useEffect(() => {
     setResult(null);
+    setExecOutcomes(null);
+    setExecError(null);
     if (detail && warehouses.length > 0) void runPlan();
   }, [detail, warehouses, runPlan]);
+
+  // Wave 3D: execute the preview — one persisted split Shipment per
+  // allocation group via POST /api/v1/admin/advanced-orders/
+  // execute-split (gate: shipments.book, enforced server-side).
+  // Re-executing the same plan is safe: groups already booked come
+  // back as already_booked, never as duplicates.
+  const executePlan = useCallback(async () => {
+    if (!result || !selectedId || executing) return;
+    setExecuting(true);
+    setExecError(null);
+    try {
+      const res = await fetch("/api/v1/admin/advanced-orders/execute-split", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: selectedId,
+          groups: result.shipments.map((s) => ({
+            key: s.shipmentKey,
+            warehouseId: s.warehouseId,
+            warehouseName: s.warehouseName,
+            lines: s.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+          })),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { data?: { results: SplitExecOutcome[] }; error?: { message?: string } }
+        | null;
+      if (!res.ok || !body?.data) {
+        throw new Error(body?.error?.message ?? `${t.splitExecFailed} (${res.status})`);
+      }
+      setExecOutcomes(body.data.results);
+    } catch (e) {
+      setExecError(e instanceof Error ? e.message : t.splitExecFailed);
+      setExecOutcomes(null);
+    } finally {
+      setExecuting(false);
+    }
+  }, [result, selectedId, executing, t]);
 
   return (
     <Card className="p-5">
@@ -306,6 +367,33 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
               ) : (
                 <p className="mt-4 text-sm text-success-solid">{t.allAllocated}</p>
               )}
+              <div className="mt-4">
+                <Button type="button" disabled={executing} onClick={() => void executePlan()}>
+                  {executing ? t.executingSplit : t.executeSplit}
+                </Button>
+              </div>
+              {execError ? <PanelMessage ok={false} text={execError} /> : null}
+              {execOutcomes ? (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {execOutcomes.map((o) => (
+                    <li key={o.key} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{o.key}</span>
+                      {o.status === "created" ? (
+                        <Badge tone="success">
+                          {t.splitExecCreated}{o.trackingId ? ` — ${o.trackingId}` : ""}
+                        </Badge>
+                      ) : o.status === "already_booked" ? (
+                        <Badge tone="info">{t.splitExecAlready}</Badge>
+                      ) : (
+                        <Badge tone="danger">{t.splitExecFailed}</Badge>
+                      )}
+                      {o.status === "failed" && o.error ? (
+                        <span className="text-danger">{o.error}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </>
           ) : null}
         </>
@@ -314,15 +402,33 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
   );
 }
 
-// ---- Partial payment state (read-only, real figures) ------------------------
+// ---- Partial payment state + record payment / refund (wave 3D) --------------
+
+const RECORD_METHODS = ["BKASH", "NAGAD", "ROCKET", "UPAY", "MANUAL_MOBILE_BANKING", "COD"] as const;
+const REFUND_METHODS = ["bkash", "nagad", "bank", "cash", "gateway", "other"] as const;
 
 function PaymentPanel({ orders }: { orders: OrderRow[] }) {
   const t = useStrings();
   const [orderId, setOrderId] = useState("");
   const selectedId = orderId || orders[0]?.id || null;
-  const { detail, error: detailError } = useOrderDetail(selectedId);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const { detail, error: detailError } = useOrderDetail(selectedId, refreshNonce);
   const [summary, setSummary] = useState<{ grossPaidPoisha: number; refundedPoisha: number } | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
+  // Record-payment form (amount entered in TAKA, sent as poisha).
+  const [payTaka, setPayTaka] = useState("");
+  const [payMethod, setPayMethod] = useState<(typeof RECORD_METHODS)[number]>("BKASH");
+  const [payReference, setPayReference] = useState("");
+  const [paySender, setPaySender] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
+  const [payMessage, setPayMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Record-refund form (goes through the refund workbench as PENDING).
+  const [refundTaka, setRefundTaka] = useState("");
+  const [refundMethod, setRefundMethod] = useState<(typeof REFUND_METHODS)[number]>("bkash");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundReference, setRefundReference] = useState("");
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundMessage, setRefundMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -344,7 +450,99 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [selectedId, refreshNonce]);
+
+  const recordPayment = async () => {
+    if (!selectedId || payBusy) return;
+    const amountPoisha = Math.round(Number(payTaka) * 100);
+    if (!Number.isFinite(amountPoisha) || amountPoisha <= 0) {
+      setPayMessage({ ok: false, text: t.paymentRecordFailed });
+      return;
+    }
+    setPayBusy(true);
+    setPayMessage(null);
+    try {
+      const res = await fetch("/api/v1/admin/advanced-orders/record-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: selectedId,
+          amountPoisha,
+          method: payMethod,
+          reference: payReference.trim() || null,
+          senderNumber: paySender.trim() || null,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { data?: { paymentStatus?: string }; error?: { message?: string } }
+        | null;
+      if (!res.ok || !body?.data) {
+        throw new Error(body?.error?.message ?? `${t.paymentRecordFailed} (${res.status})`);
+      }
+      setPayMessage({ ok: true, text: `${t.paymentRecorded} — ${formatPoisha(amountPoisha)} (${body.data.paymentStatus ?? ""})` });
+      setPayTaka("");
+      setPayReference("");
+      setPaySender("");
+      setRefreshNonce((n) => n + 1);
+    } catch (e) {
+      setPayMessage({ ok: false, text: e instanceof Error ? e.message : t.paymentRecordFailed });
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  const recordRefund = async () => {
+    if (!selectedId || refundBusy) return;
+    const taka = Number(refundTaka);
+    if (!Number.isFinite(taka) || taka <= 0 || refundReason.trim() === "") {
+      setRefundMessage({ ok: false, text: t.refundRecordFailed });
+      return;
+    }
+    setRefundBusy(true);
+    setRefundMessage(null);
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${selectedId}/refunds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountTaka: taka,
+          method: refundMethod,
+          reason: refundReason.trim(),
+          reference: refundReference.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { data?: unknown; error?: { message?: string } }
+        | null;
+      if (!res.ok || !body?.data) {
+        throw new Error(body?.error?.message ?? `${t.refundRecordFailed} (${res.status})`);
+      }
+      setRefundMessage({ ok: true, text: t.refundRecorded });
+      setRefundTaka("");
+      setRefundReason("");
+      setRefundReference("");
+      setRefreshNonce((n) => n + 1);
+    } catch (e) {
+      setRefundMessage({ ok: false, text: e instanceof Error ? e.message : t.refundRecordFailed });
+    } finally {
+      setRefundBusy(false);
+    }
+  };
+
+  const methodLabel = (m: (typeof RECORD_METHODS)[number]): string =>
+    m === "BKASH" ? t.methodBkash
+    : m === "NAGAD" ? t.methodNagad
+    : m === "ROCKET" ? t.methodRocket
+    : m === "UPAY" ? t.methodUpay
+    : m === "MANUAL_MOBILE_BANKING" ? t.methodManualMobile
+    : t.methodCod;
+  const refundMethodLabel = (m: (typeof REFUND_METHODS)[number]): string =>
+    m === "bkash" ? t.methodBkash
+    : m === "nagad" ? t.methodNagad
+    : m === "bank" ? t.refundMethodBank
+    : m === "cash" ? t.refundMethodCash
+    : m === "gateway" ? t.refundMethodGateway
+    : t.refundMethodOther;
 
   const state: PartialPaymentState | null = detail
     ? {
@@ -396,6 +594,50 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
                   </Link>
                 </p>
               ) : null}
+              <div className="mt-5 border-t border-border/60 pt-4">
+                <h3 className="text-sm font-semibold text-text-main">{t.recordPaymentTitle}</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Input label={t.amountTaka} name="pay-amount-taka" type="number" min="0" step="0.01" value={payTaka} onChange={(e) => setPayTaka(e.target.value)} />
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-text-muted">{t.methodLabel}</span>
+                    <select className={selectClass} value={payMethod} onChange={(e) => setPayMethod(e.target.value as (typeof RECORD_METHODS)[number])}>
+                      {RECORD_METHODS.map((m) => (
+                        <option key={m} value={m}>{methodLabel(m)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <Input label={t.referenceLabel} name="pay-reference" type="text" value={payReference} onChange={(e) => setPayReference(e.target.value)} />
+                  <Input label={t.senderLabel} name="pay-sender" type="text" value={paySender} onChange={(e) => setPaySender(e.target.value)} />
+                </div>
+                <div className="mt-3">
+                  <Button type="button" disabled={payBusy} onClick={() => void recordPayment()}>
+                    {payBusy ? t.recordingPayment : t.recordPaymentBtn}
+                  </Button>
+                </div>
+                {payMessage ? <PanelMessage ok={payMessage.ok} text={payMessage.text} /> : null}
+              </div>
+              <div className="mt-5 border-t border-border/60 pt-4">
+                <h3 className="text-sm font-semibold text-text-main">{t.refundTitle}</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Input label={t.amountTaka} name="refund-amount-taka" type="number" min="0" step="0.01" value={refundTaka} onChange={(e) => setRefundTaka(e.target.value)} />
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-text-muted">{t.methodLabel}</span>
+                    <select className={selectClass} value={refundMethod} onChange={(e) => setRefundMethod(e.target.value as (typeof REFUND_METHODS)[number])}>
+                      {REFUND_METHODS.map((m) => (
+                        <option key={m} value={m}>{refundMethodLabel(m)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <Input label={t.refundReasonLabel} name="refund-reason" type="text" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
+                  <Input label={t.refundReferenceLabel} name="refund-reference" type="text" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} />
+                </div>
+                <div className="mt-3">
+                  <Button type="button" disabled={refundBusy} onClick={() => void recordRefund()}>
+                    {refundBusy ? t.recordingRefund : t.recordRefundBtn}
+                  </Button>
+                </div>
+                {refundMessage ? <PanelMessage ok={refundMessage.ok} text={refundMessage.text} /> : null}
+              </div>
             </>
           ) : null}
         </>
@@ -412,6 +654,12 @@ interface ReplacementOption {
   item: OrderItem;
 }
 
+interface OrderReturnRow {
+  id: string;
+  status: string;
+  goodsValuePoisha: number;
+}
+
 function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: ProductHit[] }) {
   const t = useStrings();
   const [orderId, setOrderId] = useState("");
@@ -421,6 +669,41 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
   const [replacementVariantId, setReplacementVariantId] = useState("");
   const [returnedQty, setReturnedQty] = useState("1");
   const [replacementQty, setReplacementQty] = useState("1");
+  // Wave 3D execution: the order's returns (exchange needs an RMA in
+  // APPROVED/RECEIVED — the returns/[id]/exchange route's own rule).
+  const [returnsList, setReturnsList] = useState<OrderReturnRow[] | null>(null);
+  const [returnId, setReturnId] = useState("");
+  const [execBusy, setExecBusy] = useState(false);
+  const [execMessage, setExecMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [returnsNonce, setReturnsNonce] = useState(0);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setReturnsList(null);
+      return;
+    }
+    let cancelled = false;
+    setReturnsList(null);
+    setExecMessage(null);
+    getJson<{ returns: OrderReturnRow[] }>(`/api/v1/admin/orders/${selectedId}/returns`)
+      .then((d) => {
+        if (!cancelled) setReturnsList(d.returns ?? []);
+      })
+      .catch(() => {
+        // returns.view missing (or route error): the execute section
+        // simply stays hidden behind the "none exchangeable" copy's
+        // permission reality — the calculator above still works.
+        if (!cancelled) setReturnsList([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, returnsNonce]);
+
+  const exchangeable = (returnsList ?? []).filter(
+    (r) => r.status === "APPROVED" || r.status === "RECEIVED",
+  );
+  const selectedReturn = exchangeable.find((r) => r.id === returnId) ?? exchangeable[0] ?? null;
 
   const replacements = useMemo<ReplacementOption[]>(
     () =>
@@ -462,6 +745,52 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
       : result.direction === "STORE_REFUNDS"
         ? t.dirStoreRefunds
         : t.dirEven;
+
+  // Wave 3D: POST the chosen replacement to the REAL exchange route
+  // (gate returns.manage server-side). The returned lines and money
+  // credit come from the RMA itself — this panel only picks which
+  // exchangeable return and which replacement lines go in.
+  const executeExchange = async () => {
+    if (!selectedReturn || !replacement || execBusy) return;
+    const qty = Number(replacementQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setExecMessage({ ok: false, text: t.exchangeFailed });
+      return;
+    }
+    setExecBusy(true);
+    setExecMessage(null);
+    try {
+      const res = await fetch(`/api/v1/admin/returns/${selectedReturn.id}/exchange`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ variantId: replacement.variantId, quantity: qty }] }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | {
+            data?: {
+              replacementOrderNo?: string;
+              payablePoisha?: number;
+              refundId?: string | null;
+            };
+            error?: { message?: string };
+          }
+        | null;
+      if (!res.ok || !body?.data) {
+        throw new Error(body?.error?.message ?? `${t.exchangeFailed} (${res.status})`);
+      }
+      const parts = [
+        `${t.exchangeExecuted} — ${t.exchangeReplacementOrder}: ${body.data.replacementOrderNo ?? ""}`,
+        `${t.exchangePayable}: ${formatPoisha(body.data.payablePoisha ?? 0)}`,
+      ];
+      if (body.data.refundId) parts.push(t.exchangeRefundCreated);
+      setExecMessage({ ok: true, text: parts.join(" · ") });
+      setReturnsNonce((n) => n + 1);
+    } catch (e) {
+      setExecMessage({ ok: false, text: e instanceof Error ? e.message : t.exchangeFailed });
+    } finally {
+      setExecBusy(false);
+    }
+  };
 
   return (
     <Card className="p-5">
@@ -529,6 +858,40 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
               ) : (
                 <p className="mt-3 text-sm text-text-muted">{t.noActiveVariant}</p>
               )}
+              <div className="mt-5 border-t border-border/60 pt-4">
+                {returnsList === null ? (
+                  <p className="text-sm text-text-muted">{t.returnsLoading}</p>
+                ) : exchangeable.length === 0 ? (
+                  <p className="text-sm text-text-muted">{t.noExchangeableReturn}</p>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-text-muted">{t.exchangeableReturn}</span>
+                      <select
+                        className={selectClass}
+                        value={selectedReturn?.id ?? ""}
+                        onChange={(e) => setReturnId(e.target.value)}
+                      >
+                        {exchangeable.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.id} — {r.status} — {formatPoisha(r.goodsValuePoisha)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="mt-3">
+                      <Button
+                        type="button"
+                        disabled={execBusy || !replacement}
+                        onClick={() => void executeExchange()}
+                      >
+                        {execBusy ? t.executingExchange : t.executeExchangeBtn}
+                      </Button>
+                    </div>
+                  </>
+                )}
+                {execMessage ? <PanelMessage ok={execMessage.ok} text={execMessage.text} /> : null}
+              </div>
             </>
           ) : null}
         </>
@@ -537,17 +900,157 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
   );
 }
 
-// ---- Merge: no backend exists — honest note, no fake action -------------------
+// ---- Merge: real execution via POST /api/v1/admin/orders/merge (wave 3D) -----
 
-function MergeNote() {
+interface MergePreflight {
+  ok: boolean;
+  verdicts: { code: string; ok: boolean; message: string }[];
+  source: { id: string; orderNo: string; status: string } | null;
+  target: { id: string; orderNo: string; status: string } | null;
+}
+
+function MergePanel({ orders, onMerged }: { orders: OrderRow[]; onMerged: () => void }) {
   const t = useStrings();
+  const [sourceId, setSourceId] = useState(() => orders[0]?.id ?? "");
+  const [targetId, setTargetId] = useState(() => orders[1]?.id ?? "");
+  const [preflight, setPreflight] = useState<MergePreflight | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const pairReady = sourceId !== "" && targetId !== "" && sourceId !== targetId;
+
+  // Dry-run preflight whenever the pair changes (same pattern as the
+  // orders-page merge dialog): verdicts come from the server's real
+  // guard evaluation, never from a client-side guess.
+  useEffect(() => {
+    setConfirming(false);
+    setMessage(null);
+    if (!pairReady) {
+      setPreflight(null);
+      return;
+    }
+    let cancelled = false;
+    setChecking(true);
+    void fetch("/api/v1/admin/orders/merge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceOrderId: sourceId, targetOrderId: targetId, dryRun: true }),
+    })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => null)) as
+          | { data?: MergePreflight; error?: { message?: string } }
+          | null;
+        if (cancelled) return;
+        if (!res.ok || !body?.data) {
+          setPreflight(null);
+          setMessage({ ok: false, text: body?.error?.message ?? `${t.mergeFailed} (${res.status})` });
+          return;
+        }
+        setPreflight(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreflight(null);
+          setMessage({ ok: false, text: t.mergeFailed });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceId, targetId, pairReady]);
+
+  const runMerge = async () => {
+    if (!pairReady || !preflight?.ok || merging) return;
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setMerging(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/v1/admin/orders/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceOrderId: sourceId, targetOrderId: targetId }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { data?: { sourceOrderNo?: string; targetOrderNo?: string }; error?: { message?: string } }
+        | null;
+      if (!res.ok || !body?.data) {
+        throw new Error(body?.error?.message ?? `${t.mergeFailed} (${res.status})`);
+      }
+      setMessage({
+        ok: true,
+        text: `${t.mergeDone}: ${body.data.sourceOrderNo ?? ""} → ${body.data.targetOrderNo ?? ""} — ${body.data.sourceOrderNo ?? ""} ${t.mergeDoneSuffix}`,
+      });
+      setConfirming(false);
+      setPreflight(null);
+      onMerged();
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : t.mergeFailed });
+    } finally {
+      setMerging(false);
+    }
+  };
+
   return (
     <Card className="p-5">
       <h2 className="font-display text-lg font-semibold text-text-main">{t.mergeTitle}</h2>
-      <p className="mt-2 text-sm text-text-muted">
-        <strong>{t.mergeBody1}</strong> {t.mergeBody2}{" "}
-        <code>validateOrderMerge()</code> {t.mergeBody3}
-      </p>
+      <p className="mt-1 text-sm text-text-muted">{t.mergeDesc}</p>
+      {orders.length < 2 ? (
+        <div className="mt-4">
+          <EmptyState title={t.noOrdersEmptyTitle} description={t.noOrdersEmptyDesc} />
+        </div>
+      ) : (
+        <>
+          <OrderPicker orders={orders} value={sourceId} onChange={setSourceId} label={t.mergeSourceLabel} />
+          <OrderPicker orders={orders} value={targetId} onChange={setTargetId} label={t.mergeTargetLabel} />
+          {sourceId !== "" && targetId !== "" && sourceId === targetId ? (
+            <p className="mt-3 text-sm text-danger">{t.mergeSameOrder}</p>
+          ) : null}
+          {pairReady ? (
+            <div className="mt-4">
+              <h3 className="text-sm font-medium text-text-main">{t.mergeChecksTitle}</h3>
+              {checking ? (
+                <p className="mt-2 text-sm text-text-muted">{t.mergeChecking}</p>
+              ) : preflight ? (
+                <ul className="mt-2 space-y-1.5">
+                  {preflight.verdicts.map((v) => (
+                    <li key={v.code} className="flex items-start gap-2 text-sm">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                          v.ok ? "bg-success-soft text-success-solid" : "bg-danger-soft text-danger"
+                        }`}
+                      >
+                        {v.ok ? "✓" : "✕"}
+                      </span>
+                      <span className={v.ok ? "text-text-main" : "text-danger"}>{v.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {!checking && preflight && !preflight.ok ? (
+                <p className="mt-2 text-sm text-danger">{t.mergeBlocked}</p>
+              ) : null}
+              {preflight?.ok ? (
+                <div className="mt-3">
+                  <Button type="button" disabled={merging} onClick={() => void runMerge()}>
+                    {merging ? t.mergeExecuting : confirming ? t.mergeConfirmBtn : t.mergeExecuteBtn}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {message ? <PanelMessage ok={message.ok} text={message.text} /> : null}
+        </>
+      )}
     </Card>
   );
 }
@@ -865,7 +1368,7 @@ export function AdvancedOrdersClient() {
         <SplitPlanner orders={orders} inventory={inventory} />
         <PaymentPanel orders={orders} />
         <ExchangePanel orders={orders} products={products} />
-        <MergeNote />
+        <MergePanel orders={orders} onMerged={() => void loadAll()} />
       </div>
       <PreOrderPanel preOrders={preOrders} onChanged={() => void loadAdvanced().catch(() => undefined)} />
       <TransfersCard transfers={transfers} />
