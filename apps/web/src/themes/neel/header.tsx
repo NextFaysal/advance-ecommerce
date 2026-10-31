@@ -44,7 +44,7 @@
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { WISHLIST_CHANGE_EVENT, getWishlistIds } from "@/catalog/wishlist";
+import { WISHLIST_CHANGE_EVENT, getWishlistIds, syncWishlistWithServer } from "@/catalog/wishlist";
 import { GUEST_CART_KEY, loadGuestCart } from "@/cart/persistence";
 import { cartItemCount } from "@/cart/types";
 import { CART_UPDATED_EVENT } from "@/cart/components/AddToCartButton";
@@ -87,6 +87,10 @@ export default function NeelHeader({
 
   // Guest-cart + wishlist counts — SiteHeader's exact data path.
   useEffect(() => {
+    // Logged-in customers: reconcile the local wishlist with the
+    // server copy; a changed list fires WISHLIST_CHANGE_EVENT, which
+    // refresh() below already listens to. Guests: a cheap 401.
+    void syncWishlistWithServer();
     function refresh() {
       const cart = loadGuestCart();
       setLocalCartCount(cart ? cartItemCount(cart) : 0);

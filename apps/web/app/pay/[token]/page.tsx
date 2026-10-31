@@ -3,7 +3,10 @@
  *
  * Server component: resolves the link server-side by token-hash lookup
  * (resolvePayLink). The token/hash never render into the page. States:
- * active (amount + sandbox pay form), paid, expired, cancelled, not found.
+ * active (amount + pay form — real gateway checkout when a method is
+ * live-configured, otherwise the plainly-labelled sandbox simulation;
+ * the banner under the brand block says which, wave 2C), paid, expired,
+ * cancelled, not found.
  * Bangla-first, mobile-first. noindex — a payment link is not a search page.
  *
  * Data is the DB-backed payment_links store (DB swap 2026-10-24); the
@@ -21,7 +24,11 @@
  * logic and copy.
  */
 import type { Metadata } from "next";
-import { ensureDemoPaymentLink, resolvePayLink } from "@/storefront-ux/pay-link-view";
+import {
+  ensureDemoPaymentLink,
+  listLiveLinkMethods,
+  resolvePayLink,
+} from "@/storefront-ux/pay-link-view";
 import { getPublicSettings } from "@/lib/settings";
 import { DigitText } from "@/components/ui/numerals";
 import { Badge } from "@/components/ui/badge";
@@ -41,9 +48,20 @@ const STATUS_BADGE: Record<PaymentLinkStatus, { tone: "success" | "warning" | "n
   cancelled: { tone: "neutral", icon: "x" },
 };
 
+const LIVE_METHOD_LABELS: Record<string, string> = {
+  bkash: "বিকাশ / bKash",
+  nagad: "নগদ / Nagad",
+  sslcommerz: "SSLCommerz",
+};
+
 export default async function PayPage({ params }: { params: { token: string } }) {
   await ensureDemoPaymentLink();
   const resolved = await resolvePayLink(params.token);
+  // Wave 2C: the banner must state what a payment here actually is
+  // RIGHT NOW — real money via a live gateway, or sandbox simulation
+  // only. Diagnosis failures degrade to the sandbox wording, which is
+  // also what initiation would do.
+  const liveMethods = await listLiveLinkMethods().catch(() => [] as string[]);
   const publicSettings = await getPublicSettings();
   const storeName = (publicSettings["general.store_name"] ?? "").trim();
 
@@ -68,10 +86,19 @@ export default async function PayPage({ params }: { params: { token: string } })
           </p>
         </div>
       </header>
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-text-muted">
-        <Icon name="info" size={13} />
-        Sandbox payment only — no real money moves.
-      </p>
+      {liveMethods.length > 0 ? (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-700">
+          <Icon name="shield" size={13} />
+          লাইভ পেমেন্ট চালু আছে ({liveMethods.map((m) => LIVE_METHOD_LABELS[m] ?? m).join(", ")}) — এই
+          মাধ্যমগুলোতে আসল টাকা পরিশোধ হবে। Live payment is on for these methods — real money moves.
+        </p>
+      ) : (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
+          <Icon name="info" size={13} />
+          শুধু স্যান্ডবক্স সিমুলেশন — কোনো গেটওয়ে লাইভ নয়, আসল টাকা কাটা হবে না। Sandbox simulation
+          only — no gateway is live, no real money moves.
+        </p>
+      )}
 
       {!resolved.ok && (
         <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-5">

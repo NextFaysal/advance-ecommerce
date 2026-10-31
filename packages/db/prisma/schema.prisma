@@ -500,6 +500,7 @@ model Product {
   questions        ProductQuestion[]
   digitalFiles     DigitalFile[]
   licenseKeys      LicenseKey[]
+  wishlistItems    WishlistItem[]
   bundleComponents BundleComponent[] @relation("ProductBundleComponents")
   @@index([categoryId])
   @@index([status])
@@ -533,6 +534,7 @@ model ProductVariant {
   vendorProducts  VendorProduct[]
   bundleComponentOf BundleComponent[] @relation("BundleComponentVariant")
   subscriptions   Subscription[]
+  wishlistItems   WishlistItem[]
   @@index([productId])
 }
 
@@ -750,6 +752,7 @@ model Customer {
   productQuestions    ProductQuestion[]
   downloadReissueRequests DownloadReissueRequest[]
   subscriptions       Subscription[]
+  wishlistItems       WishlistItem[]
   @@index([phone])
   @@index([deletedAt])
 }
@@ -810,6 +813,30 @@ model Address {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@index([customerId])
+}
+
+// Customer wishlist rows (wishlist server sync, 2026-10-31 — audit doc 36
+// item A1). Until this model landed the wishlist was localStorage-only
+// (src/catalog/wishlist.ts); the server list is now the cross-device copy
+// for logged-in customers, with localStorage kept as the guest/offline
+// store. variantId is nullable because the storefront wishlist works at
+// product level today (variantId = null); the column exists so a future
+// variant-level wishlist needs no migration. NO price is stored here —
+// prices always resolve from Product/ProductVariant at read time.
+// Note: Postgres treats NULLs as distinct in the @@unique below, so the
+// API route de-dupes variantId=NULL rows in application code as well.
+model WishlistItem {
+  id         String          @id @default(cuid())
+  customerId String
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  productId  String
+  product    Product         @relation(fields: [productId], references: [id])
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [variantId], references: [id])
+  createdAt  DateTime        @default(now())
+  @@unique([customerId, productId, variantId])
+  @@index([customerId])
+  @@index([productId])
 }
 
 model Cart {

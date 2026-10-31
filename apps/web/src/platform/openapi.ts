@@ -70,6 +70,12 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("GET", "/api/v1/admin/jobs/{id}", "admin", "Bulk job status with per-order results (in-process demo processor; the BullMQ worker will run the same processBulkJob)"),
   r("GET", "/api/v1/admin/customers", "admin", "List customers (phones masked by default)"),
   r("GET", "/api/v1/admin/customers/{id}", "admin", "Customer profile with order summary"),
+  r("GET", "/api/v1/admin/customers/{id}/profile", "admin", "Customer CRM profile extras: addresses, loyalty wallet, notes, activity (Wave 2A)"),
+  r("POST", "/api/v1/admin/customers/{id}/notes", "admin", "Append a customer CRM note (customers.edit, audited)"),
+  r("POST", "/api/v1/admin/customers/{id}/tags", "admin", "Add a customer tag (customers.edit, audited)"),
+  r("DELETE", "/api/v1/admin/customers/{id}/tags", "admin", "Remove a customer tag via ?tag= (customers.edit, audited)"),
+  r("POST", "/api/v1/admin/customers/{id}/block", "admin", "Block/unblock a customer (customers.block, reason required to block, audited)"),
+  r("POST", "/api/v1/admin/customers/{id}/sms", "admin", "Send a staff-composed SMS to the customer (customers.edit, audited)"),
 
   // ---- Admin: catalog ------------------------------------------------
   r("GET", "/api/v1/admin/products", "admin", "List products (admin view; all statuses by default, ?status=ACTIVE|DRAFT|ARCHIVED|ALL filters)"),
@@ -135,7 +141,7 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("PATCH", "/api/v1/admin/feature-flags", "admin", "Toggle a feature flag (reason required, audited; persists to the FeatureFlag table)"),
   r("GET", "/api/v1/admin/tracking", "admin", "Tracking configuration status (booleans + public ids only)"),
   x("GET", "/api/v1/admin/system/health", "admin", "Internal health probe (live DB/Redis/search checks; booleans + not_configured markers + status word only)", "Internal operations probe; not part of the client API contract."),
-  r("GET", "/api/v1/admin/queues", "admin", "Queue monitor: configured queue catalogue (names, retry policies, concurrency, handlers from the jobs contracts) + worker status; liveCounts is null until the BullMQ daemon runs"),
+  r("GET", "/api/v1/admin/queues", "admin", "Queue monitor: configured queue catalogue (names, retry policies, concurrency, handlers from the jobs contracts) + live worker status probed from BullMQ over Redis (per-queue job counts + worker presence); liveCounts is null with an honest worker.reason when Redis is unreachable or unconfigured — null means unknown, not zero"),
 
   // ---- Admin: BD tools ------------------------------------------------
   r("POST", "/api/v1/admin/bd/address-parse", "admin", "Parse free-text Bangla/Banglish address into division/district/upazila"),

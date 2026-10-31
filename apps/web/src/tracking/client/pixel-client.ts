@@ -90,6 +90,51 @@ export interface ClientEventPayload {
   strictlyNecessary: boolean;
   consent: TrackingConsentState;
   utm?: UtmParams;
+  /** GA4 client id from the `_ga` cookie — lets the server-side GA4 send
+   *  join the same GA4 client as the browser tag. Not an identifier the
+   *  shop collects; it is GA's own anonymous client id. */
+  gaClientId?: string;
+  /** TikTok click id (`ttclid` landing param), stashed on first sight. */
+  ttclid?: string;
+}
+
+/** Reads the GA4 client id out of the `_ga` cookie ("GA1.1.<id>.<ts>"). */
+function readGaClientId(): string | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)_ga=([^;]+)/);
+    if (!match) return null;
+    const parts = decodeURIComponent(match[1] ?? "").split(".");
+    if (parts.length < 4) return null;
+    const clientId = `${parts[2]}.${parts[3]}`;
+    return clientId === "." ? null : clientId;
+  } catch {
+    return null;
+  }
+}
+
+const TTCLID_STORAGE_KEY = "ae_ttclid";
+
+/**
+ * TikTok click id: taken from the current URL when present (and stashed
+ * so later pages in the visit still carry it), else the stashed value.
+ */
+function readTtclid(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const fromUrl = new URL(window.location.href).searchParams.get("ttclid");
+    if (fromUrl) {
+      try {
+        window.localStorage.setItem(TTCLID_STORAGE_KEY, fromUrl);
+      } catch {
+        // Storage blocked — the URL value still applies to this event.
+      }
+      return fromUrl;
+    }
+    return window.localStorage.getItem(TTCLID_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 interface QueuedEvent {
@@ -134,6 +179,8 @@ export function createTrackingClient(config: TrackingClientConfig = {}): Trackin
       strictlyNecessary: input.strictlyNecessary ?? false,
     });
     const utm = getLastTouchUtm();
+    const gaClientId = readGaClientId();
+    const ttclid = readTtclid();
     return {
       eventName: event.eventName,
       eventId: event.dedup.eventId,
@@ -145,6 +192,8 @@ export function createTrackingClient(config: TrackingClientConfig = {}): Trackin
       strictlyNecessary: event.strictlyNecessary,
       consent,
       ...(utm ? { utm } : {}),
+      ...(gaClientId ? { gaClientId } : {}),
+      ...(ttclid ? { ttclid } : {}),
     };
   }
 

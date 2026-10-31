@@ -39,8 +39,10 @@ import { DefaultLanguageCard } from "./default-language-card";
 // getIntegrationStatus() over the encrypted Settings store (a provider
 // counts as "configured" when a credential row exists; the value is
 // NEVER read onto this page), Settings values for tracking IDs, and
-// mere env PRESENCE for infra keys (REDIS_URL, MEILISEARCH_HOST,
-// WEB_PUSH_VAPID_*) — presence only, values never exposed. A probe
+// mere env PRESENCE for infra keys (REDIS_URL, WEB_PUSH_VAPID_*),
+// and for Meilisearch a Settings value OR the MEILISEARCH_HOST env
+// (wave 1D: the indexer resolves Settings-first) — presence only,
+// values never exposed. A probe
 // that cannot run (e.g. DB unreachable) renders the unverifiable label
 // instead of a fake tick.
 
@@ -182,7 +184,12 @@ export default async function AdminSettingsPage() {
   const integrations = await probe(async () => {
     const storage = providerSummary(await getIntegrationStatus("storage", STORAGE_PROVIDERS));
     const redis = envPresent("REDIS_URL");
-    const meili = envPresent("MEILISEARCH_HOST");
+    // Meilisearch resolves Settings-first since wave 1D (the indexer
+    // reads general.meilisearch.host before the env fallback), so the
+    // presence probe must count a Settings value too — env-only here
+    // would report "not set" for a working Settings-configured search.
+    const meiliSetting = await getSetting("general.meilisearch.host").catch(() => null);
+    const meili = envPresent("MEILISEARCH_HOST") || (meiliSetting !== null && meiliSetting.trim() !== "");
     const push =
       envPresent("WEB_PUSH_VAPID_PUBLIC_KEY") && envPresent("WEB_PUSH_VAPID_PRIVATE_KEY");
     const storageConfigured = storage.configured.length > 0;

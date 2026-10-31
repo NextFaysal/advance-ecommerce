@@ -110,8 +110,22 @@ function appBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 
-export async function initiatePrepaidPayment(order: PrepaidOrderRef): Promise<InitiatePrepaidResult> {
+export async function initiatePrepaidPayment(
+  order: PrepaidOrderRef,
+  opts?: {
+    /** Attempt idempotency key override. Default `prepaid-<orderId>`
+     *  (one initiation per order). The payment-link flow (wave 2C)
+     *  passes a link-scoped key (`plink-live-<linkId>-<method>`): a
+     *  link collects a link amount (advance / partial / due), not the
+     *  order total, and its attempt must stay distinguishable from the
+     *  order's own checkout attempt — the gateway callbacks settle the
+     *  link from this key after server-side verification
+     *  (src/bd/payment-link-settle.ts). */
+    idempotencyKey?: string;
+  },
+): Promise<InitiatePrepaidResult> {
   const method = order.paymentMethod.trim().toLowerCase();
+  const attemptKey = opts?.idempotencyKey ?? `prepaid-${order.id}`;
   try {
     if (method === "cod") {
       return {
@@ -206,7 +220,7 @@ export async function initiatePrepaidPayment(order: PrepaidOrderRef): Promise<In
         customerPhone: order.customerPhone,
         returnUrl: `${upayBase}/api/v1/public/payments/upay/callback`,
         cancelUrl: `${upayBase}/track`,
-        idempotencyKey: `prepaid-${order.id}`,
+        idempotencyKey: attemptKey,
       });
       if (upayResult.status === "FAILED" || !upayResult.redirectUrl) {
         return {
@@ -272,7 +286,7 @@ export async function initiatePrepaidPayment(order: PrepaidOrderRef): Promise<In
           customerPhone: order.customerPhone,
           returnUrl: `${liveBase}/track`,
           cancelUrl: `${liveBase}/track`,
-          idempotencyKey: `prepaid-${order.id}`,
+          idempotencyKey: attemptKey,
         });
         if (liveResult.status === "FAILED" || !liveResult.redirectUrl) {
           return {
@@ -319,7 +333,7 @@ export async function initiatePrepaidPayment(order: PrepaidOrderRef): Promise<In
           customerPhone: order.customerPhone,
           returnUrl: `${liveBase}/api/v1/public/payments/${method}/callback`,
           cancelUrl: `${liveBase}/track`,
-          idempotencyKey: `prepaid-${order.id}`,
+          idempotencyKey: attemptKey,
         });
         if (liveResult.status === "FAILED" || !liveResult.redirectUrl) {
           return {
@@ -354,7 +368,7 @@ export async function initiatePrepaidPayment(order: PrepaidOrderRef): Promise<In
       customerPhone: order.customerPhone,
       returnUrl: `${base}/track`,
       cancelUrl: `${base}/track`,
-      idempotencyKey: `prepaid-${order.id}`,
+      idempotencyKey: attemptKey,
     });
     const url = result.redirectUrl ?? `/sandbox/checkout/${method}?attempt=${result.paymentAttemptId}`;
     return {

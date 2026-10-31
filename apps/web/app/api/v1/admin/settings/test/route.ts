@@ -12,6 +12,7 @@ import {
 } from "@/integrations/sms-resolver";
 import { SmsProviderError } from "@/integrations/sms-providers";
 import { probeBkashConnection, type BkashSettingsReader } from "@/integrations/bkash/resolver";
+import { diagnosePaymentProviderFromSettings } from "@/payments/live-gateways";
 import {
   probeSteadfastConnection,
   type SteadfastSettingsReader,
@@ -39,6 +40,13 @@ import { verifySmtpConnection } from "@/integrations/email-smtp";
 // if configured, returns 503 until the real adapter test is implemented in the provider slice.
 // bKash (ADV-4): the real adapter EXISTS, so the payment/bkash branch is a REAL
 // grant-token probe against the mode-selected bKash environment (token discarded).
+// Nagad / SSLCommerz (Wave 1C): the real adapters exist but expose NO
+// lightweight read-only probe (Nagad has no balance/health call;
+// SSLCommerz verification needs a real transaction id). Their branch
+// therefore diagnoses the saved Settings only: incomplete -> 422
+// naming the missing payment.<provider>.* fields; complete -> 503
+// saying no probe exists and nothing was faked — it must run BEFORE
+// the generic sandbox pass below, which would otherwise fake a pass.
 // SMS (ADV-2): the real adapters EXIST, so the sms branch in POST is a REAL balance
 // probe against the named provider (never the fallback): unconfigured -> 422 with
 // the missing pieces named, provider rejection -> 502 with the provider's code.
@@ -454,6 +462,46 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json(
         { error: { code: "DB_NOT_READY", message: "bKash settings could not be read (Settings store unavailable)." } },
+        { status: 503 },
+      );
+    }
+  }
+  if (category === "payment" && (provider === "nagad" || provider === "sslcommerz")) {
+    // Wave 1C: diagnosis-only branch (see header). Never a fake pass:
+    // incomplete credentials -> 422 with the missing Settings field
+    // names; complete credentials -> 503, because neither gateway has
+    // a lightweight connection probe — the first real checkout is the
+    // live test.
+    const label = provider === "nagad" ? "Nagad" : "SSLCommerz";
+    try {
+      const diagnosis = await diagnosePaymentProviderFromSettings(provider);
+      if (!diagnosis.configured) {
+        const missing: string[] = [];
+        if (!diagnosis.enabled) missing.push(`payment.${provider}.enabled`);
+        for (const field of diagnosis.missingFields) missing.push(`payment.${provider}.${field}`);
+        return NextResponse.json(
+          {
+            error: {
+              code: "PAYMENT_NOT_CONFIGURED",
+              message: `${label} is not fully configured in Settings — missing: ${missing.join(", ") || "none"}.`,
+              details: { missingFields: diagnosis.missingFields, enabled: diagnosis.enabled, mode: diagnosis.mode },
+            },
+          },
+          { status: 422 },
+        );
+      }
+      return NextResponse.json(
+        {
+          error: {
+            code: "LIVE_TEST_NOT_IMPLEMENTED",
+            message: `${label} credentials are complete in Settings, but this gateway has no lightweight connection probe — the first real checkout is the live test. No test was faked.`,
+          },
+        },
+        { status: 503 },
+      );
+    } catch {
+      return NextResponse.json(
+        { error: { code: "DB_NOT_READY", message: `${label} settings could not be read (Settings store unavailable).` } },
         { status: 503 },
       );
     }

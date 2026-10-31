@@ -3,10 +3,12 @@
 /**
  * Wishlist toggle for the product detail page (PDP).
  *
- * Uses the SAME guest wishlist mechanism as ProductCard — the
- * localStorage id list in src/catalog/wishlist.ts (getWishlistIds /
- * toggleWishlistId), so a product wishlisted here shows wishlisted on
- * its card, on /wishlist, and in the header count, and vice versa.
+ * Uses the SAME wishlist mechanism as ProductCard — the id list in
+ * src/catalog/wishlist.ts (getWishlistIds / toggleWishlistId), backed
+ * by localStorage and, for logged-in customers, synced with the server
+ * wishlist (syncWishlistWithServer on mount + write-through toggles),
+ * so a product wishlisted here shows wishlisted on its card, on
+ * /wishlist, and in the header count, and vice versa.
  * Initial state is read from the store on mount (cards start un-synced
  * until clicked; this button syncs on mount AND on the wishlist change
  * event, so it also reflects toggles made elsewhere in the tab).
@@ -17,7 +19,12 @@
 import { useEffect, useState } from "react";
 import { pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { WISHLIST_CHANGE_EVENT, getWishlistIds, toggleWishlistId } from "./wishlist";
+import {
+  WISHLIST_CHANGE_EVENT,
+  getWishlistIds,
+  syncWishlistWithServer,
+  toggleWishlistId,
+} from "./wishlist";
 import { CATALOG_STRINGS } from "./strings";
 
 function HeartIcon({ filled }: { filled: boolean }) {
@@ -44,6 +51,9 @@ export function WishlistToggleButton({ productId }: { productId: string }) {
   const [wishlisted, setWishlisted] = useState(false);
 
   useEffect(() => {
+    // Reconcile with the server wishlist (logged-in customers); the
+    // change event it can fire re-runs the local sync below.
+    void syncWishlistWithServer();
     const sync = () => setWishlisted(getWishlistIds().includes(productId));
     sync();
     window.addEventListener(WISHLIST_CHANGE_EVENT, sync);

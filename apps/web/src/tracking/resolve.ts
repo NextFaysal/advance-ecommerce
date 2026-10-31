@@ -210,6 +210,40 @@ export async function resolveMetaCapi(): Promise<ResolvedMetaCapi> {
   };
 }
 
+export interface ResolvedGa4Target {
+  measurementId: string;
+  /** SECRET — Measurement Protocol api_secret. */
+  apiSecret: string;
+}
+
+/**
+ * GA4 server-side target: exists only when BOTH the measurement id and
+ * the Measurement Protocol api_secret resolve (DB first, env fallback).
+ * Null = unconfigured — the GA4 sender stays skipped, never simulated.
+ */
+export async function resolveGa4(): Promise<ResolvedGa4Target | null> {
+  const config = await resolveTrackingConfig();
+  if (config.ga4MeasurementId === null || config.ga4ApiSecret === null) return null;
+  return { measurementId: config.ga4MeasurementId, apiSecret: config.ga4ApiSecret };
+}
+
+export interface ResolvedTikTokTarget {
+  pixelId: string;
+  /** SECRET — Events API access token. */
+  accessToken: string;
+}
+
+/**
+ * TikTok Events API target: exists only when BOTH the pixel code and the
+ * access token resolve (DB first, env fallback). Null = unconfigured —
+ * the TikTok sender stays skipped, never simulated.
+ */
+export async function resolveTikTok(): Promise<ResolvedTikTokTarget | null> {
+  const config = await resolveTrackingConfig();
+  if (config.tiktokPixelId === null || config.tiktokAccessToken === null) return null;
+  return { pixelId: config.tiktokPixelId, accessToken: config.tiktokAccessToken };
+}
+
 /**
  * Admin status view over the RESOLVED config: public ids + booleans only.
  * Tokens appear solely as `*Configured` booleans — same contract as before,

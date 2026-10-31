@@ -621,6 +621,13 @@ export async function getIntegrationStatus(
       `${category}.${provider}.client_secret`,
       `${category}.${provider}.secret_key`,
       `${category}.${provider}.api_secret`,
+      // Payment-gateway credential shapes (ADV-4 resolvers): without
+      // these, a fully-configured SSLCommerz (store_password), Nagad
+      // (merchant_private_key) or bKash (app_secret) read as "not
+      // configured" on every badge — presence only, never the value.
+      `${category}.${provider}.store_password`,
+      `${category}.${provider}.merchant_private_key`,
+      `${category}.${provider}.app_secret`,
     ];
     let configured = false;
     for (const key of credentialKeys) {

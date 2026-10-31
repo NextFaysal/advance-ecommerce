@@ -2,15 +2,20 @@
 
 /**
  * Pay button/form for /pay/[token] — Agent 19. Client component.
- * Submits to POST /api/v1/public/pay/[token], which starts a SANDBOX
- * payment only. The result panel says so plainly: no real money moves.
+ * Submits to POST /api/v1/public/pay/[token] (wave 2C dispatch): a
+ * LIVE-configured gateway returns its real hosted-checkout URL and
+ * this form sends the browser straight there (real money); otherwise
+ * the response is the SANDBOX simulation and the warning panel shows
+ * the server's own bn/en warning verbatim — no real money moves and
+ * the link does not count as paid.
  */
 import { useState } from "react";
 
 type PayState =
   | { phase: "idle" }
   | { phase: "submitting" }
-  | { phase: "sandbox"; redirectUrl: string; method: string }
+  | { phase: "live"; redirectUrl: string; method: string }
+  | { phase: "sandbox"; redirectUrl: string; method: string; warningBn: string; warningEn: string }
   | { phase: "error"; message: string };
 
 const METHODS = [
@@ -42,8 +47,32 @@ export default function PayForm({ token }: { token: string }) {
         setState({ phase: "error", message });
         return;
       }
-      const data = (body as { data: { redirectUrl: string; method: string } }).data;
-      setState({ phase: "sandbox", redirectUrl: data.redirectUrl, method: data.method });
+      const data = (
+        body as {
+          data: {
+            redirectUrl: string;
+            method: string;
+            live?: boolean;
+            warningBn?: string;
+            warningEn?: string;
+          };
+        }
+      ).data;
+      if (data.live) {
+        // Real gateway: hand the browser to the gateway's own hosted
+        // checkout. Payment counts only when the gateway confirms
+        // server-side afterwards — this redirect alone proves nothing.
+        setState({ phase: "live", redirectUrl: data.redirectUrl, method: data.method });
+        window.location.assign(data.redirectUrl);
+        return;
+      }
+      setState({
+        phase: "sandbox",
+        redirectUrl: data.redirectUrl,
+        method: data.method,
+        warningBn: data.warningBn ?? "সতর্কতা: এটি স্যান্ডবক্স সিমুলেশন — আসল টাকা কাটা হবে না।",
+        warningEn: data.warningEn ?? "Warning: sandbox simulation — no real money moves.",
+      });
     } catch {
       setState({ phase: "error", message: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।" });
     }
@@ -104,11 +133,22 @@ export default function PayForm({ token }: { token: string }) {
           {state.message}
         </p>
       )}
+      {state.phase === "live" && (
+        <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <p className="font-semibold">আসল গেটওয়েতে নেওয়া হচ্ছে…</p>
+          <p className="mt-1">
+            Taking you to the real {state.method} checkout — complete the payment there. এই পেজে ফিরে
+            এলে লিংকের অবস্থায় পেমেন্ট দেখা যাবে।
+          </p>
+        </div>
+      )}
       {state.phase === "sandbox" && (
         <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <p className="font-semibold">স্যান্ডবক্স সিমুলেশন</p>
+          <p className="font-semibold">স্যান্ডবক্স সিমুলেশন — Sandbox simulation</p>
+          <p className="mt-1">{state.warningBn}</p>
+          <p className="mt-1">{state.warningEn}</p>
           <p className="mt-1 break-all">
-            এটি টেস্ট পেমেন্ট — আসল টাকা কাটা হয়নি। সিমুলেটেড চেকআউট: {state.redirectUrl} ({state.method})
+            সিমুলেটেড চেকআউট / Simulated checkout: {state.redirectUrl} ({state.method})
           </p>
         </div>
       )}

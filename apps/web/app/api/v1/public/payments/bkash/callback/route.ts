@@ -27,6 +27,7 @@ import { NextResponse } from "next/server";
 import { buildLiveBkashGateway } from "@/integrations/bkash/resolver";
 import { findBkashAttemptByPaymentId } from "@/integrations/bkash/store";
 import { applyAttemptStatus } from "@/integrations/sandbox/db-store";
+import { settlePaymentLinkForAttempt } from "@/bd/payment-link-settle";
 import { bkashSettingsReader } from "@/payments/initiate";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,14 @@ export async function GET(req: Request) {
         gatewayTransactionId: paymentID,
         idempotencyKey: `bkash-callback:${paymentID}`,
       });
+      if (result.status === "PAID") {
+        // Wave 2C: if this attempt was a payment-link attempt, the
+        // now-verified PAID state settles the link (no-op for
+        // ordinary checkout attempts). Settlement failure never
+        // changes the customer's outcome — the attempt + order are
+        // the money facts; the link can be reconciled from them.
+        await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+      }
       return backToTrack(req, result.status === "PAID" ? "success" : "failed");
     } catch {
       // Includes AMOUNT_MISMATCH: verify() deliberately left the

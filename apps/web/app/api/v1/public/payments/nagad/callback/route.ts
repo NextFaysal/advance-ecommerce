@@ -15,6 +15,7 @@
 import { NextResponse } from "next/server";
 import { buildConfiguredPaymentGatewayFromSettings } from "@/payments/live-gateways";
 import { prismaLivePaymentStore } from "@/payments/live-store";
+import { settlePaymentLinkForAttempt } from "@/bd/payment-link-settle";
 import { NagadError } from "@/integrations/nagad";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,11 @@ async function handle(req: Request) {
     attempt.status === "PARTIALLY_REFUNDED" ||
     attempt.status === "REFUNDED"
   ) {
+    // Wave 2C: settle a payment link whose attempt already stands
+    // confirmed (idempotent no-op for checkout attempts).
+    if (attempt.status === "PAID") {
+      await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+    }
     return trackRedirect(req, "success");
   }
 
@@ -61,6 +67,11 @@ async function handle(req: Request) {
       gatewayTransactionId: paymentRefId,
       idempotencyKey: `nagad-callback:${attempt.attemptId}:${paymentRefId}`,
     });
+    if (verified.status === "PAID") {
+      // Wave 2C: settle a payment link whose attempt this was
+      // (verified server-side above; no-op for checkout attempts).
+      await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+    }
     return trackRedirect(req, verified.status === "PAID" ? "success" : "failed");
   } catch (error) {
     if (error instanceof NagadError && (error.code === "NETWORK" || error.code.startsWith("HTTP_"))) {

@@ -2,8 +2,12 @@
 
 /**
  * /wishlist — customer wishlist page. Agent 19.
- * Uses the existing localStorage wishlist (src/catalog/wishlist.ts):
- * ids load on mount, removing an item re-renders from the same store.
+ * Uses the wishlist store in src/catalog/wishlist.ts: on mount it
+ * first syncs with the server wishlist when a customer is logged in
+ * (first sync merges the browser's local ids up; guests just use the
+ * local list), then loads the effective ids from the same store.
+ * Removing an item re-renders from the store and writes through to
+ * the server for logged-in customers.
  * Product details resolve from the real public products API
  * (ACTIVE-only, cost stripped) via src/catalog/public-client — an id
  * whose product is no longer ACTIVE simply drops off the list.
@@ -11,7 +15,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
-import { getWishlistIds, toggleWishlistId } from "@/catalog/wishlist";
+import { syncWishlistWithServer, toggleWishlistId } from "@/catalog/wishlist";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDigitText } from "@/components/ui/numerals";
@@ -31,11 +35,15 @@ export default function WishlistPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const ids = new Set(getWishlistIds());
-    void fetchPublicProducts().then((all) => {
-      if (cancelled) return;
-      setProducts(all.filter((p) => ids.has(p.id)));
-      setLoaded(true);
+    // Server sync first (logged-in customers; guests get their local
+    // ids straight back), then resolve those ids against the catalog.
+    void syncWishlistWithServer().then((syncedIds) => {
+      const ids = new Set(syncedIds);
+      return fetchPublicProducts().then((all) => {
+        if (cancelled) return;
+        setProducts(all.filter((p) => ids.has(p.id)));
+        setLoaded(true);
+      });
     });
     return () => {
       cancelled = true;

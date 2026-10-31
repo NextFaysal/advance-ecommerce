@@ -2,9 +2,14 @@
  * POST /api/v1/public/track-events — server-side tracking intake. Agent 24.
  *
  * Flow: Zod validate -> consent gate -> build event (shared eventId dedup
- * with the browser pixel) -> dedup check -> Meta CAPI payload ->
- * Production CAPI Dispatcher (dispatches real HTTPS requests to graph.facebook.com
- * for configured Meta Primary & Backup tokens, or sandbox fallback if unconfigured).
+ * with the browser pixel) -> dedup check -> channel dispatch:
+ *   - Meta CAPI (dispatches real HTTPS requests to graph.facebook.com for
+ *     configured Meta Primary & Backup tokens, or sandbox fallback if
+ *     unconfigured),
+ *   - GA4 Measurement Protocol + TikTok Events API (real HTTPS sends when
+ *     configured in Admin > Settings > Tracking; "skipped" when not).
+ * All channel sends are failure-isolated: a failed/skipped channel is
+ * recorded in the response and never fails the intake.
  *
  * Plain phone/email are accepted only as builder input and are
  * hashed inside the payload builder — they are never logged, stored, or
@@ -15,6 +20,7 @@ import { z } from "zod";
 import { buildTrackingEvent, demoDedupStore } from "@/tracking/events";
 import { trackingEventInputSchema } from "@/tracking/events-server";
 import { buildMetaCapiPayload, dispatchMetaCapi } from "@/tracking/capi";
+import { dispatchGa4Event, dispatchTikTokEvent } from "@/tracking/channels";
 import { evaluateTrackingConsent, CONSENT_STATES, type TrackingConsentState } from "@/tracking/consent";
 import { utmParamsSchema } from "@/tracking/attribution-server";
 import { resolveMetaCapi } from "@/tracking/resolve";
@@ -32,6 +38,12 @@ const bodySchema = trackingEventInputSchema.extend({
     })
     .optional(),
   utm: utmParamsSchema.optional(),
+  /** Browser GA4 client id (from the `_ga` cookie), passed by the pixel
+   *  client so server GA4 events join the same GA4 client. Optional —
+   *  server-only events fall back to the shared eventId. */
+  gaClientId: z.string().max(64).optional(),
+  /** TikTok click id from the landing URL, passed by the pixel client. */
+  ttclid: z.string().max(256).optional(),
 });
 
 export async function POST(req: Request) {
@@ -111,9 +123,21 @@ export async function POST(req: Request) {
 
   // Dispatches to real Meta Graph API when a pixel + token resolve (Admin
   // Settings DB first, env fallback), or sandbox fallback when unconfigured.
-  const capiResults = await dispatchMetaCapi(payload);
+  // GA4 + TikTok go through the exact same consent gate + dedup above and
+  // dispatch alongside CAPI; each returns "skipped" when its channel is
+  // unconfigured and records HTTP failures instead of throwing, so no
+  // channel can fail the intake.
+  const [capiResults, ga4Result, tiktokResult] = await Promise.all([
+    dispatchMetaCapi(payload),
+    dispatchGa4Event(event, { clientId: body.gaClientId ?? null }),
+    dispatchTikTokEvent(event, user, {
+      includeUserData: decision.mode === "full",
+      ttclid: body.ttclid ?? null,
+    }),
+  ]);
 
   const hasSent = capiResults.some((r) => r.status === "sent");
+  const anyLive = hasSent || ga4Result.status === "sent" || tiktokResult.status === "sent";
 
   return NextResponse.json({
     data: {
@@ -122,13 +146,20 @@ export async function POST(req: Request) {
       duplicate: false,
       consentMode: decision.mode,
       capiDispatches: capiResults,
+      ga4Dispatch: ga4Result,
+      tiktokDispatch: tiktokResult,
     },
     meta: {
       source: "SERVER_SIDE_INTAKE",
       sender: hasSent ? "live_meta_capi" : "sandbox_simulated",
-      note: hasSent
-        ? "Successfully delivered to Meta Conversions API over HTTPS."
-        : "Simulated in sandbox. Configure a Meta pixel + access token in Admin > Settings > Tracking (or META_ACCESS_TOKEN in env) to dispatch live to graph.facebook.com.",
+      channels: {
+        meta: hasSent ? "sent" : "sandbox_simulated",
+        ga4: ga4Result.status,
+        tiktok: tiktokResult.status,
+      },
+      note: anyLive
+        ? "Delivered over HTTPS to every configured channel (see data.*Dispatch). Unconfigured channels report status \"skipped\" — nothing is simulated for GA4/TikTok."
+        : "Simulated/skipped. Configure channel credentials in Admin > Settings > Tracking (Meta pixel + access token, GA4 measurement id + API secret, TikTok pixel + access token) or the matching env vars to dispatch live.",
     },
   });
 }

@@ -17,6 +17,7 @@
 import { NextResponse } from "next/server";
 import { buildConfiguredPaymentGatewayFromSettings } from "@/payments/live-gateways";
 import { prismaLivePaymentStore } from "@/payments/live-store";
+import { settlePaymentLinkForAttempt } from "@/bd/payment-link-settle";
 import { SslCommerzError } from "@/integrations/sslcommerz";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,11 @@ async function handle(req: Request) {
     attempt.status === "PARTIALLY_REFUNDED" ||
     attempt.status === "REFUNDED"
   ) {
+    // Wave 2C: a link attempt confirmed earlier (e.g. via IPN) still
+    // settles its payment link here — idempotent no-op otherwise.
+    if (attempt.status === "PAID") {
+      await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+    }
     return trackRedirect(req, "success");
   }
 
@@ -65,6 +71,11 @@ async function handle(req: Request) {
         gatewayTransactionId: valId,
         idempotencyKey: `ssl-callback:${attempt.attemptId}:${valId}`,
       });
+      if (verified.status === "PAID") {
+        // Wave 2C: settle a payment link whose attempt this was
+        // (server-side verified above; no-op for checkout attempts).
+        await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+      }
       return trackRedirect(req, verified.status === "PAID" ? "success" : "failed");
     } catch (error) {
       // A definitive provider verdict (amount/tran mismatch) reads as

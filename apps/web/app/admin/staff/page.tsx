@@ -1,22 +1,24 @@
 import { PageHeader } from "@/components/ui/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, permissionsForRole } from "@/lib/rbac";
+import { PERMISSIONS } from "@/lib/rbac";
 import { getRequestLocale } from "@/i18n/server";
-import { interpolate, pick } from "@/i18n/locale";
-import { ROLE_LABEL_KEYS, STAFF_STRINGS } from "./strings";
+import { pick } from "@/i18n/locale";
+import { STAFF_STRINGS } from "./strings";
 import { InviteForm } from "./invite-form";
+import { RolesEditor } from "./roles-editor";
 import { StaffList } from "./staff-list";
 
 // Staff & Roles admin.
-// Permissions behind this page: staff.view / staff.manage / roles.manage
-// (see src/lib/rbac.ts). The member list is REAL — <StaffList> reads
-// GET /api/v1/admin/staff (User/Role tables via Prisma, the same
-// store the invite flow writes to). Role cards are computed from the
-// real DEFAULT_ROLE_PERMISSIONS / permissionsForRole() in
-// src/lib/rbac.ts (Owner = the full PERMISSIONS catalogue).
-
-const ROLE_NAMES: string[] = ["Owner", ...Object.keys(DEFAULT_ROLE_PERMISSIONS)];
+// Permissions behind this page: staff.view (read) / staff.manage
+// (invite writes AND role-permission edits). The member list is REAL —
+// <StaffList> reads GET /api/v1/admin/staff (User/Role tables via
+// Prisma, the same store the invite flow writes to). Role cards +
+// editor are REAL since Wave 2B — <RolesEditor> reads
+// GET /api/v1/admin/roles (RolePermission table, the DB truth that
+// session validation enforces) and saves via PUT
+// /api/v1/admin/roles/[id]. DEFAULT_ROLE_PERMISSIONS in
+// src/lib/rbac.ts is now ONLY the seed default; nothing on this page
+// presents code constants as current role truth.
 
 export default async function AdminStaffPage() {
   const locale = await getRequestLocale();
@@ -28,45 +30,8 @@ export default async function AdminStaffPage() {
       <StaffList permissionCount={PERMISSIONS.length} />
 
       <h2 className="mb-3 mt-8 text-lg font-semibold">{t.rolesTitle}</h2>
-      <p className="mb-3 text-sm text-text-muted">
-        {t.rolesNoteA}
-        <code>src/lib/rbac.ts</code>
-        {t.rolesNoteB}
-        <code>permissionsForRole()</code>
-        {t.rolesNoteC}
-        <code>DEFAULT_ROLE_PERMISSIONS</code>
-        {t.rolesNoteD}
-      </p>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {ROLE_NAMES.map((role) => {
-          const perms = permissionsForRole(role);
-          const shown = perms.slice(0, 6);
-          const extra = perms.length - shown.length;
-          return (
-            <Card key={role}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold">{role}</p>
-                  <p className="text-xs text-text-muted">{ROLE_LABEL_KEYS[role] ? t[ROLE_LABEL_KEYS[role]] : role}</p>
-                </div>
-                <Badge tone="info">{interpolate(t.permCount, { count: perms.length })}</Badge>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {shown.map((p) => (
-                  <span key={p} className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-text-muted">
-                    {p}
-                  </span>
-                ))}
-                {extra > 0 ? (
-                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
-                    {interpolate(t.morePerms, { count: extra })}
-                  </span>
-                ) : null}
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+      <p className="mb-3 text-sm text-text-muted">{t.rolesDbNote}</p>
+      <RolesEditor />
 
       <h2 className="mb-3 mt-8 text-lg font-semibold">{t.inviteTitle}</h2>
       <Card>

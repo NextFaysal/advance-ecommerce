@@ -6,10 +6,13 @@
 // page masks again on display. An empty DB shows an honest empty state.
 //
 // Presentation (Design Refresh R3): PageHeader + filter card, token
-// table with selected-row state, profile card. The "to be wired" tabs
-// and quick actions stay labelled as such. Data flow unchanged.
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Customer } from "../../../src/orders/types";
+// table with selected-row state, profile card. Wave 2A (doc 36 A4):
+// the profile tabs (Orders / Addresses / Wallet & points / Notes /
+// Activity) and quick actions (Call / SMS / WhatsApp / Block /
+// Add note / Add tag) are WIRED — tabs read the customer detail +
+// profile APIs, actions POST to the per-customer action routes.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Customer, Order } from "../../../src/orders/types";
 import { customerAovPoisha, customerSuccessRate, displayPhone } from "../../../src/orders/customer";
 import { formatBdt } from "../../../src/checkout/pricing";
 import { PageHeader } from "@/admin-shell/PageHeader";
@@ -32,6 +35,41 @@ import { ADMIN_STRINGS } from "@/admin/strings";
 import { CUSTOMER_STRINGS } from "./strings";
 
 type LoadState = "loading" | "error" | "ready";
+
+/* Wave 2A profile-tab payloads (mirror src/customers/crm.ts views). */
+type ProfileTabKey = "orders" | "addresses" | "wallet" | "notes" | "activity";
+interface ProfileAddress {
+  id: string;
+  label: string | null;
+  division: string;
+  district: string;
+  upazila: string;
+  union: string | null;
+  addressLine: string;
+  isDefault: boolean;
+}
+interface ProfileNote {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+type ProfileActivity =
+  | { kind: "audit"; at: string; action: string; reason: string | null }
+  | { kind: "order_status"; at: string; orderNo: string; orderId: string; from: string | null; to: string; reason: string | null };
+interface ProfileExtras {
+  addresses: ProfileAddress[];
+  wallet: {
+    availablePoints: number;
+    lifetimeEarnedPoints: number;
+    tierNameBn: string;
+    tierNameEn: string;
+    recentEntries: { id: string; type: string; points: number; reason: string | null; orderId: string | null; createdAt: string }[];
+  };
+  notes: ProfileNote[];
+  activity: ProfileActivity[];
+}
 
 /* Table v2 remainder: client-side sort (name / orders / success rate /
  * LTV) + saved views (search + sort) + column visibility, persisted
@@ -92,8 +130,13 @@ function SortTh({
 export default function AdminCustomersPage() {
   const { locale, t } = useLocale();
   const s = pick(locale, CUSTOMER_STRINGS);
-  const profileTabs = [s.tabOrders, s.tabAddresses, s.tabWallet, s.tabNotes, s.tabActivity];
-  const quickActions = [s.quickCall, s.quickSms, s.quickWhatsapp, s.quickBlock, s.quickNote, s.quickTag];
+  const profileTabs: { key: ProfileTabKey; label: string }[] = [
+    { key: "orders", label: s.tabOrders },
+    { key: "addresses", label: s.tabAddresses },
+    { key: "wallet", label: s.tabWallet },
+    { key: "notes", label: s.tabNotes },
+    { key: "activity", label: s.tabActivity },
+  ];
   const pickerColumns = [
     { key: "phone", label: s.colPhoneMasked },
     { key: "orders", label: s.colOrders },
@@ -111,6 +154,25 @@ export default function AdminCustomersPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const customerViews = useSavedViews<CustomerViewState>("customers");
   const customerCols = useHiddenColumns("customers", CUSTOMER_HIDEABLE_KEYS);
+
+  /* ---- Wave 2A: profile tabs + quick actions state ---- */
+  const [activeTab, setActiveTab] = useState<ProfileTabKey>("orders");
+  const [detailOrders, setDetailOrders] = useState<Order[] | null>(null);
+  const [profile, setProfile] = useState<ProfileExtras | null>(null);
+  const [profileState, setProfileState] = useState<LoadState>("loading");
+  const [noteText, setNoteText] = useState("");
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [smsOpen, setSmsOpen] = useState(false);
+  const [smsText, setSmsText] = useState("");
+  const [smsBusy, setSmsBusy] = useState(false);
+  const [smsFeedback, setSmsFeedback] = useState("");
+  const [tagText, setTagText] = useState("");
+  const [tagBusy, setTagBusy] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockReason, setBlockReason] = useState("");
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
 
   function toggleSort(key: CustomerSortKey) {
     setSort((prev) => {
@@ -181,6 +243,157 @@ export default function AdminCustomersPage() {
   }, [customers, search, sort]);
 
   const selected = visible.find((c) => c.id === selectedId) ?? visible[0];
+  const selectedIdForFetch = selected?.id ?? null;
+
+  /* Wave 2A: load the selected customer's orders (existing detail API)
+   * + profile extras (addresses / wallet / notes / activity) whenever
+   * the selection changes. Stale responses are dropped via `alive`. */
+  useEffect(() => {
+    if (!selectedIdForFetch) return;
+    let alive = true;
+    setProfileState("loading");
+    setDetailOrders(null);
+    setProfile(null);
+    setNoteText("");
+    setSmsOpen(false);
+    setSmsText("");
+    setSmsFeedback("");
+    setTagText("");
+    setBlockOpen(false);
+    setBlockReason("");
+    setActionError("");
+    setActiveTab("orders");
+    void (async () => {
+      try {
+        const [detailRes, profileRes] = await Promise.all([
+          fetch(`/api/v1/admin/customers/${selectedIdForFetch}`),
+          fetch(`/api/v1/admin/customers/${selectedIdForFetch}/profile`),
+        ]);
+        const detailBody = (await detailRes.json().catch(() => null)) as { data?: { orders?: Order[] } } | null;
+        const profileBody = (await profileRes.json().catch(() => null)) as { data?: ProfileExtras } | null;
+        if (!alive) return;
+        if (detailRes.ok && detailBody?.data?.orders) setDetailOrders(detailBody.data.orders);
+        if (profileRes.ok && profileBody?.data) {
+          setProfile(profileBody.data);
+          setProfileState("ready");
+        } else {
+          setProfileState("error");
+        }
+      } catch {
+        if (alive) setProfileState("error");
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [selectedIdForFetch]);
+
+  function patchSelectedCustomer(patch: Partial<Customer>) {
+    if (!selectedIdForFetch) return;
+    setCustomers((prev) => prev.map((c) => (c.id === selectedIdForFetch ? { ...c, ...patch } : c)));
+  }
+
+  async function postAction(path: string, body: unknown): Promise<{ ok: boolean; body: { data?: Record<string, unknown>; error?: { message: string } } | null }> {
+    try {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const parsed = (await res.json().catch(() => null)) as { data?: Record<string, unknown>; error?: { message: string } } | null;
+      return { ok: res.ok, body: parsed };
+    } catch {
+      return { ok: false, body: null };
+    }
+  }
+
+  async function handleAddNote() {
+    if (!selectedIdForFetch || noteText.trim() === "" || noteBusy) return;
+    setNoteBusy(true);
+    setActionError("");
+    const res = await postAction(`/api/v1/admin/customers/${selectedIdForFetch}/notes`, { text: noteText.trim() });
+    setNoteBusy(false);
+    if (res.ok && res.body?.data && Array.isArray(res.body.data.notes)) {
+      const notes = res.body.data.notes as ProfileNote[];
+      setProfile((prev) => (prev ? { ...prev, notes } : prev));
+      setNoteText("");
+      // The add also lands in the audit log — refresh activity lazily
+      // next time the customer is re-selected.
+    } else {
+      setActionError(res.body?.error?.message ?? s.actionFailed);
+    }
+  }
+
+  async function handleAddTag() {
+    if (!selectedIdForFetch || tagText.trim() === "" || tagBusy) return;
+    setTagBusy(true);
+    setActionError("");
+    const res = await postAction(`/api/v1/admin/customers/${selectedIdForFetch}/tags`, { tag: tagText.trim() });
+    setTagBusy(false);
+    if (res.ok && res.body?.data && Array.isArray(res.body.data.tags)) {
+      patchSelectedCustomer({ tags: res.body.data.tags as string[] });
+      setTagText("");
+    } else {
+      setActionError(res.body?.error?.message ?? s.actionFailed);
+    }
+  }
+
+  async function handleRemoveTag(tag: string) {
+    if (!selectedIdForFetch || tagBusy) return;
+    setTagBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/v1/admin/customers/${selectedIdForFetch}/tags?tag=${encodeURIComponent(tag)}`, { method: "DELETE" });
+      const parsed = (await res.json().catch(() => null)) as { data?: { tags?: string[] }; error?: { message: string } } | null;
+      if (res.ok && parsed?.data?.tags) patchSelectedCustomer({ tags: parsed.data.tags });
+      else setActionError(parsed?.error?.message ?? s.actionFailed);
+    } catch {
+      setActionError(s.actionFailed);
+    }
+    setTagBusy(false);
+  }
+
+  async function handleBlockToggle() {
+    if (!selectedIdForFetch || blockBusy) return;
+    const target = selected ? !selected.blocked : true;
+    if (target && !blockOpen) {
+      setBlockOpen(true);
+      return;
+    }
+    if (target && blockReason.trim() === "") {
+      setActionError(s.blockReasonPrompt);
+      return;
+    }
+    setBlockBusy(true);
+    setActionError("");
+    const res = await postAction(`/api/v1/admin/customers/${selectedIdForFetch}/block`, {
+      blocked: target,
+      ...(target ? { reason: blockReason.trim() } : {}),
+    });
+    setBlockBusy(false);
+    if (res.ok) {
+      patchSelectedCustomer({ blocked: target });
+      setBlockOpen(false);
+      setBlockReason("");
+    } else {
+      setActionError(res.body?.error?.message ?? s.actionFailed);
+    }
+  }
+
+  async function handleSendSms() {
+    if (!selectedIdForFetch || smsText.trim() === "" || smsBusy) return;
+    setSmsBusy(true);
+    setSmsFeedback("");
+    setActionError("");
+    const res = await postAction(`/api/v1/admin/customers/${selectedIdForFetch}/sms`, { message: smsText.trim() });
+    setSmsBusy(false);
+    if (res.ok && res.body?.data) {
+      setSmsFeedback(interpolate(s.smsSentOk, { status: String(res.body.data.status ?? "") }));
+      setSmsText("");
+    } else {
+      setActionError(res.body?.error?.message ?? s.smsFailed);
+    }
+  }
 
   return (
     <main>
@@ -408,19 +621,281 @@ export default function AdminCustomersPage() {
             ))}
           </div>
 
+          {/* Wave 2A quick actions — Call/WhatsApp need the FULL number:
+              while the API-masked phone contains "*", they stay
+              disabled with the reason shown (permission rule). */}
           <div className="mt-5 border-t border-border/60 pt-4">
             <p className="flex flex-wrap items-center gap-1.5 text-small">
-              <span className="mr-1 font-medium text-text-muted">{s.tabsLabel}</span>
-              {profileTabs.map((t) => (
-                <span key={t} className="rounded-full border border-dashed border-border/60 px-2.5 py-1 text-caption font-medium text-text-muted">{t}</span>
-              ))}
-            </p>
-            <p className="mt-2.5 flex flex-wrap items-center gap-1.5 text-small">
               <span className="mr-1 font-medium text-text-muted">{s.quickActionsLabel}</span>
-              {quickActions.map((a) => (
-                <span key={a} className="rounded-full border border-dashed border-border/60 px-2.5 py-1 text-caption font-medium text-text-muted">{a}</span>
-              ))}
+              {selected.phone.includes("*") ? (
+                <>
+                  <Button variant="outline" size="sm" disabled>{s.quickCall}</Button>
+                  <Button variant="outline" size="sm" disabled>{s.quickWhatsapp}</Button>
+                </>
+              ) : (
+                <>
+                  <a
+                    href={`tel:${selected.phone}`}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border-strong bg-card px-3 text-xs font-semibold shadow-xs transition hover:bg-surface-2"
+                  >
+                    {s.quickCall}
+                  </a>
+                  <a
+                    href={`https://wa.me/${selected.phone.replace(/\D/g, "")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border-strong bg-card px-3 text-xs font-semibold shadow-xs transition hover:bg-surface-2"
+                  >
+                    {s.quickWhatsapp}
+                  </a>
+                </>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setSmsOpen((v) => !v)}>{s.quickSms}</Button>
+              <Button variant="outline" size="sm" onClick={() => void handleBlockToggle()} disabled={blockBusy}>
+                {blockBusy ? s.working : selected.blocked ? s.quickUnblock : s.quickBlock}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setActiveTab("notes");
+                  requestAnimationFrame(() => noteInputRef.current?.focus());
+                }}
+              >
+                {s.quickNote}
+              </Button>
             </p>
+            {selected.phone.includes("*") && (
+              <p className="mt-2 text-caption text-text-subtle">{s.phoneMaskedActionNote}</p>
+            )}
+
+            {smsOpen && (
+              <div className="mt-3 rounded-xl bg-surface-2 p-3.5">
+                <p className="text-small font-medium">{s.smsTitle}</p>
+                <textarea
+                  value={smsText}
+                  onChange={(e) => setSmsText(e.target.value)}
+                  placeholder={s.smsPlaceholder}
+                  rows={3}
+                  maxLength={1000}
+                  className="mt-2 w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                />
+                <div className="mt-2 flex items-center gap-2">
+                  <Button size="sm" onClick={() => void handleSendSms()} disabled={smsBusy || smsText.trim() === ""}>
+                    {smsBusy ? s.smsSending : s.smsSend}
+                  </Button>
+                  {smsFeedback && <span className="text-caption text-success-solid">{smsFeedback}</span>}
+                </div>
+              </div>
+            )}
+
+            {blockOpen && !selected.blocked && (
+              <div className="mt-3 rounded-xl bg-danger-soft p-3.5">
+                <input
+                  value={blockReason}
+                  onChange={(e) => setBlockReason(e.target.value)}
+                  placeholder={s.blockReasonPrompt}
+                  maxLength={500}
+                  className="h-10 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                />
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="destructive" onClick={() => void handleBlockToggle()} disabled={blockBusy || blockReason.trim() === ""}>
+                    {blockBusy ? s.working : s.blockConfirm}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setBlockOpen(false)}>{s.cancel}</Button>
+                </div>
+              </div>
+            )}
+
+            {/* Add tag (quick action) — writes Customer.tags via API. */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-small font-medium text-text-muted">{s.quickTag}:</span>
+              {selected.tags.map((tag) => (
+                <span key={tag} className="inline-flex items-center gap-1">
+                  <Badge tone="brand">{tag}</Badge>
+                  <button
+                    type="button"
+                    aria-label={interpolate(s.tagRemoveAria, { tag })}
+                    onClick={() => void handleRemoveTag(tag)}
+                    disabled={tagBusy}
+                    className="text-text-subtle transition hover:text-danger"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                value={tagText}
+                onChange={(e) => setTagText(e.target.value)}
+                placeholder={s.tagPlaceholder}
+                maxLength={40}
+                className="h-9 w-40 rounded-lg border border-border/60 bg-card px-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              />
+              <Button size="sm" variant="outline" onClick={() => void handleAddTag()} disabled={tagBusy || tagText.trim() === ""}>
+                {s.tagAdd}
+              </Button>
+            </div>
+
+            {actionError && (
+              <p role="alert" className="mt-3 text-small text-danger">{actionError}</p>
+            )}
+          </div>
+
+          {/* Wave 2A profile tabs — real data from the detail + profile APIs. */}
+          <div className="mt-5 border-t border-border/60 pt-4">
+            <div role="tablist" aria-label={s.tabsLabel} className="flex flex-wrap gap-1.5">
+              {profileTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  role="tab"
+                  aria-selected={activeTab === tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`rounded-full px-3 py-1.5 text-caption font-medium transition ${
+                    activeTab === tab.key
+                      ? "bg-brand-600 text-white"
+                      : "border border-border/60 text-text-muted hover:bg-surface-2"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {profileState === "loading" && activeTab !== "orders" && (
+              <p className="mt-4 text-small text-text-muted">{s.loadingProfile}</p>
+            )}
+            {profileState === "error" && activeTab !== "orders" && (
+              <p role="alert" className="mt-4 text-small text-danger">{s.profileLoadFailed}</p>
+            )}
+
+            {activeTab === "orders" && (
+              <div className="mt-4">
+                {detailOrders === null ? (
+                  <p className="text-small text-text-muted">{s.loadingProfile}</p>
+                ) : detailOrders.length === 0 ? (
+                  <p className="text-small text-text-muted">{s.ordersEmpty}</p>
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {detailOrders.slice(0, 20).map((o) => (
+                      <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <a href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 hover:underline">{o.orderNo}</a>
+                        <Badge tone="neutral">{o.status}</Badge>
+                        <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
+                        <span className="text-text-subtle">{o.createdAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "addresses" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                {profile.addresses.length === 0 ? (
+                  <p className="text-small text-text-muted">{s.addressesEmpty}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {profile.addresses.map((a) => (
+                      <li key={a.id} className="rounded-xl bg-surface-2 px-3.5 py-3 text-small">
+                        <span className="font-medium">{a.label ?? a.district}</span>
+                        {a.isDefault && <span className="ml-2 inline-flex"><Badge tone="success">{s.defaultAddress}</Badge></span>}
+                        <span className="mt-0.5 block text-text-muted">
+                          {a.addressLine}, {a.upazila}, {a.district}, {a.division}
+                          {a.union ? ` — ${a.union}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "wallet" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.walletAvailable}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.availablePoints}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.walletLifetime}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.lifetimeEarnedPoints}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.walletTier}</p>
+                    <p className="mt-0.5 font-display text-h3 font-bold">{locale === "bn" ? profile.wallet.tierNameBn : profile.wallet.tierNameEn}</p>
+                  </div>
+                </div>
+                {profile.wallet.recentEntries.length === 0 ? (
+                  <p className="mt-3 text-small text-text-muted">{s.walletEmpty}</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-border/60">
+                    {profile.wallet.recentEntries.map((e) => (
+                      <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <Badge tone="neutral">{e.type}</Badge>
+                        <span className="font-mono tabular-nums">{e.points > 0 ? `+${e.points}` : e.points} {s.pointsUnit}</span>
+                        {e.reason && <span className="text-text-muted">{e.reason}</span>}
+                        <span className="text-text-subtle">{e.createdAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "notes" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <textarea
+                  ref={noteInputRef}
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder={s.notePlaceholder}
+                  rows={3}
+                  maxLength={2000}
+                  className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                />
+                <Button size="sm" className="mt-2" onClick={() => void handleAddNote()} disabled={noteBusy || noteText.trim() === ""}>
+                  {noteBusy ? s.noteSaving : s.noteAdd}
+                </Button>
+                {profile.notes.length === 0 ? (
+                  <p className="mt-3 text-small text-text-muted">{s.notesEmpty}</p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {profile.notes.map((n) => (
+                      <li key={n.id} className="rounded-xl bg-surface-2 px-3.5 py-3 text-small">
+                        <p>{n.text}</p>
+                        <p className="mt-1 text-caption text-text-subtle">{n.authorName} — {n.createdAt.slice(0, 16).replace("T", " ")}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "activity" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <p className="text-caption text-text-subtle">{s.activitySourceNote}</p>
+                {profile.activity.length === 0 ? (
+                  <p className="mt-2 text-small text-text-muted">{s.activityEmpty}</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border/60">
+                    {profile.activity.map((item, i) => (
+                      <li key={`${item.kind}-${item.at}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <span className="text-text-subtle">{item.at.slice(0, 16).replace("T", " ")}</span>
+                        {item.kind === "audit" ? (
+                          <span className="font-mono">{item.action}</span>
+                        ) : (
+                          <a href={`/admin/orders/${item.orderId}`} className="text-brand-700 hover:underline">
+                            {interpolate(s.activityOrderStatus, { orderNo: item.orderNo, from: item.from ?? "—", to: item.to })}
+                          </a>
+                        )}
+                        {item.reason && <span className="text-text-muted">{item.reason}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         </Card>
       )}

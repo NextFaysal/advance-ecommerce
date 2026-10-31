@@ -1,8 +1,19 @@
 // Meilisearch indexer + search client — Step 10 wiring, made LIVE
-// 2026-10-24. Talks to a real Meilisearch over HTTP using
-// MEILISEARCH_HOST / MEILISEARCH_API_KEY from the runtime env only
-// (no SDK dependency, no key hardcoded; host placeholder in
-// .env.example is http://localhost:7700).
+// 2026-10-24. Talks to a real Meilisearch over HTTP (no SDK
+// dependency, no key hardcoded; host placeholder in .env.example is
+// http://localhost:7700).
+//
+// Config resolution (wave 1D, 2026-10-31 — the Integrations settings
+// page fields used to be dead because this module read env only):
+//   1. Admin Settings (encrypted): general.meilisearch.host /
+//      general.meilisearch.api_key — via getSetting(), per field.
+//   2. Runtime env fallback: MEILISEARCH_HOST / MEILISEARCH_API_KEY.
+// Each field resolves independently (same pattern as
+// src/catalog/media-server.ts for storage), so behaviour is
+// identical to the old env-only code when no Settings value exists.
+// The single resolver is resolveMeilisearchConfig() below — the
+// status-page probe (src/status/checks.ts) and the admin health
+// route share it, so no consumer keeps a private env-only copy.
 //
 // Behaviour contract:
 //  - Every function is best-effort and NEVER throws: when Meilisearch
@@ -24,6 +35,7 @@ import type { Product } from "./types";
 import { minVariantPricePoisha, maxVariantPricePoisha } from "./types";
 import type { MeilisearchProductDocument, ProductFilter } from "./search";
 import { BANGLISH_SYNONYMS, PRODUCTS_INDEX_CONFIG } from "./search";
+import { getSetting } from "../lib/settings";
 
 export const PRODUCTS_INDEX_UID = "products";
 
@@ -74,14 +86,36 @@ export interface IndexResult {
   reason?: string;
 }
 
-interface MeiliConfig {
+export interface MeiliConfig {
   host: string;
   apiKey: string;
 }
 
-function meiliConfig(): MeiliConfig | null {
-  const host = (process.env.MEILISEARCH_HOST ?? "").replace(/\/+$/, "");
-  const apiKey = process.env.MEILISEARCH_API_KEY ?? "";
+function cleanSetting(value: string | null | undefined): string {
+  return (value ?? "").trim();
+}
+
+/**
+ * THE Meilisearch config resolution (see the header contract):
+ * encrypted Admin Settings first, per field, env as fallback.
+ * Never throws — an unreachable settings store simply means the
+ * env values (if any) decide, exactly as media-server's storage
+ * resolver treats a missing DB. Returns null when either field is
+ * missing from BOTH sources (the old "not configured" rule: host
+ * AND key are both required).
+ */
+export async function resolveMeilisearchConfig(): Promise<MeiliConfig | null> {
+  let settingsHost: string | null = null;
+  let settingsKey: string | null = null;
+  try {
+    settingsHost = await getSetting("general.meilisearch.host").catch(() => null);
+    settingsKey = await getSetting("general.meilisearch.api_key").catch(() => null);
+  } catch {
+    settingsHost = null;
+    settingsKey = null;
+  }
+  const host = (cleanSetting(settingsHost) || (process.env.MEILISEARCH_HOST ?? "")).replace(/\/+$/, "");
+  const apiKey = cleanSetting(settingsKey) || (process.env.MEILISEARCH_API_KEY ?? "");
   if (!host || !apiKey) return null;
   return { host, apiKey };
 }
@@ -103,8 +137,8 @@ async function meiliRequest(
   body: unknown,
   timeoutMs: number,
 ): Promise<MeiliResponse> {
-  const config = meiliConfig();
-  if (!config) throw new Error("MEILISEARCH_HOST or MEILISEARCH_API_KEY not set");
+  const config = await resolveMeilisearchConfig();
+  if (!config) throw new Error("Meilisearch not configured (Settings general.meilisearch.* or MEILISEARCH_HOST / MEILISEARCH_API_KEY)");
   const res = await fetch(`${config.host}${path}`, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
@@ -145,8 +179,8 @@ async function waitForTask(taskUid: number, timeoutMs = 15_000): Promise<boolean
 }
 
 async function meiliMutate(path: string, method: string, body: unknown, wait: boolean): Promise<IndexResult> {
-  if (!meiliConfig()) {
-    return { ok: false, skipped: true, reason: "MEILISEARCH_HOST or MEILISEARCH_API_KEY not set — indexing skipped, product save unaffected" };
+  if (!(await resolveMeilisearchConfig())) {
+    return { ok: false, skipped: true, reason: "Meilisearch not configured (Settings general.meilisearch.* or MEILISEARCH_HOST / MEILISEARCH_API_KEY) — indexing skipped, product save unaffected" };
   }
   try {
     const { status, json } = await meiliRequest(path, method, body, INDEX_TIMEOUT_MS);
@@ -167,7 +201,7 @@ async function meiliMutate(path: string, method: string, body: unknown, wait: bo
 
 /** Ensure the products index exists (idempotent — "already exists" is success). */
 export async function ensureProductsIndex(): Promise<IndexResult> {
-  if (!meiliConfig()) return { ok: false, skipped: true, reason: "Meilisearch not configured" };
+  if (!(await resolveMeilisearchConfig())) return { ok: false, skipped: true, reason: "Meilisearch not configured" };
   try {
     const { status, json } = await meiliRequest("/indexes", "POST", {
       uid: PRODUCTS_INDEX_UID,
@@ -292,7 +326,7 @@ export async function addProductDocuments(documents: MeilisearchProductDocument[
 
 /** Live document count of the products index, or null when unreachable. */
 export async function getProductDocumentCount(): Promise<number | null> {
-  if (!meiliConfig()) return null;
+  if (!(await resolveMeilisearchConfig())) return null;
   try {
     const { status, json } = await meiliRequest(`/indexes/${PRODUCTS_INDEX_UID}/stats`, "GET", undefined, INDEX_TIMEOUT_MS);
     if (status !== 200 || typeof json !== "object" || json === null) return null;
@@ -357,7 +391,7 @@ function buildSearchSort(sort: ProductFilter["sort"]): string[] | undefined {
 export async function searchMeilisearchProducts(
   filter: ProductFilter & { page?: number; pageSize?: number },
 ): Promise<MeilisearchSearchOutcome> {
-  if (!meiliConfig()) return { ok: false, ids: [], total: 0, reason: "Meilisearch not configured" };
+  if (!(await resolveMeilisearchConfig())) return { ok: false, ids: [], total: 0, reason: "Meilisearch not configured" };
   const page = Math.max(1, filter.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
   try {

@@ -1,14 +1,21 @@
 import { QUEUE_NAMES, type QueueName } from "@/jobs/queues";
 import { workerManifest } from "@/jobs/workers";
 
-// Queue monitor catalogue — Agent 55.
+// Queue monitor catalogue — Agent 55; live status added in the
+// doc-36 A3 wave (the hardcoded "not installed / not running"
+// status this file used to return was removed entirely —
+// bullmq/ioredis ARE installed and the worker entrypoint exists).
 //
-// TRUTHFUL BY CONSTRUCTION: every number here (attempts, backoff,
-// concurrency) is read live from workerManifest() in src/jobs/workers.ts,
-// which derives it from RETRY_POLICY_BY_QUEUE / CONCURRENCY_BY_QUEUE over
-// QUEUE_NAMES in src/jobs/queues.ts. Nothing is hardcoded twice, and NO
-// job counts exist here — there is no running BullMQ daemon to count
-// from (see workerStatus() below), so liveCounts is null, never a number.
+// TRUTHFUL BY CONSTRUCTION: every policy number here (attempts,
+// backoff, concurrency) is read live from workerManifest() in
+// src/jobs/workers.ts, which derives it from RETRY_POLICY_BY_QUEUE /
+// CONCURRENCY_BY_QUEUE over QUEUE_NAMES in src/jobs/queues.ts.
+// Nothing is hardcoded twice. LIVE job counts + worker presence come
+// from getWorkerStatus() below: a real BullMQ probe over a dedicated
+// Redis connection (REDIS_URL, server env only). When Redis cannot
+// be reached, liveCounts is null and the reason says why — counts
+// are never invented, and a real 0 is only ever reported after a
+// successful read.
 //
 // The only hand-written part is QUEUE_PRESENTATION (handler names +
 // bilingual purposes). KEEP IN SYNC with src/jobs/handlers.ts: the
@@ -132,31 +139,453 @@ export function buildQueueCatalogue(): QueueCatalogueEntry[] {
 }
 
 /* ------------------------------------------------------------------ */
-/* Worker status — reports the wiring-layer state, nothing invented    */
+/* Worker status — LIVE BullMQ probe (doc 36, item A3)                 */
+/*                                                                     */
+/* The probe connects to Redis (REDIS_URL, the same env convention   */
+/* as src/jobs/bulk-actions.ts and scripts/worker.ts) over ONE       */
+/* dedicated ioredis client shared by one BullMQ Queue per queue     */
+/* name, and reads:                                                  */
+/*   - per-queue job counts via Queue.getJobCounts()                 */
+/*     (waiting folds in paused + prioritized, BullMQ's backlog      */
+/*     states — see probeQueueCounts),                               */
+/*   - worker presence via Queue.getWorkers(): BullMQ v6 names a    */
+/*     running Worker's blocking connection                         */
+/*     "bull:<base64(queue)>" (or "...:w:<workerName>") in CLIENT    */
+/*     LIST, and getWorkers() matches exactly those names. Our own   */
+/*     monitor connection is unnamed, so it never counts itself.     */
+/*                                                                     */
+/* Daemon verdicts are never guessed:                                */
+/*   - Redis unreachable / unconfigured -> daemon "unknown"          */
+/*     (this process cannot see the queues at all),                  */
+/*   - Redis up + >=1 worker connection on any queue -> "running",   */
+/*   - Redis up + 0 worker connections + 0 active jobs ->            */
+/*     "not_running" (a real observation, not a default),            */
+/*   - Redis up + 0 visible workers but active jobs exist ->         */
+/*     "unknown" (a worker ran recently or is connected under a      */
+/*     name this BullMQ version cannot discover).                    */
+/*                                                                     */
+/* Results are memoized for STATUS_CACHE_TTL_MS (the session-memo    */
+/* pattern in src/lib/auth.ts) and concurrent callers share one      */
+/* in-flight probe, so an admin page render never stampedes Redis.   */
+/* The probe NEVER throws: every failure lands in the returned       */
+/* status with redisConnected:false / liveCounts:null + a reason.    */
 /* ------------------------------------------------------------------ */
 
-export interface WorkerStatus {
-  daemon: "not_running";
-  reason: "bullmq_not_installed";
-  /** Always null in this build: no daemon means no counts to read. */
-  liveCounts: null;
-  detail: string;
-  /** Exact unblock steps, from the header of src/jobs/workers.ts. */
-  unblockSteps: readonly string[];
+export interface QueueLiveCounts {
+  queue: QueueName;
+  /** BullMQ waiting + paused + prioritized (the full backlog that
+   *  is not yet delayed or active). */
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+  completed: number;
+  /** Connected BullMQ worker connections for this queue right now. */
+  workers: number;
 }
 
-export function workerStatus(): WorkerStatus {
+export interface RecentJob {
+  queue: QueueName;
+  id: string;
+  name: string;
+  status: "completed" | "failed";
+  /** ISO finish time from the job's finishedOn, when BullMQ has one. */
+  finishedAt: string | null;
+}
+
+export type WorkerDaemonState = "running" | "not_running" | "unknown";
+
+export type WorkerStatusReason =
+  | "workers_connected"
+  | "no_worker_connected"
+  | "active_jobs_without_visible_worker"
+  | "worker_presence_unavailable"
+  | "live_counts_unavailable"
+  | "redis_unreachable"
+  | "redis_not_configured";
+
+export interface WorkerStatus {
+  daemon: WorkerDaemonState;
+  reason: WorkerStatusReason;
+  /** True only after a real PING/PONG round-trip in this probe. */
+  redisConnected: boolean;
+  /** Total connected worker connections across all queues.
+   *  Null when presence could not be determined. */
+  workerCount: number | null;
+  /** Per-queue live counts, or null when they could not be read —
+   *  null means UNKNOWN, never zero. */
+  liveCounts: QueueLiveCounts[] | null;
+  /** Latest finished (completed/failed) jobs across queues, ids +
+   *  names only. Null when unreadable; [] when readable but none. */
+  recentJobs: RecentJob[] | null;
+  /** ISO instant this snapshot was probed (cache hits keep the
+   *  original probe time, so the page shows the data's real age). */
+  checkedAt: string;
+  detail: string;
+}
+
+/* ------------------------- structural shapes ---------------------- */
+/* bullmq / ioredis are loaded dynamically (the src/jobs/bulk-       */
+/* actions.ts pattern) so this catalogue module — also imported by   */
+/* the admin page — never pulls worker-only packages into a static   */
+/* import graph. The interfaces match exactly the BullMQ v6 surface  */
+/* used here. No `any`.                                              */
+
+interface MonitorJobLike {
+  id?: string;
+  name: string;
+  finishedOn?: number;
+}
+
+interface MonitorQueueLike {
+  getJobCounts(...types: string[]): Promise<Record<string, number>>;
+  getWorkers(): Promise<Array<Record<string, string>>>;
+  getJobs(
+    types: string[],
+    start: number,
+    end: number,
+    asc?: boolean,
+  ): Promise<MonitorJobLike[]>;
+  close(): Promise<void>;
+}
+
+interface MonitorRedisLike {
+  ping(): Promise<string>;
+  disconnect(): void;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
+interface MonitorBullMqShape {
+  Queue: new (name: string, opts: { connection: unknown }) => MonitorQueueLike;
+}
+
+interface MonitorRedisConstructorLike {
+  new (url: string, options?: Record<string, unknown>): MonitorRedisLike;
+}
+
+interface MonitorIoRedisShape {
+  default?: MonitorRedisConstructorLike;
+  Redis?: MonitorRedisConstructorLike;
+}
+
+/* ------------------------- lazy clients --------------------------- */
+
+interface MonitorClients {
+  redis: MonitorRedisLike;
+  queues: Map<QueueName, MonitorQueueLike>;
+  queueFor(name: QueueName): MonitorQueueLike;
+}
+
+let monitorPromise: Promise<MonitorClients | null> | null = null;
+
+function getMonitorClients(): Promise<MonitorClients | null> {
+  if (monitorPromise === null) {
+    monitorPromise = (async () => {
+      const url = process.env.REDIS_URL;
+      if (url === undefined || url === "") return null;
+      const bullmq = (await import("bullmq")) as unknown as MonitorBullMqShape;
+      const ioredis = (await import("ioredis")) as unknown as MonitorIoRedisShape;
+      const Ctor = ioredis.default ?? ioredis.Redis;
+      if (typeof Ctor !== "function") return null;
+      const redis = new Ctor(url, {
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+        // Bounded failure: a dead Redis must fail the probe in
+        // seconds, never hang the admin page on offline queueing.
+        connectTimeout: 1_500,
+        commandTimeout: 2_500,
+        retryStrategy: (times: number) =>
+          times > 2 ? null : Math.min(times * 200, 800),
+      });
+      redis.on("error", () => {});
+      const queues = new Map<QueueName, MonitorQueueLike>();
+      const clients: MonitorClients = {
+        redis,
+        queues,
+        queueFor(name) {
+          let queue = queues.get(name);
+          if (queue === undefined) {
+            // The shared ioredis instance is the connection: BullMQ
+            // treats a caller-supplied client as shared (it will not
+            // close it), and the client carries no CLIENT SETNAME,
+            // so getWorkers() never mistakes this monitor for a
+            // worker.
+            queue = new bullmq.Queue(name, { connection: redis });
+            queues.set(name, queue);
+          }
+          return queue;
+        },
+      };
+      return clients;
+    })();
+    monitorPromise.catch(() => {
+      monitorPromise = null;
+    });
+  }
+  return monitorPromise;
+}
+
+/** Drop the cached clients (after a failed probe) so the next probe
+ *  reconnects from scratch instead of reusing a dead connection. */
+function resetMonitorClients(): void {
+  const pending = monitorPromise;
+  monitorPromise = null;
+  if (pending !== null) {
+    void pending
+      .then((clients) => {
+        if (clients === null) return;
+        for (const queue of clients.queues.values()) {
+          void queue.close().catch(() => {});
+        }
+        clients.redis.disconnect();
+      })
+      .catch(() => {});
+  }
+}
+
+/* ------------------------- probe ---------------------------------- */
+
+class ProbeTimeoutError extends Error {
+  constructor() {
+    super("queue status probe timed out");
+    this.name = "ProbeTimeoutError";
+  }
+}
+
+function withTimeout<T>(probe: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ProbeTimeoutError()), timeoutMs);
+    probe.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error("UnknownError"));
+      },
+    );
+  });
+}
+
+const COUNT_TYPES = [
+  "waiting",
+  "paused",
+  "prioritized",
+  "active",
+  "delayed",
+  "failed",
+  "completed",
+] as const;
+
+function countOf(raw: Record<string, number>, type: string): number {
+  const value = raw[type];
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+interface QueueProbe {
+  counts: QueueLiveCounts;
+  /** False when BullMQ could not enumerate worker connections
+   *  (e.g. CLIENT LIST unsupported on some managed Redis). */
+  presenceKnown: boolean;
+}
+
+async function probeQueue(
+  clients: MonitorClients,
+  name: QueueName,
+): Promise<QueueProbe> {
+  const queue = clients.queueFor(name);
+  const raw = await queue.getJobCounts(...COUNT_TYPES);
+  let workers = 0;
+  let presenceKnown = true;
+  try {
+    const list = await queue.getWorkers();
+    // BullMQ's own fallback for stores without CLIENT LIST support
+    // is a sentinel row whose name says so — that is NOT a worker.
+    if (list.some((entry) => (entry.name ?? "").includes("does not support"))) {
+      presenceKnown = false;
+    } else {
+      workers = list.length;
+    }
+  } catch {
+    presenceKnown = false;
+  }
   return {
-    daemon: "not_running",
-    reason: "bullmq_not_installed",
-    liveCounts: null,
-    detail:
-      "src/jobs/workers.ts is a wiring + policy layer only: bullmq/ioredis are not installed and no worker entrypoint exists, so no daemon is running and no live job counts can be read.",
-    unblockSteps: [
-      "Worker package-e `pnpm add bullmq ioredis` korte hobe",
-      "REDIS_URL theke Redis connection banate hobe (server env only)",
-      "createWorkers(deps, { Worker, Queue }, connection) real BullMQ constructor diye call korte hobe",
-      "Worker process chaloo rakhte hobe ebong SIGTERM-e workers.close() handle korte hobe",
-    ],
+    presenceKnown,
+    counts: {
+      queue: name,
+      waiting:
+        countOf(raw, "waiting") + countOf(raw, "paused") + countOf(raw, "prioritized"),
+      active: countOf(raw, "active"),
+      delayed: countOf(raw, "delayed"),
+      failed: countOf(raw, "failed"),
+      completed: countOf(raw, "completed"),
+      workers,
+    },
   };
+}
+
+async function probeRecentJobs(clients: MonitorClients): Promise<RecentJob[] | null> {
+  const names = Object.values(QUEUE_NAMES) as QueueName[];
+  const collected: RecentJob[] = [];
+  let readableQueues = 0;
+  await Promise.all(
+    names.map(async (name) => {
+      const queue = clients.queueFor(name);
+      let queueReadable = false;
+      for (const status of ["completed", "failed"] as const) {
+        try {
+          const jobs = await queue.getJobs([status], 0, 2, false);
+          queueReadable = true;
+          for (const job of jobs) {
+            collected.push({
+              queue: name,
+              id: job.id ?? "",
+              name: job.name,
+              status,
+              finishedAt:
+                typeof job.finishedOn === "number"
+                  ? new Date(job.finishedOn).toISOString()
+                  : null,
+            });
+          }
+        } catch {
+          // Best-effort supplement: one unreadable queue must not
+          // sink the counts snapshot it rides along with.
+        }
+      }
+      if (queueReadable) readableQueues += 1;
+    }),
+  );
+  if (readableQueues === 0) return null;
+  collected.sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
+  return collected.slice(0, 8);
+}
+
+function baseStatus(checkedAt: string): WorkerStatus {
+  return {
+    daemon: "unknown",
+    reason: "redis_unreachable",
+    redisConnected: false,
+    workerCount: null,
+    liveCounts: null,
+    recentJobs: null,
+    checkedAt,
+    detail: "",
+  };
+}
+
+async function probeWorkerStatus(): Promise<WorkerStatus> {
+  const checkedAt = new Date().toISOString();
+  const status = baseStatus(checkedAt);
+  try {
+    if (process.env.REDIS_URL === undefined || process.env.REDIS_URL === "") {
+      status.reason = "redis_not_configured";
+      status.detail =
+        "REDIS_URL is not set in this process's server env, so no queue state can be read. The app runs without shared Redis here (in-process fallbacks); on the VPS the web + worker services both receive REDIS_URL.";
+      return status;
+    }
+
+    const clients = await withTimeout(getMonitorClients(), 4_000).catch(() => null);
+    if (clients === null) {
+      status.detail =
+        "The BullMQ/Redis client could not be constructed (packages or connection setup failed) — queue state is unknown, not zero.";
+      return status;
+    }
+
+    try {
+      const pong = await withTimeout(clients.redis.ping(), 2_500);
+      if (pong !== "PONG") throw new Error("UnexpectedPingReply");
+    } catch {
+      resetMonitorClients();
+      status.detail =
+        "Redis did not answer PING within the probe timeout — queue state is unknown, not zero. Live counts resume automatically once Redis answers again.";
+      return status;
+    }
+    status.redisConnected = true;
+
+    const names = Object.values(QUEUE_NAMES) as QueueName[];
+    let probes: QueueProbe[];
+    try {
+      probes = await withTimeout(
+        Promise.all(names.map((name) => probeQueue(clients, name))),
+        5_000,
+      );
+    } catch {
+      // Counts are all-or-nothing: a partial snapshot would dress a
+      // guess up as a measurement. Presence verdicts need counts
+      // (the active-jobs cross-check), so the daemon stays unknown.
+      status.reason = "live_counts_unavailable";
+      status.detail =
+        "Redis is connected, but reading the BullMQ job counts failed or timed out — no counts are shown rather than partial or invented ones.";
+      return status;
+    }
+
+    status.liveCounts = probes.map((probe) => probe.counts);
+    const presenceKnown = probes.every((probe) => probe.presenceKnown);
+    const totalWorkers = probes.reduce((sum, probe) => sum + probe.counts.workers, 0);
+    const totalActive = probes.reduce((sum, probe) => sum + probe.counts.active, 0);
+
+    if (!presenceKnown) {
+      status.reason = "worker_presence_unavailable";
+      status.detail =
+        "Job counts are live, but this Redis does not expose worker connections (CLIENT LIST), so whether a worker daemon is attached cannot be determined from here.";
+    } else if (totalWorkers > 0) {
+      status.daemon = "running";
+      status.reason = "workers_connected";
+      status.workerCount = totalWorkers;
+      status.detail = `${totalWorkers} BullMQ worker connection(s) are attached across the queues — a worker daemon is consuming jobs.`;
+    } else if (totalActive > 0) {
+      status.reason = "active_jobs_without_visible_worker";
+      status.workerCount = 0;
+      status.detail =
+        "No worker connection is visible, yet some jobs are in the active state — a worker processed jobs recently and dropped off, or is attached under a name this check cannot discover. Reported as unknown rather than guessing.";
+    } else {
+      status.daemon = "not_running";
+      status.reason = "no_worker_connected";
+      status.workerCount = 0;
+      status.detail =
+        "Redis is reachable and the counts above are live, but no BullMQ worker connection is attached to any queue — queued jobs will wait until the worker process (apps/web/scripts/worker.ts) runs against this Redis.";
+    }
+
+    status.recentJobs = await probeRecentJobs(clients);
+    return status;
+  } catch {
+    // Last-resort guard (this function must never throw into the
+    // route/page): report honest ignorance, never a fabricated state.
+    const fallback = baseStatus(checkedAt);
+    fallback.detail =
+      "The queue status probe failed unexpectedly — queue state is unknown, not zero.";
+    return fallback;
+  }
+}
+
+/* ------------------------- cached entry --------------------------- */
+
+export const STATUS_CACHE_TTL_MS = 12_000;
+
+let statusCache: { expiresAt: number; status: WorkerStatus } | null = null;
+let statusInFlight: Promise<WorkerStatus> | null = null;
+
+/**
+ * Live worker/queue status, memoized for STATUS_CACHE_TTL_MS with
+ * in-flight dedupe (concurrent renders share one probe). Never
+ * throws.
+ */
+export function getWorkerStatus(): Promise<WorkerStatus> {
+  const now = Date.now();
+  if (statusCache !== null && statusCache.expiresAt > now) {
+    return Promise.resolve(statusCache.status);
+  }
+  if (statusInFlight === null) {
+    statusInFlight = probeWorkerStatus()
+      .then((status) => {
+        statusCache = { expiresAt: Date.now() + STATUS_CACHE_TTL_MS, status };
+        return status;
+      })
+      .finally(() => {
+        statusInFlight = null;
+      });
+  }
+  return statusInFlight;
 }

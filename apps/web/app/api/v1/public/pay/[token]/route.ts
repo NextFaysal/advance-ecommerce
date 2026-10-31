@@ -4,9 +4,20 @@
  * The token in the path is the ONLY credential and the ONLY lookup key:
  * it is hashed and looked up by hash (resolvePayLink). A link id is never
  * accepted here, and neither the token nor its hash ever appears in a
- * response. POST starts a SANDBOX payment only (Agent 9 gateway) — no real
- * gateway call, no money moves, and the link is NOT marked paid by this
- * route; paid state arrives via verified webhook in the real flow.
+ * response.
+ *
+ * POST dispatches through initiateLinkPay (wave 2C): when the payer's
+ * chosen gateway is configured + LIVE in Settings, this starts a REAL
+ * payment on that gateway for exactly the link's amount — the response
+ * says so (data.live === true, meta.sandbox === false) and carries the
+ * gateway's own hosted-checkout URL. When the gateway is not
+ * configured/live, POST keeps the SANDBOX simulation (Agent 9 gateway)
+ * and the response is labelled unmistakably (data.sandbox === true +
+ * a bn/en warning). This route NEVER marks the link paid: paid state
+ * arrives only via settlePaymentLinkForAttempt() after the gateway's
+ * server-side verification (src/bd/payment-link-settle.ts). Expired /
+ * cancelled / already-paid links refuse initiation (409 below, via
+ * isPayable + the active-status re-check inside initiateLinkPay).
  *
  * Persistence is the DB-backed payment_links table (DB swap 2026-10-24;
  * meta.source says "database").
@@ -14,7 +25,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeBdPhone } from "@advance-ecommerce/validators";
-import { ensureDemoPaymentLink, initiateSandboxPay, resolvePayLink } from "@/storefront-ux/pay-link-view";
+import {
+  ensureDemoPaymentLink,
+  initiateLinkPay,
+  listLiveLinkMethods,
+  resolvePayLink,
+} from "@/storefront-ux/pay-link-view";
 
 // Live data only: never prerender/cache this GET at build time.
 export const dynamic = "force-dynamic";
@@ -33,9 +49,12 @@ export async function GET(_req: Request, { params }: { params: { token: string }
       { status: 404 },
     );
   }
+  // meta.sandbox describes what a POST would do right now: sandbox
+  // simulation only while NO payable method is live (wave 2C).
+  const liveMethods = await listLiveLinkMethods().catch(() => []);
   return NextResponse.json({
-    data: { link: resolved.view },
-    meta: { source: "database", sandbox: true },
+    data: { link: resolved.view, liveMethods },
+    meta: { source: "database", sandbox: liveMethods.length === 0 },
   });
 }
 
@@ -69,19 +88,28 @@ export async function POST(req: Request, { params }: { params: { token: string }
     );
   }
   try {
-    const result = await initiateSandboxPay(resolved.record, {
+    const result = await initiateLinkPay(resolved.record, {
       method: parsed.data.method,
       customerPhone: phone,
       baseUrl: new URL(req.url).origin,
     });
     if (!result.ok) {
-      return NextResponse.json({ error: { code: "LINK_NOT_PAYABLE", message: result.error } }, { status: 409 });
+      // not_payable = the link's state changed under us (expired /
+      // cancelled / paid between resolve and initiation) -> 409.
+      // gateway = the live gateway refused or failed -> 502.
+      if (result.reason === "not_payable") {
+        return NextResponse.json({ error: { code: "LINK_NOT_PAYABLE", message: result.error } }, { status: 409 });
+      }
+      return NextResponse.json({ error: { code: "PAYMENT_INIT_FAILED", message: result.error } }, { status: 502 });
     }
-    return NextResponse.json({ data: result, meta: { source: "database", sandbox: true } });
+    return NextResponse.json({
+      data: result,
+      meta: { source: "database", sandbox: result.sandbox, live: result.live },
+    });
   } catch {
     return NextResponse.json(
-      { error: { code: "SANDBOX_INIT_FAILED", message: "পেমেন্ট শুরু করা যায়নি, আবার চেষ্টা করুন।" } },
-      { status: 400 },
+      { error: { code: "PAYMENT_INIT_FAILED", message: "পেমেন্ট শুরু করা যায়নি, আবার চেষ্টা করুন।" } },
+      { status: 502 },
     );
   }
 }

@@ -1,0 +1,153 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { guardError, requireAdmin } from "@/reports/guard";
+import { isPermissionKey } from "@/lib/rbac";
+import { recordDemoAudit } from "../../audit-log/store";
+import {
+  RolePermissionStoreError,
+  getRoleWithPermissions,
+  getStaffRoleName,
+  replaceRolePermissions,
+} from "../store";
+
+// Role permission edit — Wave 2B (doc 36 item A5b).
+// PUT: staff.manage — the same permission that guards staff writes
+// today (the invite POST in ../staff/route.ts). There is a dedicated
+// roles.manage key in the catalogue, but no route has ever been gated
+// on it; staff.manage is the staff-write guard in force, so it gates
+// this write too (documented here rather than silently switching).
+//
+// Safety rails:
+// - The Owner role is NOT editable (422 OWNER_ROLE_LOCKED): Owner
+//   always holds the full catalogue. This guarantees at least one
+//   role can never lose staff.manage / roles.manage, so the shop can
+//   never be locked out of role administration through this API. The
+//   first Owner is also outside this API entirely (created only by
+//   packages/db/scripts/create-first-owner.ts).
+// - Self-lockout: a non-Owner editor cannot remove staff.manage from
+//   their OWN role (422 SELF_LOCKOUT) — that is the very permission
+//   this route requires; removing it from a different role, or from
+//   your own role via another manager/Owner, stays possible and is
+//   audited. Everything else (including emptying a non-Owner role) is
+//   allowed and recorded in the audit log with before/after keys.
+// - Every key is validated against the PERMISSIONS catalogue in
+//   src/lib/rbac.ts; an unknown key fails the whole edit with 400.
+//
+// Effect: enforcement reads RolePermission from the DB on every
+// session validation (src/lib/auth.ts), so edits are live — subject
+// only to the accepted 30s session memo on already-validated tokens.
+
+const updateSchema = z.object({
+  permissionKeys: z.array(z.string().trim().min(1)).max(200),
+  reason: z.string().trim().min(1).optional(),
+});
+
+export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  const guard = await requireAdmin("staff.manage");
+  if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
+
+  const body = await req.json().catch(() => null);
+  const parsed = updateSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: { code: "INVALID_INPUT", message: "Invalid role update payload.", details: parsed.error.issues } },
+      { status: 400 },
+    );
+  }
+  const { permissionKeys, reason } = parsed.data;
+
+  const unknown = permissionKeys.filter((k) => !isPermissionKey(k));
+  if (unknown.length > 0) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "UNKNOWN_PERMISSION",
+          message: `Unknown permission key(s): ${unknown.join(", ")}`,
+          details: { unknown },
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  const role = await getRoleWithPermissions(params.id);
+  if (role === null) {
+    return NextResponse.json({ error: { code: "NOT_FOUND", message: "Role not found." } }, { status: 404 });
+  }
+
+  if (role.name === "Owner") {
+    return NextResponse.json(
+      {
+        error: {
+          code: "OWNER_ROLE_LOCKED",
+          message:
+            "The Owner role always holds every permission and cannot be edited. This guarantees role administration can never be locked out.",
+        },
+      },
+      { status: 422 },
+    );
+  }
+
+  const uniqueKeys = [...new Set(permissionKeys)];
+  const editorRoleName = await getStaffRoleName(guard.userId);
+  if (
+    editorRoleName !== null &&
+    editorRoleName === role.name &&
+    role.permissionKeys.includes("staff.manage") &&
+    !uniqueKeys.includes("staff.manage")
+  ) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "SELF_LOCKOUT",
+          message:
+            "You cannot remove staff.manage from your own role — it is the permission this edit requires. Ask another manager or the Owner to make this change.",
+        },
+      },
+      { status: 422 },
+    );
+  }
+
+  try {
+    const { before, after } = await replaceRolePermissions(role.id, uniqueKeys);
+    const added = after.filter((k) => !before.includes(k));
+    const removed = before.filter((k) => !after.includes(k));
+
+    await recordDemoAudit({
+      actorId: guard.userId,
+      action: "roles.permissions.update",
+      entityType: "Role",
+      entityId: role.id,
+      beforeJson: { roleName: role.name, permissionCount: before.length, permissions: before },
+      afterJson: {
+        roleName: role.name,
+        permissionCount: after.length,
+        permissions: after,
+        added,
+        removed,
+      },
+      reason: reason ?? "Role permissions updated.",
+      ip: req.headers.get("x-forwarded-for"),
+      userAgent: req.headers.get("user-agent"),
+    });
+
+    return NextResponse.json({
+      data: {
+        role: { ...role, permissionKeys: after },
+        change: { beforeCount: before.length, afterCount: after.length, added, removed },
+      },
+      meta: {
+        persistence: "database",
+        note: "RolePermission rows replaced transactionally. Enforcement reads these rows at session validation; already-validated sessions converge within 30s (session memo).",
+      },
+    });
+  } catch (e) {
+    if (e instanceof RolePermissionStoreError) {
+      return NextResponse.json({ error: { code: e.code, message: e.message } }, { status: e.status });
+    }
+    return NextResponse.json(
+      { error: { code: "DB_NOT_READY", message: "Role update needs a working database." } },
+      { status: 503 },
+    );
+  }
+}

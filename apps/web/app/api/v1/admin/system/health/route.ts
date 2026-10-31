@@ -8,6 +8,7 @@ import {
   getIntegrationStatus,
   getSetting,
 } from "@/lib/settings";
+import { resolveMeilisearchConfig } from "@/catalog/indexer";
 
 // GET /api/v1/admin/system/health — REAL system health probe.
 //
@@ -31,9 +32,11 @@ import {
 //   set up — that is an absent optional integration, not an outage, so
 //   it never degrades the overall status. No provider test-connection
 //   is made: nothing here spends money or sends a message.
-// - search (Meilisearch): env resolution identical to the catalog
-//   indexer (MEILISEARCH_HOST + MEILISEARCH_API_KEY); when both are set,
-//   a read-only GET /health decides true/false; unset => not_configured.
+// - search (Meilisearch): the catalog indexer's own resolver
+//   (resolveMeilisearchConfig — Admin Settings general.meilisearch.*
+//   first, MEILISEARCH_HOST + MEILISEARCH_API_KEY env fallback); when
+//   a config resolves, a read-only GET /health decides true/false;
+//   unresolved => not_configured.
 //
 // Overall status: "down" when the database check fails; "degraded"
 // when the database is up but any live check reports false; otherwise
@@ -118,13 +121,12 @@ async function checkRedis(): Promise<CheckValue> {
 }
 
 async function checkSearch(): Promise<CheckValue> {
-  // Same env resolution as src/catalog/indexer.ts.
-  const host = (process.env.MEILISEARCH_HOST ?? "").replace(/\/+$/, "");
-  const apiKey = process.env.MEILISEARCH_API_KEY ?? "";
-  if (host === "" || apiKey === "") return "not_configured";
+  // The indexer's single shared resolution (Settings first, env fallback).
+  const config = await resolveMeilisearchConfig().catch(() => null);
+  if (!config) return "not_configured";
   try {
-    const res = await fetch(`${host}/health`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
+    const res = await fetch(`${config.host}/health`, {
+      headers: { Authorization: `Bearer ${config.apiKey}` },
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     });
     return res.ok;

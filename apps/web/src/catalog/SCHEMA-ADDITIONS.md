@@ -117,6 +117,9 @@ model ProductAttribute {
 
 // Later (Step 13, not Step 8):
 // model Wishlist { customerId, productId, createdAt, @@unique([customerId, productId]) }
+//   → LANDED 2026-10-31 as model WishlistItem (with a nullable variantId)
+//     in packages/db/prisma/schema.prisma, migration
+//     20261031120000_wishlist_items; API: /api/v1/public/account/wishlist.
 // model Review { productId, customerId, rating, commentBn, commentEn, status, ... }
 ```
 

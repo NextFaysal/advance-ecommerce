@@ -12,6 +12,10 @@
  *     client_id, store_id, ...), so settings forms can prefill plain
  *     fields. Secret-suffixed/encrypted rows are excluded in the lib
  *     helper — a credential value is NEVER returned here either.
+ *   - integrationPresence: presence booleans (row exists + non-empty)
+ *     for the payment-gateway credential keys the payments page's
+ *     credential cards manage — so a write-only secret field can show
+ *     "set / not set" without its value ever leaving the server.
  *
  * POST { key, value, reason } -> set one setting via src/lib/settings.setSetting
  *   - requires settings.edit, plus settings.integrations for integration
@@ -67,6 +71,23 @@ async function requireAdmin(permissions: PermissionKey[]) {
 
 const INTEGRATION_CATEGORIES = ["payment", "courier", "sms", "email", "storage"] as const;
 
+/** Credential keys whose PRESENCE (never value) the payments page's
+ *  gateway credential cards display — exactly the fields the ADV-4
+ *  resolvers read (src/integrations/bkash/resolver.ts BKASH_REQUIRED_FIELDS
+ *  + src/payments/live-gateways.ts LIVE_PAYMENT_REQUIRED_FIELDS). */
+const GATEWAY_CREDENTIAL_KEYS = [
+  "payment.bkash.username",
+  "payment.bkash.password",
+  "payment.bkash.app_key",
+  "payment.bkash.app_secret",
+  "payment.nagad.merchant_id",
+  "payment.nagad.account_number",
+  "payment.nagad.merchant_private_key",
+  "payment.nagad.nagad_public_key",
+  "payment.sslcommerz.store_id",
+  "payment.sslcommerz.store_password",
+] as const;
+
 export async function GET() {
   const auth = await requireAdmin(["settings.view"]);
   if ("error" in auth) return auth.error;
@@ -104,6 +125,18 @@ export async function GET() {
     }
   }
 
+  const integrationPresence: Record<string, boolean> = {};
+  for (const key of GATEWAY_CREDENTIAL_KEYS) integrationPresence[key] = false;
+  try {
+    const credRows = await prisma.setting.findMany({
+      where: { key: { in: [...GATEWAY_CREDENTIAL_KEYS] } },
+      select: { key: true, value: true },
+    });
+    for (const row of credRows) integrationPresence[row.key] = row.value !== "";
+  } catch {
+    dbReady = false;
+  }
+
   try {
     const metaRows = await prisma.setting.findMany({ where: { key: { startsWith: "meta." } } });
     for (const row of metaRows) {
@@ -116,7 +149,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    data: { publicSettings, integrations, integrationValues },
+    data: { publicSettings, integrations, integrationValues, integrationPresence },
     meta: { db: dbReady ? "CONNECTED" : "NOT_WIRED", note: dbReady ? undefined : "DB not reachable — public values below are built-in defaults, integration configured=false is a fallback, not a DB read." },
   });
 }

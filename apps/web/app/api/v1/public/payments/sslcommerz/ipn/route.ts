@@ -19,6 +19,7 @@
 import { NextResponse } from "next/server";
 import { buildConfiguredPaymentGatewayFromSettings } from "@/payments/live-gateways";
 import { prismaLivePaymentStore } from "@/payments/live-store";
+import { settlePaymentLinkForAttempt } from "@/bd/payment-link-settle";
 import { SslCommerzError } from "@/integrations/sslcommerz";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,11 @@ export async function POST(req: Request) {
       attempt.status === "PARTIALLY_REFUNDED" ||
       attempt.status === "REFUNDED"
     ) {
+      // Wave 2C: keep the payment link in step with a confirmed
+      // link attempt even on a duplicate IPN (idempotent).
+      if (attempt.status === "PAID") {
+        await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+      }
       return NextResponse.json({ data: { applied: true, duplicate: true, status: attempt.status } });
     }
     const gateway = await buildConfiguredPaymentGatewayFromSettings("sslcommerz");
@@ -55,6 +61,11 @@ export async function POST(req: Request) {
       gatewayTransactionId: valId,
       idempotencyKey: `ssl-ipn:${attempt.attemptId}:${valId}`,
     });
+    if (verified.status === "PAID") {
+      // Wave 2C: this server-to-server confirmation is the one that
+      // survives a closed browser tab — settle the payment link here.
+      await settlePaymentLinkForAttempt(attempt.attemptId).catch(() => null);
+    }
     return NextResponse.json({ data: { applied: true, status: verified.status } });
   } catch (error) {
     if (error instanceof SslCommerzError) {

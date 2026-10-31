@@ -29,6 +29,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { getRedisClient } from "@/lib/redis";
 import { QUEUE_NAMES } from "@/jobs/queues";
 import { presignGetObject, resolveStorageConfig } from "@/catalog/media-server";
+import { resolveMeilisearchConfig } from "@/catalog/indexer";
 
 export type ComponentState = "operational" | "degraded" | "down" | "not_configured";
 
@@ -203,27 +204,29 @@ async function probeQueues(): Promise<ProbeResult> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Search — Meilisearch /health (env-configured only)                  */
+/* Search — Meilisearch /health                                        */
 /* ------------------------------------------------------------------ */
 
 /**
- * Meilisearch configuration is env-only in this codebase
- * (src/catalog/indexer.ts reads MEILISEARCH_HOST / MEILISEARCH_API_KEY
- * from the runtime env; there are no settings keys for it) — the same
- * "configured" rule as the indexer: BOTH must be set. Unconfigured is
- * a normal state: storefront search runs on the Postgres fallback.
+ * Meilisearch config resolves through the indexer's single resolver
+ * (wave 1D, 2026-10-31): encrypted Admin Settings
+ * (general.meilisearch.host / .api_key) first, MEILISEARCH_HOST /
+ * MEILISEARCH_API_KEY env as fallback — the same "configured" rule
+ * as the indexer: BOTH fields must resolve. Unconfigured is a
+ * normal state: storefront search runs on the Postgres fallback.
+ * Only the resolved host/key are used for the probe; neither value
+ * ever appears in the public-safe detail copy.
  */
 async function probeSearch(): Promise<ProbeResult> {
-  const host = (process.env.MEILISEARCH_HOST ?? "").replace(/\/+$/, "");
-  const apiKey = process.env.MEILISEARCH_API_KEY ?? "";
-  if (!host || !apiKey) {
+  const config = await resolveMeilisearchConfig().catch(() => null);
+  if (!config) {
     return {
       state: "not_configured",
       detail: "Meilisearch কনফিগার করা হয়নি — সার্চ Postgres ফলব্যাক দিয়ে চলছে",
     };
   }
-  const res = await fetch(`${host}/health`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
+  const res = await fetch(`${config.host}/health`, {
+    headers: { Authorization: `Bearer ${config.apiKey}` },
     signal: AbortSignal.timeout(1_500),
   });
   if (res.status !== 200) {

@@ -38,7 +38,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { formatBdt } from "@advance-ecommerce/validators";
-import { WISHLIST_CHANGE_EVENT, getWishlistIds } from "@/catalog/wishlist";
+import { WISHLIST_CHANGE_EVENT, getWishlistIds, syncWishlistWithServer } from "@/catalog/wishlist";
 import { GUEST_CART_KEY, loadGuestCart } from "@/cart/persistence";
 import { cartItemCount } from "@/cart/types";
 import { CART_UPDATED_EVENT } from "@/cart/components/AddToCartButton";
@@ -336,6 +336,10 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
   const [searching, setSearching] = useState(false);
 
   useEffect(() => {
+    // Logged-in customers: reconcile the local wishlist with the
+    // server copy; a changed list fires WISHLIST_CHANGE_EVENT, which
+    // refresh() below already listens to. Guests: a cheap 401.
+    void syncWishlistWithServer();
     const refresh = () => {
       setWishlistCount(getWishlistIds().length);
       const guest = loadGuestCart();
