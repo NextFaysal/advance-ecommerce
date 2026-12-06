@@ -25,14 +25,17 @@ export type B2bFlagKey = "module.b2b";
 
 export interface B2bFlagStore {
   isEnabled(key: B2bFlagKey): boolean;
-  setEnabled(key: B2bFlagKey, enabled: boolean): void;
   list(): Record<B2bFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryB2bFlagStore implements B2bFlagStore {
   isEnabled(key: B2bFlagKey): boolean { return featureFlags.isFeatureEnabled(key); }
-  setEnabled(key: B2bFlagKey, enabled: boolean): void { featureFlags.setFeatureEnabled(key, enabled); }
   list(): Record<B2bFlagKey, boolean> { return { "module.b2b": featureFlags.isFeatureEnabled("module.b2b") }; }
 }
 

@@ -24,18 +24,18 @@ export type ResellerFlagKey = "module.reseller";
 
 export interface ResellerFlagStore {
   isEnabled(key: ResellerFlagKey): boolean;
-  setEnabled(key: ResellerFlagKey, enabled: boolean): void;
   list(): Record<ResellerFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryResellerFlagStore implements ResellerFlagStore {
   isEnabled(key: ResellerFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: ResellerFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<ResellerFlagKey, boolean> {

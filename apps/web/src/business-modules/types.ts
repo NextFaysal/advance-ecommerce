@@ -57,12 +57,12 @@ export type PackValidation =
 
 /* ------------------------------------------------------------------ */
 /* Pack feature-flag store — adapter over the unified flag reader      */
-/* (src/lib/feature-flags.ts); same interface shape as before.         */
+/* (src/lib/feature-flags.ts); read-only since the 2026-12-06          */
+/* hardening removed the public setter (see the class note).           */
 /* ------------------------------------------------------------------ */
 
 export interface PackFlagStore {
   isEnabled(key: BusinessPackFlagKey): boolean;
-  setEnabled(key: BusinessPackFlagKey, enabled: boolean): void;
   list(): Record<BusinessPackFlagKey, boolean>;
 }
 
@@ -74,14 +74,15 @@ const ALL_PACK_FLAGS: BusinessPackFlagKey[] = [
   "module.digital_goods",
 ];
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryPackFlagStore implements PackFlagStore {
   isEnabled(key: BusinessPackFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: BusinessPackFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<BusinessPackFlagKey, boolean> {

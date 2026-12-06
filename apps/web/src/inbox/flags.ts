@@ -22,18 +22,18 @@ export type InboxFlagKey = "module.f_commerce";
 
 export interface InboxFlagStore {
   isEnabled(key: InboxFlagKey): boolean;
-  setEnabled(key: InboxFlagKey, enabled: boolean): void;
   list(): Record<InboxFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryInboxFlagStore implements InboxFlagStore {
   isEnabled(key: InboxFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: InboxFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<InboxFlagKey, boolean> {

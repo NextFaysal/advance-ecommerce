@@ -11,10 +11,12 @@
  * Feature Flags is visible here in the same process. Defaults OFF: a
  * locked module renders the lock panel, never runs open.
  *
- * The AiAssistFlagStore interface is unchanged, so the page and any
- * test doubles keep working; the class below is now a thin adapter over
- * the unified reader rather than a private store. Do not change any
- * default to ON — paid add-on modules are unlocked per client.
+ * The AiAssistFlagStore read API is unchanged, so the page keeps
+ * working; the class below is now a thin adapter over the unified
+ * reader rather than a private store. (Its former public setter was
+ * removed in the 2026-12-06 hardening — see the class note.) Do not
+ * change any default to ON — paid add-on modules are unlocked per
+ * client.
  */
 import { featureFlags } from "@/lib/feature-flags";
 import { AI_FEATURE_FLAG } from "@/ai/types";
@@ -23,18 +25,18 @@ export type AiAssistFlagKey = typeof AI_FEATURE_FLAG;
 
 export interface AiAssistFlagStore {
   isEnabled(key: AiAssistFlagKey): boolean;
-  setEnabled(key: AiAssistFlagKey, enabled: boolean): void;
   list(): Record<AiAssistFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryAiAssistFlagStore implements AiAssistFlagStore {
   isEnabled(key: AiAssistFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: AiAssistFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<AiAssistFlagKey, boolean> {

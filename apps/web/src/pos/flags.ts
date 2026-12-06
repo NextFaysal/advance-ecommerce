@@ -26,18 +26,18 @@ export type PosFlagKey = "module.pos";
 
 export interface PosFlagStore {
   isEnabled(key: PosFlagKey): boolean;
-  setEnabled(key: PosFlagKey, enabled: boolean): void;
   list(): Record<PosFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryPosFlagStore implements PosFlagStore {
   isEnabled(key: PosFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: PosFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<PosFlagKey, boolean> {

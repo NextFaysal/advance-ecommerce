@@ -23,18 +23,18 @@ export type CallCenterFlagKey = "module.call_center" | "module.call_center_autom
 
 export interface CallCenterFlagStore {
   isEnabled(key: CallCenterFlagKey): boolean;
-  setEnabled(key: CallCenterFlagKey, enabled: boolean): void;
   list(): Record<CallCenterFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryCallCenterFlagStore implements CallCenterFlagStore {
   isEnabled(key: CallCenterFlagKey): boolean {
     return featureFlags.isFeatureEnabled(key);
-  }
-
-  setEnabled(key: CallCenterFlagKey, enabled: boolean): void {
-    featureFlags.setFeatureEnabled(key, enabled);
   }
 
   list(): Record<CallCenterFlagKey, boolean> {

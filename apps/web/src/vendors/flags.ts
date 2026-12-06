@@ -24,14 +24,17 @@ export type VendorFlagKey = "module.multi_vendor";
 
 export interface VendorFlagStore {
   isEnabled(key: VendorFlagKey): boolean;
-  setEnabled(key: VendorFlagKey, enabled: boolean): void;
   list(): Record<VendorFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryVendorFlagStore implements VendorFlagStore {
   isEnabled(key: VendorFlagKey): boolean { return featureFlags.isFeatureEnabled(key); }
-  setEnabled(key: VendorFlagKey, enabled: boolean): void { featureFlags.setFeatureEnabled(key, enabled); }
   list(): Record<VendorFlagKey, boolean> { return { "module.multi_vendor": featureFlags.isFeatureEnabled("module.multi_vendor") }; }
 }
 

@@ -25,14 +25,17 @@ export type RiderFlagKey = "module.rider";
 
 export interface RiderFlagStore {
   isEnabled(key: RiderFlagKey): boolean;
-  setEnabled(key: RiderFlagKey, enabled: boolean): void;
   list(): Record<RiderFlagKey, boolean>;
 }
 
-/** Adapter over the unified flag store (src/lib/feature-flags.ts). */
+/**
+ * Adapter over the unified flag store (src/lib/feature-flags.ts).
+ * READ-ONLY (hardening, 2026-12-06): the public setter was removed —
+ * it had zero callers, and the ONLY write path to flag state is the
+ * developer-gated feature-flags API (`feature_flags.activate`).
+ */
 export class InMemoryRiderFlagStore implements RiderFlagStore {
   isEnabled(key: RiderFlagKey): boolean { return featureFlags.isFeatureEnabled(key); }
-  setEnabled(key: RiderFlagKey, enabled: boolean): void { featureFlags.setFeatureEnabled(key, enabled); }
   list(): Record<RiderFlagKey, boolean> { return { "module.rider": featureFlags.isFeatureEnabled("module.rider") }; }
 }
 
