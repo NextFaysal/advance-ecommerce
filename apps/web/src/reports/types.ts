@@ -19,6 +19,19 @@ export const salesRowSchema = z.object({
   shippingPoisha: z.number().int().min(0),
   refundPoisha: z.number().int().min(0).default(0),
   status: z.enum(SALES_STATUSES),
+  // Wave C (report-builder completeness): human-facing identifiers the
+  // builder's orders/products/customers datasets surface as columns.
+  // All OPTIONAL — every pre-existing SalesRow producer/consumer keeps
+  // working unchanged; only fetchSalesRows (db-rows.ts) populates them,
+  // from the Order snapshot columns + the item's variant/product.
+  orderNo: z.string().optional(),
+  customerName: z.string().optional(),
+  customerPhone: z.string().optional(),
+  paymentMethod: z.string().optional(),
+  paymentStatus: z.string().optional(),
+  productTitleBn: z.string().optional(),
+  productTitleEn: z.string().optional(),
+  variantSku: z.string().optional(),
 });
 export type SalesRow = z.infer<typeof salesRowSchema>;
 

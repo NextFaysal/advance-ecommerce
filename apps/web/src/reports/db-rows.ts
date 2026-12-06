@@ -72,7 +72,16 @@ export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {
     include: {
       items: {
         orderBy: { createdAt: "asc" },
-        include: { variant: { select: { productId: true, costPoisha: true } } },
+        include: {
+          variant: {
+            select: {
+              productId: true,
+              costPoisha: true,
+              sku: true,
+              product: { select: { titleBn: true, titleEn: true } },
+            },
+          },
+        },
       },
       shipments: {
         orderBy: { createdAt: "desc" },
@@ -114,6 +123,16 @@ export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {
         shippingPoisha: idx === 0 ? order.shippingPoisha : 0,
         refundPoisha: idx === 0 ? refundPoisha : 0,
         status: order.status as SalesRow["status"],
+        // Wave C: order-snapshot + product identity fields for the
+        // report builder's human-readable columns (see types.ts).
+        orderNo: order.orderNo,
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        productTitleBn: item.variant.product.titleBn,
+        productTitleEn: item.variant.product.titleEn,
+        variantSku: item.variant.sku,
       });
     });
   }

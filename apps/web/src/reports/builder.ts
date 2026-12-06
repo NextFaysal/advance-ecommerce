@@ -34,9 +34,14 @@ export interface ReportColumn {
 export const REPORT_COLUMNS: Record<ReportDataset, ReportColumn[]> = {
   orders: [
     { key: "orderId", label: "Order ID", type: "text" },
+    { key: "orderNo", label: "Order No.", type: "text" },
     { key: "date", label: "Date (Dhaka)", type: "text" },
     { key: "status", label: "Status", type: "text" },
+    { key: "paymentMethod", label: "Payment method", type: "text" },
+    { key: "paymentStatus", label: "Payment status", type: "text" },
     { key: "customerId", label: "Customer ID", type: "text" },
+    { key: "customerName", label: "Customer name", type: "text" },
+    { key: "customerPhone", label: "Customer phone", type: "text" },
     { key: "district", label: "District", type: "text" },
     { key: "courier", label: "Courier", type: "text" },
     { key: "units", label: "Units", type: "int" },
@@ -49,6 +54,9 @@ export const REPORT_COLUMNS: Record<ReportDataset, ReportColumn[]> = {
   ],
   products: [
     { key: "productId", label: "Product ID", type: "text" },
+    { key: "titleBn", label: "Title (Bangla)", type: "text" },
+    { key: "titleEn", label: "Title (English)", type: "text" },
+    { key: "skus", label: "SKU(s)", type: "text" },
     { key: "orders", label: "Orders", type: "int" },
     { key: "units", label: "Units sold", type: "int" },
     { key: "revenuePoisha", label: "Revenue (poisha)", type: "money" },
@@ -58,6 +66,8 @@ export const REPORT_COLUMNS: Record<ReportDataset, ReportColumn[]> = {
   ],
   customers: [
     { key: "customerId", label: "Customer ID", type: "text" },
+    { key: "customerName", label: "Customer name", type: "text" },
+    { key: "customerPhone", label: "Customer phone", type: "text" },
     { key: "orders", label: "Orders", type: "int" },
     { key: "units", label: "Units", type: "int" },
     { key: "revenuePoisha", label: "Revenue (poisha)", type: "money" },
@@ -77,9 +87,14 @@ export const REPORT_COLUMNS: Record<ReportDataset, ReportColumn[]> = {
 export const REPORT_COLUMN_LABELS_BN: Record<ReportDataset, Record<string, string>> = {
   orders: {
     orderId: "অর্ডার আইডি",
+    orderNo: "অর্ডার নম্বর",
     date: "তারিখ (ঢাকা)",
     status: "অবস্থা",
+    paymentMethod: "পেমেন্ট মাধ্যম",
+    paymentStatus: "পেমেন্ট অবস্থা",
     customerId: "গ্রাহক আইডি",
+    customerName: "গ্রাহকের নাম",
+    customerPhone: "গ্রাহকের ফোন",
     district: "জেলা",
     courier: "কুরিয়ার",
     units: "পরিমাণ (ইউনিট)",
@@ -92,6 +107,9 @@ export const REPORT_COLUMN_LABELS_BN: Record<ReportDataset, Record<string, strin
   },
   products: {
     productId: "পণ্য আইডি",
+    titleBn: "শিরোনাম (বাংলা)",
+    titleEn: "শিরোনাম (ইংরেজি)",
+    skus: "SKU",
     orders: "অর্ডার",
     units: "বিক্রিত পরিমাণ",
     revenuePoisha: "আয় (পয়সা)",
@@ -101,6 +119,8 @@ export const REPORT_COLUMN_LABELS_BN: Record<ReportDataset, Record<string, strin
   },
   customers: {
     customerId: "গ্রাহক আইডি",
+    customerName: "গ্রাহকের নাম",
+    customerPhone: "গ্রাহকের ফোন",
     orders: "অর্ডার",
     units: "পরিমাণ (ইউনিট)",
     revenuePoisha: "আয় (পয়সা)",
@@ -215,34 +235,69 @@ export function buildReport(
     }
     all = Array.from(byOrder.values()).map(({ first, agg }) => ({
       orderId: first.orderId,
+      orderNo: first.orderNo ?? "",
       date: first.date,
       status: first.status,
+      paymentMethod: first.paymentMethod ?? "",
+      paymentStatus: first.paymentStatus ?? "",
       customerId: first.customerId,
+      customerName: first.customerName ?? "",
+      customerPhone: first.customerPhone ?? "",
       district: first.district,
       courier: first.courier ?? "",
       ...moneyFields(agg),
     }));
     all.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderId).localeCompare(String(b.orderId)));
   } else if (dataset === "products") {
-    const byProduct = new Map<string, Agg>();
+    // Titles come from the product row on each SalesRow (first seen
+    // wins — they are product-level facts). SKU lives on the VARIANT,
+    // so a product's column is the sorted set of its sold variants'
+    // SKUs in the filtered rows.
+    const byProduct = new Map<string, { agg: Agg; titleBn: string; titleEn: string; skus: Set<string> }>();
     for (const r of filtered) {
-      const a = byProduct.get(r.productId) ?? baseAgg();
-      addToAgg(a, r);
-      byProduct.set(r.productId, a);
+      const e = byProduct.get(r.productId) ?? {
+        agg: baseAgg(),
+        titleBn: r.productTitleBn ?? "",
+        titleEn: r.productTitleEn ?? "",
+        skus: new Set<string>(),
+      };
+      addToAgg(e.agg, r);
+      if (r.variantSku) e.skus.add(r.variantSku);
+      byProduct.set(r.productId, e);
     }
-    all = Array.from(byProduct.entries()).map(([productId, agg]) => ({ productId, ...moneyFields(agg) }));
+    all = Array.from(byProduct.entries()).map(([productId, e]) => ({
+      productId,
+      titleBn: e.titleBn,
+      titleEn: e.titleEn,
+      skus: Array.from(e.skus).sort().join(", "),
+      ...moneyFields(e.agg),
+    }));
     all.sort((a, b) => Number(b.revenuePoisha) - Number(a.revenuePoisha));
   } else {
-    const byCustomer = new Map<string, { agg: Agg; first: string; last: string }>();
+    const byCustomer = new Map<string, { agg: Agg; first: string; last: string; name: string; phone: string }>();
     for (const r of filtered) {
-      const e = byCustomer.get(r.customerId) ?? { agg: baseAgg(), first: r.date, last: r.date };
+      const e = byCustomer.get(r.customerId) ?? {
+        agg: baseAgg(),
+        first: r.date,
+        last: r.date,
+        name: r.customerName ?? "",
+        phone: r.customerPhone ?? "",
+      };
       addToAgg(e.agg, r);
       if (r.date < e.first) e.first = r.date;
-      if (r.date > e.last) e.last = r.date;
+      if (r.date >= e.last) {
+        e.last = r.date;
+        // Name/phone are order snapshots — the latest order's values
+        // are the freshest contact facts for the customer.
+        if (r.customerName) e.name = r.customerName;
+        if (r.customerPhone) e.phone = r.customerPhone;
+      }
       byCustomer.set(r.customerId, e);
     }
     all = Array.from(byCustomer.entries()).map(([customerId, e]) => ({
       customerId,
+      customerName: e.name,
+      customerPhone: e.phone,
       ...moneyFields(e.agg),
       firstOrderDate: e.first,
       lastOrderDate: e.last,

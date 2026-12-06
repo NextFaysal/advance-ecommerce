@@ -7,6 +7,7 @@ import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
 import { SeoForm } from "./seo-form";
+import { RedirectsManager } from "./redirects-manager";
 
 // Admin > Settings > SEO (SEO wave, 2026-12-06) — the seo.* defaults
 // the root layout / home / PDP fall back to, plus a read-only health
@@ -51,6 +52,7 @@ export default async function SeoSettingsPage() {
       />
       <div className="mt-5 space-y-5">
         <SeoForm initialDescBn={descBn} initialDescEn={descEn} initialOgImage={ogImage} initialGsc={gsc} dbReady={dbReady} />
+        <RedirectsManager />
         <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
           <div className="p-5 sm:p-6">
             <h2 className="font-display text-base font-semibold text-text-main">{s.seoHealthTitle}</h2>
