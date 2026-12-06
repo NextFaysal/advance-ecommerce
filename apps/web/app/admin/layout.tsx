@@ -34,15 +34,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (pathname.startsWith("/admin/login") || pathname.startsWith("/admin/accept-invite")) {
     return (
       <>
-        {/* JetBrains Mono is scoped to the admin shell (perf wave,
-            2026-10-28): the root layout loads only Hind Siliguri +
-            Plus Jakarta Sans, and admin is where font-mono is actually
-            used (IDs, SKUs, data tables). Weights 400/600 are the ones
-            the design uses (see src/styles/fonts.css provenance). */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"
-        />
+        {/* JetBrains Mono (font-mono for IDs / SKUs / data tables) is
+            self-hosted app-wide since Wave D (2026-12-06): the root
+            layout imports src/styles/fonts.css, whose @font-face faces
+            cover every family including JetBrains Mono — no CDN link
+            is needed in this shell any more. */}
         <div className="min-h-screen bg-bg-app text-text-main">{children}</div>
       </>
     );
@@ -87,12 +83,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen bg-bg-app text-text-main">
-      {/* JetBrains Mono, scoped to the admin shell — see the auth-branch
-          return above for why this lives here and not in the root layout. */}
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"
-      />
       {/* ⌘K palette, lazy (admin perf wave B1): only the eager
           listener shim in command-palette-lazy.tsx mounts here; the
           palette chunk loads on the first ⌘K / topbar-trigger press,

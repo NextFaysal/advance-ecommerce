@@ -1,4 +1,12 @@
 import "./globals.css";
+// Self-hosted brand fonts (Wave D, 2026-12-06): the @font-face faces
+// for Hind Siliguri / Plus Jakarta Sans / Noto Sans Bengali /
+// JetBrains Mono live in src/styles/fonts.css over the woff2 files in
+// public/fonts/ — no Google Fonts CDN request any more. The family
+// names match the --font-* stacks in globals.css and the theme token
+// stacks literally, which is why next/font/google (hashed names) is
+// still not used.
+import "@/styles/fonts.css";
 import type { Metadata, Viewport } from "next";
 import RegisterSW from "./register-sw";
 import TrackingShell from "./tracking-shell";
@@ -121,51 +129,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             '(function(){try{var css=localStorage.getItem("ae-theme-css");if(css){var s=document.createElement("style");s.setAttribute("data-theme-override","true");s.textContent=css;(document.head||document.documentElement).appendChild(s);}}catch(e){}})();',
         }}
       />
-      {/* Brand fonts via Google Fonts CDN, loaded WITHOUT blocking first
-          paint (perf wave, 2026-10-28): the stylesheet is preloaded and
-          applied via the print-media swap below (+ an inline script that
-          flips it to "all" on load, and a <noscript> fallback), so text
-          paints immediately in the fallback stack and swaps when the
-          faces arrive (display=swap). Only the two families the design
-          tokens actually reach are loaded app-wide:
-          - Hind Siliguri 400–700 (display lead; carries Bengali glyphs)
-          - Plus Jakarta Sans 400–800 (sans lead for Latin)
-          Noto Sans Bengali is gone: it sat behind Hind Siliguri in every
-          stack and Hind covers Bengali, so it was unreachable (PDFs are
-          unaffected — src/pdf embeds Hind Siliguri from base64 data).
-          JetBrains Mono moved to the admin shell (app/admin/layout.tsx);
-          storefront font-mono falls through to ui-monospace.
-          Why not next/font/google? It renames families to hashed names,
-          but the theme packages' token stacks (src/themes/<theme>/tokens.ts)
-          reference the literal family names — next/font would leave
-          every themed page on system-ui. The self-hosted woff2 files in
-          public/fonts/ remain undeployable (binary push limit), so the
-          CDN stylesheet stays the delivery mechanism, now non-blocking. */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      <link
-        rel="preload"
-        as="style"
-        href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      />
-      <link
-        data-brand-fonts
-        rel="stylesheet"
-        media="print"
-        href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      />
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            '(function(){var l=document.querySelector("link[data-brand-fonts]");if(!l)return;var go=function(){l.media="all"};if(l.sheet){go()}else{l.addEventListener("load",go)}})();',
-        }}
-      />
-      <noscript>
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        />
-      </noscript>
+      {/* Brand fonts are SELF-HOSTED (Wave D, 2026-12-06): the
+          @font-face rules are imported at the top of this layout from
+          src/styles/fonts.css and the woff2 files are served from
+          public/fonts/ — no Google Fonts CDN round-trip, no print-media
+          swap script. font-display: swap in the faces keeps first paint
+          on the fallback stack, exactly as the old CDN arrangement did.
+          PDFs are unaffected — src/pdf embeds Hind Siliguri from
+          base64 data. */}
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-ring selection:text-white">
         <RegisterSW />
         <ThemeStyleSync />

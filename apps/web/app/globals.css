@@ -1,11 +1,10 @@
-/* Brand @font-face faces are loaded via Google Fonts CDN in app/layout.tsx
-   (async, non-render-blocking since the perf wave of 2026-10-28; the
-   self-hosted files in public/fonts/ are not in the deployed repo yet).
-   Only Hind Siliguri + Plus Jakarta Sans load app-wide: Hind covers the
-   Bengali glyphs in every stack, so Noto Sans Bengali (formerly third in
-   these stacks) was unreachable and is no longer loaded or referenced.
-   JetBrains Mono loads scoped to the admin shell (app/admin/layout.tsx);
-   elsewhere the --font-mono stack falls through to ui-monospace. */
+/* Brand @font-face faces are SELF-HOSTED (Wave D, 2026-12-06): the
+   faces live in src/styles/fonts.css over the woff2 files in
+   public/fonts/, imported by the root layout (app/layout.tsx) — no
+   Google Fonts CDN. Hind Siliguri + Plus Jakarta Sans lead the stacks
+   below; Noto Sans Bengali stays in the brand stacks as the Bengali
+   fallback; JetBrains Mono backs --font-mono (admin IDs / SKUs and
+   anywhere else font-mono is used). */
 
 @tailwind base;
 @tailwind components;

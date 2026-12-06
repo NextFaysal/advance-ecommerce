@@ -167,6 +167,9 @@ export async function createReview(
       rating: input.rating,
       title: input.title ?? null,
       body: input.body,
+      // Wave D: photo URLs arrive pre-validated by the route (store
+      // storage, reviews/ prefix only — see the POST handler).
+      images: input.images ?? [],
       status: "PENDING",
     },
     select: { id: true, status: true },

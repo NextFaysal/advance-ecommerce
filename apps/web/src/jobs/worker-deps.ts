@@ -463,6 +463,18 @@ export const workerDeps: WorkerRuntimeDeps = {
       detail: "cms scheduled-publish sweep complete",
     };
   },
+  // Wave D: scheduled auto-reorder sweep — runs the ADV-20 reorder
+  // engine daily when the merchant opted in (Setting
+  // inventory.auto_reorder_enabled + module.inventory_depth gate
+  // inside the sweep). Lazy import as above.
+  inventoryAutoReorderRunner: async () => {
+    const { processScheduledAutoReorder } = await import("../inventory/auto-reorder-sweep");
+    const out = await processScheduledAutoReorder();
+    return {
+      processedRef: `considered:${out.consideredCount} pos:${out.createdPoCount} lines:${out.createdLineCount} skipped:${out.skippedCount}`,
+      detail: out.ran ? "auto-reorder sweep complete" : out.reason,
+    };
+  },
   // ADV-15: customer-login OTP SMS jobs (sms queue, jobKind
   // "auth-otp") delegate here. Lazy import for the same reason as
   // orderOtpSmsSend above.

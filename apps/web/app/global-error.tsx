@@ -1,11 +1,22 @@
 "use client";
 
+import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
+
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // Report the root-level render failure to Sentry (Wave D). A no-op
+  // unless NEXT_PUBLIC_SENTRY_DSN initialised the browser SDK
+  // (sentry.client.config.ts) — the fallback UI below is unchanged.
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
+
   return (
     <html lang="bn">
       <body style={{ fontFamily: "system-ui, -apple-system, sans-serif", textAlign: "center", padding: "100px 20px" }}>

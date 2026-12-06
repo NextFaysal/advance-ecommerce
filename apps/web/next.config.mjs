@@ -1,3 +1,8 @@
+// @sentry/nextjs is CommonJS — a named ESM import throws at config
+// load, so take withSentryConfig off the default export.
+import sentryNextjs from "@sentry/nextjs";
+const { withSentryConfig } = sentryNextjs;
+
 // Perf wave (2026-12-06): the merchant storage public base
 // (STORAGE_PUBLIC_URL — the same env src/catalog/media-server.ts
 // resolves) as an image remotePattern, added ONLY when the env is
@@ -70,4 +75,14 @@ const nextConfig = {
     ];
   },
 };
-export default nextConfig;
+// Sentry (Wave D, 2026-12-06): the config is wrapped ONLY when a DSN
+// is present in the build env — with neither SENTRY_DSN nor
+// NEXT_PUBLIC_SENTRY_DSN set, the exported config is the plain object
+// above and the Sentry webpack plugin never runs (the runtime configs
+// in sentry.*.config.ts are env-gated no-ops the same way). When a DSN
+// IS set, the wrap injects the browser config into the client bundle;
+// source-map upload additionally needs SENTRY_AUTH_TOKEN (plus
+// org/project plugin options) and is silently skipped without it.
+export default process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
+  ? withSentryConfig(nextConfig, { silent: true })
+  : nextConfig;

@@ -1,0 +1,82 @@
+/**
+ * Client-side image preparation for presigned uploads — shared by the
+ * admin product editor (app/admin/products/product-editor.tsx, where
+ * this helper was born in the perf wave of 2026-12-06) and the public
+ * review form (src/reviews/components/ReviewForm.tsx, Wave D).
+ *
+ * Downscale BEFORE the presign step: decode, cap the long edge at
+ * 1600px and re-encode as WebP (quality 0.85) — phone photos are
+ * routinely 4000px+ and several MB, and every surface renders them at
+ * a fraction of that. PNG sources keep their alpha (canvas + WebP
+ * both carry it); when the WebP encode fails for a PNG, the resize is
+ * re-encoded as PNG instead. ANY failure — decode error, no canvas,
+ * an encode that comes back empty or no smaller than the original
+ * when nothing was resized — falls back to the ORIGINAL file
+ * untouched, so this can never break an upload that works today. The
+ * returned name/contentType/size describe the RETURNED bytes, so the
+ * presigned key (derived server-side from the sent filename) and the
+ * signed Content-Type/Content-Length always match what is actually
+ * PUT.
+ *
+ * Browser-only: touches createImageBitmap / document, but only when
+ * called — importing the module server-side is harmless.
+ */
+
+/** One file prepared for a presigned image PUT: the bytes to send
+ *  plus the metadata the presign step must sign for them. */
+export interface PreparedImageUpload {
+  body: Blob;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+const IMAGE_RESIZE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+const IMAGE_MAX_EDGE_PX = 1600;
+
+export async function prepareImageForUpload(file: File): Promise<PreparedImageUpload> {
+  const original: PreparedImageUpload = {
+    body: file,
+    name: file.name,
+    contentType: file.type,
+    sizeBytes: file.size,
+  };
+  try {
+    if (!IMAGE_RESIZE_TYPES.has(file.type)) return original;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longEdge = Math.max(bitmap.width, bitmap.height);
+      if (longEdge === 0) return original;
+      const scale = Math.min(1, IMAGE_MAX_EDGE_PX / longEdge);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return original;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const encode = (type: string, quality?: number): Promise<Blob | null> =>
+        new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let blob = await encode("image/webp", 0.85);
+      let contentType = "image/webp";
+      if (!blob && file.type === "image/png") {
+        // WebP encode failed for a PNG source: keep the format (and
+        // its transparency) rather than flattening to JPEG.
+        blob = await encode("image/png");
+        contentType = "image/png";
+      }
+      if (!blob) return original;
+      // Nothing was resized and the re-encode is no smaller — the
+      // original bytes are the better upload.
+      if (scale === 1 && blob.size >= file.size) return original;
+      const stem = file.name.replace(/\.[^.]+$/, "") || "image";
+      const ext = contentType === "image/png" ? "png" : "webp";
+      return { body: blob, name: `${stem}.${ext}`, contentType, sizeBytes: blob.size };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return original;
+  }
+}

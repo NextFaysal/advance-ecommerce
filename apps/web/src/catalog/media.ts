@@ -57,6 +57,15 @@ export function buildR2Key(productSlug: string, filename: string): string {
   return `products/${productSlug}/${Date.now()}-${safe || "image"}`;
 }
 
+/** Review-photo key layout (Wave D): same slugified-filename rule as
+ *  buildR2Key, under the `reviews/` prefix — the prefix is what the
+ *  review-create endpoint checks submitted image URLs against, so a
+ *  review can only ever reference objects minted for reviews. */
+export function buildReviewImageKey(productSlug: string, filename: string): string {
+  const safe = filename.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `reviews/${productSlug}/${Date.now()}-${safe || "image"}`;
+}
+
 /**
  * Derive CDN URLs for one stored asset. This is a pure URL builder:
  * it does NOT upload, encode, or call R2. The storage adapter must

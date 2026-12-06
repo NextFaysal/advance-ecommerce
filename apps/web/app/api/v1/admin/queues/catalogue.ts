@@ -105,6 +105,11 @@ const QUEUE_PRESENTATION: Record<QueueName, QueuePresentation> = {
     purposeBn: "নির্ধারিত CMS পেজ/পোস্ট স্বয়ংক্রিয় প্রকাশ",
     purposeEn: "Auto-publish due scheduled CMS pages/posts (sweep every 5 minutes; publishedAt = the scheduled time)",
   },
+  [QUEUE_NAMES.inventoryAutoReorder]: {
+    handlerName: "inventoryAutoReorder",
+    purposeBn: "নির্ধারিত অটো-রিঅর্ডার — কম স্টকে খসড়া পারচেজ অর্ডার",
+    purposeEn: "Scheduled auto-reorder sweep (daily; creates DRAFT purchase orders for variants at/below their reorder point — only when inventory.auto_reorder_enabled is ON and module.inventory_depth is enabled)",
+  },
   [QUEUE_NAMES.webPush]: {
     handlerName: "webPush (src/platform/push-lifecycle.ts)",
     purposeBn: "ওয়েব পুশ নোটিফিকেশন — অর্ডার পাঠানো / ডেলিভারি / বাতিল হলে গ্রাহকের ব্রাউজারে পুশ",

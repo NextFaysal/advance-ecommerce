@@ -9,15 +9,30 @@
  * see src/reviews/policy.ts).
  *
  * Serializable props only: the product slug string, plus the photo
- * status (plain data from src/reviews/photo.ts). Photo upload is
- * DISABLED with its honest reason while photo reviews are not live —
- * the form never pretends to accept or store a photo.
+ * status (plain data from src/reviews/photo.ts). Photo attach (Wave D)
+ * is live exactly when that status says storage is configured: picked
+ * photos are downscaled client-side (the shared
+ * @/lib/prepare-image-upload helper), uploaded straight to storage
+ * with presigned PUT tickets from
+ * /api/v1/public/products/[slug]/reviews/upload, and their public
+ * URLs ride the submission. While storage is NOT configured the
+ * control stays DISABLED with its honest reason — the form never
+ * pretends to accept or store a photo it cannot.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { prepareImageForUpload } from "@/lib/prepare-image-upload";
+import { MAX_REVIEW_PHOTOS } from "@/reviews/policy";
 import type { ReviewPhotoStatus } from "@/reviews/photo";
 
 interface ReviewResponse {
   data?: { review: { status: string } };
+  error?: { message?: string };
+}
+
+interface UploadTicketsResponse {
+  data?: {
+    uploads: { uploadUrl: string; publicUrl: string }[];
+  };
   error?: { message?: string };
 }
 
@@ -39,6 +54,69 @@ export function ReviewForm({
   const [website, setWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Attached photos: public URLs of COMPLETED uploads only — a photo
+  // joins this list after its presigned PUT succeeds, so a submitted
+  // review never references bytes that are not in storage.
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function onPickPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    // Reset the input so picking the same file again re-fires change.
+    e.target.value = "";
+    if (picked.length === 0) return;
+    const room = MAX_REVIEW_PHOTOS - photoUrls.length;
+    if (room <= 0) {
+      setPhotoError(`সর্বোচ্চ ${MAX_REVIEW_PHOTOS}টি ছবি যোগ করা যাবে।`);
+      return;
+    }
+    setUploadingPhotos(true);
+    setPhotoError(null);
+    try {
+      const prepared = await Promise.all(picked.slice(0, room).map((f) => prepareImageForUpload(f)));
+      const ticketRes = await fetch(
+        `/api/v1/public/products/${encodeURIComponent(productSlug)}/reviews/upload`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            files: prepared.map((p) => ({
+              filename: p.name,
+              contentType: p.contentType,
+              sizeBytes: p.sizeBytes,
+            })),
+          }),
+        },
+      );
+      const ticketJson = (await ticketRes.json().catch(() => null)) as UploadTicketsResponse | null;
+      if (!ticketRes.ok || !ticketJson?.data) {
+        setPhotoError(ticketJson?.error?.message ?? "ছবি আপলোড করা যায়নি — আবার চেষ্টা করুন।");
+        return;
+      }
+      const uploads = ticketJson.data.uploads;
+      // PUT each prepared file straight to storage. Content-Type must
+      // match the ticket exactly — both it and the length are signed.
+      await Promise.all(
+        uploads.map(async (ticket, i) => {
+          const file = prepared[i];
+          if (!file) throw new Error("ticket/file mismatch");
+          const put = await fetch(ticket.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": file.contentType },
+            body: file.body,
+          });
+          if (!put.ok) throw new Error(`upload failed: ${put.status}`);
+        }),
+      );
+      setPhotoUrls((prev) => [...prev, ...uploads.map((u) => u.publicUrl)]);
+    } catch {
+      setPhotoError("ছবি আপলোড করা যায়নি — আবার চেষ্টা করুন।");
+    } finally {
+      setUploadingPhotos(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,6 +132,7 @@ export function ReviewForm({
           rating,
           ...(title.trim() ? { title: title.trim() } : {}),
           body,
+          ...(photoUrls.length > 0 ? { images: photoUrls } : {}),
           website,
         }),
       });
@@ -74,6 +153,8 @@ export function ReviewForm({
       setTitle("");
       setBody("");
       setRating(5);
+      setPhotoUrls([]);
+      setPhotoError(null);
     } catch {
       setMessage({ ok: false, text: "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।" });
     } finally {
@@ -182,10 +263,77 @@ export function ReviewForm({
         />
       </div>
 
-      {/* Photo attach — photo reviews are NOT live yet (see
-          src/reviews/photo.ts). The control is disabled and carries
-          the honest reason; nothing is uploaded or stored, and no
-          placeholder image is ever rendered for a review. */}
+      {/* Photo attach (Wave D) — live when the photo status says
+          storage is configured: a real picker + thumbnails of the
+          completed uploads. While storage is NOT configured the
+          control is disabled and carries the honest reason; nothing
+          is uploaded or stored, and no placeholder image is ever
+          rendered for a review. */}
+      {photoUpload?.available ? (
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-text-main">
+            ছবি যোগ করুন (ঐচ্ছিক, সর্বোচ্চ {MAX_REVIEW_PHOTOS}টি)
+          </span>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/avif"
+            multiple
+            onChange={onPickPhotos}
+            className="hidden"
+            aria-label="রিভিউয়ের ছবি বেছে নিন"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploadingPhotos || photoUrls.length >= MAX_REVIEW_PHOTOS}
+            className="flex h-12 items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-4 text-sm font-medium text-text-main transition hover:border-brand-500 disabled:cursor-wait disabled:opacity-70"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+              <circle cx="12" cy="13" r="3.2" />
+            </svg>
+            {uploadingPhotos ? "আপলোড হচ্ছে…" : "ছবি বেছে নিন"}
+          </button>
+          {photoUrls.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {photoUrls.map((src) => (
+                <span key={src} className="relative inline-block">
+                  {/* Just-uploaded storage URL preview. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={src}
+                    alt="আপলোড করা রিভিউ ছবি"
+                    className="h-16 w-16 rounded-xl border border-border object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrls((prev) => prev.filter((u) => u !== src))}
+                    aria-label="ছবিটি সরিয়ে দিন"
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-text-main text-[11px] font-bold leading-none text-white shadow"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {photoError ? (
+            <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+              {photoError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {photoUpload && !photoUpload.available ? (
         <div>
           <span className="mb-1.5 block text-sm font-medium text-text-main">
@@ -231,10 +379,10 @@ export function ReviewForm({
 
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || uploadingPhotos}
         className="brand-gradient h-12 rounded-xl px-6 text-sm font-bold text-white shadow-md transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70"
       >
-        {submitting ? "পাঠানো হচ্ছে…" : "রিভিউ জমা দিন"}
+        {submitting ? "পাঠানো হচ্ছে…" : uploadingPhotos ? "ছবি আপলোড হচ্ছে…" : "রিভিউ জমা দিন"}
       </button>
 
       {message ? (

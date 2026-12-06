@@ -187,6 +187,7 @@ async function main(): Promise<void> {
   /* 4b — repeatable schedulers (ADV-18 Subscription generation) ------- */
   let subscriptionsQueue: { close(): Promise<void> } | null = null;
   let cmsScheduledPublishQueue: { close(): Promise<void> } | null = null;
+  let inventoryAutoReorderQueue: { close(): Promise<void> } | null = null;
   if (bullmq.Queue) {
     try {
       const q = new bullmq.Queue("subscription-generation", { connection });
@@ -222,6 +223,27 @@ async function main(): Promise<void> {
     } catch (schedErr) {
       console.warn("[worker] ⚠️ Could not schedule CMS scheduled-publish repeatable job:", schedErr);
     }
+    try {
+      // Wave D: daily auto-reorder sweep. The job itself is a no-op
+      // unless the merchant opted in (inventory.auto_reorder_enabled
+      // Setting + module.inventory_depth, both checked inside the
+      // sweep), so scheduling it unconditionally is safe.
+      const q = new bullmq.Queue("inventory-auto-reorder", { connection });
+      inventoryAutoReorderQueue = q;
+      await q.add(
+        "sweep",
+        { sweepKey: "repeatable-inventory-auto-reorder" },
+        {
+          repeat: { every: 24 * 60 * 60 * 1000 },
+          jobId: "inventory-auto-reorder-repeatable-sweep",
+          removeOnComplete: 10,
+          removeOnFail: 50,
+        },
+      );
+      console.log("[worker] ⏰ Scheduled repeatable sweep for inventory auto-reorder (daily)");
+    } catch (schedErr) {
+      console.warn("[worker] ⚠️ Could not schedule inventory auto-reorder repeatable job:", schedErr);
+    }
   }
 
   console.log(`[worker] ✅ Worker chaalu hoyeche — queue shunchhe:`);
@@ -242,6 +264,7 @@ async function main(): Promise<void> {
       try {
         await subscriptionsQueue?.close();
         await cmsScheduledPublishQueue?.close();
+        await inventoryAutoReorderQueue?.close();
         await created.close();
         await connection.quit();
         console.log(`[worker] ✅ Worker bondho hoyeche. / Worker closed cleanly.`);

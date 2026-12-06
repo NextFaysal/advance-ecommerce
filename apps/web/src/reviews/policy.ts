@@ -22,6 +22,19 @@
 
 export const REVIEW_HONEYPOT_FIELD = "website";
 
+/** Max photos a single review may carry (Wave D). Enforced in the
+ *  upload-ticket endpoint, the create schema, and the form alike. */
+export const MAX_REVIEW_PHOTOS = 4;
+
+/** Rate limit for the review-photo upload-ticket endpoint: tickets
+ *  are minted per (IP) — the reviewer has not identified themselves
+ *  yet at attach time — 30 batches / hour is far above honest use
+ *  (one batch per review attempt, ≤ MAX_REVIEW_PHOTOS files each). */
+export const REVIEW_UPLOAD_RATE_LIMIT = {
+  maxAttempts: 30,
+  windowMs: 60 * 60_000, // 1 hour
+} as const;
+
 export const REVIEW_RATE_LIMIT = {
   maxAttempts: 5,
   windowMs: 60 * 60_000, // 1 hour

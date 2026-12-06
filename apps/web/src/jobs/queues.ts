@@ -95,6 +95,12 @@
 //                                                                    processDueCmsPublications (flips due
 //                                                                    SCHEDULED CmsPost/CmsPage rows to
 //                                                                    PUBLISHED, publishedAt = scheduledAt)
+//  inventory-auto-        worker entrypoint repeatable job         handlers.ts inventoryAutoReorder ->      LIVE
+//  reorder                (scripts/worker.ts, daily)               worker-deps inventoryAutoReorderRunner
+//                                                                    -> src/inventory/auto-reorder-sweep.ts
+//                                                                    processScheduledAutoReorder (opt-in
+//                                                                    Setting inventory.auto_reorder_enabled;
+//                                                                    runs runAutoReorder -> DRAFT POs only)
 //
 // Cross-cutting honesty notes:
 //  - Notification failure recording (notification-retry's input)
@@ -126,6 +132,7 @@ export const QUEUE_NAMES = {
   webhookSweep: "webhook-delivery-sweep",
   webPush: "web-push",
   cmsScheduledPublish: "cms-scheduled-publish",
+  inventoryAutoReorder: "inventory-auto-reorder",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -342,3 +349,15 @@ export interface WebhookSweepJob { sweepKey: string; }
  * job idempotency ref, same convention as the other sweeps.
  */
 export interface CmsScheduledPublishJob { sweepKey: string; }
+
+/**
+ * Scheduled auto-reorder sweep (Wave D): ONE job asks the worker to
+ * run the ADV-20 reorder engine once (src/inventory/auto-reorder-
+ * sweep.ts processScheduledAutoReorder — the same runAutoReorder()
+ * the admin manual trigger calls, gated by the
+ * inventory.auto_reorder_enabled Setting + module.inventory_depth).
+ * DRAFT purchase orders only; the engine dedupes against open POs,
+ * so a repeated sweep never double-creates. `sweepKey` is the job
+ * idempotency ref, same convention as the other sweeps.
+ */
+export interface InventoryAutoReorderJob { sweepKey: string; }

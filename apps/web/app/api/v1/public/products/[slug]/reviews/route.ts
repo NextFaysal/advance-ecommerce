@@ -9,6 +9,7 @@ import {
 } from "@/reviews/policy";
 import { checkReviewRateLimit } from "@/reviews/rate-limit";
 import { createReview, getApprovedReviewAggregate, listApprovedReviews } from "@/reviews/store";
+import { isStoreReviewImageUrl } from "@/catalog/media-server";
 import { catalogCacheHeaders } from "@/lib/http-cache";
 
 // Live data only: never prerender these handlers at build time.
@@ -87,6 +88,26 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
+  }
+
+  // Photo ownership (Wave D): every submitted image URL must be a
+  // public URL of THIS store's storage under the reviews/ prefix —
+  // i.e. minted by the upload-ticket endpoint. Anything else (an
+  // external URL, a product image, storage unconfigured) rejects the
+  // whole submission; URLs are never persisted on trust.
+  if (parsed.data.images && parsed.data.images.length > 0) {
+    const ownership = await Promise.all(parsed.data.images.map((url) => isStoreReviewImageUrl(url)));
+    if (ownership.some((ok) => !ok)) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "রিভিউয়ের ছবির ঠিকানা যাচাই করা যায়নি — ছবিগুলো আবার আপলোড করে চেষ্টা করুন।",
+          },
+        },
+        { status: 400 },
+      );
+    }
   }
 
   try {

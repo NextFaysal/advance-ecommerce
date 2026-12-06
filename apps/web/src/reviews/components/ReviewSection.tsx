@@ -15,6 +15,7 @@
  */
 import { getApprovedReviewAggregate, listApprovedReviews } from "@/reviews/store";
 import { getReviewPhotoStatus } from "@/reviews/photo";
+import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { HelpfulButton } from "./HelpfulButton";
 import { ReviewForm } from "./ReviewForm";
 import { Stars } from "./Stars";
@@ -38,8 +39,9 @@ export async function ReviewSection({
   const [reviews, aggregate, photoStatus] = await Promise.all([
     listApprovedReviews(productId).catch(() => []),
     getApprovedReviewAggregate(productId).catch(() => ({ average: null, count: 0 })),
-    // Photo reviews are not live yet (storage and/or persistence —
-    // see src/reviews/photo.ts); the form shows the honest reason.
+    // Photo attach is live exactly when storage is configured (see
+    // src/reviews/photo.ts); otherwise the form shows the honest
+    // reason and the control stays disabled.
     getReviewPhotoStatus().catch(() => null),
   ]);
 
@@ -93,14 +95,18 @@ export async function ReviewSection({
                 <div className="mt-3 flex flex-wrap gap-2">
                   {r.images.map((src) => (
                     // Stored upload URLs from Review.images — rendered
-                    // only when a row actually carries them.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    // only when a row actually carries them. StoreImage
+                    // in plain mode: the storage host comes from Admin
+                    // Settings (not necessarily a next/image
+                    // remotePattern), so the optimizer stays out of it
+                    // while the aspect box keeps the layout stable.
+                    <StoreImage
                       key={src}
                       src={src}
                       alt={`${r.authorName}-এর রিভিউ ছবি`}
-                      loading="lazy"
-                      className="h-20 w-20 rounded-xl border border-border object-cover"
+                      plain
+                      preset="thumb"
+                      className="h-20 w-20 rounded-xl border border-border"
                     />
                   ))}
                 </div>

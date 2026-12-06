@@ -252,6 +252,11 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // JSON map: { "<variantId>": { "point": 10, "qty": 50,
   // "supplierId": "..." } } — every field optional per variant.
   "inventory.reorder.overrides": { category: "general", value: "{}", isPublic: false },
+  // Scheduled auto-reorder (Wave D): when exactly "true", the worker's
+  // daily inventory-auto-reorder sweep runs the same runAutoReorder()
+  // engine the manual route triggers (src/inventory/auto-reorder-sweep.ts).
+  // Opt-in, default OFF — drafts are only ever created, never sent.
+  "inventory.auto_reorder_enabled": { category: "general", value: "false", isPublic: false },
   // Membership tiers (ADV-18, src/marketing/membership-tiers.ts). One
   // JSON document: an ordered ladder of { key, labelBn, labelEn,
   // thresholdPoisha, discountBps, freeShipping }. Thresholds are

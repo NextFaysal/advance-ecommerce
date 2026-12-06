@@ -39,11 +39,13 @@ import {
   MAX_UPLOAD_BYTES,
   UPLOAD_EXPIRES_SECONDS,
   buildR2Key,
+  buildReviewImageKey,
   isAllowedDigitalMime,
   isAllowedImageMime,
   type DigitalUploadTicket,
   type PresignedUploadTicket,
 } from "./media";
+import { MAX_REVIEW_PHOTOS } from "@/reviews/policy";
 
 /* ------------------------------------------------------------------ */
 /* Storage configuration                                               */
@@ -306,6 +308,93 @@ export async function createProductImageUploads(input: {
     };
   });
   return { ok: true, uploads };
+}
+
+/* ------------------------------------------------------------------ */
+/* Review photos (Wave D) — presigned PUT tickets + URL ownership      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Validate a review-photo batch and mint one presigned PUT ticket per
+ * file — the review sibling of createProductImageUploads, sharing its
+ * validation contract (image types, 5 MB signed cap, whole-batch
+ * rejection) and its signing path. Keys land under `reviews/<slug>/`
+ * (buildReviewImageKey); the create-review endpoint accepts only
+ * public URLs under that prefix (isStoreReviewImageUrl below), so a
+ * review can never point at a product image or an external URL.
+ * Batch size is capped at MAX_REVIEW_PHOTOS, not the product cap.
+ */
+export async function createReviewImageUploads(input: {
+  productSlug?: string | null;
+  files: UploadFileRequest[];
+}): Promise<CreateUploadsResult> {
+  if (input.files.length === 0) {
+    return { ok: false, code: "INVALID_FILE", message: "কোনো ফাইল পাঠানো হয়নি।" };
+  }
+  if (input.files.length > MAX_REVIEW_PHOTOS) {
+    return {
+      ok: false,
+      code: "INVALID_FILE",
+      message: `একটি রিভিউতে সর্বোচ্চ ${MAX_REVIEW_PHOTOS}টি ছবি যোগ করা যাবে।`,
+    };
+  }
+  for (const file of input.files) {
+    if (!isAllowedImageMime(file.contentType)) {
+      return {
+        ok: false,
+        code: "INVALID_FILE",
+        message: `অসমর্থিত ছবির ধরন: ${file.filename} (${file.contentType || "unknown"}) — JPEG, PNG, WebP বা AVIF ব্যবহার করুন।`,
+      };
+    }
+    if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0 || file.sizeBytes > MAX_UPLOAD_BYTES) {
+      return {
+        ok: false,
+        code: "INVALID_FILE",
+        message: `${file.filename}: ছবির আকার 0-এর বেশি এবং সর্বোচ্চ ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB হতে হবে।`,
+      };
+    }
+    if (typeof file.filename !== "string" || file.filename.trim() === "") {
+      return { ok: false, code: "INVALID_FILE", message: "ফাইলের নাম আবশ্যক।" };
+    }
+  }
+
+  const config = await resolveStorageConfig();
+  if (config === null) {
+    return {
+      ok: false,
+      code: "STORAGE_NOT_CONFIGURED",
+      message:
+        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।",
+    };
+  }
+
+  const slug = sanitizeSlug(input.productSlug);
+  const uploads: PresignedUploadTicket[] = input.files.map((file) => {
+    const key = buildReviewImageKey(slug, `${randomBytes(4).toString("hex")}-${file.filename}`);
+    return {
+      filename: file.filename,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      key,
+      uploadUrl: presignPutObject({ config, key, contentType: file.contentType, sizeBytes: file.sizeBytes }),
+      publicUrl: `${config.publicBaseUrl}/${encodeKeyPath(key)}`,
+      expiresInSeconds: UPLOAD_EXPIRES_SECONDS,
+    };
+  });
+  return { ok: true, uploads };
+}
+
+/**
+ * True when `url` is a public URL of THIS store's storage under the
+ * review-photo prefix — i.e. an object createReviewImageUploads could
+ * have minted. The create-review endpoint runs every submitted image
+ * URL through this before persisting it on Review.images: storage
+ * unconfigured, a foreign host, or a non-review key all fail closed.
+ */
+export async function isStoreReviewImageUrl(url: string): Promise<boolean> {
+  const config = await resolveStorageConfig();
+  if (config === null) return false;
+  return url.startsWith(`${config.publicBaseUrl}/reviews/`);
 }
 
 /* ------------------------------------------------------------------ */

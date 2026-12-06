@@ -41,6 +41,7 @@ import {
   type WebhookJob,
   type WebhookSweepJob,
   type CmsScheduledPublishJob,
+  type InventoryAutoReorderJob,
 } from "./queues";
 import type { NotificationFailureInput } from "./notification-failures";
 import type { EmailProvider, EmailSendInput } from "../integrations/email";
@@ -253,6 +254,13 @@ export interface HandlerDeps {
    *  scheduled CMS rows then simply never auto-publish. */
   cmsScheduledPublishRunner?: (
     job: CmsScheduledPublishJob,
+  ) => Promise<{ processedRef: string; detail?: string }>;
+  /** Wave D: scheduled auto-reorder sweep — wired by the worker deps
+   *  assembly to src/inventory/auto-reorder-sweep.ts
+   *  (processScheduledAutoReorder). Unwired deployments skip honestly;
+   *  the opt-in Setting gate lives inside the sweep itself. */
+  inventoryAutoReorderRunner?: (
+    job: InventoryAutoReorderJob,
   ) => Promise<{ processedRef: string; detail?: string }>;
   /** C4: send path for call-center automation SMS jobs (payloads with
    *  jobKind === "callcenter-automation" on the SMS queue), wired by
@@ -1024,9 +1032,30 @@ export function createHandlers(
       return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
     });
 
+  const inventoryAutoReorder: (e: JobEnvelope<InventoryAutoReorderJob>) => Promise<HandlerResult> = (
+    envelope,
+  ) =>
+    runIdempotent(store, envelope, envelope.payload.sweepKey, async () => {
+      if (!deps.inventoryAutoReorderRunner) {
+        return {
+          status: "skipped",
+          ref: envelope.payload.sweepKey,
+          detail: "inventory auto-reorder runner not configured in this deployment",
+        };
+      }
+      const out = await deps.inventoryAutoReorderRunner(envelope.payload);
+      logger.info("inventory.auto_reorder_sweep", {
+        jobId: envelope.jobId,
+        sweepKey: envelope.payload.sweepKey,
+        processedRef: out.processedRef,
+      });
+      return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
+    });
+
   return {
     [QUEUE_NAMES.bulkActions]: bulkActions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.cmsScheduledPublish]: cmsScheduledPublish as (e: JobEnvelope<never>) => Promise<HandlerResult>,
+    [QUEUE_NAMES.inventoryAutoReorder]: inventoryAutoReorder as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.subscriptions]: subscriptions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.orderAutoCancel]: orderAutoCancel as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.reportSchedules]: reportSchedules as (e: JobEnvelope<never>) => Promise<HandlerResult>,

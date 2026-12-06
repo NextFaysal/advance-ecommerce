@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BD_PHONE_REGEX, normalizeBdPhone } from "@/checkout/validation";
+import { MAX_REVIEW_PHOTOS } from "./policy";
 
 /**
  * Public review submission (POST /api/v1/public/products/[slug]/reviews).
@@ -21,6 +22,12 @@ export const createReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
   title: z.string().trim().max(120).optional(),
   body: z.string().trim().min(3, "রিভিউ লিখুন").max(2000),
+  // Photo URLs (Wave D): minted by the review upload-ticket endpoint
+  // (public URLs under the store storage's `reviews/` prefix). Shape
+  // is checked here; OWNERSHIP is checked in the route against the
+  // resolved storage config (isStoreReviewImageUrl) before anything
+  // is persisted — a URL alone proves nothing.
+  images: z.array(z.string().url().max(2048)).max(MAX_REVIEW_PHOTOS).optional(),
 });
 
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;

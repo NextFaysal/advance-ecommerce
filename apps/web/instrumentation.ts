@@ -20,7 +20,26 @@
  * again on first module load / admin write), and the API routes that
  * need the DB answer 503 honestly.
  */
+import * as Sentry from "@sentry/nextjs";
+
+/**
+ * Sentry request-error hook (Wave D): Next calls this for every
+ * server-side request error. captureRequestError is itself a no-op
+ * until a DSN initialised the SDK (see the sentry.*.config.ts files
+ * loaded in register() below — all env-gated on SENTRY_DSN /
+ * NEXT_PUBLIC_SENTRY_DSN), so wiring the hook unconditionally costs
+ * an install without Sentry exactly nothing.
+ */
+export const onRequestError = Sentry.captureRequestError;
+
 export async function register(): Promise<void> {
+  // Sentry runtime configs (env-gated no-ops when no DSN is set).
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./sentry.server.config");
+  }
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+  }
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   // The two boot loads are independent — run them in parallel so a
   // cold instance pays max(flags, coupons) instead of their sum
