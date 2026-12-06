@@ -60,6 +60,7 @@ export const FEATURE_FLAG_DEFINITIONS = [
   { key: "module.automation", description: "Automation engine (v2 add-on)" },
   { key: "module.fraud_scoring", description: "Fraud / risk scoring (v2 add-on)" },
   { key: "module.rider", description: "Own rider management (v2 add-on)" },
+  { key: "module.remittance", description: "COD remittance: courier cash-on-delivery reconciliation & settlement (v2 add-on)" },
   { key: "module.f_commerce", description: "F-commerce inbox (v2 add-on)" },
   { key: "module.ai_assist", description: "AI assist (v2 add-on)" },
   { key: "module.advanced_analytics", description: "Advanced analytics (v2 add-on)" },

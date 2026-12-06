@@ -1,8 +1,11 @@
+import { cookies } from "next/headers";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { FlagList, type FlagListItem } from "./flag-list";
+import { validateSessionToken } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { featureFlags } from "@/lib/feature-flags";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
@@ -22,6 +25,23 @@ export const dynamic = "force-dynamic";
 // PATCH /api/v1/admin/feature-flags — persisted, reason-required and
 // audit-logged. The API enforces settings.view (read) / settings.edit
 // (change); the audit action recorded is feature_flags.manage.
+// ACTIVATION GATE (2026-12-06): ENABLING a flag additionally requires
+// the developer-only feature_flags.activate permission (Developer
+// role only — never the client's Owner). This page resolves the
+// viewer's own permissions and passes canActivate to the list, which
+// disables the enable toggles and shows the explanatory note for
+// everyone else; the API enforces the same rule server-side.
+
+async function viewerCanActivate(): Promise<boolean> {
+  try {
+    const token = cookies().get("admin_session")?.value;
+    if (!token) return false;
+    const session = await validateSessionToken(token);
+    return session ? hasPermission(session.user.permissions, "feature_flags.activate") : false;
+  } catch {
+    return false;
+  }
+}
 
 interface CatalogueEntry {
   key: string;
@@ -103,6 +123,13 @@ const FLAG_CATALOGUE: CatalogueEntry[] = [
     linkLabelKey: "linkRiders",
   },
   {
+    key: "module.remittance",
+    descriptionEn: "COD remittance: courier cash-on-delivery reconciliation & settlement (v2 add-on)",
+    descriptionBn: "COD রেমিট্যান্স — কুরিয়ারের ক্যাশ অন ডেলিভারি মিলিয়ে হিসাব নিষ্পত্তি",
+    linkPath: "/admin/remittance",
+    linkLabelKey: "linkRemittance",
+  },
+  {
     key: "module.f_commerce",
     descriptionEn: "F-commerce inbox (v2 add-on)",
     descriptionBn: "এফ-কমার্স ইনবক্স — Messenger/WhatsApp থেকে অর্ডার",
@@ -150,13 +177,6 @@ const FLAG_CATALOGUE: CatalogueEntry[] = [
     descriptionBn: "কাস্টমার সাবস্ক্রিপশন / অটো-রিপ্লেনিশ — নিয়মিত পুনরাবৃত্তিমূলক অর্ডার ইঞ্জিন",
     linkPath: "/admin/subscriptions",
     linkLabelKey: "linkSubscriptions",
-  },
-  {
-    key: "module.subscription_boxes",
-    descriptionEn: "Subscription boxes: curated recurring boxes with per-cycle rotating contents on the subscription engine (v2 add-on, ADV-23)",
-    descriptionBn: "সাবস্ক্রিপশন বক্স — নির্দিষ্ট সাইকেল অনুযায়ী আবর্তিত পণ্যসহ কিউরেটেড রিকারিং বক্স",
-    linkPath: "/admin/boxes",
-    linkLabelKey: "linkSubscriptionBoxes",
   },
   {
     key: "module.fashion",
@@ -278,6 +298,13 @@ const FLAG_CATALOGUE: CatalogueEntry[] = [
     linkLabelKey: "linkRental",
   },
   {
+    key: "module.subscription_boxes",
+    descriptionEn: "Subscription boxes: curated recurring boxes with per-cycle rotating contents on the subscription engine (v2 add-on, ADV-23)",
+    descriptionBn: "সাবস্ক্রিপশন বক্স — নির্দিষ্ট সাইকেল অনুযায়ী আবর্তিত পণ্যসহ কিউরেটেড রিকারিং বক্স",
+    linkPath: "/admin/boxes",
+    linkLabelKey: "linkSubscriptionBoxes",
+  },
+  {
     key: "module.print_on_demand",
     descriptionEn: "Print-on-demand: custom print text + colour on listed variants, per-item print fee, admin print queue (v2 add-on, ADV-23)",
     descriptionBn: "প্রিন্ট অন ডিমান্ড — কাস্টম টেক্সট/কালার প্রিন্ট ও প্রিন্ট কিউ",
@@ -310,6 +337,7 @@ const FLAG_CATALOGUE: CatalogueEntry[] = [
 export default async function AdminFeatureFlagsPage() {
   const locale = await getRequestLocale();
   const t = pick(locale, FEATURE_FLAGS_STRINGS);
+  const canActivate = await viewerCanActivate();
   let states: Map<string, boolean> | null = null;
   try {
     await ensureDbFeatureFlags();
@@ -336,8 +364,15 @@ export default async function AdminFeatureFlagsPage() {
         <StatCard label={t.statTotal} value={String(FLAG_CATALOGUE.length)} delta={t.statTotalDelta} icon={<Icon name="grid" size={22} />} />
         <StatCard label={t.statOn} value={states === null ? "—" : String(onCount)} delta={t.statOnDelta} icon={<Icon name="check" size={22} />} />
         <StatCard label={t.statWithPage} value={String(withPage)} delta={t.statWithPageDelta} icon={<Icon name="package" size={22} />} />
-        <StatCard label={t.statPermission} value="settings.edit" delta={t.statPermissionDelta} icon={<Icon name="shield" size={22} />} />
+        <StatCard label={t.statPermission} value="feature_flags.activate" delta={t.statPermissionDelta} icon={<Icon name="shield" size={22} />} />
       </div>
+
+      {!canActivate ? (
+        <Card className="border-warning-solid/30 bg-warning-soft">
+          <p className="text-sm font-medium text-text-main">{t.activateNoteTitle}</p>
+          <p className="mt-1 text-sm text-text-muted">{t.activateNote}</p>
+        </Card>
+      ) : null}
 
       <Card className="border-border/60 bg-surface-2/60">
         <p className="text-sm font-medium text-text-main">{t.realTogglesTitle}</p>
@@ -356,7 +391,7 @@ export default async function AdminFeatureFlagsPage() {
           <Card className="border-danger/30 bg-danger-soft text-sm text-danger">{t.dbReadFailed}</Card>
         ) : (
           <Card>
-            <FlagList items={items} />
+            <FlagList items={items} canActivate={canActivate} />
           </Card>
         )}
       </section>

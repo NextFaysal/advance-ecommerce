@@ -45,6 +45,9 @@ interface PaletteGateProps {
   onReady: () => void;
   /** Feature-flag keys currently OFF (live, from the admin layout). */
   offFeatureFlags?: readonly string[];
+  /** Whether the viewer holds the developer-only
+   *  `feature_flags.activate` permission (sees disabled modules). */
+  canActivateModules?: boolean;
 }
 
 /**
@@ -58,7 +61,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
   () =>
     import("@/admin/command-palette").then((m) => {
       const Palette = m.AdminCommandPalette;
-      return function PaletteGate({ startOpen, onReady, offFeatureFlags }: PaletteGateProps) {
+      return function PaletteGate({ startOpen, onReady, offFeatureFlags, canActivateModules }: PaletteGateProps) {
         const firedRef = useRef(false);
         useEffect(() => {
           if (firedRef.current) return;
@@ -68,7 +71,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
           }
           onReady();
         }, [startOpen, onReady]);
-        return <Palette offFeatureFlags={offFeatureFlags} />;
+        return <Palette offFeatureFlags={offFeatureFlags} canActivateModules={canActivateModules} />;
       };
     }),
   { ssr: false },
@@ -76,10 +79,15 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
 
 export function AdminCommandPaletteLazy({
   offFeatureFlags,
+  canActivateModules,
 }: {
   /** Feature-flag keys currently OFF (live, from the admin layout);
    *  forwarded to the palette once it mounts. */
   offFeatureFlags?: readonly string[];
+  /** Whether the viewer holds the developer-only
+   *  `feature_flags.activate` permission; forwarded to the palette so
+   *  disabled modules stay hidden from its page entries too. */
+  canActivateModules?: boolean;
 }) {
   // null = palette not requested yet; otherwise the open intent
   // captured from the first trigger (⌘K while closed = open).
@@ -132,6 +140,7 @@ export function AdminCommandPaletteLazy({
       startOpen={mount.startOpen}
       onReady={handleReady}
       offFeatureFlags={offFeatureFlags}
+      canActivateModules={canActivateModules}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardError, requireAdmin } from "@/reports/guard";
-import { isPermissionKey } from "@/lib/rbac";
+import { isDeveloperOnlyPermission, isPermissionKey } from "@/lib/rbac";
 import { recordDemoAudit } from "../../audit-log/store";
 import {
   RolePermissionStoreError,
@@ -19,11 +19,18 @@ import {
 //
 // Safety rails:
 // - The Owner role is NOT editable (422 OWNER_ROLE_LOCKED): Owner
-//   always holds the full catalogue. This guarantees at least one
-//   role can never lose staff.manage / roles.manage, so the shop can
-//   never be locked out of role administration through this API. The
-//   first Owner is also outside this API entirely (created only by
+//   always holds the full catalogue EXCEPT the developer-only
+//   permissions (feature_flags.activate — see rbac.ts). This
+//   guarantees at least one role can never lose staff.manage /
+//   roles.manage, so the shop can never be locked out of role
+//   administration through this API. The first Owner is also outside
+//   this API entirely (created only by
 //   packages/db/scripts/create-first-owner.ts).
+// - Developer-only permissions (feature_flags.activate) can only be
+//   GRANTED by an editor who already holds them (403
+//   DEVELOPER_PERMISSION_RESERVED) — otherwise a client Owner could
+//   hand module activation to a role they control and bypass the
+//   activation gate entirely.
 // - Self-lockout: a non-Owner editor cannot remove staff.manage from
 //   their OWN role (422 SELF_LOCKOUT) — that is the very permission
 //   this route requires; removing it from a different role, or from
@@ -81,7 +88,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
         error: {
           code: "OWNER_ROLE_LOCKED",
           message:
-            "The Owner role always holds every permission and cannot be edited. This guarantees role administration can never be locked out.",
+            "The Owner role always holds every permission except the developer-only feature_flags.activate, and cannot be edited. This guarantees role administration can never be locked out.",
         },
       },
       { status: 422 },
@@ -89,6 +96,21 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   }
 
   const uniqueKeys = [...new Set(permissionKeys)];
+
+  const grantsDeveloperOnly = uniqueKeys.some((k) => isDeveloperOnlyPermission(k));
+  if (grantsDeveloperOnly && !guard.permissions.includes("feature_flags.activate")) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "DEVELOPER_PERMISSION_RESERVED",
+          message:
+            "Developer-only permissions (feature_flags.activate) can only be granted by the platform Developer account.",
+        },
+      },
+      { status: 403 },
+    );
+  }
+
   const editorRoleName = await getStaffRoleName(guard.userId);
   if (
     editorRoleName !== null &&

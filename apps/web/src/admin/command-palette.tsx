@@ -7,8 +7,10 @@
  *
  *   পেজ (pages) — jump actions filtered locally from the SAME nav config
  *   the sidebar renders (src/admin-nav/config ADMIN_NAV), so palette and
- *   sidebar can never disagree. Locked add-ons stay listed with a lock
- *   badge, exactly like the sidebar.
+ *   sidebar can never disagree. Disabled modules are hidden entirely
+ *   (client Lite rule, 2026-12-06) unless the viewer holds the
+ *   developer-only `feature_flags.activate` permission — then they stay
+ *   listed with a lock badge, exactly like the sidebar.
  *
  *   রেকর্ড (records) — live, debounced (250ms) read-only search against
  *   the same admin list endpoints the list pages call:
@@ -38,7 +40,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ADMIN_NAV, isLockedAddOn, isLockedAddOnNow, navItemLabel, type AdminNavItem } from "@/admin-nav/config";
+import { ADMIN_NAV, isLockedAddOn, isLockedAddOnNow, isNavItemHiddenForViewer, navItemLabel, type AdminNavItem } from "@/admin-nav/config";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
@@ -126,12 +128,18 @@ function pageEntries(
   query: string,
   locale: Locale,
   offFlags: ReadonlySet<string> | null,
+  canActivateModules: boolean,
 ): PaletteEntry[] {
   const needle = query.trim().toLowerCase();
+  // Client Lite visibility (2026-12-06): disabled modules never appear
+  // here for viewers without the developer-only activation permission.
+  const visible: AdminNavItem[] = offFlags
+    ? ADMIN_NAV.filter((item) => !isNavItemHiddenForViewer(item, offFlags, canActivateModules))
+    : [...ADMIN_NAV];
   const items: AdminNavItem[] =
     needle.length === 0
-      ? [...ADMIN_NAV]
-      : ADMIN_NAV.filter(
+      ? visible
+      : visible.filter(
           (item) =>
             item.labelBn.toLowerCase().includes(needle) ||
             item.labelEn.toLowerCase().includes(needle) ||
@@ -222,11 +230,16 @@ async function fetchJson<T>(url: string): Promise<T[]> {
 
 export function AdminCommandPalette({
   offFeatureFlags,
+  canActivateModules = false,
 }: {
   /** Feature-flag keys currently OFF, resolved live by the admin
    *  layout and forwarded through command-palette-lazy; page entries
    *  show the add-on chip only while the module's flag is OFF. */
   offFeatureFlags?: readonly string[];
+  /** Whether the viewer holds the developer-only
+   *  `feature_flags.activate` permission. Holders see disabled
+   *  modules (with the chip); everyone else never sees them here. */
+  canActivateModules?: boolean;
 } = {}) {
   const { locale } = useLocale();
   const offFlags = offFeatureFlags ? new Set(offFeatureFlags) : null;
@@ -308,13 +321,13 @@ export function AdminCommandPalette({
       ...(query.trim().length === 0
         ? [{ id: "recent" as const, label: s.paletteRecent, entries: recentEntries(recents) }]
         : []),
-      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags) },
+      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags, canActivateModules) },
       { id: "orders", label: s.paletteOrders, entries: orderEntries(records.orders) },
       { id: "products", label: s.paletteProducts, entries: productEntries(records.products, s, locale) },
       { id: "customers", label: s.paletteCustomers, entries: customerEntries(records.customers, s) },
     ];
     return all.filter((g) => g.entries.length > 0);
-  }, [query, records, recents, s, locale]);
+  }, [query, records, recents, s, locale, offFlags, canActivateModules]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.entries), [groups]);
 

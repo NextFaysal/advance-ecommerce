@@ -3,7 +3,9 @@
  *
  * Seeds:
  *  - Permission catalogue (must stay in sync with apps/web/src/lib/rbac.ts)
- *  - Default roles with their permissions (Owner = all permissions)
+ *  - Default roles with their permissions (Owner = all permissions
+ *    EXCEPT the developer-only `feature_flags.activate`; Developer =
+ *    all permissions including it — see seedPermissionsAndRoles)
  *  - Default feature flags (all v2 modules OFF)
  *  - Default non-secret settings only (general/storage/email provider names
  *    and flags — NO credential values are seeded here, ever)
@@ -84,6 +86,9 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "settings.integrations", module: "settings", action: "integrations" },
   { key: "settings.branding", module: "settings", action: "branding" },
   { key: "feature_flags.manage", module: "feature_flags", action: "manage" },
+  // Developer-only: enabling a module.* flag. Granted ONLY to the
+  // Developer role below — never to Owner (see the Owner grant).
+  { key: "feature_flags.activate", module: "feature_flags", action: "activate" },
   { key: "automation.view", module: "automation", action: "view" },
   { key: "automation.manage", module: "automation", action: "manage" },
   { key: "fraud.view", module: "fraud", action: "view" },
@@ -143,6 +148,7 @@ const FEATURE_FLAGS: Array<{ key: string; description: string }> = [
   { key: "module.automation", description: "Automation engine (v2 add-on)" },
   { key: "module.fraud_scoring", description: "Fraud / risk scoring (v2 add-on)" },
   { key: "module.rider", description: "Own rider management (v2 add-on)" },
+  { key: "module.remittance", description: "COD remittance: courier cash-on-delivery reconciliation & settlement (v2 add-on)" },
   { key: "module.f_commerce", description: "F-commerce inbox (v2 add-on)" },
   { key: "module.ai_assist", description: "AI assist (v2 add-on)" },
   { key: "module.advanced_analytics", description: "Advanced analytics (v2 add-on)" },
@@ -280,6 +286,16 @@ async function seedPermissionsAndRoles(): Promise<void> {
     permissionByKey.set(perm.key, row.id);
   }
 
+  // Developer-only permissions (mirror of DEVELOPER_ONLY_PERMISSIONS
+  // in apps/web/src/lib/rbac.ts): enabling a paid add-on module on a
+  // client install is reserved for the platform developer (Nazmul).
+  const DEVELOPER_ONLY_PERMISSION_KEYS = ["feature_flags.activate"];
+  const developerOnlyIds = new Set(
+    DEVELOPER_ONLY_PERMISSION_KEYS.map((key) => permissionByKey.get(key)).filter(
+      (id): id is string => id !== undefined,
+    ),
+  );
+
   const owner = await prisma.role.upsert({
     where: { name: "Owner" },
     create: { name: "Owner", description: "Full access to all modules" },
@@ -287,7 +303,28 @@ async function seedPermissionsAndRoles(): Promise<void> {
   });
   await prisma.rolePermission.deleteMany({ where: { roleId: owner.id } });
   await prisma.rolePermission.createMany({
-    data: [...permissionByKey.values()].map((permissionId) => ({ roleId: owner.id, permissionId })),
+    // Owner gets every permission EXCEPT the developer-only ones.
+    // This exclusion is DELIBERATE (2026-12-06, client Lite installs):
+    // the client's Owner runs the whole shop but must not be able to
+    // activate add-on modules. Do NOT "fix" this by granting all rows.
+    data: [...permissionByKey.values()]
+      .filter((permissionId) => !developerOnlyIds.has(permissionId))
+      .map((permissionId) => ({ roleId: owner.id, permissionId })),
+    skipDuplicates: true,
+  });
+
+  // Developer role — the platform developer's own account on each
+  // client install (created by Nazmul for himself via staff invite).
+  // The ONLY built-in role holding the developer-only permissions;
+  // it receives the full catalogue, activation included.
+  const developer = await prisma.role.upsert({
+    where: { name: "Developer" },
+    create: { name: "Developer", description: "Platform developer — full access including module activation" },
+    update: {},
+  });
+  await prisma.rolePermission.deleteMany({ where: { roleId: developer.id } });
+  await prisma.rolePermission.createMany({
+    data: [...permissionByKey.values()].map((permissionId) => ({ roleId: developer.id, permissionId })),
     skipDuplicates: true,
   });
 
@@ -306,7 +343,7 @@ async function seedPermissionsAndRoles(): Promise<void> {
       skipDuplicates: true,
     });
   }
-  console.log(`Seeded ${PERMISSIONS.length} permissions and ${Object.keys(ROLE_PERMISSIONS).length + 1} roles.`);
+  console.log(`Seeded ${PERMISSIONS.length} permissions and ${Object.keys(ROLE_PERMISSIONS).length + 2} roles.`);
 }
 
 async function seedGeo(): Promise<void> {

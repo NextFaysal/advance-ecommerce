@@ -17,6 +17,10 @@ const bn = {
   realTogglesA: "সুইচ বদলালে কারণ চাওয়া হবে, তারপর বদলটি DB-র ",
   realTogglesB: " টেবিলে সংরক্ষিত হয় এবং সংশ্লিষ্ট মডিউল সঙ্গে সঙ্গে নতুন অবস্থা দেখে। প্রতিটি বদল অডিট লগে ",
   realTogglesC: " নামে কারণসহ থাকে। প্রতিটি অ্যাড-অন পেইড মডিউল — ক্লায়েন্ট অনুযায়ী আলাদা করে খোলা হয়, একবারে সব নয়।",
+  activateNoteTitle: "মডিউল চালু করা শুধু প্ল্যাটফর্ম মালিকের অনুমতিতে",
+  activateNote:
+    "আপনার অ্যাকাউন্টে মডিউল চালু করার অনুমতি (feature_flags.activate) নেই — তাই বন্ধ ফ্ল্যাগের টগল আপনার জন্য নিষ্ক্রিয়। কোনো মডিউল চালু করতে হলে প্ল্যাটফর্ম মালিকের (Developer) অনুমতি লাগবে; চালু থাকা মডিউল বন্ধ করা আপনার অনুমতিতেই করা যাবে।",
+  activateLockedHint: "চালু করা শুধু Developer অ্যাকাউন্টের জন্য",
   allFlagsTitle: "সব ফ্ল্যাগ — seed ক্যাটালগ (অবস্থা DB থেকে)",
   dbReadFailed:
     "ডাটাবেস থেকে ফ্ল্যাগের অবস্থা পড়া যায়নি — তাই টগল দেখানো হচ্ছে না (ভুয়া অবস্থা দেখানোর চেয়ে এটাই সৎ)। ডাটাবেস সংযোগ ঠিক করে পেজটি আবার লোড করুন।",
@@ -41,6 +45,7 @@ const bn = {
   linkAutomation: "অটোমেশন",
   linkFraud: "ফ্রড যাচাই",
   linkRiders: "রাইডার",
+  linkRemittance: "কুরিয়ার রেমিট্যান্স",
   linkAnalytics: "অ্যানালিটিক্স",
   linkB2b: "B2B / পাইকারি",
   linkModules: "মডিউলসমূহ",
@@ -78,6 +83,10 @@ const en: FeatureFlagsStrings = {
   realTogglesA: "Flipping a switch asks for a reason, then the change is saved to the DB ",
   realTogglesB: " table and the related module immediately sees the new state. Every change is kept in the audit log as ",
   realTogglesC: " with its reason. Every add-on is a paid module — unlocked per client, not all at once.",
+  activateNoteTitle: "Activating a module requires the platform owner's permission",
+  activateNote:
+    "Your account does not hold the module-activation permission (feature_flags.activate), so toggles for flags that are off are disabled for you. Activating a module requires the platform owner's (Developer) permission; turning an active module off remains available with your permission.",
+  activateLockedHint: "Activation is Developer-account only",
   allFlagsTitle: "All flags — seed catalogue (state from DB)",
   dbReadFailed:
     "Flag states could not be read from the database — so no toggles are shown (that is more honest than showing a fake state). Fix the database connection and reload the page.",
@@ -100,6 +109,7 @@ const en: FeatureFlagsStrings = {
   linkAutomation: "Automation",
   linkFraud: "Fraud",
   linkRiders: "Riders",
+  linkRemittance: "COD Remittance",
   linkAnalytics: "Analytics",
   linkB2b: "B2B / Wholesale",
   linkModules: "Modules",

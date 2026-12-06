@@ -32,6 +32,14 @@ import { recordDemoAudit } from "../audit-log/store";
 // An Owner can NEVER be created through this API: the first Owner is
 // created only by packages/db/scripts/create-first-owner.ts (run once,
 // local env), and any invite with role "Owner" is rejected with 422.
+// Likewise, a "Developer" invite (the only role holding the
+// developer-only feature_flags.activate permission) can only be
+// issued by someone who already holds that permission (403) — a
+// client's Owner cannot mint one and thereby gain module activation.
+// The FIRST Developer account on an install is created by the
+// platform developer himself at install time through server access
+// (the same trust level as the first-Owner CLI above); after that,
+// a Developer holder can invite further Developer accounts here.
 
 const listQuerySchema = z.object({
   status: z.enum(["ACTIVE", "INVITED", "SUSPENDED"]).optional(),
@@ -122,6 +130,18 @@ export async function POST(req: Request) {
         },
       },
       { status: 422 },
+    );
+  }
+  if (role === "Developer" && !guard.permissions.includes("feature_flags.activate")) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "DEVELOPER_ROLE_RESERVED",
+          message:
+            "A Developer account can only be created by the platform Developer (feature_flags.activate permission required).",
+        },
+      },
+      { status: 403 },
     );
   }
   const roleNames = await listRoleNames();

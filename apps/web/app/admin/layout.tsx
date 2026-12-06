@@ -1,7 +1,8 @@
-import { headers } from "next/headers";
-import { ADMIN_NAV, groupBySection } from "@/admin-nav/config";
+import { cookies, headers } from "next/headers";
+import { ADMIN_NAV, filterNavForViewer, groupBySection } from "@/admin-nav/config";
 import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { validateSessionToken } from "@/lib/auth";
 import { AdminCommandPaletteLazy } from "./command-palette-lazy";
 import { getRequestLocale } from "@/i18n/server";
 import { Sidebar } from "@/admin-shell/Sidebar";
@@ -12,16 +13,18 @@ import { PresenceHeartbeatGlobal } from "./presence-heartbeat";
 
 // Navigation comes from src/admin-nav/config.ts (single source).
 // Showing an item here is UX only — every admin API route still enforces
-// its session + permission server-side, and flag-gated add-ons stay
-// listed (never hidden), showing a lock badge only while their flag is
-// OFF — resolved live below from the unified flag store, so enabling a
-// flag in Admin → Feature Flags drops the badge on the next render.
+// its session + permission server-side. Flag-gated add-ons whose flag is
+// OFF are HIDDEN from the nav entirely (client Lite rule, 2026-12-06),
+// except for holders of the developer-only `feature_flags.activate`
+// permission, who still see them with a lock badge — resolved live
+// below from the unified flag store, so enabling a flag in
+// Admin → Feature Flags makes the item appear on the next render.
 //
 // Shell composition (doc 31, D2): this layout stays a thin server
 // component — Sidebar / Topbar / MobileNav live in src/admin-shell/,
 // with the interactive islands (sidebar collapse, mobile drawer, ⌘K
 // palette, switchers) as small client components inside them.
-const navGroups = groupBySection(ADMIN_NAV);
+
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Auth screens (login / 2FA / invite acceptance) render WITHOUT the
@@ -62,6 +65,26 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ),
   ];
 
+  // Client Lite visibility (2026-12-06): resolve the viewer's own
+  // permissions from the session cookie (same validateSessionToken
+  // the API guards use). Holders of the developer-only
+  // `feature_flags.activate` permission (the platform developer) see
+  // disabled modules with their lock badge; everyone else does not
+  // see them at all — sidebar, mobile nav and command palette alike.
+  // Fail-closed: an unresolvable session hides the disabled modules.
+  let canActivateModules = false;
+  try {
+    const token = (await cookies()).get("admin_session")?.value;
+    const session = token ? await validateSessionToken(token) : null;
+    canActivateModules = session?.user.permissions.includes("feature_flags.activate") ?? false;
+  } catch {
+    canActivateModules = false;
+  }
+  const offFlagSet = new Set(offFeatureFlags);
+  const visibleNavItems = filterNavForViewer(ADMIN_NAV, offFlagSet, canActivateModules);
+  const navGroups = groupBySection(visibleNavItems);
+  const visibleMobileItems = filterNavForViewer(MOBILE_NAV_ITEMS, offFlagSet, canActivateModules);
+
   return (
     <div className="min-h-screen bg-bg-app text-text-main">
       {/* JetBrains Mono, scoped to the admin shell — see the auth-branch
@@ -74,7 +97,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           listener shim in command-palette-lazy.tsx mounts here; the
           palette chunk loads on the first ⌘K / topbar-trigger press,
           which still opens it on that first press. */}
-      <AdminCommandPaletteLazy offFeatureFlags={offFeatureFlags} />
+      <AdminCommandPaletteLazy offFeatureFlags={offFeatureFlags} canActivateModules={canActivateModules} />
       {/* Doc 35 wave 2 (guidelines P1): skip-to-content — the first
           focusable element in the shell, visually hidden until it
           receives keyboard focus, jumping past the sidebar + topbar
@@ -100,7 +123,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </div>
 
-      <MobileNav groups={navGroups} mobileItems={MOBILE_NAV_ITEMS} pathname={pathname} offFeatureFlags={offFeatureFlags} />
+      <MobileNav groups={navGroups} mobileItems={visibleMobileItems} pathname={pathname} offFeatureFlags={offFeatureFlags} />
     </div>
   );
 }

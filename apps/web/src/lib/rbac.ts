@@ -79,6 +79,13 @@ export const PERMISSIONS = [
   "settings.integrations",
   "settings.branding",
   "feature_flags.manage",
+  // Developer-only (2026-12-06, client Lite installs): enabling a
+  // module.* feature flag requires this permission, which is held ONLY
+  // by the Developer role (the platform owner, Nazmul) — never by the
+  // client's Owner or any other built-in role. See
+  // DEVELOPER_ONLY_PERMISSIONS below; do NOT "fix" the Owner exclusion
+  // by granting it — the exclusion is the product rule.
+  "feature_flags.activate",
   // Automation / fraud (v2 add-on modules)
   "automation.view",
   "automation.manage",
@@ -102,12 +109,37 @@ export const PERMISSIONS = [
 
 export type PermissionKey = (typeof PERMISSIONS)[number];
 
+/**
+ * Permissions reserved for the platform Developer role ONLY.
+ *
+ * `feature_flags.activate` gates ENABLING a paid add-on module on a
+ * client install. The client's Owner (and every other built-in role)
+ * must NEVER hold it: `permissionsForRole("Owner")` deliberately
+ * filters these out of the Owner's "all permissions", and the seed
+ * (packages/db/prisma/seed.ts) grants them only to the Developer role.
+ * This is intentional — a future agent must not "fix" it by adding
+ * these keys to Owner. Nazmul holds a Developer staff account on each
+ * client install and is the only person who can activate modules.
+ */
+export const DEVELOPER_ONLY_PERMISSIONS: readonly PermissionKey[] = [
+  "feature_flags.activate",
+];
+
+export function isDeveloperOnlyPermission(key: string): boolean {
+  return (DEVELOPER_ONLY_PERMISSIONS as readonly string[]).includes(key);
+}
+
 export function isPermissionKey(value: string): value is PermissionKey {
   return (PERMISSIONS as readonly string[]).includes(value);
 }
 
-/** Default role -> permissions. Owner is handled as "all" (see below). */
+/** Default role -> permissions. Owner is handled as "all EXCEPT the
+ *  developer-only permissions" and Developer as "all" (see below). */
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> = {
+  // Platform developer (Nazmul) ONLY: the full catalogue INCLUDING
+  // the developer-only permissions. Never assign this role to client
+  // staff — it is how Nazmul activates modules on a client install.
+  Developer: PERMISSIONS,
   Manager: [
     "orders.view", "orders.create", "orders.update_status", "orders.edit", "orders.export", "orders.print", "orders.override_advance",
     "returns.view", "returns.manage",
@@ -158,7 +190,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
 };
 
 export function permissionsForRole(roleName: string): readonly PermissionKey[] {
-  if (roleName === "Owner") return PERMISSIONS;
+  if (roleName === "Owner") {
+    // Owner = the full catalogue EXCEPT the developer-only
+    // permissions (see DEVELOPER_ONLY_PERMISSIONS). Deliberate: the
+    // client's Owner can run the whole shop but cannot activate paid
+    // add-on modules — only the Developer's account can.
+    return PERMISSIONS.filter((key) => !isDeveloperOnlyPermission(key));
+  }
   return DEFAULT_ROLE_PERMISSIONS[roleName] ?? [];
 }
 

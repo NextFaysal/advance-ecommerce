@@ -13,10 +13,13 @@
  *   "any signed-in staff member" (dashboard home only). Nav visibility is
  *   a UX gate only — every API route still enforces its own permission.
  * - `featureFlag` is the seeded `feature_flags` key for paid add-on
- *   modules. All flags seed OFF, so a flagged item carries
- *   `badge: "locked-add-on"`: it stays LISTED (never hidden) with a lock
- *   badge, and its page renders a lock panel while the flag is off —
- *   the same pattern as the modules / riders / automation pages.
+ *   modules. All flags seed OFF. Visibility rule (changed 2026-12-06,
+ *   client Lite installs): while a flag is OFF, the item is HIDDEN
+ *   ENTIRELY from the nav for everyone except holders of the
+ *   developer-only `feature_flags.activate` permission (the platform
+ *   developer), who still see it with its `badge: "locked-add-on"`
+ *   lock badge — see filterNavForViewer(). Direct page access still
+ *   renders the page's own lock panel while the flag is off.
  * - `icon` is a Lucide component name (string) so this file stays free of
  *   component imports; the shell maps names to components when it adopts
  *   this config.
@@ -168,9 +171,13 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     // Doc 18 F3: the downloads API guards reads (queue + order
     // lookup) on products.view and approve/reject decisions on
     // products.edit; nav uses the read gate, like returns.
+    // Flag wiring (2026-12-06 audit fix): download re-issue belongs
+    // to the digital-goods pack — the item now carries
+    // module.digital_goods like every other gated item, so it hides
+    // with the rest while that flag is OFF.
     permission: "products.view",
-    featureFlag: null,
-    badge: null,
+    featureFlag: "module.digital_goods",
+    badge: "locked-add-on",
   },
   {
     id: "payments",
@@ -193,9 +200,12 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     // The remittance API guards reads on payments.view and every
     // money-write (create / receive / close) on payments.remit;
     // nav uses payments.view as the read gate, like payments itself.
+    // Flag wiring (2026-12-06 audit fix): the item now carries the
+    // seeded module.remittance flag (added to the catalogue for this
+    // item), so it hides while that flag is OFF.
     permission: "payments.view",
-    featureFlag: null,
-    badge: null,
+    featureFlag: "module.remittance",
+    badge: "locked-add-on",
   },
   {
     id: "shipments",
@@ -645,9 +655,8 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     badge: null,
   },
   {
-    // NOTE: featureFlag is "module.loyalty" but that flag is NOT in the
-    // seed FEATURE_FLAGS yet (seed gap, Agent 36) — the loyalty page uses
-    // a labelled page-local demo flag until the seed owner adds it.
+    // NOTE: featureFlag is "module.loyalty", which IS in the seed
+    // FEATURE_FLAGS catalogue (the earlier seed gap was closed).
     id: "loyalty",
     path: "/admin/loyalty",
     labelBn: "লয়্যালটি ও রেফারেল",
@@ -1016,9 +1025,7 @@ export function groupBySection(
 
 /**
  * Items a staff member may see: `permission: null` items are always
- * visible; other items require the granted permission. Flag-gated add-ons
- * are NOT hidden by this filter — they stay listed with their lock badge
- * and their pages render a lock panel while the flag is off.
+ * visible; other items require the granted permission.
  */
 export function filterNavByPermissions(
   granted: readonly PermissionKey[],
@@ -1027,6 +1034,37 @@ export function filterNavByPermissions(
   const grantedSet = new Set<string>(granted);
   return items.filter(
     (item) => item.permission === null || grantedSet.has(item.permission),
+  );
+}
+
+/**
+ * Client Lite visibility (2026-12-06): an item is hidden from the
+ * viewer when it is gated by a feature flag that is currently OFF —
+ * UNLESS the viewer holds the developer-only `feature_flags.activate`
+ * permission (the platform developer, who manages the catalogue and
+ * still sees the item with its lock badge). Core items (no flag) are
+ * never hidden by this rule. Used by the admin layout for the sidebar
+ * and mobile nav, and by the command palette for its page entries, so
+ * a disabled module appears NOWHERE in the dashboard for normal
+ * admin users. The module's own page still renders its lock panel on
+ * direct access — hiding is a nav rule, not a page removal.
+ */
+export function isNavItemHiddenForViewer(
+  item: AdminNavItem,
+  offFeatureFlags: ReadonlySet<string>,
+  canActivateModules: boolean,
+): boolean {
+  if (canActivateModules) return false;
+  return item.featureFlag !== null && offFeatureFlags.has(item.featureFlag);
+}
+
+export function filterNavForViewer(
+  items: readonly AdminNavItem[],
+  offFeatureFlags: ReadonlySet<string>,
+  canActivateModules: boolean,
+): AdminNavItem[] {
+  return items.filter(
+    (item) => !isNavItemHiddenForViewer(item, offFeatureFlags, canActivateModules),
   );
 }
 

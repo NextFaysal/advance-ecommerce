@@ -25,7 +25,19 @@ export interface FlagListItem {
   enabled: boolean;
 }
 
-export function FlagList({ items }: { items: FlagListItem[] }) {
+export function FlagList({
+  items,
+  canActivate = false,
+}: {
+  items: FlagListItem[];
+  /** Whether the viewer holds the developer-only
+   *  `feature_flags.activate` permission (resolved server-side by
+   *  the page). Without it, the toggle of a flag that is OFF is
+   *  disabled — enabling a module is the platform owner's action;
+   *  turning an ON flag off stays available. The API enforces the
+   *  same rule, so this is presentation only. */
+  canActivate?: boolean;
+}) {
   const router = useRouter();
   const { locale } = useLocale();
   const t = FEATURE_FLAGS_STRINGS[locale];
@@ -81,6 +93,7 @@ export function FlagList({ items }: { items: FlagListItem[] }) {
       <ul className="divide-y divide-border/60">
         {items.map((item) => {
           const on = overrides[item.key] ?? item.enabled;
+          const enableLocked = !canActivate && !on;
           return (
             <li key={item.key} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
               <div className="min-w-[240px] flex-1">
@@ -95,17 +108,22 @@ export function FlagList({ items }: { items: FlagListItem[] }) {
                 )}
               </div>
               <Badge tone={on ? "success" : "neutral"}>{on ? "ON" : "OFF"}</Badge>
+              {enableLocked ? (
+                <p className="w-full text-xs text-text-subtle sm:w-auto">{t.activateLockedHint}</p>
+              ) : null}
               <button
                 type="button"
                 role="switch"
                 aria-checked={on}
                 aria-label={interpolate(t.toggleAria, { key: item.key })}
+                disabled={enableLocked}
                 onClick={() => {
+                  if (enableLocked) return;
                   setError("");
                   setReason("");
                   setPending({ key: item.key, target: !on });
                 }}
-                className={`relative h-7 w-12 shrink-0 rounded-full shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${on ? "bg-brand-600" : "border border-border bg-surface-2"}`}
+                className={`relative h-7 w-12 shrink-0 rounded-full shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${on ? "bg-brand-600" : "border border-border bg-surface-2"} ${enableLocked ? "cursor-not-allowed opacity-50" : ""}`}
               >
                 <span
                   className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-card transition-all ${on ? "left-[22px]" : "left-0.5"}`}
