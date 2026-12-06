@@ -144,6 +144,82 @@ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** ASCII-only slugify (the API's slug rule admits [a-z0-9-] only, so a
  *  Bangla title contributes only its latin/digit characters — there is
  *  no transliteration). Returns "" when nothing slug-safe remains. */
+/** One file prepared for a presigned image PUT (perf wave,
+ *  2026-12-06): the bytes to send plus the metadata the presign step
+ *  must sign for them. */
+interface PreparedImageUpload {
+  body: Blob;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+const IMAGE_RESIZE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+const IMAGE_MAX_EDGE_PX = 1600;
+
+/**
+ * Downscale a product image client-side BEFORE the presign step
+ * (perf wave, 2026-12-06): decode, cap the long edge at 1600px and
+ * re-encode as WebP (quality 0.85) — phone photos are routinely
+ * 4000px+ and several MB, and every storefront surface renders them
+ * at a fraction of that. PNG sources keep their alpha (canvas +
+ * WebP both carry it); when the WebP encode fails for a PNG, the
+ * resize is re-encoded as PNG instead. ANY failure — decode error,
+ * no canvas, an encode that comes back empty or no smaller than the
+ * original when nothing was resized — falls back to the ORIGINAL
+ * file untouched, so this can never break an upload that works
+ * today. The returned name/contentType/size describe the RETURNED
+ * bytes, so the presigned key (derived server-side from the sent
+ * filename) and the signed Content-Type/Content-Length always match
+ * what is actually PUT.
+ */
+async function prepareImageForUpload(file: File): Promise<PreparedImageUpload> {
+  const original: PreparedImageUpload = {
+    body: file,
+    name: file.name,
+    contentType: file.type,
+    sizeBytes: file.size,
+  };
+  try {
+    if (!IMAGE_RESIZE_TYPES.has(file.type)) return original;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longEdge = Math.max(bitmap.width, bitmap.height);
+      if (longEdge === 0) return original;
+      const scale = Math.min(1, IMAGE_MAX_EDGE_PX / longEdge);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return original;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const encode = (type: string, quality?: number): Promise<Blob | null> =>
+        new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let blob = await encode("image/webp", 0.85);
+      let contentType = "image/webp";
+      if (!blob && file.type === "image/png") {
+        // WebP encode failed for a PNG source: keep the format (and
+        // its transparency) rather than flattening to JPEG.
+        blob = await encode("image/png");
+        contentType = "image/png";
+      }
+      if (!blob) return original;
+      // Nothing was resized and the re-encode is no smaller — the
+      // original bytes are the better upload.
+      if (scale === 1 && blob.size >= file.size) return original;
+      const stem = file.name.replace(/\.[^.]+$/, "") || "image";
+      const ext = contentType === "image/png" ? "png" : "webp";
+      return { body: blob, name: `${stem}.${ext}`, contentType, sizeBytes: blob.size };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return original;
+  }
+}
+
 function slugifyAscii(value: string): string {
   return value
     .toLowerCase()
@@ -1288,12 +1364,13 @@ export function ProductEditor({
     }
   }
 
-  /** PUT one file straight to storage at its presigned URL, reporting
-   *  progress into uploadItems. Content-Type is set from the file so it
-   *  matches the signed header exactly; Content-Length is the file's
-   *  own size (also signed), so storage rejects any tampered transfer. */
+  /** PUT one prepared file straight to storage at its presigned URL,
+   *  reporting progress into uploadItems. Content-Type is set from
+   *  the prepared bytes so it matches the signed header exactly;
+   *  Content-Length is the prepared size (also signed), so storage
+   *  rejects any tampered transfer. */
   function putFileWithProgress(
-    file: File,
+    prepared: PreparedImageUpload,
     ticket: { uploadUrl: string; publicUrl: string },
     itemId: number,
   ): Promise<void> {
@@ -1306,7 +1383,7 @@ export function ProductEditor({
       };
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", ticket.uploadUrl);
-      xhr.setRequestHeader("Content-Type", file.type);
+      xhr.setRequestHeader("Content-Type", prepared.contentType);
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
           const pct = Math.round((event.loaded / event.total) * 100);
@@ -1326,7 +1403,7 @@ export function ProductEditor({
       };
       xhr.onerror = () => fail(s.uploadNetworkFail);
       xhr.onabort = () => fail(s.uploadAborted);
-      xhr.send(file);
+      xhr.send(prepared.body);
     });
   }
 
@@ -1337,9 +1414,16 @@ export function ProductEditor({
   async function handleFilesSelected(list: FileList | null) {
     if (!list || list.length === 0) return;
     const files = Array.from(list);
-    const items = files.map((f) => ({
+    // Perf wave (2026-12-06): downscale/re-encode each image BEFORE
+    // the presign step, so the signed filename (the storage key is
+    // derived from it server-side), Content-Type and size all
+    // describe the prepared bytes that will actually be PUT. Any
+    // file that cannot be transformed keeps its original bytes +
+    // metadata (see prepareImageForUpload).
+    const prepared = await Promise.all(files.map((f) => prepareImageForUpload(f)));
+    const items = prepared.map((p) => ({
       id: nextKey(),
-      name: f.name,
+      name: p.name,
       progress: 0,
       status: "uploading" as const,
     }));
@@ -1357,7 +1441,7 @@ export function ProductEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productSlug: slug.trim() || null,
-          files: files.map((f) => ({ filename: f.name, contentType: f.type, sizeBytes: f.size })),
+          files: prepared.map((p) => ({ filename: p.name, contentType: p.contentType, sizeBytes: p.sizeBytes })),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -1373,7 +1457,7 @@ export function ProductEditor({
       const uploads = data.data?.uploads ?? [];
       await Promise.all(
         uploads.map((ticket, idx) => {
-          const file = files[idx];
+          const file = prepared[idx];
           const item = items[idx];
           return file && item ? putFileWithProgress(file, ticket, item.id) : Promise.resolve();
         }),

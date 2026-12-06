@@ -190,6 +190,56 @@ type PlacedOrder = {
   pod?: { printText: string; printColor: string | null; feePoisha: number };
 };
 
+/* ------------------------------------------------------------------ */
+/* Checkout bootstrap (perf wave, 2026-12-06)                          */
+/*                                                                      */
+/* ONE fetch of /api/v1/public/checkout-config now serves both the    */
+/* fields document and the module enable-flags (meta.modules — the    */
+/* route resolves them from the same flag sources as the individual  */
+/* public config routes). The module effects below consult the flags  */
+/* first: flag OFF → they adopt the exact disabled-state config the   */
+/* module's own route returns when disabled, without fetching it;     */
+/* flag ON → they fetch the detailed config as before; flags UNKNOWN  */
+/* (bootstrap failed or an older cached payload carried no meta) →    */
+/* they fall back to fetching their own config exactly as before, so  */
+/* a bootstrap failure can never hide a live module section.          */
+/* ------------------------------------------------------------------ */
+interface CheckoutModuleFlags {
+  restaurant: boolean;
+  services: boolean;
+  rental: boolean;
+  pod: boolean;
+  giftCards: boolean;
+}
+
+interface CheckoutBootstrap {
+  /** Raw checkout-config `data` (the fields document, un-coerced). */
+  fieldsData: unknown;
+  /** Module flags from meta.modules; null when the response carried none. */
+  modules: CheckoutModuleFlags | null;
+}
+
+function fetchCheckoutBootstrap(): Promise<CheckoutBootstrap | null> {
+  return fetch("/api/v1/public/checkout-config")
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error("checkout config fetch failed"))))
+    .then((json: { data?: unknown; meta?: { modules?: Partial<CheckoutModuleFlags> } }) => {
+      const m = json.meta?.modules;
+      return {
+        fieldsData: json.data,
+        modules: m
+          ? {
+              restaurant: m.restaurant === true,
+              services: m.services === true,
+              rental: m.rental === true,
+              pod: m.pod === true,
+              giftCards: m.giftCards === true,
+            }
+          : null,
+      };
+    })
+    .catch(() => null);
+}
+
 export default function CheckoutPage() {
   const digits = useDigitText();
   // Doc 30 (slice L3b): every static UI string on this page comes
@@ -280,36 +330,54 @@ export default function CheckoutPage() {
   } | null>(null);
   const [fulfilmentType, setFulfilmentType] = useState<"DINE_IN" | "TAKEAWAY" | "">("");
   const [tableLabel, setTableLabel] = useState("");
+  // Shared bootstrap promise (perf wave): created lazily by the
+  // first effect that needs it, so checkout-config is fetched ONCE
+  // per page load and the fields effect + every module gate below
+  // read the same result.
+  const bootstrapRef = useRef<Promise<CheckoutBootstrap | null> | null>(null);
+  const getBootstrap = useCallback(() => {
+    bootstrapRef.current ??= fetchCheckoutBootstrap();
+    return bootstrapRef.current;
+  }, []);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/restaurant/config")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("restaurant config fetch failed"))))
-      .then(
-        (json: {
-          data?: { enabled?: boolean; dineInEnabled?: boolean; takeawayEnabled?: boolean; tables?: string[] };
-        }) => {
-          if (cancelled) return;
-          const cfg = {
-            enabled: json.data?.enabled === true,
-            dineInEnabled: json.data?.dineInEnabled === true,
-            takeawayEnabled: json.data?.takeawayEnabled === true,
-            tables: Array.isArray(json.data?.tables) ? json.data.tables : [],
-          };
-          setRestaurantConfig(cfg);
-          if (cfg.enabled) {
-            // Pre-select the one sensible default: takeaway when it
-            // is offered, else dine-in (whose table is picked below).
-            setFulfilmentType(cfg.takeawayEnabled ? "TAKEAWAY" : "DINE_IN");
-          }
-        },
-      )
-      .catch(() => {
-        // No restaurant section; the order flow is unaffected.
-      });
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules && !boot.modules.restaurant) {
+        // Flag off (bootstrap): the config route's disabled response
+        // maps to exactly this state — adopt it without fetching.
+        setRestaurantConfig({ enabled: false, dineInEnabled: false, takeawayEnabled: false, tables: [] });
+        return;
+      }
+      fetch("/api/v1/public/restaurant/config")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("restaurant config fetch failed"))))
+        .then(
+          (json: {
+            data?: { enabled?: boolean; dineInEnabled?: boolean; takeawayEnabled?: boolean; tables?: string[] };
+          }) => {
+            if (cancelled) return;
+            const cfg = {
+              enabled: json.data?.enabled === true,
+              dineInEnabled: json.data?.dineInEnabled === true,
+              takeawayEnabled: json.data?.takeawayEnabled === true,
+              tables: Array.isArray(json.data?.tables) ? json.data.tables : [],
+            };
+            setRestaurantConfig(cfg);
+            if (cfg.enabled) {
+              // Pre-select the one sensible default: takeaway when it
+              // is offered, else dine-in (whose table is picked below).
+              setFulfilmentType(cfg.takeawayEnabled ? "TAKEAWAY" : "DINE_IN");
+            }
+          },
+        )
+        .catch(() => {
+          // No restaurant section; the order flow is unaffected.
+        });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   // Checkout fields (doc 28): the merchant-editable field config
   // from GET /api/v1/public/checkout-config — labels, placeholders,
   // visibility, required flags and order for Steps ১/২, plus up to
@@ -324,19 +392,17 @@ export default function CheckoutPage() {
   );
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/checkout-config")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("checkout config fetch failed"))))
-      .then((json: { data?: unknown }) => {
-        if (cancelled) return;
-        if (json.data) setFieldsConfig(coerceCheckoutFieldsConfig(json.data));
-      })
-      .catch(() => {
-        // The default config stays — the form is the simple one.
-      });
+    // Perf wave: reads the shared bootstrap promise instead of its
+    // own fetch — same response, same coercion; a failed bootstrap
+    // leaves the default config, exactly as a failed fetch did.
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.fieldsData) setFieldsConfig(coerceCheckoutFieldsConfig(boot.fieldsData));
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   // Address mode (2026-10-30): effectiveFields() is the ONE
   // derivation of what the config's addressMode shows — in
   // "single" mode the cascade (division/district/upazila) and
@@ -373,29 +439,38 @@ export default function CheckoutPage() {
   const [bookingDayReason, setBookingDayReason] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/services/config")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("services config fetch failed"))))
-      .then(
-        (json: {
-          data?: { enabled?: boolean; serviceVariantIds?: string[]; advanceDays?: number };
-        }) => {
-          if (cancelled) return;
-          setServicesConfig({
-            enabled: json.data?.enabled === true,
-            serviceVariantIds: Array.isArray(json.data?.serviceVariantIds)
-              ? json.data.serviceVariantIds
-              : [],
-            advanceDays: typeof json.data?.advanceDays === "number" ? json.data.advanceDays : 14,
-          });
-        },
-      )
-      .catch(() => {
-        // No booking section; the order flow is unaffected.
-      });
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules && !boot.modules.services) {
+        // Flag off (bootstrap): the config route's disabled response
+        // maps to exactly this state — adopt it without fetching.
+        setServicesConfig({ enabled: false, serviceVariantIds: [], advanceDays: 14 });
+        return;
+      }
+      fetch("/api/v1/public/services/config")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("services config fetch failed"))))
+        .then(
+          (json: {
+            data?: { enabled?: boolean; serviceVariantIds?: string[]; advanceDays?: number };
+          }) => {
+            if (cancelled) return;
+            setServicesConfig({
+              enabled: json.data?.enabled === true,
+              serviceVariantIds: Array.isArray(json.data?.serviceVariantIds)
+                ? json.data.serviceVariantIds
+                : [],
+              advanceDays: typeof json.data?.advanceDays === "number" ? json.data.advanceDays : 14,
+            });
+          },
+        )
+        .catch(() => {
+          // No booking section; the order flow is unaffected.
+        });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   // The (single, v1) bookable line in this cart: the FIRST cart line
   // whose variant is on the merchant's list. Quantity must be
   // exactly 1 to book (the server enforces the same rule).
@@ -480,41 +555,57 @@ export default function CheckoutPage() {
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/rental/config")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("rental config fetch failed"))))
-      .then(
-        (json: {
-          data?: {
-            enabled?: boolean;
-            rentalVariantIds?: string[];
-            maxRentalDays?: number;
-            depositMode?: "none" | "fixed" | "percent";
-            depositFixedPoisha?: number;
-            depositPercentBps?: number;
-          };
-        }) => {
-          if (cancelled) return;
-          setRentalConfig({
-            enabled: json.data?.enabled === true,
-            rentalVariantIds: Array.isArray(json.data?.rentalVariantIds)
-              ? json.data.rentalVariantIds
-              : [],
-            maxRentalDays: typeof json.data?.maxRentalDays === "number" ? json.data.maxRentalDays : 30,
-            depositMode: json.data?.depositMode ?? "none",
-            depositFixedPoisha:
-              typeof json.data?.depositFixedPoisha === "number" ? json.data.depositFixedPoisha : 0,
-            depositPercentBps:
-              typeof json.data?.depositPercentBps === "number" ? json.data.depositPercentBps : 0,
-          });
-        },
-      )
-      .catch(() => {
-        // No rental section; the order flow is unaffected.
-      });
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules && !boot.modules.rental) {
+        // Flag off (bootstrap): the config route's disabled response
+        // maps to exactly this state — adopt it without fetching.
+        setRentalConfig({
+          enabled: false,
+          rentalVariantIds: [],
+          maxRentalDays: 30,
+          depositMode: "none",
+          depositFixedPoisha: 0,
+          depositPercentBps: 0,
+        });
+        return;
+      }
+      fetch("/api/v1/public/rental/config")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("rental config fetch failed"))))
+        .then(
+          (json: {
+            data?: {
+              enabled?: boolean;
+              rentalVariantIds?: string[];
+              maxRentalDays?: number;
+              depositMode?: "none" | "fixed" | "percent";
+              depositFixedPoisha?: number;
+              depositPercentBps?: number;
+            };
+          }) => {
+            if (cancelled) return;
+            setRentalConfig({
+              enabled: json.data?.enabled === true,
+              rentalVariantIds: Array.isArray(json.data?.rentalVariantIds)
+                ? json.data.rentalVariantIds
+                : [],
+              maxRentalDays: typeof json.data?.maxRentalDays === "number" ? json.data.maxRentalDays : 30,
+              depositMode: json.data?.depositMode ?? "none",
+              depositFixedPoisha:
+                typeof json.data?.depositFixedPoisha === "number" ? json.data.depositFixedPoisha : 0,
+              depositPercentBps:
+                typeof json.data?.depositPercentBps === "number" ? json.data.depositPercentBps : 0,
+            });
+          },
+        )
+        .catch(() => {
+          // No rental section; the order flow is unaffected.
+        });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   // Print-on-demand (ADV-23 vertical 5, wave 56): from GET
   // /api/v1/public/pod/config — rendered ONLY when the POD module
   // is enabled AND the cart contains a variant from the merchant's
@@ -537,37 +628,46 @@ export default function CheckoutPage() {
   const [podColor, setPodColor] = useState("");
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/pod/config")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("pod config fetch failed"))))
-      .then(
-        (json: {
-          data?: {
-            enabled?: boolean;
-            podVariantIds?: string[];
-            printFeePoisha?: number;
-            textMaxChars?: number;
-            colors?: string[];
-          };
-        }) => {
-          if (cancelled) return;
-          setPodConfig({
-            enabled: json.data?.enabled === true,
-            podVariantIds: Array.isArray(json.data?.podVariantIds) ? json.data.podVariantIds : [],
-            printFeePoisha:
-              typeof json.data?.printFeePoisha === "number" ? json.data.printFeePoisha : 0,
-            textMaxChars:
-              typeof json.data?.textMaxChars === "number" ? json.data.textMaxChars : 20,
-            colors: Array.isArray(json.data?.colors) ? json.data.colors : [],
-          });
-        },
-      )
-      .catch(() => {
-        // No POD section; the order flow is unaffected.
-      });
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules && !boot.modules.pod) {
+        // Flag off (bootstrap): the config route's disabled response
+        // maps to exactly this state — adopt it without fetching.
+        setPodConfig({ enabled: false, podVariantIds: [], printFeePoisha: 0, textMaxChars: 20, colors: [] });
+        return;
+      }
+      fetch("/api/v1/public/pod/config")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("pod config fetch failed"))))
+        .then(
+          (json: {
+            data?: {
+              enabled?: boolean;
+              podVariantIds?: string[];
+              printFeePoisha?: number;
+              textMaxChars?: number;
+              colors?: string[];
+            };
+          }) => {
+            if (cancelled) return;
+            setPodConfig({
+              enabled: json.data?.enabled === true,
+              podVariantIds: Array.isArray(json.data?.podVariantIds) ? json.data.podVariantIds : [],
+              printFeePoisha:
+                typeof json.data?.printFeePoisha === "number" ? json.data.printFeePoisha : 0,
+              textMaxChars:
+                typeof json.data?.textMaxChars === "number" ? json.data.textMaxChars : 20,
+              colors: Array.isArray(json.data?.colors) ? json.data.colors : [],
+            });
+          },
+        )
+        .catch(() => {
+          // No POD section; the order flow is unaffected.
+        });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   // The (single, v1) rental line in this cart: the FIRST cart line
   // whose variant is on the merchant's rental list. Quantity must
   // be exactly 1 to rent (the server enforces the same rule).
@@ -651,19 +751,31 @@ export default function CheckoutPage() {
   const [giftCardsEnabled, setGiftCardsEnabled] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/public/gift-cards/status")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("gift card status fetch failed"))))
-      .then((json: { data?: { enabled?: boolean } }) => {
-        if (cancelled) return;
-        if (json.data?.enabled) setGiftCardsEnabled(true);
-      })
-      .catch(() => {
-        // No gift-card field; the order flow is unaffected.
-      });
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules) {
+        // The bootstrap flag IS the status route's read (the route
+        // resolves the same marketing_mechanics flag from the same
+        // source) — no second fetch in either direction.
+        if (boot.modules.giftCards) setGiftCardsEnabled(true);
+        return;
+      }
+      // Flags unknown (bootstrap failed / no meta): the status fetch
+      // runs exactly as before.
+      fetch("/api/v1/public/gift-cards/status")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("gift card status fetch failed"))))
+        .then((json: { data?: { enabled?: boolean } }) => {
+          if (cancelled) return;
+          if (json.data?.enabled) setGiftCardsEnabled(true);
+        })
+        .catch(() => {
+          // No gift-card field; the order flow is unaffected.
+        });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getBootstrap]);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/v1/public/pickup-points")

@@ -87,7 +87,19 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-type ReviewRow = Awaited<ReturnType<typeof prisma.review.findMany>>[number];
+/** The columns the public mapper reads (perf wave, 2026-12-06):
+ *  listApprovedReviews selects exactly these, so the reviewer's
+ *  phone and the moderation columns never ride the public read. */
+interface ReviewRow {
+  id: string;
+  authorName: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  createdAt: Date;
+  helpfulCount: number;
+  images: string[];
+}
 
 function toPublicReview(row: ReviewRow, verifiedPurchase: boolean): PublicReview {
   return {
@@ -199,6 +211,21 @@ export async function listApprovedReviews(productId: string, take = 20): Promise
     where: { productId, status: "APPROVED", deletedAt: null },
     orderBy: { createdAt: "desc" },
     take,
+    // Perf wave (2026-12-06): select only what toPublicReview + the
+    // verified-purchase check read (customerId/productId feed
+    // computeVerifiedPurchaseKeys; the rest feeds the mapper).
+    select: {
+      id: true,
+      productId: true,
+      customerId: true,
+      authorName: true,
+      rating: true,
+      title: true,
+      body: true,
+      createdAt: true,
+      helpfulCount: true,
+      images: true,
+    },
   });
   const verifiedKeys = await computeVerifiedPurchaseKeys(rows);
   return rows.map((row) => toPublicReview(row, isVerified(verifiedKeys, row)));
@@ -270,13 +297,12 @@ export async function countReviewsByStatus(): Promise<Record<ReviewStatus, numbe
  * this returns [], the homepage section renders nothing.
  */
 export async function listHomepageReviews(take = 6): Promise<HomepageReview[]> {
-  try {
-    const rows = await prisma.review.findMany({
-      where: { status: "APPROVED", rating: { gte: 4 }, deletedAt: null },
-      orderBy: { createdAt: "desc" },
-      take,
-      include: { product: { select: { titleBn: true, slug: true } } },
-    });
+  const rows = await prisma.review.findMany({
+    where: { status: "APPROVED", rating: { gte: 4 }, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: { product: { select: { titleBn: true, slug: true } } },
+  });
   return rows.map((row) => ({
     id: row.id,
     authorName: row.authorName,
@@ -287,7 +313,4 @@ export async function listHomepageReviews(take = 6): Promise<HomepageReview[]> {
     productSlug: row.product.slug,
     createdAt: row.createdAt.toISOString(),
   }));
-  } catch {
-    return [];
-  }
 }

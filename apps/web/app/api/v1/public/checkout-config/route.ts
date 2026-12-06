@@ -17,14 +17,46 @@
  * live config server-side. Reads are fail-soft — a
  * missing/corrupt doc resolves to the default config, which is the
  * original hardcoded form.
+ *
+ * Perf wave (2026-12-06): the response also carries the checkout's
+ * module enable-flags in meta.modules — resolved HERE from the same
+ * flag sources the individual public config routes use
+ * (restaurant/services/rental/pod flag helpers, and the gift-cards
+ * status route's marketing_mechanics read) — so the checkout page
+ * fetches ONE bootstrap response and only fetches a module's
+ * detailed config when its flag is on, instead of fanning out to
+ * five config endpoints on every page load. The flags are display
+ * gates only: the orders route re-validates every module selection
+ * server-side, and the individual config routes are unchanged for
+ * any other consumer.
  */
 import { NextResponse } from "next/server";
 import { getCheckoutFieldsConfig } from "@/checkout/fields-server";
 import { catalogCacheHeaders } from "@/lib/http-cache";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import { isRestaurantEnabled } from "@/restaurant/flags";
+import { isServicesEnabled } from "@/services/flags";
+import { isRentalEnabled } from "@/rental/flags";
+import { isPodEnabled } from "@/pod/flags";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const config = await getCheckoutFieldsConfig();
-  return NextResponse.json({ data: config }, { headers: catalogCacheHeaders(300, 600) });
+  // Hydrate the DB flag source first (the gift-cards status route
+  // does the same before its read); the flag helpers then read the
+  // in-process snapshot exactly as their own routes do.
+  await ensureDbFeatureFlags().catch(() => {});
+  const modules = {
+    restaurant: isRestaurantEnabled(),
+    services: isServicesEnabled(),
+    rental: isRentalEnabled(),
+    pod: isPodEnabled(),
+    giftCards: isFeatureEnabled("module.marketing_mechanics"),
+  };
+  return NextResponse.json(
+    { data: config, meta: { modules } },
+    { headers: catalogCacheHeaders(300, 600) },
+  );
 }

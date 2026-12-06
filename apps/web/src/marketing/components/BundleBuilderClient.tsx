@@ -11,6 +11,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { formatPoisha } from "@/components/ui/money";
+import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import type { BundleBuild } from "@/marketing/bundle-builder";
 
 function BundleCard({ bundle }: { bundle: BundleBuild }) {
@@ -38,8 +39,10 @@ function BundleCard({ bundle }: { bundle: BundleBuild }) {
     <article className="overflow-hidden rounded-3xl bg-surface shadow-md ring-1 ring-border">
       <div className="flex flex-wrap gap-5 p-6">
         {bundle.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={bundle.imageUrl} alt={bundle.titleBn} className="h-36 w-36 rounded-2xl object-cover" loading="lazy" />
+          // Perf wave (2026-12-06): through StoreImage (thumb preset)
+          // for the optimizer — the box is the same 144px square with
+          // cover fit the raw <img> rendered.
+          <StoreImage src={bundle.imageUrl} alt={bundle.titleBn} preset="thumb" className="w-36 shrink-0 rounded-2xl" />
         ) : (
           <div className="flex h-36 w-36 items-center rounded-2xl bg-surface-2 px-3 text-center text-sm font-medium text-text-muted">
             {bundle.titleBn}

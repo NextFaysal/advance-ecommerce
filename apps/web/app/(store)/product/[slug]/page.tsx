@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { fromPoisha } from "@advance-ecommerce/validators";
-import { getLivePublicProductBySlug, tryCatalogRepository } from "@/catalog/server-read";
+import { getLivePublicProductBySlug } from "@/catalog/server-read";
 import { maxVariantPricePoisha, minVariantPricePoisha, toPublicProduct } from "@/catalog/types";
 import { LOW_STOCK_THRESHOLD, socialProofEnabled } from "@/marketing/social-proof";
 import { getBoxPdpData } from "@/boxes/service";
@@ -73,7 +73,6 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 // and hands them to the resolved composition (see the return).
 
 export default async function ProductPage({ params }: { params: { slug: string } }) {
-  const repo = await tryCatalogRepository();
   const raw = await getLivePublicProductBySlug(params.slug);
   if (!raw) notFound();
   // Wave 15-3: 360° spin viewer (module.product_extras) for products

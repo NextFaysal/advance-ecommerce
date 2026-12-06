@@ -23,7 +23,7 @@
  *   the sum exceeds the bundle price; otherwise no savings claim is
  *   rendered at all.
  */
-import { listActivePublicProducts } from "@/catalog/server-read";
+import { listActivePublicProductsFull } from "@/catalog/server-read";
 import { productTypesEnabledInDb } from "@/catalog/product-types";
 import {
   productTypeOf,
@@ -86,7 +86,7 @@ function toComponent(entry: BundleComponentEntry): BundleBuildComponent {
 export async function listBundleBuilds(): Promise<{ moduleEnabled: boolean; bundles: BundleBuild[] }> {
   const moduleEnabled = await productTypesEnabledInDb();
   if (!moduleEnabled) return { moduleEnabled: false, bundles: [] };
-  const products = (await listActivePublicProducts(100)) as PublicProductWithTypeFields[];
+  const products = (await listActivePublicProductsFull(100)) as PublicProductWithTypeFields[];
   const bundles: BundleBuild[] = [];
   for (const product of products) {
     if (productTypeOf(product) !== "BUNDLE") continue;

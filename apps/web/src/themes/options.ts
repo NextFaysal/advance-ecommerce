@@ -39,6 +39,19 @@ export function themeOptionsSettingKey(instanceId: string): string {
   return `theme.options.${instanceId}`;
 }
 
+/* 60s in-process TTL cache around the options read (perf wave,     */
+/* 2026-12-06) — the same pattern as the theme catalog cache in      */
+/* src/lib/theme-repository.ts: resolution runs on every storefront  */
+/* render, and options are store-global data that change only via    */
+/* the admin save path. A DB ERROR is not cached, so a transient      */
+/* failure never masks recovery for the whole TTL; setThemeOptions() */
+/* deletes the entry so a save in this process applies immediately.  */
+const THEME_OPTIONS_CACHE_TTL_MS = 60_000;
+const themeOptionsCache = new Map<
+  string,
+  { at: number; value: Record<string, ThemeOptionValue> }
+>();
+
 /**
  * The instance's stored option values, exactly as persisted ({} when
  * no doc exists or the stored JSON is not an object). Callers must
@@ -50,16 +63,21 @@ export function themeOptionsSettingKey(instanceId: string): string {
 export async function getThemeOptions(
   instanceId: string,
 ): Promise<Record<string, ThemeOptionValue>> {
+  const hit = themeOptionsCache.get(instanceId);
+  if (hit && Date.now() - hit.at < THEME_OPTIONS_CACHE_TTL_MS) return hit.value;
   try {
     const row = await prisma.setting.findUnique({
       where: { key: themeOptionsSettingKey(instanceId) },
     });
-    if (!row) return {};
-    const parsed: unknown = JSON.parse(row.value);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
+    let value: Record<string, ThemeOptionValue> = {};
+    if (row) {
+      const parsed: unknown = JSON.parse(row.value);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        value = parsed as Record<string, ThemeOptionValue>;
+      }
     }
-    return parsed as Record<string, ThemeOptionValue>;
+    themeOptionsCache.set(instanceId, { at: Date.now(), value });
+    return value;
   } catch {
     return {};
   }
@@ -85,6 +103,10 @@ export async function setThemeOptions(
       category: "appearance",
     },
   });
+  // Mirror saveThemeCatalog's discipline: a save in this process
+  // invalidates its cache entry immediately (other processes pick
+  // the change up within the TTL).
+  themeOptionsCache.delete(instanceId);
 }
 
 /* ------------------------------------------------------------------ */

@@ -4,7 +4,8 @@ import { listPublicBrands } from "@/catalog/public-brands";
 import { catalogCacheHeaders } from "@/lib/http-cache";
 
 // Speed wave: no build-time prerendering; the CDN may cache the
-// response briefly (60s + SWR) — brand edits show within a minute.
+// response (300s fresh + 900s SWR since the 2026-12-06 perf wave —
+// brand edits show within ~5 minutes; display data only).
 
 // GET /api/v1/public/brands — every live brand with ≥1 ACTIVE product:
 // { name, slug, productCount }. The /shop sidebar facet reads the same
@@ -13,7 +14,7 @@ import { catalogCacheHeaders } from "@/lib/http-cache";
 export async function GET() {
   try {
     const brands = await listPublicBrands();
-    return NextResponse.json({ data: brands }, { headers: catalogCacheHeaders(60) });
+    return NextResponse.json({ data: brands }, { headers: catalogCacheHeaders(300, 900) });
   } catch (error) {
     return handleServiceError(error);
   }

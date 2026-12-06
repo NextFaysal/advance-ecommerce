@@ -508,12 +508,20 @@ import { getCachedValue, setCachedValue, invalidateCacheKey } from "./redis";
 const SETTING_MEMO_TTL_MS = 30_000;
 const settingMemo = new Map<string, { value: string | null; at: number }>();
 
+/* Whole-map memo for getPublicSettings() (perf wave, 2026-12-06):    */
+/* the public settings route is hit on every storefront page load    */
+/* and used to run a full isPublic findMany per request. Same 30s    */
+/* TTL + invalidation discipline as the per-key memo above —         */
+/* setSetting() clears it through invalidateSettingCache().          */
+let publicSettingsMemo: { value: Record<string, string>; at: number } | null = null;
+
 export function invalidateSettingCache(key?: string): void {
   if (key !== undefined) {
     settingMemo.delete(key);
   } else {
     settingMemo.clear();
   }
+  publicSettingsMemo = null;
   invalidateCacheKey(key).catch(() => {});
 }
 
@@ -596,6 +604,14 @@ export async function setSetting(input: {
 
 /** Public (non-secret) settings only — safe for admin list / client use. */
 export async function getPublicSettings(): Promise<Record<string, string>> {
+  // Perf wave (2026-12-06): served from the 30s in-process memo on a
+  // warm isolate (see publicSettingsMemo above); the full map is
+  // returned untrimmed — consumers read keys this layer does not
+  // know about. The memo is a copy-on-read snapshot: callers must
+  // not mutate the returned record (none do — they read keys).
+  if (publicSettingsMemo && Date.now() - publicSettingsMemo.at < SETTING_MEMO_TTL_MS) {
+    return publicSettingsMemo.value;
+  }
   const rows = await prisma.setting.findMany({ where: { isPublic: true } });
   const out: Record<string, string> = {};
   for (const row of rows) {
@@ -604,6 +620,7 @@ export async function getPublicSettings(): Promise<Record<string, string>> {
   for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
     if (def.isPublic && !(key in out)) out[key] = def.value;
   }
+  publicSettingsMemo = { value: out, at: Date.now() };
   return out;
 }
 

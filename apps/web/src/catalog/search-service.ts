@@ -89,8 +89,16 @@ export async function searchPublicProducts(
       // product must not surface through a stale index document.
       const now = Date.now();
       const hydrated: PublicProduct[] = [];
+      // Perf wave (2026-12-06): ONE batched read for the whole page
+      // of ids (was one getProductById per hit — an N+1 against
+      // Postgres on every search). The re-check loop below is
+      // unchanged and still walks outcome.ids in Meilisearch ranking
+      // order; the map only changes how the rows are fetched.
+      const byId = new Map(
+        (await repo.getProductsByIds(outcome.ids)).map((p) => [p.id, p] as const),
+      );
       for (const id of outcome.ids) {
-        const product = await repo.getProductById(id);
+        const product = byId.get(id);
         if (
           product &&
           product.status === "ACTIVE" &&

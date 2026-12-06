@@ -22,8 +22,10 @@
  * receive-only number the store prints at checkout anyway — never
  * credentials), and the orders route re-validates the submitted
  * method server-side, so a forged list could not smuggle an
- * unconfigured method onto an order. NOT cached: an admin toggle
- * should reach the next checkout page load.
+ * unconfigured method onto an order. Edge-cached 60s (perf wave,
+ * 2026-12-06): the list is identical for every visitor, so an admin
+ * toggle now reaches checkouts within a minute instead of the next
+ * page load — safe for the same re-validation reason above.
  */
 import { NextResponse } from "next/server";
 import {
@@ -32,6 +34,7 @@ import {
   type PaymentMode,
 } from "@/checkout/payment-methods";
 import { getSetting } from "@/lib/settings";
+import { catalogCacheHeaders } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -83,8 +86,11 @@ export async function GET() {
       methods.push({ method: cap.method, label: cap.label, kind: "gateway" });
     }
   }
-  return NextResponse.json({
-    data: { methods },
-    meta: { db: "PRISMA", source: "SETTINGS" },
-  });
+  return NextResponse.json(
+    {
+      data: { methods },
+      meta: { db: "PRISMA", source: "SETTINGS" },
+    },
+    { headers: catalogCacheHeaders(60) },
+  );
 }

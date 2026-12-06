@@ -20,12 +20,12 @@
  */
 import { listPublicProducts, tryCatalogRepository } from "./server-read";
 import type { Product, PublicProduct } from "./types";
-import { toPublicProduct } from "./types";
 
 export const RELATED_LIMIT = 8;
 
-/** Storefront-live check for a full-shape product fetched by id. */
-function isLive(product: Product): boolean {
+/** Storefront-live check for a product fetched by id (the card DTO
+ *  carries status + publishAt, so the gate is unchanged). */
+function isLive(product: Pick<PublicProduct, "status" | "publishAt">): boolean {
   if (product.status !== "ACTIVE") return false;
   if (product.publishAt) {
     const at = new Date(product.publishAt).getTime();
@@ -44,20 +44,26 @@ export async function getRelatedProducts(
   const out: PublicProduct[] = [];
   const seen = new Set<string>([product.id]);
 
-  // 1) Manual picks, in order. Speed wave batch 2: the per-pick
-  // fetches run in parallel (was one serial await per pick); the
-  // walk below re-applies the merchant's order, the seen/limit
-  // bookkeeping and the live check exactly as the serial loop did.
+  // 1) Manual picks, in order. Perf wave (2026-12-06): ONE batched
+  // card-projection query for all picks (was one full getProductById
+  // per pick, then parallelised per-pick fetches); the walk below
+  // re-applies the merchant's order, the seen/limit bookkeeping and
+  // the live check exactly as before, and the rows arrive already
+  // PUBLIC-shaped so they are pushed as-is.
   const pickIds: string[] = [];
   for (const id of product.relatedIds ?? []) {
     if (!seen.has(id) && !pickIds.includes(id)) pickIds.push(id);
   }
-  const picks = await Promise.all(pickIds.map((id) => repo.getProductById(id).catch(() => null)));
-  for (let i = 0; i < pickIds.length; i++) {
+  const picksById = new Map(
+    (await repo.getProductCardsByIds(pickIds).catch(() => [] as PublicProduct[])).map(
+      (p) => [p.id, p] as const,
+    ),
+  );
+  for (const id of pickIds) {
     if (out.length >= limit) break;
-    seen.add(pickIds[i]);
-    const picked = picks[i];
-    if (picked && isLive(picked)) out.push(toPublicProduct(picked));
+    seen.add(id);
+    const picked = picksById.get(id);
+    if (picked && isLive(picked)) out.push(picked);
   }
 
   // 2) Same-category best-rated fill. Batch 2: served through the

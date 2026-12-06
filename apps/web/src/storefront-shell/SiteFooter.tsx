@@ -16,6 +16,7 @@
 // with their own {bn, en} heading/label fields, picked by locale.
 
 import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
+import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-types";
 import { interpolate, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -65,7 +66,18 @@ export default function SiteFooter({
           <div className="col-span-2 min-w-0 lg:col-span-1">
             <a href="/" className="flex items-center gap-2" aria-label={brandName}>
               {logoUrl ? (
-                <img src={logoUrl} alt={brandName} className="h-10 max-w-[180px] object-contain" />
+                // Perf wave (2026-12-06): through StoreImage (thumb
+                // preset) for the optimizer, same treatment as the
+                // header logo — the box matches the old <img> caps
+                // (h-10, 180px wide) with contain fit.
+                <StoreImage
+                  src={logoUrl}
+                  alt={brandName}
+                  preset="thumb"
+                  fit="contain"
+                  aspectClassName="aspect-auto"
+                  className="h-10 w-[180px]"
+                />
               ) : (
                 <>
                   <span className="brand-gradient flex h-10 w-10 items-center justify-center rounded-lg text-lg font-bold text-white shadow-sm">

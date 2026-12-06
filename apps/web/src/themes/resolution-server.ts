@@ -26,6 +26,7 @@
  * SERVER-ONLY: imports Prisma-backed modules (theme-repository,
  * options). Never import from a client component.
  */
+import { cache } from "react";
 import { getStoreDefaultTheme, getThemeCatalog } from "@/lib/theme-repository";
 import { getThemeOptions } from "./options";
 import {
@@ -33,7 +34,18 @@ import {
   type ResolvedTheme,
 } from "./resolution";
 
-export async function resolveStorefrontThemeFromStore(): Promise<ResolvedTheme> {
+/**
+ * Perf wave (2026-12-06): wrapped in React cache() — several
+ * composition roots on one page resolve the theme independently,
+ * and this memoises the resolution per request. Safe because the
+ * function takes no arguments and reads ONLY store-global data
+ * (catalog + store pointer + that instance's options — see the
+ * module header): nothing per-user or per-request can leak through
+ * the memo, and cross-request freshness is unchanged (cache() is
+ * request-scoped; the underlying reads keep their own 60s TTLs).
+ */
+export const resolveStorefrontThemeFromStore = cache(
+  async function resolveStorefrontThemeFromStore(): Promise<ResolvedTheme> {
   const [catalog, storeDefault] = await Promise.all([
     getThemeCatalog(),
     getStoreDefaultTheme(),
@@ -50,4 +62,5 @@ export async function resolveStorefrontThemeFromStore(): Promise<ResolvedTheme> 
     storeDefaultId,
     storedOptions && storeDefaultId ? { [storeDefaultId]: storedOptions } : {},
   );
-}
+  },
+);

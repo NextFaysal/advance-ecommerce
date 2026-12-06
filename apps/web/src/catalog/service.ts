@@ -37,7 +37,7 @@ import type {
   PublicProduct,
   SizeChart,
 } from "./types";
-import { computeBundleAvailability, toPublicProduct } from "./types";
+import { computeBundleAvailability, isSaleActive, toPublicProduct } from "./types";
 import type { ProductFilter } from "./search";
 import { applyProductFilter, expandQueryTokens } from "./search";
 import { removeProductFromSearchIndex, syncProductSearchIndex } from "./indexer";
@@ -443,6 +443,41 @@ export interface CatalogRepository {
   countProductsByStatus(
     filter: ProductFilter & { liveOnly?: boolean },
   ): Promise<{ ALL: number; ACTIVE: number; DRAFT: number; ARCHIVED: number }>;
+  /**
+   * Batch by-id read (perf wave, 2026-12-06): ONE query for any
+   * number of ids — the search hydration path used to run one
+   * getProductById per Meilisearch hit (N+1). Same per-row contract
+   * as getProductById (soft-deleted rows are excluded); the caller
+   * owns ordering (results come back in storage order).
+   */
+  getProductsByIds(ids: string[]): Promise<Product[]>;
+  /**
+   * Batched CARD-projection read by ids (perf wave, 2026-12-06): the
+   * related-products rail used to run one full getProductById per
+   * manual pick. Same exclusions as getProductsByIds (soft-deleted
+   * rows never return); rows arrive PUBLIC-shaped via the card
+   * mapper, and the DTO still carries status + publishAt so callers
+   * can apply the storefront-live gate themselves.
+   */
+  getProductCardsByIds(ids: string[]): Promise<PublicProduct[]>;
+  /**
+   * PUBLIC card list (perf wave, 2026-12-06): same filters, same
+   * where, same page semantics and same in-memory filter pass as
+   * listProducts, but the query selects ONLY the columns the
+   * storefront cards render (see PUBLIC_CARD_SELECT) and the rows
+   * are mapped straight to the PUBLIC shape — no description-sized
+   * relations (all images, digital files, bundle components) cross
+   * the wire for a list. Fields no list consumer reads are present
+   * as their empty defaults so the shape stays a full PublicProduct.
+   * PDP / admin / editor reads keep using listProducts /
+   * getProductById (full include).
+   */
+  listProductsPublicCards(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }): Promise<{
+    products: PublicProduct[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }>;
   getProductBySlug(slug: string): Promise<Product | null>;
   /**
    * PUBLIC read path: only ACTIVE, non-deleted products are visible.
@@ -528,6 +563,25 @@ export class MockCatalogRepository implements CatalogRepository {
     const counts = { ALL: all.length, ACTIVE: 0, DRAFT: 0, ARCHIVED: 0 };
     for (const p of all) counts[p.status] += 1;
     return counts;
+  }
+  async getProductsByIds(ids: string[]) {
+    // Fixture parity: same rows getProductById would return, batched.
+    const wanted = new Set(ids);
+    return MOCK_PRODUCTS.filter((p) => wanted.has(p.id));
+  }
+  async getProductCardsByIds(ids: string[]) {
+    // Fixture parity with the Prisma adapter's card mapper.
+    const wanted = new Set(ids);
+    return MOCK_PRODUCTS.filter((p) => wanted.has(p.id)).map(toPublicProduct);
+  }
+  async listProductsPublicCards(
+    filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean },
+  ) {
+    // Fixture parity: identical set/order to the full list path,
+    // shaped by the same toPublicProduct the Prisma adapter's card
+    // mapper mirrors field-for-field.
+    const full = await this.listProducts(filter);
+    return { ...full, products: full.products.map(toPublicProduct) };
   }
   async getProductBySlug(slug: string) {
     return MOCK_PRODUCTS.find((p) => p.slug === slug && p.status === "ACTIVE") ?? null;
@@ -824,6 +878,171 @@ const PRODUCT_INCLUDE = {
   },
 };
 
+/**
+ * PUBLIC card projection (perf wave, 2026-12-06) — the select behind
+ * listProductsPublicCards. Exactly the fields the storefront cards
+ * read (src/catalog/ProductCard.tsx + QuickView.tsx, the per-theme
+ * product-card.tsx files, home rails and the cart resolver):
+ * identity/titles, brand + category flattening sources, rating,
+ * price-on-request + product type, the FIRST image only (the full
+ * mapper sorts images by sortOrder, so orderBy + take: 1 lands on
+ * the same image the card renders today) and the card variant
+ * fields. Deliberately NOT selected: every other image row,
+ * digitalFiles, bundleComponents (with its nested product include),
+ * SEO columns, sizeChart / faqItems Json, videoUrl, relatedIds and
+ * the physical-dimension columns — none of them is read by any list
+ * consumer, and they dominated the list payload.
+ *
+ * descriptionBn/En ARE selected: QuickView (rendered by every card)
+ * shows the Bangla short description, so dropping the columns would
+ * change displayed data.
+ */
+const PUBLIC_CARD_SELECT = {
+  id: true,
+  slug: true,
+  titleBn: true,
+  titleEn: true,
+  descriptionBn: true,
+  descriptionEn: true,
+  status: true,
+  tags: true,
+  ratingAverage: true,
+  reviewCount: true,
+  publishAt: true,
+  saleStartsAt: true,
+  saleEndsAt: true,
+  priceOnRequest: true,
+  type: true,
+  createdAt: true,
+  updatedAt: true,
+  category: { select: { slug: true, nameBn: true, nameEn: true } },
+  brand: { select: { name: true } },
+  images: {
+    select: { id: true, url: true, altBn: true, altEn: true, sortOrder: true },
+    orderBy: { sortOrder: "asc" as const },
+    take: 1,
+  },
+  variants: {
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      sku: true,
+      pricePoisha: true,
+      compareAtPoisha: true,
+      stock: true,
+      isActive: true,
+      imageUrl: true,
+      attributes: true,
+    },
+  },
+};
+
+/** Row shape PUBLIC_CARD_SELECT returns (PrismaLikeClient is loosely
+ *  typed, so the adapter casts to this — same pattern as
+ *  PrismaSlimProductRow). */
+export interface PrismaCardProductRow {
+  id: string;
+  slug: string;
+  titleBn: string;
+  titleEn: string;
+  descriptionBn: string;
+  descriptionEn: string;
+  status: string;
+  tags: string[];
+  ratingAverage: number | null;
+  reviewCount: number;
+  publishAt: Date | null;
+  saleStartsAt: Date | null;
+  saleEndsAt: Date | null;
+  priceOnRequest: boolean;
+  type: string;
+  createdAt: Date;
+  updatedAt: Date;
+  category: { slug: string; nameBn: string; nameEn: string };
+  brand: { name: string } | null;
+  images: { id: string; url: string; altBn: string; altEn: string; sortOrder: number }[];
+  variants: {
+    id: string;
+    sku: string;
+    pricePoisha: number;
+    compareAtPoisha: number | null;
+    stock: number;
+    isActive: boolean;
+    imageUrl: string | null;
+    attributes: unknown;
+  }[];
+}
+
+/**
+ * Slim DTO mapper for card rows: builds the PublicProduct field by
+ * field from the selected columns ONLY (no spread of a full row —
+ * there is none). Fields outside the projection take their empty
+ * defaults (null / []), exactly the values a product with no SEO,
+ * video, chart, files or components carries through toPublicProduct;
+ * saleActive is derived from the selected sale window with the same
+ * helper toPublicProduct uses.
+ */
+export function mapCardRowToPublicProduct(row: PrismaCardProductRow): PublicProduct {
+  const saleStartsAt = row.saleStartsAt ? row.saleStartsAt.toISOString() : null;
+  const saleEndsAt = row.saleEndsAt ? row.saleEndsAt.toISOString() : null;
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: { bn: row.titleBn, en: row.titleEn },
+    description: { bn: row.descriptionBn, en: row.descriptionEn },
+    categorySlug: row.category.slug,
+    categoryName: { bn: row.category.nameBn, en: row.category.nameEn },
+    brandName: row.brand?.name ?? null,
+    status: row.status === "ACTIVE" || row.status === "ARCHIVED" ? row.status : "DRAFT",
+    images: row.images.map((i) => ({
+      id: i.id,
+      url: i.url,
+      altBn: i.altBn,
+      altEn: i.altEn,
+      sortOrder: i.sortOrder,
+    })),
+    variants: row.variants.map((v) => ({
+      id: v.id,
+      productId: row.id,
+      attributes: normalizeAttributes(v.attributes),
+      sku: v.sku,
+      barcode: null,
+      pricePoisha: v.pricePoisha,
+      compareAtPoisha: v.compareAtPoisha,
+      stock: v.stock,
+      imageUrl: v.imageUrl,
+      isActive: v.isActive,
+    })),
+    ratingAverage: row.ratingAverage,
+    reviewCount: row.reviewCount,
+    tags: row.tags,
+    seoTitle: null,
+    seoDescription: null,
+    ogImage: null,
+    videoUrl: null,
+    sizeChart: null,
+    faqItems: null,
+    publishAt: row.publishAt ? row.publishAt.toISOString() : null,
+    saleStartsAt,
+    saleEndsAt,
+    relatedIds: [],
+    weightGrams: null,
+    lengthMm: null,
+    widthMm: null,
+    heightMm: null,
+    lowStockThreshold: null,
+    priceOnRequest: row.priceOnRequest,
+    type: PRODUCT_TYPES.includes(row.type as ProductType) ? (row.type as ProductType) : "SIMPLE",
+    digitalFiles: [],
+    bundleComponents: [],
+    bundleAvailability: null,
+    preorder: null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    saleActive: isSaleActive({ saleStartsAt, saleEndsAt }),
+  };
+}
+
 /** Service ledger vocabulary -> StockMovementType DB enum. */
 const DB_STOCK_MOVEMENT_TYPE: Record<StockLedgerEntry["type"], string> = {
   INITIAL_STOCK: "PURCHASE_RECEIVE",
@@ -1108,6 +1327,57 @@ export class PrismaCatalogRepository implements CatalogRepository {
       }
     }
     return counts;
+  }
+
+  async getProductsByIds(ids: string[]) {
+    if (ids.length === 0) return [];
+    // One query for the whole batch (the search hydration N+1 fix);
+    // soft-deleted rows are excluded in the where, mirroring
+    // getProductById's post-check exactly.
+    const rows = await this.client.product.findMany({
+      where: { id: { in: ids }, deletedAt: null },
+      include: PRODUCT_INCLUDE,
+    });
+    return rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r)));
+  }
+
+  async getProductCardsByIds(ids: string[]) {
+    if (ids.length === 0) return [];
+    const rows = await this.client.product.findMany({
+      where: { id: { in: ids }, deletedAt: null },
+      select: PUBLIC_CARD_SELECT,
+    }) as unknown as PrismaCardProductRow[];
+    return rows.map(mapCardRowToPublicProduct);
+  }
+
+  async listProductsPublicCards(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
+    const page = Math.max(1, filter.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
+    // Identical status/where/order/paging to listProducts — only the
+    // projection and the mapper differ (see PUBLIC_CARD_SELECT).
+    const resolvedStatus = filter.status ?? "ACTIVE";
+    const fullWhere = this.buildListWhere(filter, resolvedStatus);
+    const orderBy =
+      filter.sort === "rating"
+        ? { ratingAverage: "desc" as const }
+        : { createdAt: "desc" as const };
+    const [rows, total] = await Promise.all([
+      this.client.product.findMany({
+        where: fullWhere,
+        select: PUBLIC_CARD_SELECT,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }) as unknown as Promise<PrismaCardProductRow[]>,
+      this.client.product.count({ where: fullWhere }),
+    ]);
+    const products = rows.map(mapCardRowToPublicProduct);
+    // The same in-memory pass listProducts applies (its predicates
+    // are idempotent over SQL-matched rows; the price/rating/newest
+    // sorts have no SQL equivalent) — the card DTO carries every
+    // field applyProductFilter reads.
+    const filtered = applyProductFilter(products, filter);
+    return { products: filtered, total, page, pageSize };
   }
 
   async getProductBySlug(slug: string) {
@@ -1691,12 +1961,9 @@ export function getPublicProducts(
 ): Promise<{ products: PublicProduct[]; total: number; page: number; pageSize: number }> {
   // liveOnly: this is THE public list entry — the publishAt gate is on
   // here and only here (plus getPublicProductBySlug's own where).
-  return repo.listProducts({ ...filter, status: "ACTIVE", liveOnly: true }).then((r) => ({
-    products: r.products.map(toPublicProduct),
-    total: r.total,
-    page: r.page,
-    pageSize: r.pageSize,
-  }));
+  // Perf wave (2026-12-06): served by the card projection — the rows
+  // arrive already PUBLIC-shaped, so no toPublicProduct pass remains.
+  return repo.listProductsPublicCards({ ...filter, status: "ACTIVE", liveOnly: true });
 }
 
 export async function getPublicProductBySlug(

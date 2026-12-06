@@ -5,10 +5,10 @@
  * component: it owns the pathname gating and the client-side
  * category/menu fetches, and renders Header + Footer. It resolves
  * the active package's shell slots through this module — a plain
- * static-import lookup keyed by the packageId from the ThemeView
- * context, exactly as doc 25 §1.4 prescribes ("client components
- * import the registry directly and index it by packageId"). No
- * component ever crosses the RSC boundary as a prop.
+ * lookup keyed by the packageId from the ThemeView context, exactly
+ * as doc 25 §1.4 prescribes ("client components import the registry
+ * directly and index it by packageId"). No component ever crosses
+ * the RSC boundary as a prop.
  *
  * Header/Footer live here, and (S3b) the CartDrawer: the shell mounts
  * it beside its other floating elements. Aurora's drawer is the
@@ -22,36 +22,59 @@
  * client-shop-registry.ts) so leaf consumers never drag the shop
  * chrome or drawer chains into their bundles.
  *
+ * PER-THEME CODE SPLIT (perf wave, 2026-12-06 — the same pattern
+ * client-shop-registry.tsx established): the non-Aurora shell slots
+ * and cart drawers load through next/dynamic keyed by package, one
+ * chunk per theme, so only the ACTIVE theme's shell downloads with
+ * a page. The per-theme shell-slots modules are plain
+ * { Header, Footer } pairs over the same default-export components,
+ * so the dynamic slots below register those components directly —
+ * the rendered output is identical and SSR behaviour is unchanged
+ * (dynamic's default ssr path). Aurora stays STATIC throughout: it
+ * is the fallback (doc 25 §4.4) and the ThemeBoundary fallback, so
+ * it must never itself be a lazy load. The dynamic components are
+ * created once at module scope so each package keeps a stable
+ * component identity across renders.
+ *
  * Fallback discipline matches the server registry (doc 25 §4.4):
  * per-slot Aurora fallback — unknown package or missing slot →
  * Aurora's component for that slot.
  */
+import dynamic from "next/dynamic";
 import { AURORA_SHELL_SLOTS } from "./aurora/shell-slots";
-import { BAZAAR_SHELL_SLOTS } from "./bazaar/shell-slots";
-import { HAAT_SHELL_SLOTS } from "./haat/shell-slots";
-import { SHOBJI_SHELL_SLOTS } from "./shobji/shell-slots";
-import { BOIGHOR_SHELL_SLOTS } from "./boighor/shell-slots";
-import { CIRCUIT_SHELL_SLOTS } from "./circuit/shell-slots";
-import { NEEL_SHELL_SLOTS } from "./neel/shell-slots";
 import { NullCartDrawer } from "./aurora/cart-drawer";
-import BazaarCartDrawer from "./bazaar/cart-drawer";
-import HaatCartDrawer from "./haat/cart-drawer";
-import ShobjiCartDrawer from "./shobji/cart-drawer";
-import BoighorCartDrawer from "./boighor/cart-drawer";
-import CircuitCartDrawer from "./circuit/cart-drawer";
-import NeelCartDrawer from "./neel/cart-drawer";
 import { DEFAULT_PACKAGE_ID } from "./registry";
 import type { ThemeCartDrawerSlot, ThemeShellSlots } from "./slots";
 
+const BazaarHeader = dynamic(() => import("./bazaar/header"));
+const BazaarFooter = dynamic(() => import("./bazaar/footer"));
+const HaatHeader = dynamic(() => import("./haat/header"));
+const HaatFooter = dynamic(() => import("./haat/footer"));
+const ShobjiHeader = dynamic(() => import("./shobji/header"));
+const ShobjiFooter = dynamic(() => import("./shobji/footer"));
+const BoighorHeader = dynamic(() => import("./boighor/header"));
+const BoighorFooter = dynamic(() => import("./boighor/footer"));
+const CircuitHeader = dynamic(() => import("./circuit/header"));
+const CircuitFooter = dynamic(() => import("./circuit/footer"));
+const NeelHeader = dynamic(() => import("./neel/header"));
+const NeelFooter = dynamic(() => import("./neel/footer"));
+
+const BazaarCartDrawer = dynamic(() => import("./bazaar/cart-drawer"));
+const HaatCartDrawer = dynamic(() => import("./haat/cart-drawer"));
+const ShobjiCartDrawer = dynamic(() => import("./shobji/cart-drawer"));
+const BoighorCartDrawer = dynamic(() => import("./boighor/cart-drawer"));
+const CircuitCartDrawer = dynamic(() => import("./circuit/cart-drawer"));
+const NeelCartDrawer = dynamic(() => import("./neel/cart-drawer"));
+
 /** Registered shell slot maps, by package id. Aurora is the fallback. */
-const PACKAGE_SHELL_SLOTS: ReadonlyMap<string, Partial<ThemeShellSlots>> = new Map([
+const PACKAGE_SHELL_SLOTS: ReadonlyMap<string, Partial<ThemeShellSlots>> = new Map<string, Partial<ThemeShellSlots>>([
   [DEFAULT_PACKAGE_ID, AURORA_SHELL_SLOTS],
-  ["bazaar", BAZAAR_SHELL_SLOTS],
-  ["haat", HAAT_SHELL_SLOTS],
-  ["shobji", SHOBJI_SHELL_SLOTS],
-  ["boighor", BOIGHOR_SHELL_SLOTS],
-  ["circuit", CIRCUIT_SHELL_SLOTS],
-  ["neel", NEEL_SHELL_SLOTS],
+  ["bazaar", { Header: BazaarHeader, Footer: BazaarFooter }],
+  ["haat", { Header: HaatHeader, Footer: HaatFooter }],
+  ["shobji", { Header: ShobjiHeader, Footer: ShobjiFooter }],
+  ["boighor", { Header: BoighorHeader, Footer: BoighorFooter }],
+  ["circuit", { Header: CircuitHeader, Footer: CircuitFooter }],
+  ["neel", { Header: NeelHeader, Footer: NeelFooter }],
 ]);
 
 /**

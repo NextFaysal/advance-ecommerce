@@ -45,12 +45,16 @@ export type StoreImagePreset = "card" | "gallery" | "thumb" | "hero" | "square";
  */
 export const STORE_IMAGE_PRESETS: Record<
   StoreImagePreset,
-  { aspectClassName: string; sizes: string }
+  { aspectClassName: string; sizes: string; quality?: number }
 > = {
   /* Product cards in shop/search/home grids (portrait 4:5). */
   card: {
     aspectClassName: "aspect-[4/5]",
     sizes: "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw",
+    // Perf wave (2026-12-06): cards/thumbs encode at quality 70 —
+    // visually indistinguishable at grid sizes, meaningfully smaller
+    // than the optimizer default (75) across a whole rail of cards.
+    quality: 70,
   },
   /* PDP stage — the money page's LCP element. */
   gallery: {
@@ -61,6 +65,7 @@ export const STORE_IMAGE_PRESETS: Record<
   thumb: {
     aspectClassName: "aspect-square",
     sizes: "160px",
+    quality: 70,
   },
   /* Full-width page heroes / banners. */
   hero: {
@@ -185,6 +190,7 @@ export function StoreImage({
         alt={resolvedAlt}
         fill
         sizes={sizes ?? presetDef.sizes}
+        quality={presetDef.quality}
         priority={priority}
         className={`${fitClass} ${imgClassName}`}
       />

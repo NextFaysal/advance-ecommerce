@@ -22,7 +22,8 @@ import { STORE_STRINGS } from "./(store)/store-strings";
 // tinted category tiles, flash-sale + featured rails, inverse "why us"
 // band, testimonials, newsletter. Sections with no data hide themselves
 // entirely — the homepage never shows a bare empty box.
-// Wave 46: statically rendered with ISR (revalidate 60s) — the two
+// Wave 46: statically rendered with ISR (revalidate 180s since the
+// 2026-12-06 perf wave; was 60s) — the two
 // per-visitor personalisations that forced force-dynamic moved
 // client-side: the hero A/B variant (HeroExperiment component +
 // /api/v1/public/experiments/hero) and the spin wheel's signed-in
@@ -34,7 +35,7 @@ import { STORE_STRINGS } from "./(store)/store-strings";
 // objects to the slot unchanged; theme resolution reads only
 // store-global catalog data (no request APIs), so the ISR behaviour
 // above is unchanged.
-export const revalidate = 60;
+export const revalidate = 180;
 export const dynamic = "force-static";
 
 // Doc 30: metadata + the hero stat labels follow the STORE DEFAULT

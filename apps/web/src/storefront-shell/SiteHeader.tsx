@@ -51,6 +51,7 @@ import { DEFAULT_HEADER_MENU, type SiteMenuItem } from "@/cms/site-content-types
 import { useLocale } from "@/i18n/LocaleProvider";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
+import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { interpolate, pick } from "@/i18n/locale";
 import { SHELL_STRINGS, TRENDING_TERMS } from "./strings";
 
@@ -460,7 +461,21 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
           {/* Brand */}
           <a href="/" className="flex shrink-0 items-center gap-2" aria-label={brandName}>
             {logoUrl ? (
-              <img src={logoUrl} alt={brandName} className="h-9 max-w-[150px] object-contain sm:h-10 sm:max-w-[180px]" />
+              // Perf wave (2026-12-06): through StoreImage (thumb
+              // preset) so the logo gets the optimizer (WebP/AVIF +
+              // sized variants) instead of the raw original. The box
+              // matches the old <img> caps exactly (h-9/sm:h-10,
+              // 150/180px wide) with contain fit, so a wide wordmark
+              // renders identically; aspect-auto hands the box to the
+              // explicit height/width instead of the square preset.
+              <StoreImage
+                src={logoUrl}
+                alt={brandName}
+                preset="thumb"
+                fit="contain"
+                aspectClassName="aspect-auto"
+                className="h-9 w-[150px] sm:h-10 sm:w-[180px]"
+              />
             ) : (
               <>
                 <span className="brand-gradient flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold text-white shadow-sm">

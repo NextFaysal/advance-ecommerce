@@ -88,8 +88,19 @@ export async function getWeightedVariantInfos(
 export async function getWeightedInfosForProduct(productId: string): Promise<WeightedVariantInfo[]> {
   const config = await getEnabledPackConfig<GroceryConfig>("grocery");
   if (!config || config.weightedVariants.length === 0) return [];
-  const all = await loadInfos(config);
-  return all.filter((i) => i.productId === productId);
+  // Perf wave (2026-12-06): scope loadInfos to THIS product's
+  // variants via onlyVariantIds instead of loading every configured
+  // pack variant and filtering in memory. A variant belongs to
+  // exactly one product, so intersecting the config entries with
+  // the product's live variant ids yields the identical set the
+  // old productId filter produced.
+  const { prisma } = await import("@advance-ecommerce/db");
+  const variants = await prisma.productVariant.findMany({
+    where: { productId, deletedAt: null },
+    select: { id: true },
+  });
+  if (variants.length === 0) return [];
+  return loadInfos(config, variants.map((v) => v.id));
 }
 
 /** Weighted info for ALL configured variants (cart shell). Pack-gated. */

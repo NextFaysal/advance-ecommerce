@@ -31,6 +31,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CartPage() {
   // PUBLIC shape (cost stripped): the catalog list is serialized into
   // the client component's props, so it must be the cost-free shape.
+  // Perf wave (2026-12-06): listActivePublicProducts is now the slim
+  // CARD projection (service.ts PUBLIC_CARD_SELECT) — verified to
+  // cover everything the cart resolver + clients read (product
+  // id/slug/title/status, first image, variant id/sku/pricePoisha/
+  // compareAtPoisha/stock/isActive/attributes/imageUrl), so the RSC
+  // payload no longer ships full products. The 100-product cap is
+  // unchanged (a cart line whose product falls outside the newest
+  // 100 ACTIVE products resolves as a snapshot-only line, as before).
   const catalogProducts = await listActivePublicProducts(100);
   // ADV-22 (grocery pack): weighted-pack annotations (per-kg rate +
   // pack weight + derived price + sync state) for the cart lines.

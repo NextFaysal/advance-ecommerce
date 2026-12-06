@@ -31,7 +31,7 @@ import {
 } from "./docs";
 import { findCouponByCodeDb, getLiveFlashSale } from "./repository";
 import {
-  listActivePublicProducts,
+  listActivePublicProductsFull,
   listPublicProducts,
 } from "@/catalog/server-read";
 import type { PublicProduct } from "@/catalog/types";
@@ -232,7 +232,7 @@ export async function resolveCampaignProducts(
     };
   }
   if (source.kind === "tag") {
-    const all = await listActivePublicProducts(200).catch(() => [] as PublicProduct[]);
+    const all = await listActivePublicProductsFull(200).catch(() => [] as PublicProduct[]);
     return {
       products: all.filter((p) => p.tags.includes(source.tag)).slice(0, limit),
       sourceNote: `tag:${source.tag}`,
@@ -245,7 +245,7 @@ export async function resolveCampaignProducts(
     return { products: [], sourceNote: "flash_sale:none-live", effectiveEndsAt: config.endsAt };
   }
   const ids = new Set(sale.items.map((i) => i.productId));
-  const all = await listActivePublicProducts(200).catch(() => [] as PublicProduct[]);
+  const all = await listActivePublicProductsFull(200).catch(() => [] as PublicProduct[]);
   return {
     products: all.filter((p) => ids.has(p.id)).slice(0, limit),
     sourceNote: `flash_sale:${sale.id}`,

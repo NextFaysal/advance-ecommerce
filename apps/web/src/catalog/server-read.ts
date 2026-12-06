@@ -67,6 +67,37 @@ export async function listActivePublicProducts(pageSize = 100): Promise<PublicPr
   if (!repo) return [];
   try {
     return await cachedPublicRead(`active-public:${pageSize}`, async () => {
+      // Perf wave (2026-12-06): the card projection — rows arrive
+      // already PUBLIC-shaped with exactly the fields the cards,
+      // rails and cart resolver read (see PUBLIC_CARD_SELECT in
+      // service.ts). Consumers that need the FULL public shape
+      // (bundle components, tags) use listActivePublicProductsFull.
+      const result = await repo.listProductsPublicCards({
+        status: "ACTIVE",
+        page: 1,
+        pageSize,
+        liveOnly: true,
+      });
+      return result.products;
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * FULL-shape variant of listActivePublicProducts (every relation,
+ * toPublicProduct-mapped) for the few server consumers whose data
+ * genuinely lives outside the card projection: the bundle builder
+ * (bundleComponents / bundleAvailability) and campaign resolution
+ * (tag matching). Same ACTIVE + liveOnly gates, same TTL cache
+ * discipline, separate cache key so the two shapes never mix.
+ */
+export async function listActivePublicProductsFull(pageSize = 100): Promise<PublicProduct[]> {
+  const repo = await tryCatalogRepository();
+  if (!repo) return [];
+  try {
+    return await cachedPublicRead(`active-public-full:${pageSize}`, async () => {
       const result = await repo.listProducts({ status: "ACTIVE", page: 1, pageSize, liveOnly: true });
       return result.products.map(toPublicProduct);
     });
@@ -83,8 +114,9 @@ export async function listPublicProducts(
   if (!repo) return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100 };
   try {
     return await cachedPublicRead(`public-list:${JSON.stringify(filter)}`, async () => {
-      const result = await repo.listProducts({ ...filter, status: "ACTIVE", liveOnly: true });
-      return { ...result, products: result.products.map(toPublicProduct) };
+      // Perf wave (2026-12-06): card projection, already PUBLIC-shaped.
+      const result = await repo.listProductsPublicCards({ ...filter, status: "ACTIVE", liveOnly: true });
+      return result;
     });
   } catch {
     return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100 };
