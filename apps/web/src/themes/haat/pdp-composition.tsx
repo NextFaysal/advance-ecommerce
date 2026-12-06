@@ -10,7 +10,7 @@
  * FAQ, bundle contents, related products, recently viewed) and
  * the mobile sticky buy bar.
  *
- * The page (app/(store)/product/[slug]/page.tsx) keeps ALL data
+ * The page (app/[locale]/(store)/product/[slug]/page.tsx) keeps ALL data
  * fetching and derivation; this composition only arranges the
  * props it is handed (PdpCompositionProps — the same derived
  * values the other packages render). Every annotation block the
@@ -35,8 +35,7 @@
 import Link from "next/link";
 import { serializeJsonLd } from "@/seo/json-ld";
 import { fromPoisha } from "@advance-ecommerce/validators";
-import { getStoreDefaultLocale } from "@/i18n/server";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
 import { renderDescriptionHtml } from "@/catalog/description";
 import { formatFileSize } from "@/catalog/product-type-contract";
@@ -59,11 +58,11 @@ import { BdtAmount, DigitText } from "@/components/ui/numerals";
 import { Reveal } from "@/components/ui/reveal";
 import { ThemedProductCard } from "../themed-product-card";
 import type { PdpCompositionProps } from "../slots";
-import { SpinViewer } from "../../../app/(store)/product/[slug]/SpinViewer";
-import { DescriptionSection } from "../../../app/(store)/product/[slug]/DescriptionSection";
-import { ProductVideo } from "../../../app/(store)/product/[slug]/ProductVideo";
-import { SizeChartButton, SizeChartSection } from "../../../app/(store)/product/[slug]/SizeChart";
-import { AgeGate } from "../../../app/(store)/product/[slug]/AgeGate";
+import { SpinViewer } from "../../../app/[locale]/(store)/product/[slug]/SpinViewer";
+import { DescriptionSection } from "../../../app/[locale]/(store)/product/[slug]/DescriptionSection";
+import { ProductVideo } from "../../../app/[locale]/(store)/product/[slug]/ProductVideo";
+import { SizeChartButton, SizeChartSection } from "../../../app/[locale]/(store)/product/[slug]/SizeChart";
+import { AgeGate } from "../../../app/[locale]/(store)/product/[slug]/AgeGate";
 import HaatPdpGallery from "./pdp-gallery";
 import HaatPdpBuySection from "./pdp-buy-section";
 import HaatPdpTabs from "./pdp-tabs";
@@ -107,6 +106,7 @@ function SectionHeading({ title }: { title: string }) {
 }
 
 export default async function HaatPdpComposition({
+  locale,
   product,
   productType,
   digitalFiles,
@@ -140,7 +140,6 @@ export default async function HaatPdpComposition({
   recentlyViewedEntry,
   jsonLd,
 }: PdpCompositionProps) {
-  const locale = await getStoreDefaultLocale();
   const s = pick(locale, HAAT_STRINGS);
   // Merchant data with bn/en variants renders in the active locale;
   // the other variant stays as the small subtitle (the PDP's design).
@@ -161,7 +160,7 @@ export default async function HaatPdpComposition({
           aria-label={s.breadcrumbAria}
           className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle"
         >
-          <Link href="/" className="py-1 transition hover:text-primary">{s.homeLabel}</Link>
+          <Link href={localePath(locale, "/")} className="py-1 transition hover:text-primary">{s.homeLabel}</Link>
           <span aria-hidden="true" className="text-border">/</span>
           <Link href="/shop" className="py-1 transition hover:text-primary">{s.shopLabel}</Link>
           <span aria-hidden="true" className="text-border">/</span>
@@ -600,7 +599,7 @@ export default async function HaatPdpComposition({
                     <span className="min-w-0 flex-1">
                       {component.productSlug && title ? (
                         <Link
-                          href={`/product/${component.productSlug}`}
+                          href={localePath(locale, `/product/${component.productSlug}`)}
                           className="font-semibold text-text-main transition hover:text-primary"
                         >
                           {title}

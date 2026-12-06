@@ -68,6 +68,7 @@ import type { PodPdpNote } from "@/pod/customisation";
 import type { CourseOutline } from "@/courses/content";
 import type { RecentlyViewedEntry } from "@/storefront-ux/types";
 import type { WeightedVariantAnnotation } from "@/cart/components/CartPageClient";
+import type { Locale } from "@/i18n/locale";
 
 /* ------------------------------------------------------------------ */
 /* Header / Footer — mounted by the client storefront shell           */
@@ -94,6 +95,11 @@ export type ThemeFooterSlot = ComponentType<ThemeFooterProps>;
  * builds it, exactly as the inline JSX did before the move.
  */
 export interface HomeSectionsProps {
+  /** The URL locale of the rendering home page (SEO wave 2): the
+   *  /bn or /en segment the page was rendered under — compositions
+   *  pick their strings (and prefix their internal links) with it,
+   *  never the store default. */
+  locale: Locale;
   /** ACTIVE public products (page's `listActivePublicProducts(8)`). */
   products: PublicProduct[];
   /**
@@ -235,7 +241,7 @@ export interface ShopChromeProps {
 export type ThemeShopChromeSlot = ComponentType<ShopChromeProps>;
 
 /* ------------------------------------------------------------------ */
-/* PdpComposition — mounted by app/(store)/product/[slug]/page.tsx   */
+/* PdpComposition — mounted by app/[locale]/(store)/product/[slug]/page.tsx   */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -247,6 +253,9 @@ export type ThemeShopChromeSlot = ComponentType<ShopChromeProps>;
  * and markup; it derives nothing and fetches nothing.
  */
 export interface PdpCompositionProps {
+  /** The URL locale of the rendering PDP (SEO wave 2) — see
+   *  HomeSectionsProps.locale. */
+  locale: Locale;
   product: PublicProduct;
   productType: ProductTypeValue;
   digitalFiles: DigitalFileEntry[];

@@ -9,6 +9,7 @@ import {
   getCartDrawerSlot,
   getShellSlots,
 } from "@/themes/client-slot-registry";
+import { stripLocalePrefix } from "@/i18n/locale";
 import { ThemeBoundary } from "@/themes/theme-boundary";
 import { useThemeView } from "@/themes/theme-view";
 import { DEFAULT_PACKAGE_ID } from "@/themes/registry";
@@ -175,7 +176,8 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
 
   const hidden = HIDDEN_PREFIXES.some((p) => pathname?.startsWith(p));
   if (hidden) return <>{children}</>;
-  const isProductPage = pathname?.startsWith("/product/") ?? false;
+  // SEO wave 2: a /bn|/en/product/… URL is a product page too.
+  const isProductPage = (pathname ? stripLocalePrefix(pathname) : "").startsWith("/product/");
   // Mobile bottom padding (S4b): the pb-16 exists only to clear
   // Aurora's fixed mobile bottom nav. Packages without a bottom
   // nav (Bazaar) must not inherit the empty space, so the padding

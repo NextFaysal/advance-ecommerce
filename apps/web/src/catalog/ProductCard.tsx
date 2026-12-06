@@ -23,7 +23,7 @@ import { productTypeOf, type PublicProductWithTypeFields } from "./product-type-
 import { AddToCartButton } from "@/cart/components/AddToCartButton";
 import { QuickView } from "./QuickView";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CATALOG_STRINGS } from "./strings";
 
 function StarIcon({ filled }: { filled: boolean }) {
@@ -145,7 +145,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
         <HeartIcon filled={wishlisted} />
       </button>
 
-      <Link href={`/product/${product.slug}`} className="block min-w-0">
+      <Link href={localePath(locale, `/product/${product.slug}`)} className="block min-w-0">
         {/* Image — 4:5. Real product photo when the catalog has one;
             otherwise a designed tinted placeholder (never a broken img). */}
         <div className="relative aspect-[4/5] overflow-hidden bg-surface-2">

@@ -8,16 +8,43 @@
  * route so SERVER components re-render too — they resolve the locale
  * from the `ae-locale` cookie (getRequestLocale), so after the refresh
  * the whole page, not just client islands, is in the chosen language.
+ *
+ * SEO wave 2: on a locale-prefixed page (/bn/... or /en/...) the URL
+ * IS the language, so choosing NAVIGATES to the same path under the
+ * new prefix (path + query preserved) instead of only refreshing —
+ * and still persists the choice via setLocale. Unprefixed pages keep
+ * the original persist + refresh behaviour exactly.
  */
-import { useRouter } from "next/navigation";
-import { LOCALES, LOCALE_SELF_NAMES, type Locale } from "./locale";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  LOCALES,
+  LOCALE_SELF_NAMES,
+  localePath,
+  matchLocalePrefix,
+  stripLocalePrefix,
+  type Locale,
+} from "./locale";
 import { useLocale } from "./LocaleProvider";
 
 export function LanguageSwitcher({ className = "" }: { className?: string }) {
   const { locale, setLocale, t } = useLocale();
   const router = useRouter();
+  const pathname = usePathname();
 
   function choose(next: Locale) {
+    const prefix = pathname ? matchLocalePrefix(pathname) : null;
+    if (prefix !== null && pathname) {
+      if (next === prefix) {
+        // Already on the chosen language's URL — just persist it.
+        setLocale(next);
+        return;
+      }
+      setLocale(next);
+      const base = stripLocalePrefix(pathname);
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      router.push(`${localePath(next, base)}${search}`);
+      return;
+    }
     if (next === locale) return;
     setLocale(next);
     router.refresh();

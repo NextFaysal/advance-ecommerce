@@ -51,7 +51,7 @@ import {
 } from "@/catalog/product-type-contract";
 import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { pick } from "@/i18n/locale";
+import { pick, localePath } from "@/i18n/locale";
 import { openCartDrawer } from "../cart-drawer-events";
 import { HAAT_STRINGS } from "./strings";
 import type { ThemeProductCardProps } from "../slots";
@@ -173,7 +173,7 @@ export function HaatProductCard({ product }: ThemeProductCardProps) {
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
-      <Link href={`/product/${product.slug}`} className="block min-w-0">
+      <Link href={localePath(locale, `/product/${product.slug}`)} className="block min-w-0">
         <div className="relative aspect-square overflow-hidden bg-surface-2">
           {data.imageUrl ? (
             <Image

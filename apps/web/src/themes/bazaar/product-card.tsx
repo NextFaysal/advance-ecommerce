@@ -58,7 +58,7 @@ import {
 } from "@/catalog/product-type-contract";
 import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
 import { openCartDrawer } from "../cart-drawer-events";
@@ -231,7 +231,7 @@ export function BazaarProductCard({ product }: ThemeProductCardProps) {
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
-      <Link href={`/product/${product.slug}`} className="block min-w-0">
+      <Link href={localePath(locale, `/product/${product.slug}`)} className="block min-w-0">
         <div className="relative aspect-square overflow-hidden bg-surface-2">
           {data.imageUrl ? (
             <Image
@@ -304,7 +304,7 @@ export function BazaarProductCardHorizontal({
   return (
     <article className="group relative flex h-full min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
       <Link
-        href={`/product/${product.slug}`}
+        href={localePath(locale, `/product/${product.slug}`)}
         className="relative block w-[40%] shrink-0 self-stretch overflow-hidden bg-surface-2"
         aria-label={product.title[locale] || product.title.bn}
       >
@@ -337,7 +337,7 @@ export function BazaarProductCardHorizontal({
             <SavingBadge pct={data.discountPct} digits={digits} />
           ) : null}
         </div>
-        <Link href={`/product/${product.slug}`} className="mt-1.5 block min-w-0">
+        <Link href={localePath(locale, `/product/${product.slug}`)} className="mt-1.5 block min-w-0">
           {product.brandName ? (
             <p className="truncate text-xs font-semibold tracking-wide text-text-subtle">
               {product.brandName}

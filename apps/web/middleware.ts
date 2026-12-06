@@ -6,6 +6,14 @@ import {
   renderMaintenanceHtml,
   type MaintenanceConfig,
 } from "./src/privacy/maintenance-core";
+import {
+  LOCALE_COOKIE,
+  isLocale,
+  localePath,
+  matchLocalePrefix,
+  stripLocalePrefix,
+  type Locale,
+} from "./src/i18n/locale";
 
 // Admin protection (edge, cookie-presence only):
 // - /dashboard -> /admin redirect
@@ -43,6 +51,10 @@ const MAINTENANCE_FAILURE_CACHE_TTL_MS = 30_000;
 const MAINTENANCE_PROBE_TIMEOUT_MS = 400;
 let maintenanceCache: { at: number; config: MaintenanceConfig } | null = null;
 let maintenanceProbeFailedAt: number | null = null;
+/** Store default locale, captured from the same site-status probe
+ *  (SEO wave 2 — the locale rewrite below needs it). Null until a
+ *  probe succeeds; consumers fall back to env / "bn". */
+let probedDefaultLocale: { at: number; locale: Locale } | null = null;
 
 async function fetchMaintenanceConfig(origin: string): Promise<MaintenanceConfig | null> {
   const now = Date.now();
@@ -65,12 +77,18 @@ async function fetchMaintenanceConfig(origin: string): Promise<MaintenanceConfig
       return null;
     }
     const body = (await res.json()) as {
-      data?: { maintenance?: { enabled?: unknown; messageBn?: unknown; messageEn?: unknown } };
+      data?: {
+        maintenance?: { enabled?: unknown; messageBn?: unknown; messageEn?: unknown };
+        defaultLocale?: unknown;
+      };
     };
     const m = body.data?.maintenance;
     if (!m) {
       maintenanceProbeFailedAt = now;
       return null;
+    }
+    if (isLocale(body.data?.defaultLocale)) {
+      probedDefaultLocale = { at: now, locale: body.data.defaultLocale };
     }
     // Rebuild the stored-doc shape and reuse the one parser, so the
     // middleware can never drift from the server-side semantics.
@@ -89,6 +107,68 @@ async function fetchMaintenanceConfig(origin: string): Promise<MaintenanceConfig
     return null;
   }
 }
+
+/** Store default locale for the unprefixed-URL rewrite: the probed
+ *  value when fresh, else DEFAULT_LOCALE env, else "bn" (the same
+ *  fallback chain getStoreDefaultLocale documents, minus the DB —
+ *  the probe IS the DB read, via site-status). */
+async function fetchDefaultLocale(origin: string): Promise<Locale> {
+  if (
+    probedDefaultLocale !== null &&
+    Date.now() - probedDefaultLocale.at < MAINTENANCE_CACHE_TTL_MS
+  ) {
+    return probedDefaultLocale.locale;
+  }
+  // Populate the probe cache (shared with the maintenance gate);
+  // failures fail open to the env/built-in fallback.
+  await fetchMaintenanceConfig(origin);
+  if (probedDefaultLocale !== null) return probedDefaultLocale.locale;
+  const envLocale = process.env.DEFAULT_LOCALE;
+  return isLocale(envLocale) ? envLocale : "bn";
+}
+
+/* ------------------------------------------------------------------ */
+/* Locale-prefixed storefront (SEO wave 2, 2026-12-06)                 */
+/*                                                                     */
+/* The indexable "v1" surfaces — home, PDP, category landings, blog, */
+/* CMS pages, FAQ, stores — also live under /bn/... and /en/... so   */
+/* each language version is crawlable with its own canonical +       */
+/* hreflang cluster. The rules, applied AFTER the admin branches     */
+/* and the maintenance-gate decision (which is always made on the    */
+/* ORIGINAL pathname):                                               */
+/*  (a) prefixed v1 surface → pass through; pin the ae-locale        */
+/*      cookie to the prefix so client surfaces agree with the URL.  */
+/*  (b) prefixed NON-v1 surface (e.g. /en/cart) → 308 to the         */
+/*      unprefixed path (those surfaces stay single-URL) + cookie.   */
+/*  (c) unprefixed v1 surface → internal rewrite to                  */
+/*      /<store-default><path>, so unprefixed URLs keep serving      */
+/*      exactly what they serve today (doc-30 rule: unprefixed       */
+/*      surfaces SSR in the store default).                          */
+/* /admin, /api and dotted files never reach here (matcher + the     */
+/* branches above).                                                  */
+/* ------------------------------------------------------------------ */
+
+function isV1Surface(path: string): boolean {
+  return (
+    path === "/" ||
+    path === "/blog" ||
+    path === "/faq" ||
+    path === "/stores" ||
+    path.startsWith("/product/") ||
+    path.startsWith("/category/") ||
+    path.startsWith("/blog/") ||
+    path.startsWith("/pages/")
+  );
+}
+
+/** Cookie attributes mirroring setStoredLocale (src/i18n/locale.ts):
+ *  1-year, path=/, samesite=lax, JS-readable (no httpOnly — the
+ *  client language bootstrap reads it). */
+const LOCALE_COOKIE_ATTRS = {
+  path: "/",
+  maxAge: 60 * 60 * 24 * 365,
+  sameSite: "lax",
+} as const;
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -142,16 +222,52 @@ export async function middleware(req: NextRequest) {
   // a bare auth screen for /admin/login instead of the full shell).
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-pathname", pathname);
-  const res = NextResponse.next({ request: { headers: requestHeaders } });
-  if (setPreviewCookie) {
-    res.cookies.set(MAINTENANCE_PREVIEW_COOKIE, "1", {
-      httpOnly: true,
-      path: "/",
-      sameSite: "lax",
-      maxAge: 2 * 60 * 60,
-    });
+
+  const finish = (res: NextResponse): NextResponse => {
+    if (setPreviewCookie) {
+      res.cookies.set(MAINTENANCE_PREVIEW_COOKIE, "1", {
+        httpOnly: true,
+        path: "/",
+        sameSite: "lax",
+        maxAge: 2 * 60 * 60,
+      });
+    }
+    return res;
+  };
+
+  // Locale handling — LAST, after every decision above was made on
+  // the original pathname.
+  const prefix = matchLocalePrefix(pathname);
+  if (prefix !== null) {
+    const unprefixed = stripLocalePrefix(pathname);
+    if (isV1Surface(unprefixed)) {
+      // (a) Prefixed v1 surface: render as-is; pin the visitor's
+      // locale cookie to the URL's language.
+      const res = NextResponse.next({ request: { headers: requestHeaders } });
+      res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
+      return finish(res);
+    }
+    // (b) Prefixed non-v1 surface: the surface stays single-URL —
+    // permanently redirect to the unprefixed path (query preserved),
+    // still pinning the cookie so the visitor keeps the language.
+    const target = req.nextUrl.clone();
+    target.pathname = unprefixed;
+    const res = NextResponse.redirect(target, 308);
+    res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
+    return finish(res);
   }
-  return res;
+  if (isV1Surface(pathname)) {
+    // (c) Unprefixed v1 surface: rewrite internally to the store
+    // default's segment — the response is the default locale's page,
+    // byte-identical to what this URL served before the prefixes
+    // existed.
+    const defaultLocale = await fetchDefaultLocale(req.nextUrl.origin);
+    const target = req.nextUrl.clone();
+    target.pathname = localePath(defaultLocale, pathname);
+    return finish(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+  }
+
+  return finish(NextResponse.next({ request: { headers: requestHeaders } }));
 }
 
 export const config = {

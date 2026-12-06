@@ -62,7 +62,7 @@ import { DEFAULT_HEADER_MENU } from "@/cms/site-content-types";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
 import { openCartDrawer } from "../cart-drawer-events";
@@ -99,7 +99,10 @@ export default function BazaarHeader({
   // bar owns the bottom edge — the floating support column hides
   // there instead of competing with it.
   const pathname = usePathname();
-  const onBuySurface = pathname !== null && (pathname.startsWith("/product/") || pathname === "/checkout");
+  // SEO wave 2: compare against the UNPREFIXED path so a /en/product/…
+  // URL is recognised as the buy surface exactly like /product/….
+  const barePathname = pathname ? stripLocalePrefix(pathname) : null;
+  const onBuySurface = barePathname !== null && (barePathname.startsWith("/product/") || barePathname === "/checkout");
 
   // Guest-cart + wishlist counts — SiteHeader's exact data path.
   useEffect(() => {
@@ -170,7 +173,7 @@ export default function BazaarHeader({
               panelClassName="border-r-4 border-primary"
             />
             <Link
-              href="/"
+              href={localePath(locale, "/")}
               className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none"
               aria-label={brandName}
             >

@@ -18,7 +18,7 @@ import Link from "next/link";
 import { Stars } from "@/reviews/components/Stars";
 import type { HomepageReview } from "@/reviews/store";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CIRCUIT_STRINGS } from "./strings";
 import { CIRCUIT_COLORS } from "./tokens";
 
@@ -68,7 +68,7 @@ export default function CircuitHomeTestimonials({
             <p className="mt-3 text-xs text-text-subtle">
               {s.productLabel}{" "}
               <Link
-                href={`/product/${r.productSlug}`}
+                href={localePath(locale, `/product/${r.productSlug}`)}
                 className="font-semibold text-primary hover:underline"
               >
                 {r.productTitleBn}

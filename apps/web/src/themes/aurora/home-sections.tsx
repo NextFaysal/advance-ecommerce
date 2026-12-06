@@ -28,8 +28,7 @@ import { RecentOrdersSection } from "@/marketing/components/RecentOrdersSection"
 import { VisitorIdBootstrap } from "@/marketing/components/VisitorIdBootstrap";
 import { Stars } from "@/reviews/components/Stars";
 import type { HomeSectionsProps } from "../slots";
-import { interpolate, pick, type Locale } from "@/i18n/locale";
-import { getStoreDefaultLocale } from "@/i18n/server";
+import { interpolate, pick, type Locale, localePath } from "@/i18n/locale";
 import { COMMON_STRINGS } from "@/i18n/dictionaries";
 import { AURORA_STRINGS, type AuroraStrings } from "./strings";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
@@ -219,6 +218,7 @@ export default function AuroraHomeSections(props: HomeSectionsProps) {
 }
 
 async function AuroraHomeSectionsInner({
+  locale,
   products,
   categories,
   heroSlides,
@@ -227,8 +227,7 @@ async function AuroraHomeSectionsInner({
   experimentActive,
   heroStats,
 }: HomeSectionsProps) {
-  // ISR: store default only; LocaleProvider applies the visitor override after mount.
-  const locale = await getStoreDefaultLocale();
+  // SEO wave 2: the locale arrives via props (the page's [locale] segment).
   const t = pick(locale, COMMON_STRINGS);
   const s = pick(locale, AURORA_STRINGS);
   const trustItems = buildTrustItems(s);
@@ -399,7 +398,7 @@ async function AuroraHomeSectionsInner({
                   <span className="font-bold text-text-main">{r.authorName}</span>
                   <span className="text-text-subtle">
                     {" "}— {s.reviewProductLabel}{" "}
-                    <Link href={`/product/${r.productSlug}`} className="font-medium text-primary hover:underline">
+                    <Link href={localePath(locale, `/product/${r.productSlug}`)} className="font-medium text-primary hover:underline">
                       {r.productTitleBn}
                     </Link>
                   </span>

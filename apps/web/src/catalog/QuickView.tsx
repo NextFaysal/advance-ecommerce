@@ -14,7 +14,7 @@ import { useDigitText } from "@/components/ui/numerals";
 import { AddToCartButton } from "@/cart/components/AddToCartButton";
 import type { PublicProduct, PublicVariant } from "./types";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CATALOG_STRINGS } from "./strings";
 
 function StarIcon({ filled }: { filled: boolean }) {
@@ -225,7 +225,7 @@ export function QuickView({
             />
           ) : null}
           <Link
-            href={`/product/${product.slug}`}
+            href={localePath(locale, `/product/${product.slug}`)}
             onClick={onClose}
             className="inline-flex min-h-[44px] items-center rounded-xl border border-border px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2"
           >

@@ -16,7 +16,7 @@ import Link from "next/link";
 import { Stars } from "@/reviews/components/Stars";
 import type { HomepageReview } from "@/reviews/store";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { pick } from "@/i18n/locale";
+import { pick, localePath } from "@/i18n/locale";
 import { BOIGHOR_STRINGS } from "./strings";
 
 export default function BoighorHomeTestimonials({
@@ -61,7 +61,7 @@ export default function BoighorHomeTestimonials({
             <p className="mt-3 text-xs text-text-subtle">
               {s.productLabel}{" "}
               <Link
-                href={`/product/${r.productSlug}`}
+                href={localePath(locale, `/product/${r.productSlug}`)}
                 className="font-semibold text-primary hover:underline"
               >
                 {r.productTitleBn}

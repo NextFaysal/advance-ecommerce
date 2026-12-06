@@ -48,7 +48,6 @@ import ShobjiHomeCategories from "./home-categories";
 import ShobjiHomeTopSelling from "./home-top-selling";
 import ShobjiHomeBrands from "./home-brands";
 import ShobjiHomeTestimonials from "./home-testimonials";
-import { getStoreDefaultLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SHOBJI_STRINGS, type ShobjiStrings } from "./strings";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
@@ -82,6 +81,7 @@ function RailHeading({ title, href, s }: { title: string; href: string; s: Shobj
 }
 
 export default async function ShobjiHomeSections({
+  locale,
   products,
   categories,
   heroSlides,
@@ -89,8 +89,7 @@ export default async function ShobjiHomeSections({
   mechanicsOn,
   heroStats,
 }: HomeSectionsProps) {
-  // ISR: store default only; LocaleProvider applies the visitor override after mount.
-  const locale = await getStoreDefaultLocale();
+  // SEO wave 2: the locale arrives via props (the page's [locale] segment).
   const s = pick(locale, SHOBJI_STRINGS);
   const USP_ITEMS = uspItems(s);
   // Per-category rails from the REAL categorySlug on each fetched

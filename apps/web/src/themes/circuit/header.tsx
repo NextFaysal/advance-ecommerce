@@ -55,7 +55,7 @@ import { openCartDrawer } from "../cart-drawer-events";
 import { CIRCUIT_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CIRCUIT_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import type { ThemeHeaderProps } from "../slots";
@@ -121,7 +121,7 @@ export default function CircuitHeader({
               footer={<LanguageSwitcher />}
             />
             <Link
-              href="/"
+              href={localePath(locale, "/")}
               className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0"
               aria-label={brandName}
             >

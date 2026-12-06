@@ -5,7 +5,8 @@
  * this dictionary: English selected → every string English, Bangla
  * selected → every string Bangla. Client components read it via
  * `useLocale()` + `pick(locale, SHOBJI_STRINGS)`; server components
- * (home-sections, pdp-composition) via `getRequestLocale()` + pick.
+ * (home-sections, pdp-composition) via the props locale (the page's
+ * [locale] segment, SEO wave 2) + pick.
  *
  * Merchant / DB content (product titles, category names, CMS copy,
  * footer-menu labels) is NOT in here — that content is the store's

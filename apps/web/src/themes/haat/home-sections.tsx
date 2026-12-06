@@ -38,7 +38,6 @@ import Link from "next/link";
 import { VisitorIdBootstrap } from "@/marketing/components/VisitorIdBootstrap";
 import { ThemedProductCard } from "../themed-product-card";
 import type { HomeSectionsProps } from "../slots";
-import { getStoreDefaultLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
 import HaatHomeHero from "./home-hero";
@@ -61,14 +60,14 @@ function RailHeading({ title, href, s }: { title: string; href: string; s: HaatS
 }
 
 export default async function HaatHomeSections({
+  locale,
   products,
   categories,
   heroSlides,
   mechanicsOn,
   heroStats,
 }: HomeSectionsProps) {
-  // ISR: store default only; LocaleProvider applies the visitor override after mount.
-  const locale = await getStoreDefaultLocale();
+  // SEO wave 2: the locale arrives via props (the page's [locale] segment).
   const s = pick(locale, HAAT_STRINGS);
   // Per-category rails from the REAL categorySlug on each fetched
   // product; categories keep the catalog's own order, capped at 3.
@@ -97,7 +96,7 @@ export default async function HaatHomeSections({
       <HaatHomeFlashRail products={products} />
 
       {/* ---------- Category tiles ---------- */}
-      <HaatHomeCategories categories={categories} />
+      <HaatHomeCategories categories={categories} locale={locale} />
 
       {/* ---------- Category rails (real membership only) ---------- */}
       {rails.map(({ category, items }) => (

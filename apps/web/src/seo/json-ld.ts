@@ -15,6 +15,7 @@
  * PDP always used (fromPoisha → 2dp string).
  */
 import { fromPoisha } from "@advance-ecommerce/validators";
+import { intlLocale, type Locale } from "@/i18n/locale";
 
 /** Serialize a JSON-LD payload for inline <script> injection. */
 export function serializeJsonLd(data: unknown): string {
@@ -102,6 +103,11 @@ export interface ProductJsonLdInput {
   /** Distinct purchasable variant count for AggregateOffer.offerCount. */
   offerCount: number;
   inStock: boolean;
+  /** URL locale of the rendering page (SEO wave 2): emitted as
+   *  inLanguage so the document describes the language version it
+   *  was built for. The caller builds `url` as the prefixed
+   *  canonical. Omit for the pre-prefix behaviour. */
+  locale?: Locale;
 }
 
 export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, unknown> {
@@ -135,6 +141,7 @@ export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, un
     "@type": "Product",
     name: input.name,
     description: input.description,
+    ...(input.locale ? { inLanguage: intlLocale(input.locale) } : {}),
     ...(input.url ? { url: input.url } : {}),
     ...(input.imageUrls.length > 0 ? { image: input.imageUrls } : {}),
     ...(input.sku ? { sku: input.sku } : {}),
@@ -188,10 +195,14 @@ export function buildBlogPostingJsonLd(input: {
   authorName: string;
   image?: string | null;
   url?: string;
+  /** URL locale of the rendering page (SEO wave 2) → inLanguage;
+   *  the caller builds `url` as the prefixed canonical. */
+  locale?: Locale;
 }): Record<string, unknown> {
   return {
     "@type": "BlogPosting",
     headline: input.headline,
+    ...(input.locale ? { inLanguage: intlLocale(input.locale) } : {}),
     ...(input.description ? { description: input.description } : {}),
     datePublished: input.datePublished,
     author: { "@type": "Organization", name: input.authorName },

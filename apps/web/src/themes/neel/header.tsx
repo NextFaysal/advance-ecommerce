@@ -51,7 +51,7 @@ import { CART_UPDATED_EVENT } from "@/cart/components/AddToCartButton";
 import { Icon } from "@/components/ui/icon";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { openCartDrawer } from "../cart-drawer-events";
@@ -150,7 +150,7 @@ export default function NeelHeader({
             triggerClassName="shrink-0 text-white hover:bg-white/10"
             footer={<LanguageSwitcher />}
           />
-          <Link href="/" className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0" aria-label={brandName}>
+          <Link href={localePath(locale, "/")} className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0" aria-label={brandName}>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30">
               {brandName.charAt(0)}
             </span>

@@ -62,7 +62,7 @@ import { loadGuestCart, saveGuestCart } from "@/cart/persistence";
 import { cartItemCount, cartSubtotalPoisha, type Cart } from "@/cart/types";
 import { minVariantPricePoisha, type PublicProduct } from "@/catalog/types";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
 import type { ThemeCartDrawerProps } from "../slots";
 
@@ -282,7 +282,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                     name={
                       slug ? (
                         <Link
-                          href={`/product/${slug}`}
+                          href={localePath(locale, `/product/${slug}`)}
                           onClick={onClose}
                           className="transition hover:text-primary"
                         >
@@ -343,7 +343,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                       className="w-[128px] shrink-0 rounded-lg border border-border bg-card p-2 shadow-card"
                     >
                       <Link
-                        href={`/product/${p.slug}`}
+                        href={localePath(locale, `/product/${p.slug}`)}
                         onClick={onClose}
                         className="relative block aspect-square overflow-hidden rounded-md bg-muted focus-ring"
                       >
@@ -361,7 +361,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                         )}
                       </Link>
                       <Link
-                        href={`/product/${p.slug}`}
+                        href={localePath(locale, `/product/${p.slug}`)}
                         onClick={onClose}
                         className="mt-2 line-clamp-1 block break-words text-xs font-semibold text-text-main transition hover:text-primary [overflow-wrap:anywhere] focus-ring"
                       >

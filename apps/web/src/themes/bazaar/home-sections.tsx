@@ -49,7 +49,6 @@ import BazaarHomeCombos from "./home-combos";
 import BazaarHomePromoBanner from "./home-promo-banner";
 import BazaarHomeBrands from "./home-brands";
 import BazaarHomeTestimonials from "./home-testimonials";
-import { getStoreDefaultLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
 
@@ -75,6 +74,7 @@ function RailHeading({ title, href, viewAllLabel }: { title: string; href: strin
 }
 
 export default async function BazaarHomeSections({
+  locale,
   products,
   bundleProducts,
   categories,
@@ -83,8 +83,7 @@ export default async function BazaarHomeSections({
   mechanicsOn,
   heroStats,
 }: HomeSectionsProps) {
-  // ISR: store default only; LocaleProvider applies the visitor override after mount.
-  const locale = await getStoreDefaultLocale();
+  // SEO wave 2: the locale arrives via props (the page's [locale] segment).
   const s = pick(locale, BAZAAR_STRINGS);
   const TRUST_ITEMS = [
     { icon: "banknote", title: s.trustCodTitle, text: s.trustCodText },

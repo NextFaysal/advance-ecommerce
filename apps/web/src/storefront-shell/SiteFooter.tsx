@@ -18,7 +18,7 @@
 import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-types";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { SHELL_STRINGS } from "./strings";
 
@@ -64,7 +64,7 @@ export default function SiteFooter({
         <div className={customLayout ? "grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-3 lg:gap-10" : "grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr] lg:gap-10"}>
           {/* Brand intro */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <a href="/" className="flex items-center gap-2" aria-label={brandName}>
+            <a href={localePath(locale, "/")} className="flex items-center gap-2" aria-label={brandName}>
               {logoUrl ? (
                 // Perf wave (2026-12-06): through StoreImage (thumb
                 // preset) for the optimizer, same treatment as the

@@ -10,11 +10,17 @@
  */
 import { NextResponse } from "next/server";
 import { getMaintenanceConfig } from "@/privacy/maintenance";
+import { getStoreDefaultLocale } from "@/i18n/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const config = await getMaintenanceConfig();
+  // SEO wave 2: the middleware also needs the store default locale
+  // (to rewrite unprefixed indexable URLs to /<default>/...). Same
+  // probe, same cache headers — the field is additive and the
+  // maintenance consumers ignore it.
+  const defaultLocale = await getStoreDefaultLocale();
   return NextResponse.json(
     {
       data: {
@@ -23,6 +29,7 @@ export async function GET() {
           messageBn: config.messageBn,
           messageEn: config.messageEn,
         },
+        defaultLocale,
       },
       meta: { source: "settings:site.maintenance" },
     },

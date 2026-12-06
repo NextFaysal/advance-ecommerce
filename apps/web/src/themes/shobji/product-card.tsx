@@ -47,7 +47,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { pick } from "@/i18n/locale";
+import { pick, localePath } from "@/i18n/locale";
 import { SHOBJI_STRINGS } from "./strings";
 import { useDigitText } from "@/components/ui/numerals";
 import { Icon } from "@/components/ui/icon";
@@ -223,7 +223,7 @@ export function ShobjiProductCard({ product }: ThemeProductCardProps) {
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
-      <Link href={`/product/${product.slug}`} className="block min-w-0">
+      <Link href={localePath(locale, `/product/${product.slug}`)} className="block min-w-0">
         <div className="relative aspect-square overflow-hidden bg-surface-2">
           {data.imageUrl ? (
             <Image
@@ -296,7 +296,7 @@ export function ShobjiProductCardHorizontal({
   return (
     <article className="group relative flex h-full min-w-0 overflow-hidden rounded-lg border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
       <Link
-        href={`/product/${product.slug}`}
+        href={localePath(locale, `/product/${product.slug}`)}
         className="relative block w-[40%] shrink-0 self-stretch overflow-hidden bg-surface-2"
         aria-label={product.title[locale] || product.title.bn}
       >
@@ -329,7 +329,7 @@ export function ShobjiProductCardHorizontal({
             <DiscountChip pct={data.discountPct} digits={digits} />
           ) : null}
         </div>
-        <Link href={`/product/${product.slug}`} className="mt-1.5 block min-w-0">
+        <Link href={localePath(locale, `/product/${product.slug}`)} className="mt-1.5 block min-w-0">
           {product.brandName ? (
             <p className="truncate text-xs font-semibold tracking-wide text-text-subtle">
               {product.brandName}

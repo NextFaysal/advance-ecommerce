@@ -32,7 +32,7 @@ import {
   type FooterMenuLink,
 } from "@/cms/site-content-types";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { pick } from "@/i18n/locale";
+import { pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS, type NeelStrings } from "./strings";
 import { NEEL_COLORS } from "./tokens";
 import type { ThemeFooterProps } from "../slots";
@@ -108,7 +108,7 @@ export default function NeelFooter({
           {/* Brand column — our own intro copy; contact channels live
               on /contact (per-client settings), linked below. */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <a href="/" className="flex items-center gap-2" aria-label={brandName}>
+            <a href={localePath(locale, "/")} className="flex items-center gap-2" aria-label={brandName}>
               <span className="flex h-10 w-10 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30">
                 {brandName.charAt(0)}
               </span>

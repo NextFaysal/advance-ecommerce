@@ -4,8 +4,8 @@
  * EVERY hardcoded UI string in this package lives here, in both
  * locales, with identical key sets (TypeScript enforces parity:
  * `en` is typed as the mapped type of `bn`). Client components
- * read it via useLocale() + pick(); server compositions via
- * getRequestLocale() + pick().
+ * read it via useLocale() + pick(); server compositions via the
+ * props locale (the page's [locale] segment, SEO wave 2) + pick().
  *
  * Merchant / DB content (product titles, category names, CMS
  * menu labels, hero-slide copy) is NOT here — that is merchant

@@ -13,8 +13,8 @@
  *
  * Usage: client components `pick(locale, HAAT_STRINGS)` via
  * useLocale() from "@/i18n/LocaleProvider"; server components
- * `pick(await getRequestLocale(), HAAT_STRINGS)` via
- * "@/i18n/server". Templates use `interpolate()` from
+ * `pick(props.locale, HAAT_STRINGS)` with the URL locale threaded
+ * from the page (SEO wave 2). Templates use `interpolate()` from
  * "@/i18n/locale" with `{name}` placeholders.
  *
  * Merchant/DB content (product & category names, CMS menu labels,

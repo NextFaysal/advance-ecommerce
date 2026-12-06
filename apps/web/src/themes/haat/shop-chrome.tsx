@@ -37,7 +37,7 @@ import { useDigitText } from "@/components/ui/numerals";
 import type { ShopChromeAttrPair, ShopChromeProps } from "../slots";
 import { MobileFilterDrawer } from "../../../app/(store)/shop/MobileFilterDrawer";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
 
 /* Same preset ranges + sort options the platform's shop offers —
@@ -300,7 +300,7 @@ export default function HaatShopChrome({
 
   const breadcrumb = (
     <nav aria-label={s.breadcrumbAria} className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-      <Link href="/" className="py-1 transition hover:text-primary">{s.homeLabel}</Link>
+      <Link href={localePath(locale, "/")} className="py-1 transition hover:text-primary">{s.homeLabel}</Link>
       <span aria-hidden="true" className="text-border">/</span>
       <Link href="/shop" className="py-1 transition hover:text-primary">{s.shopLabel}</Link>
       {breadcrumbCategoryLabel ? (

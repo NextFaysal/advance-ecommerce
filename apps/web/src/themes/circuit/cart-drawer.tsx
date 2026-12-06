@@ -43,7 +43,7 @@ import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { Icon } from "@/components/ui/icon";
 import { useDigitText } from "@/components/ui/numerals";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CIRCUIT_STRINGS } from "./strings";
 import {
   addQty,
@@ -278,7 +278,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
                     name={
                       slug ? (
                         <Link
-                          href={`/product/${slug}`}
+                          href={localePath(locale, `/product/${slug}`)}
                           onClick={onClose}
                           className="transition hover:text-primary"
                         >
@@ -339,7 +339,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
                       className="w-[128px] shrink-0 rounded-xl border border-border bg-card p-2 shadow-card"
                     >
                       <Link
-                        href={`/product/${p.slug}`}
+                        href={localePath(locale, `/product/${p.slug}`)}
                         onClick={onClose}
                         className="relative block aspect-square overflow-hidden rounded-lg bg-muted focus-ring"
                       >
@@ -357,7 +357,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
                         )}
                       </Link>
                       <Link
-                        href={`/product/${p.slug}`}
+                        href={localePath(locale, `/product/${p.slug}`)}
                         onClick={onClose}
                         className="mt-2 line-clamp-1 block break-words text-xs font-semibold text-text-main transition hover:text-primary [overflow-wrap:anywhere] focus-ring"
                       >

@@ -49,7 +49,7 @@ import { Icon } from "@/components/ui/icon";
 import { useThemeView } from "../theme-view";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { SHOBJI_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { RAIL_FADE_CLASS } from "@/storefront-ux/responsive";
@@ -127,7 +127,7 @@ export default function ShobjiHeader({
         />
 
         <Link
-          href="/"
+          href={localePath(locale, "/")}
           className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 lg:flex-none"
           aria-label={brandName}
         >

@@ -52,7 +52,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { SHELL_STRINGS, TRENDING_TERMS } from "./strings";
 
 export interface SiteHeaderProps {
@@ -271,7 +271,7 @@ function SearchPanelContent({
             return (
               <li key={p.id}>
                 <Link
-                  href={`/product/${p.slug}`}
+                  href={localePath(locale, `/product/${p.slug}`)}
                   onClick={onNavigate}
                   className="flex min-h-[44px] items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-surface-2"
                 >
@@ -413,11 +413,14 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
   }, [query]);
 
   const effectiveCartCount = cartCount ?? localCartCount;
+  // SEO wave 2: nav state compares against the UNPREFIXED path so
+  // /bn and /en URLs highlight exactly like their unprefixed forms.
+  const barePathname = pathname ? stripLocalePrefix(pathname) : null;
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : (pathname?.startsWith(href) ?? false);
+    href === "/" ? barePathname === "/" : (barePathname?.startsWith(href) ?? false);
   // On product pages the PDP's own sticky buy bar owns the bottom edge —
   // the mobile bottom nav steps aside there.
-  const showBottomNav = !(pathname?.startsWith("/product/") ?? false);
+  const showBottomNav = !(barePathname?.startsWith("/product/") ?? false);
 
   const bottomNavItems = [
     { href: "/", label: t.home, icon: <HomeIcon />, badge: 0 },
@@ -437,7 +440,7 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
             <a href="/track" className="font-semibold hover:underline">
               {t.trackOrder}
             </a>
-            <a href="/faq" className="font-semibold hover:underline">
+            <a href={localePath(locale, "/faq")} className="font-semibold hover:underline">
               {s.help}
             </a>
           </span>
@@ -459,7 +462,7 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
         />
         <div className="relative mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:gap-4 sm:px-6">
           {/* Brand */}
-          <a href="/" className="flex shrink-0 items-center gap-2" aria-label={brandName}>
+          <a href={localePath(locale, "/")} className="flex shrink-0 items-center gap-2" aria-label={brandName}>
             {logoUrl ? (
               // Perf wave (2026-12-06): through StoreImage (thumb
               // preset) so the logo gets the optimizer (WebP/AVIF +

@@ -14,8 +14,7 @@
  */
 import Link from "next/link";
 import { DigitText } from "@/components/ui/numerals";
-import { getStoreDefaultLocale } from "@/i18n/server";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { HAAT_STRINGS } from "./strings";
 import type { Category } from "@/catalog/types";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
@@ -32,13 +31,15 @@ const TILE_TINTS: ReadonlyArray<string> = [
   "bg-[#E2F4F1] text-[#0F6B5C]",
 ];
 
-export default async function HaatHomeCategories({
+export default function HaatHomeCategories({
   categories,
+  locale,
 }: {
   categories: Category[];
+  /** URL locale, threaded from the home composition's props
+   *  (SEO wave 2 — the page's [locale] segment). */
+  locale: Locale;
 }) {
-  // ISR: store default only; LocaleProvider applies the visitor override after mount.
-  const locale = await getStoreDefaultLocale();
   const s = pick(locale, HAAT_STRINGS);
   if (categories.length === 0) return null;
 

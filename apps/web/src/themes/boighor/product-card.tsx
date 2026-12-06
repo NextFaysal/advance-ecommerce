@@ -44,7 +44,7 @@
  */
 import { useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { BOIGHOR_STRINGS } from "./strings";
 import Link from "next/link";
 import Image from "next/image";
@@ -214,7 +214,7 @@ export function BoighorProductCard({ product }: ThemeProductCardProps) {
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
-      <Link href={`/product/${product.slug}`} className="block min-w-0">
+      <Link href={localePath(locale, `/product/${product.slug}`)} className="block min-w-0">
         {/* Portrait 3:4 image — the catalogue signature */}
         <div className="relative aspect-[3/4] overflow-hidden bg-surface-2">
           {data.imageUrl ? (
@@ -300,7 +300,7 @@ export function BoighorProductCard({ product }: ThemeProductCardProps) {
       <div className="mt-auto px-3 pb-3 pt-2.5">
         <BoighorAddButton product={product} data={data} />
         <Link
-          href={`/product/${product.slug}`}
+          href={localePath(locale, `/product/${product.slug}`)}
           className="mt-1.5 flex min-h-[44px] items-center justify-center text-[13px] font-semibold text-primary transition hover:underline lg:min-h-[32px]"
         >
           {s.viewDetails}

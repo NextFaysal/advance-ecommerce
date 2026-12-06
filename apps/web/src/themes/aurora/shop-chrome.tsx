@@ -24,7 +24,7 @@ import type {
   ShopChromeProps,
 } from "../slots";
 import { MobileFilterDrawer } from "../../../app/(store)/shop/MobileFilterDrawer";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { AURORA_STRINGS, type AuroraStrings } from "./strings";
 
@@ -287,7 +287,7 @@ export default function AuroraShopChrome({
     <>
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumbAria} className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-        <Link href="/" className="hover:text-brand-700">{t.home}</Link>
+        <Link href={localePath(locale, "/")} className="hover:text-brand-700">{t.home}</Link>
         <span aria-hidden="true">/</span>
         <Link href="/shop" className="hover:text-brand-700">{s.shopBreadcrumb}</Link>
         {breadcrumbCategoryLabel ? (

@@ -32,7 +32,7 @@ import {
   type FooterMenuGroup,
   type FooterMenuLink,
 } from "@/cms/site-content-types";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { HAAT_COLORS } from "./tokens";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
@@ -145,7 +145,7 @@ export default function HaatFooter({
           {/* Brand column — our own intro copy; contact channels live
               on /contact (per-client settings), linked below. */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <a href="/" className="flex items-center gap-2" aria-label={brandName}>
+            <a href={localePath(locale, "/")} className="flex items-center gap-2" aria-label={brandName}>
               <span className="flex h-10 w-10 items-center justify-center rounded bg-primary text-lg font-extrabold text-white shadow-sm">
                 {brandName.charAt(0)}
               </span>

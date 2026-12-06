@@ -58,6 +58,44 @@ export const LOCALE_SELF_NAMES: Record<Locale, string> = {
   en: "English",
 };
 
+/* ------------------------------------------------------------------ */
+/* Locale-prefixed URLs (SEO wave 2, 2026-12-06)                       */
+/*                                                                     */
+/* The indexable storefront surfaces also live under /bn/... and     */
+/* /en/... (app/[locale] segment + middleware). These helpers are    */
+/* the single source of truth for building and recognising those     */
+/* URLs — pure and client-safe, like the rest of this module.        */
+/* ------------------------------------------------------------------ */
+
+/** Matches a leading `/bn` or `/en` path segment (segment-boundary
+ *  aware: "/english" does NOT match). */
+export const LOCALE_PREFIX = /^\/(bn|en)(?=\/|$)/;
+
+/** The locale a pathname is prefixed with, or null when unprefixed. */
+export function matchLocalePrefix(pathname: string): Locale | null {
+  const match = pathname.match(LOCALE_PREFIX);
+  return match ? (match[1] as Locale) : null;
+}
+
+/**
+ * Prefix an app-relative path with a locale: "/" → "/bn",
+ * "/product/x" → "/en/product/x". A query string in `path` rides
+ * along untouched (it is part of the suffix after the segment).
+ */
+export function localePath(locale: Locale, path: string): string {
+  if (path === "" || path === "/") return `/${locale}`;
+  return `/${locale}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/** Remove a leading /bn|/en segment; unprefixed paths pass through
+ *  unchanged. "/en" → "/", "/en/product/x" → "/product/x". */
+export function stripLocalePrefix(pathname: string): string {
+  const match = pathname.match(LOCALE_PREFIX);
+  if (!match) return pathname;
+  const rest = pathname.slice(match[0].length);
+  return rest === "" ? "/" : rest;
+}
+
 function readCookieLocale(): Locale | null {
   if (typeof document === "undefined") return null;
   try {

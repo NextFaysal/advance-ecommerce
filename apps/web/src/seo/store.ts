@@ -45,8 +45,13 @@ async function read(key: string): Promise<string> {
   }
 }
 
-export async function getStoreSeoDefaults(): Promise<StoreSeoDefaults> {
-  const locale = await getStoreDefaultLocale();
+export async function getStoreSeoDefaults(localeOverride?: Locale): Promise<StoreSeoDefaults> {
+  // SEO wave 2: locale-prefixed pages pass their URL locale so the
+  // resolved defaults (locale field, default description) describe
+  // the version being rendered, not the store default. No argument
+  // keeps the original store-default behaviour for unprefixed
+  // surfaces (root layout, feeds, admin).
+  const locale = localeOverride ?? (await getStoreDefaultLocale());
   const [storeName, descBn, descEn, ogImage, logoUrl, phone, email, gsc] = await Promise.all([
     read("general.store_name"),
     read(SEO_SETTING_KEYS.defaultDescriptionBn),

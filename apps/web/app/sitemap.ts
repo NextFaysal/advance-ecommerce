@@ -12,20 +12,36 @@
  * exist; and the map gained category landings (/category/<slug>),
  * published landing pages (/lp/<slug>, schedule window honoured),
  * KB articles (/kb/<slug>) and published CMS pages (/pages/<slug>).
+ *
+ * SEO wave 2 (2026-12-06): the indexable "v1" surfaces (home, blog,
+ * FAQ, stores, products, categories, CMS pages, blog posts) are
+ * listed as their /bn + /en URLs — each entry carrying the full
+ * hreflang cluster (bn, en, x-default = the unprefixed URL, which
+ * the middleware rewrites to the store default's version). The
+ * unprefixed standalone entries for those surfaces are gone (the
+ * cluster's x-default covers them); non-v1 routes (/shop, /lp, /kb,
+ * policy pages…) keep their single unprefixed entries, unchanged.
  */
 import type { MetadataRoute } from "next";
 import { prisma } from "@advance-ecommerce/db";
 import { listAllPublishedPostRefs } from "@/cms/blog";
 import { landingStore } from "@/landing/store";
 import { listPublishedKbArticlesSafe } from "@/support/docs";
+import { localePath, type Locale } from "@/i18n/locale";
 
 export const dynamic = "force-dynamic";
 
-const STATIC_ROUTES: { path: string; priority: number }[] = [
+/** Indexable surfaces that live under the [locale] segment. */
+const V1_STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
-  { path: "/shop", priority: 0.9 },
   { path: "/blog", priority: 0.8 },
   { path: "/faq", priority: 0.5 },
+  { path: "/stores", priority: 0.5 },
+];
+
+/** Single-URL surfaces (no locale prefix) — listed exactly as before. */
+const STATIC_ROUTES: { path: string; priority: number }[] = [
+  { path: "/shop", priority: 0.9 },
   { path: "/contact", priority: 0.5 },
   { path: "/about", priority: 0.4 },
   { path: "/shipping-policy", priority: 0.3 },
@@ -34,12 +50,39 @@ const STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "/terms", priority: 0.2 },
 ];
 
+const LOCALES: readonly Locale[] = ["bn", "en"];
+
+/** The /bn + /en sitemap entries for one v1 path, each declaring the
+ *  full hreflang cluster (x-default = the unprefixed URL). */
+function localizedEntries(
+  baseUrl: string,
+  path: string,
+  extra: { priority: number; lastModified?: Date },
+): MetadataRoute.Sitemap {
+  const languages: Record<string, string> = {
+    bn: `${baseUrl}${localePath("bn", path)}`,
+    en: `${baseUrl}${localePath("en", path)}`,
+    "x-default": `${baseUrl}${path}`,
+  };
+  return LOCALES.map((locale) => ({
+    url: `${baseUrl}${localePath(locale, path)}`,
+    ...(extra.lastModified ? { lastModified: extra.lastModified } : {}),
+    priority: extra.priority,
+    alternates: { languages },
+  }));
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const entries: MetadataRoute.Sitemap = STATIC_ROUTES.map(({ path, priority }) => ({
-    url: `${baseUrl}${path}`,
-    priority,
-  }));
+  const entries: MetadataRoute.Sitemap = [
+    ...V1_STATIC_ROUTES.flatMap(({ path, priority }) =>
+      localizedEntries(baseUrl, path, { priority }),
+    ),
+    ...STATIC_ROUTES.map(({ path, priority }) => ({
+      url: `${baseUrl}${path}`,
+      priority,
+    })),
+  ];
 
   try {
     const now = new Date();
@@ -55,11 +98,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       orderBy: { updatedAt: "desc" },
     });
     for (const product of products) {
-      entries.push({
-        url: `${baseUrl}/product/${product.slug}`,
-        lastModified: product.updatedAt,
-        priority: 0.7,
-      });
+      entries.push(
+        ...localizedEntries(baseUrl, `/product/${product.slug}`, {
+          lastModified: product.updatedAt,
+          priority: 0.7,
+        }),
+      );
     }
   } catch {
     // DB not ready — static routes only, same honest-degrade pattern
@@ -73,11 +117,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       orderBy: { sortOrder: "asc" },
     });
     for (const category of categories) {
-      entries.push({
-        url: `${baseUrl}/category/${category.slug}`,
-        lastModified: category.updatedAt,
-        priority: 0.8,
-      });
+      entries.push(
+        ...localizedEntries(baseUrl, `/category/${category.slug}`, {
+          lastModified: category.updatedAt,
+          priority: 0.8,
+        }),
+      );
     }
   } catch {
     // DB not ready — categories simply omit, like products above.
@@ -90,11 +135,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       orderBy: { updatedAt: "desc" },
     });
     for (const page of pages) {
-      entries.push({
-        url: `${baseUrl}/pages/${page.slug}`,
-        lastModified: page.updatedAt,
-        priority: 0.5,
-      });
+      entries.push(
+        ...localizedEntries(baseUrl, `/pages/${page.slug}`, {
+          lastModified: page.updatedAt,
+          priority: 0.5,
+        }),
+      );
     }
   } catch {
     // DB not ready — CMS pages omit.
@@ -102,11 +148,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const posts = await listAllPublishedPostRefs();
   for (const post of posts) {
-    entries.push({
-      url: `${baseUrl}/blog/${post.slug}`,
-      lastModified: new Date(post.updatedAt),
-      priority: 0.6,
-    });
+    entries.push(
+      ...localizedEntries(baseUrl, `/blog/${post.slug}`, {
+        lastModified: new Date(post.updatedAt),
+        priority: 0.6,
+      }),
+    );
   }
 
   try {

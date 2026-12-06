@@ -2,7 +2,7 @@
  * Aurora PdpComposition slot — doc 25 §1.4 / wave S3b.
  *
  * The product page's arrangement, MOVED VERBATIM from
- * app/(store)/product/[slug]/page.tsx: same markup, same section
+ * app/[locale]/(store)/product/[slug]/page.tsx: same markup, same section
  * order (breadcrumb → gallery/buy-box grid → recent orders →
  * description → course outline → specs → size chart → FAQ → bundle
  * → reviews → Q&A → related rail → recently viewed → sticky buy
@@ -50,15 +50,14 @@ import { QuestionsSection } from "@/qa/components/QuestionsSection";
 import { ThemedProductCard } from "../themed-product-card";
 import type { PdpCompositionProps } from "../slots";
 import { COMMON_STRINGS } from "@/i18n/dictionaries";
-import { getStoreDefaultLocale } from "@/i18n/server";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, localePath } from "@/i18n/locale";
 import { AURORA_STRINGS } from "./strings";
-import { Gallery } from "../../../app/(store)/product/[slug]/Gallery";
-import { SpinViewer } from "../../../app/(store)/product/[slug]/SpinViewer";
-import { DescriptionSection } from "../../../app/(store)/product/[slug]/DescriptionSection";
-import { ProductVideo } from "../../../app/(store)/product/[slug]/ProductVideo";
-import { SizeChartButton, SizeChartSection } from "../../../app/(store)/product/[slug]/SizeChart";
-import { AgeGate } from "../../../app/(store)/product/[slug]/AgeGate";
+import { Gallery } from "../../../app/[locale]/(store)/product/[slug]/Gallery";
+import { SpinViewer } from "../../../app/[locale]/(store)/product/[slug]/SpinViewer";
+import { DescriptionSection } from "../../../app/[locale]/(store)/product/[slug]/DescriptionSection";
+import { ProductVideo } from "../../../app/[locale]/(store)/product/[slug]/ProductVideo";
+import { SizeChartButton, SizeChartSection } from "../../../app/[locale]/(store)/product/[slug]/SizeChart";
+import { AgeGate } from "../../../app/[locale]/(store)/product/[slug]/AgeGate";
 
 const trustIconProps = {
   width: 20,
@@ -127,6 +126,7 @@ const TRUST_ICONS = [
 ] as const;
 
 export default async function AuroraPdpComposition({
+  locale,
   product,
   productType,
   digitalFiles,
@@ -160,7 +160,6 @@ export default async function AuroraPdpComposition({
   recentlyViewedEntry,
   jsonLd,
 }: PdpCompositionProps) {
-  const locale = await getStoreDefaultLocale();
   const t = pick(locale, COMMON_STRINGS);
   const s = pick(locale, AURORA_STRINGS);
   // Merchant data with bn/en variants renders in the active locale;
@@ -175,7 +174,7 @@ export default async function AuroraPdpComposition({
 
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumbAria} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-        <Link href="/" className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">{t.home}</Link>
+        <Link href={localePath(locale, "/")} className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">{t.home}</Link>
         <span aria-hidden="true" className="text-border">/</span>
         <Link href="/shop" className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">{s.shopBreadcrumb}</Link>
         <span aria-hidden="true" className="text-border">/</span>
@@ -621,7 +620,7 @@ export default async function AuroraPdpComposition({
                 >
                   <span className="min-w-0">
                     {c.productSlug && title ? (
-                      <Link href={`/product/${c.productSlug}`} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                      <Link href={localePath(locale, `/product/${c.productSlug}`)} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
                         {title}
                       </Link>
                     ) : (
