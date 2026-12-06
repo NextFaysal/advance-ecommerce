@@ -177,19 +177,30 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
   const [deliverySlotId, setDeliverySlotId] = useState("");
   const [giftOn, setGiftOn] = useState(false);
   const [giftMessage, setGiftMessage] = useState("");
+  // Perf (2026-12-06): the delivery-slots fetch no longer fires on
+  // mount. It runs ONCE, lazily, when staff first interact with the
+  // builder form (focus / pointer capture on the <form> below) or
+  // when a resumed draft is applied — the slot picker only matters
+  // to someone actually building an order.
+  const slotsRequestedRef = useRef(false);
+  const slotsAliveRef = useRef(true);
   useEffect(() => {
-    let cancelled = false;
+    slotsAliveRef.current = true;
+    return () => {
+      slotsAliveRef.current = false;
+    };
+  }, []);
+  const ensureSlots = useCallback(() => {
+    if (slotsRequestedRef.current) return;
+    slotsRequestedRef.current = true;
     fetch("/api/v1/public/delivery-slots")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("slots"))))
       .then((json: { data?: { slots?: { id: string; labelBn: string; labelEn: string }[] } }) => {
-        if (!cancelled && Array.isArray(json.data?.slots)) setSlots(json.data.slots);
+        if (slotsAliveRef.current && Array.isArray(json.data?.slots)) setSlots(json.data.slots);
       })
       .catch(() => {
         // No slot picker for staff either; orders are unaffected.
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
   // Draft orders (doc 17 batch O9-2): when this form was resumed from
   // a saved draft (?draft=<id>), draftId holds that draft — saving
@@ -492,6 +503,9 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           setGiftMessage(p.giftMessage);
         }
         setDraftId(draft.id);
+        // A resumed draft is an interaction with the builder — make
+        // sure the slot options exist for its deliverySlotId.
+        ensureSlots();
         setDraftMsg(pick(localeRef.current, ORDER_STRINGS).mobDraftLoaded);
         document
           .getElementById("manual-order-builder-form")
@@ -788,7 +802,13 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
   /* ---------------- Render ---------------- */
 
   return (
-    <form id="manual-order-builder-form" onSubmit={onSubmit} className="mt-5 space-y-5">
+    <form
+      id="manual-order-builder-form"
+      onSubmit={onSubmit}
+      onFocusCapture={ensureSlots}
+      onPointerDownCapture={ensureSlots}
+      className="mt-5 space-y-5"
+    >
       {/* Draft state banner (OD3): a resumed draft is visibly a draft
           until it converts — the submit/save behaviour is unchanged. */}
       {draftId && (

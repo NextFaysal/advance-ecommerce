@@ -17,6 +17,11 @@
  * `totalPoisha` are computed over the FULL range with aggregate
  * queries, so the totals stay exact even when the row list is capped
  * (the report says so via `rowsTruncated`).
+ *
+ * Perf (2026-12-06): the row query selects only the columns the
+ * summary needs. itemsJson is among them because itemsCount is
+ * derived from it server-side (there is no stored count column) —
+ * but it is NEVER shipped: PosSaleSummary carries the count only.
  */
 import { prisma } from "@advance-ecommerce/db";
 import { dhakaRangeUtc } from "@/lib/dhaka-date";
@@ -73,8 +78,19 @@ export async function getPosSalesReport(fromYmd: string, toYmd: string): Promise
       where,
       orderBy: { createdAt: "desc" },
       take: POS_SALES_ROW_CAP,
-      include: {
-        shift: { include: { register: { select: { name: true } } } },
+      select: {
+        id: true,
+        receiptNo: true,
+        createdAt: true,
+        totalPoisha: true,
+        paymentMethod: true,
+        itemsJson: true,
+        shift: {
+          select: {
+            openedById: true,
+            register: { select: { name: true } },
+          },
+        },
       },
     }),
   ]);

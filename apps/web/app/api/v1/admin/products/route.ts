@@ -29,14 +29,43 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const repo = await getCatalogRepository();
-    const result = await repo.listProducts({
+    const filter = {
       query: url.searchParams.get("q") ?? undefined,
       categorySlug: url.searchParams.get("category") ?? undefined,
+    };
+    // Perf (2026-12-06): ?counts=1 — the products table's status
+    // chips in ONE grouped count over the same q/category filters
+    // (status itself excluded), replacing four pageSize=1 list reads.
+    // Numbers are identical to the per-status list totals.
+    if (url.searchParams.get("counts") === "1") {
+      const counts = await repo.countProductsByStatus(filter);
+      return NextResponse.json({ data: counts });
+    }
+    const canSeeCost = canSeeCostPrices(session.permissions);
+    // Perf (2026-12-06): ?slim=1 — the admin products table's opt-in
+    // slim projection (see listProductsSlim). Every other consumer
+    // keeps the FULL default shape below. Slim rows carry no cost
+    // column at all: the table displays no cost, and masking a field
+    // that was never fetched is a no-op — meta.costMasked keeps its
+    // exact meaning for both shapes.
+    if (url.searchParams.get("slim") === "1") {
+      const result = await repo.listProductsSlim({
+        ...filter,
+        status: url.searchParams.get("status") ?? "ALL",
+        page: Number(url.searchParams.get("page") ?? "1") || 1,
+        pageSize: Number(url.searchParams.get("pageSize") ?? "20") || 20,
+      });
+      return NextResponse.json({
+        data: result.products,
+        meta: { total: result.total, page: result.page, pageSize: result.pageSize, costMasked: !canSeeCost },
+      });
+    }
+    const result = await repo.listProducts({
+      ...filter,
       status: url.searchParams.get("status") ?? "ALL",
       page: Number(url.searchParams.get("page") ?? "1") || 1,
       pageSize: Number(url.searchParams.get("pageSize") ?? "20") || 20,
     });
-    const canSeeCost = canSeeCostPrices(session.permissions);
     const products = result.products.map((p) => maskCatalogProduct(p, session.permissions));
     return NextResponse.json({
       data: products,

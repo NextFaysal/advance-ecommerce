@@ -3,11 +3,12 @@
 // Admin product list — interactive table (client), Wave 13-3.
 //
 // Data: SERVER-paginated through GET /api/v1/admin/products
-// (q / status / category / page / pageSize=25) — the table fetches
-// one page at a time instead of loading the whole catalog and
-// filtering in the browser (the wave-12 approach capped at 100 rows
-// per status). Status-chip counts come from lightweight pageSize=1
-// reads of the same endpoint, honouring the current search/category.
+// (q / status / category / page / pageSize=25, slim=1 projection) —
+// the table fetches one page at a time instead of loading the whole
+// catalog and filtering in the browser (the wave-12 approach capped
+// at 100 rows per status). Status-chip counts come from ONE grouped
+// count read of the same endpoint (?counts=1), honouring the current
+// search/category (perf wave, 2026-12-06).
 // Saved views + column visibility are browser-local prefs (see
 // src/admin/table-prefs.tsx) and keep working unchanged: a view now
 // stores { search, status, category, sort }; sort applies to the
@@ -74,13 +75,13 @@ const STATUS_FILTERS = ["ALL", "ACTIVE", "DRAFT", "ARCHIVED"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 /** Doc 35 wave 2 (guidelines P1): the list state (search / status /
- *  category / page) is restored from the URL on mount and written
- *  back on every change (see the sync effects in the table), so a
- *  refresh or shared link restores the exact view. The restore runs
- *  in a mount effect — the same pattern as the orders list — so the
- *  prerendered HTML and the first client render agree (no hydration
- *  mismatch) and the write effect can tell "URL is the source" apart
- *  from "state changed". */
+ *  category / page) is restored from the URL and written back on
+ *  every change (see the sync effect in the table), so a refresh or
+ *  shared link restores the exact view. Perf wave (2026-12-06): the
+ *  restore now happens in the useState initialisers themselves
+ *  (initialUrlParam below), so a param'd landing fetches ONCE with
+ *  the right params instead of fetching defaults first and then
+ *  refetching after a mount-effect restore. */
 const PRODUCT_STATUSES = ["ACTIVE", "DRAFT", "ARCHIVED"] as const;
 
 type ProductSortKey = "title" | "price" | "stock" | "status";
@@ -107,7 +108,18 @@ interface BulkResultItem {
   message?: string;
 }
 
-function toRow(p: CatalogProduct): ProductRow {
+/** The slim list projection (?slim=1) the table's page reads use —
+ *  exactly the fields toRow consumes. Full-product reads (quick
+ *  edit) still go through the by-id GET below. */
+interface SlimListProduct {
+  id: string;
+  slug: string;
+  title: { bn: string; en: string };
+  status: string;
+  variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+}
+
+function toRow(p: SlimListProduct): ProductRow {
   return {
     id: p.id,
     title: p.title.bn,
@@ -203,6 +215,14 @@ function SortTh({
 const cellInputCls =
   "tnum h-10 w-28 rounded-xl border border-brand-300 bg-card px-2 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15";
 
+/** One URL param for the lazy state initialisers (perf wave,
+ *  2026-12-06). Null on the server render, where the defaults apply
+ *  exactly as before. */
+function initialUrlParam(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get(key);
+}
+
 export function ProductsTable({
   canDelete,
   canEdit,
@@ -220,12 +240,21 @@ export function ProductsTable({
     { key: "stock", label: s.colStock },
     { key: "status", label: s.colStatus },
   ] as const;
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("ALL");
-  const [category, setCategory] = useState("");
+  // Perf wave (2026-12-06): initial list state comes from the URL
+  // synchronously (lazy initialisers), so the FIRST fetch already
+  // carries the landed params — no default fetch + restore refetch.
+  const [search, setSearch] = useState(() => initialUrlParam("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => (initialUrlParam("q") ?? "").trim());
+  const [status, setStatus] = useState<StatusFilter>(() => {
+    const v = initialUrlParam("status");
+    return v && (STATUS_FILTERS as readonly string[]).includes(v) ? (v as StatusFilter) : "ALL";
+  });
+  const [category, setCategory] = useState(() => initialUrlParam("category") ?? "");
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const n = Number(initialUrlParam("page"));
+    return Number.isInteger(n) && n > 1 ? n : 1;
+  });
   const [rows, setRows] = useState<ProductRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -273,7 +302,17 @@ export function ProductsTable({
 
   /* ------------------------------ data ------------------------------ */
 
+  // Perf wave (2026-12-06): every load supersedes the previous one —
+  // the in-flight request is aborted and its (late) response is
+  // dropped by the sequence guard, so a slow earlier page can never
+  // overwrite a newer one.
+  const loadSeq = useRef(0);
+  const loadAbort = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    loadAbort.current?.abort();
+    const ctrl = new AbortController();
+    loadAbort.current = ctrl;
     setLoading(true);
     setLoadError("");
     try {
@@ -281,13 +320,15 @@ export function ProductsTable({
         page: String(page),
         pageSize: String(PAGE_SIZE),
         status,
+        slim: "1",
       });
       if (debouncedSearch) params.set("q", debouncedSearch);
       if (category) params.set("category", category);
-      const res = await fetch(`/api/v1/admin/products?${params.toString()}`);
+      const res = await fetch(`/api/v1/admin/products?${params.toString()}`, { signal: ctrl.signal });
       const body = (await res.json().catch(() => null)) as
-        | { data?: CatalogProduct[]; meta?: { total: number }; error?: { code: string; message: string } }
+        | { data?: SlimListProduct[]; meta?: { total: number }; error?: { code: string; message: string } }
         | null;
+      if (seq !== loadSeq.current) return;
       if (!res.ok || !body?.data || !body.meta) {
         setLoadError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
         setRows([]);
@@ -297,11 +338,12 @@ export function ProductsTable({
       setRows(body.data.map(toRow));
       setTotal(body.meta.total);
     } catch {
+      if (seq !== loadSeq.current) return; // superseded / aborted
       setLoadError(s.netError);
       setRows([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [page, status, debouncedSearch, category]);
 
@@ -315,34 +357,40 @@ export function ProductsTable({
     if (!loading && rows.length === 0 && total > 0 && page > 1) setPage((p) => p - 1);
   }, [loading, rows.length, total, page]);
 
-  // Status-chip counts: one tiny read per status over the same
-  // endpoint, honouring search + category (not the status filter).
+  // Status-chip counts: ONE grouped count read (?counts=1),
+  // honouring search + category (not the status filter) — the
+  // numbers are the same per-status totals the old four pageSize=1
+  // reads produced (perf wave, 2026-12-06).
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const entries = await Promise.all(
-        STATUS_FILTERS.map(async (s) => {
-          try {
-            const params = new URLSearchParams({ page: "1", pageSize: "1", status: s });
-            if (debouncedSearch) params.set("q", debouncedSearch);
-            if (category) params.set("category", category);
-            const res = await fetch(`/api/v1/admin/products?${params.toString()}`);
-            const body = (await res.json().catch(() => null)) as { meta?: { total: number } } | null;
-            return [s, res.ok && body?.meta ? body.meta.total : null] as const;
-          } catch {
-            return [s, null] as const;
-          }
-        }),
-      );
-      if (alive) {
-        const next: Record<StatusFilter, number | null> = {
-          ALL: null,
-          ACTIVE: null,
-          DRAFT: null,
-          ARCHIVED: null,
-        };
-        for (const [s, v] of entries) next[s] = v;
-        setCounts(next);
+      const empty: Record<StatusFilter, number | null> = {
+        ALL: null,
+        ACTIVE: null,
+        DRAFT: null,
+        ARCHIVED: null,
+      };
+      try {
+        const params = new URLSearchParams({ counts: "1" });
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (category) params.set("category", category);
+        const res = await fetch(`/api/v1/admin/products?${params.toString()}`);
+        const body = (await res.json().catch(() => null)) as
+          | { data?: Record<StatusFilter, number> }
+          | null;
+        if (!alive) return;
+        if (res.ok && body?.data) {
+          setCounts({
+            ALL: body.data.ALL ?? null,
+            ACTIVE: body.data.ACTIVE ?? null,
+            DRAFT: body.data.DRAFT ?? null,
+            ARCHIVED: body.data.ARCHIVED ?? null,
+          });
+        } else {
+          setCounts(empty);
+        }
+      } catch {
+        if (alive) setCounts(empty);
       }
     })();
     return () => {
@@ -371,8 +419,14 @@ export function ProductsTable({
   }, []);
 
   // Debounced search -> server q, back to page 1, selection cleared.
+  // The applied-value ref keeps the URL-initialised landing a no-op:
+  // state already starts at the URL's search, so the timer must not
+  // "apply" it again and reset a URL-given page back to 1.
+  const appliedSearchRef = useRef(search);
   useEffect(() => {
     const t = setTimeout(() => {
+      if (search === appliedSearchRef.current) return;
+      appliedSearchRef.current = search;
       setDebouncedSearch(search.trim());
       setPage(1);
       setSelected(new Set());
@@ -380,33 +434,13 @@ export function ProductsTable({
     return () => clearTimeout(t);
   }, [search]);
 
-  // Doc 35 wave 2: restore the list state from the URL once on mount
-  // (?q= / ?status= / ?category= / ?page=). Setting state is all it
-  // takes — the load effect refetches. Values are validated first;
-  // the category slug is trusted as-is (an unknown slug simply
-  // filters to an empty result, same as picking it from the select
-  // before the category list has loaded).
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const q = params.get("q");
-    if (q) setSearch(q);
-    const statusParam = params.get("status");
-    if (statusParam && (STATUS_FILTERS as readonly string[]).includes(statusParam)) {
-      setStatus(statusParam as StatusFilter);
-    }
-    const categoryParam = params.get("category");
-    if (categoryParam) setCategory(categoryParam);
-    const pageParam = Number(params.get("page"));
-    if (Number.isInteger(pageParam) && pageParam > 1) setPage(pageParam);
-  }, []);
-
   /* Doc 35 wave 2: write the list state back to the URL so a refresh
    * or a shared link restores the exact view. history.replaceState
    * directly — no router navigation and no re-render, so the fetch
    * effects cannot loop on it. Params this table does not own are
    * preserved; default values are omitted. The first run is skipped:
-   * on mount the URL is the SOURCE (the restore effect above), not
-   * something to overwrite with not-yet-applied defaults. */
+   * on mount the URL is the SOURCE (the state initialisers above
+   * already read it), not something to overwrite. */
   const urlSyncArmed = useRef(false);
   useEffect(() => {
     if (!urlSyncArmed.current) {

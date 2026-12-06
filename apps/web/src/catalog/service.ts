@@ -27,9 +27,11 @@ import type {
   Category,
   DigitalFileMeta,
   FaqItem,
+  LocalizedText,
   PreorderTerms,
   Product,
   ProductImage,
+  ProductStatus,
   ProductType,
   ProductVariant,
   PublicProduct,
@@ -380,6 +382,22 @@ export function buildInitialStockLedgerEntries(
 // Repository interface (Prisma adapter implements this once tables exist)
 // ---------------------------------------------------------------------------
 
+/**
+ * Slim admin-list row (perf, 2026-12-06): exactly what the admin
+ * products table renders — the minimum variant price is derived from
+ * ACTIVE variants only (minVariantPricePoisha semantics), the stock
+ * cell sums ALL non-deleted variants, and the count is their number,
+ * so the variants carry price/stock/isActive and nothing else.
+ */
+export interface ProductListItem {
+  id: string;
+  slug: string;
+  title: LocalizedText;
+  status: ProductStatus;
+  createdAt: string;
+  variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+}
+
 export interface CatalogRepository {
   /**
    * List non-deleted products. `status` semantics: a specific status
@@ -399,6 +417,32 @@ export interface CatalogRepository {
     page: number;
     pageSize: number;
   }>;
+  /**
+   * Perf (2026-12-06): slim admin-list read — same filters, same
+   * where, same page semantics as listProducts, but the query selects
+   * ONLY the columns the admin products table renders (identity,
+   * titles, status, createdAt + variant price/stock/isActive), so no
+   * description/SEO/Json columns, images, digital files or bundle
+   * components cross the wire. Cost columns are never selected: the
+   * table displays no cost, and the by-id read remains the cost path
+   * (exactly what the table's quick-edit already uses).
+   */
+  listProductsSlim(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }): Promise<{
+    products: ProductListItem[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }>;
+  /**
+   * Perf (2026-12-06): per-status counts for the admin list chips in
+   * ONE grouped query — the same list where WITHOUT the status
+   * condition (q / category / etc. still apply), so each number is
+   * identical to the `total` a listProducts call with that status
+   * would return for the same filters.
+   */
+  countProductsByStatus(
+    filter: ProductFilter & { liveOnly?: boolean },
+  ): Promise<{ ALL: number; ACTIVE: number; DRAFT: number; ARCHIVED: number }>;
   getProductBySlug(slug: string): Promise<Product | null>;
   /**
    * PUBLIC read path: only ACTIVE, non-deleted products are visible.
@@ -455,6 +499,35 @@ export class MockCatalogRepository implements CatalogRepository {
     products = applyProductFilter(products, filter);
     const total = products.length;
     return { products: products.slice((page - 1) * pageSize, page * pageSize), total, page, pageSize };
+  }
+  async listProductsSlim(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
+    // Fixture parity with the Prisma adapter: identical filtering via
+    // the full list path, projected down to the slim row shape.
+    const full = await this.listProducts(filter);
+    return {
+      ...full,
+      products: full.products.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        title: p.title,
+        status: p.status,
+        createdAt: p.createdAt,
+        variants: p.variants.map((v) => ({
+          pricePoisha: v.pricePoisha,
+          stock: v.stock,
+          isActive: v.isActive,
+        })),
+      })),
+    };
+  }
+  async countProductsByStatus(filter: ProductFilter & { liveOnly?: boolean }) {
+    // Same set the list would page over with status "ALL" (the
+    // in-memory predicates never filter by status), counted per
+    // status — identical numbers to per-status list totals.
+    const all = applyProductFilter([...MOCK_PRODUCTS], { ...filter, status: undefined } as ProductFilter);
+    const counts = { ALL: all.length, ACTIVE: 0, DRAFT: 0, ARCHIVED: 0 };
+    for (const p of all) counts[p.status] += 1;
+    return counts;
   }
   async getProductBySlug(slug: string) {
     return MOCK_PRODUCTS.find((p) => p.slug === slug && p.status === "ACTIVE") ?? null;
@@ -518,6 +591,17 @@ export class MockCatalogRepository implements CatalogRepository {
 //     upserted so quantityOnHand tracks the variant.stock cache.
 
 /** Real Prisma row shape for a product with catalog relations included. */
+/** Slim list projection row (perf, 2026-12-06) — see listProductsSlim. */
+export interface PrismaSlimProductRow {
+  id: string;
+  slug: string;
+  titleBn: string;
+  titleEn: string;
+  status: string;
+  createdAt: Date;
+  variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+}
+
 export interface PrismaProductRow {
   id: string;
   slug: string;
@@ -769,6 +853,9 @@ export interface PrismaLikeClient {
     findMany: (args: Record<string, unknown>) => Promise<PrismaProductRow[]>;
     findUnique: (args: Record<string, unknown>) => Promise<PrismaProductRow | null>;
     count: (args: Record<string, unknown>) => Promise<number>;
+    groupBy: (
+      args: Record<string, unknown>,
+    ) => Promise<Array<{ status: string; _count: { _all: number } }>>;
     create: (args: Record<string, unknown>) => Promise<PrismaProductRow>;
     update: (args: Record<string, unknown>) => Promise<PrismaProductRow>;
   };
@@ -834,14 +921,15 @@ export function hasPrismaCatalog(client: unknown): client is PrismaLikeClient {
 export class PrismaCatalogRepository implements CatalogRepository {
   constructor(private readonly client: PrismaLikeClient) {}
 
-  async listProducts(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
-    const page = Math.max(1, filter.page ?? 1);
-    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
-    // Status semantics: a specific status filters; "ALL" means every
-    // status (the admin list); no status keeps the storefront-safe
-    // ACTIVE default so a caller that forgets the filter can never
-    // leak DRAFT/ARCHIVED products.
-    const resolvedStatus = filter.status ?? "ACTIVE";
+  /**
+   * The list `where` shared by listProducts / listProductsSlim /
+   * countProductsByStatus (extracted 2026-12-06 so the three reads
+   * can never drift apart): status semantics + every filter in SQL.
+   */
+  private buildListWhere(
+    filter: ProductFilter & { status?: string; liveOnly?: boolean },
+    resolvedStatus: string,
+  ): Record<string, unknown> {
     const where = {
       deletedAt: null,
       ...(filter.status === "ALL" ? {} : { status: resolvedStatus }),
@@ -893,7 +981,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     if (filter.liveOnly === true && resolvedStatus === "ACTIVE") {
       andConditions.push({ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] });
     }
-    const fullWhere: Record<string, unknown> = {
+    return {
       ...where,
       ...(filter.categorySlug ? { category: { slug: filter.categorySlug } } : {}),
       ...(filter.brandName ? { brand: { name: filter.brandName } } : {}),
@@ -903,6 +991,17 @@ export class PrismaCatalogRepository implements CatalogRepository {
       ...(needsVariantFilter ? { variants: { some: variantSome } } : {}),
       ...(andConditions.length > 0 ? { AND: andConditions } : {}),
     };
+  }
+
+  async listProducts(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
+    const page = Math.max(1, filter.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
+    // Status semantics: a specific status filters; "ALL" means every
+    // status (the admin list); no status keeps the storefront-safe
+    // ACTIVE default so a caller that forgets the filter can never
+    // leak DRAFT/ARCHIVED products.
+    const resolvedStatus = filter.status ?? "ACTIVE";
+    const fullWhere = this.buildListWhere(filter, resolvedStatus);
     const orderBy =
       filter.sort === "rating"
         ? { ratingAverage: "desc" as const }
@@ -925,6 +1024,90 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // over rows the SQL already matched.
     const filtered = applyProductFilter(products, filter);
     return { products: filtered, total, page, pageSize };
+  }
+
+  async listProductsSlim(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
+    const page = Math.max(1, filter.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
+    const resolvedStatus = filter.status ?? "ACTIVE";
+    const fullWhere = this.buildListWhere(filter, resolvedStatus);
+    const orderBy =
+      filter.sort === "rating"
+        ? { ratingAverage: "desc" as const }
+        : { createdAt: "desc" as const };
+    // Same where + paging as listProducts; only the projection is
+    // narrower. Every predicate applyProductFilter would re-check in
+    // memory already has its exact SQL counterpart in buildListWhere
+    // (that is how listProducts works too — its in-memory pass is
+    // documented there as idempotent over SQL-matched rows), so the
+    // slim path only re-applies the two page-local sorts that have no
+    // SQL equivalent (min-variant-price ordering, newest tie-break).
+    const [rows, total] = await Promise.all([
+      this.client.product.findMany({
+        where: fullWhere,
+        select: {
+          id: true,
+          slug: true,
+          titleBn: true,
+          titleEn: true,
+          status: true,
+          createdAt: true,
+          variants: {
+            where: { deletedAt: null },
+            select: { pricePoisha: true, stock: true, isActive: true },
+          },
+        },
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }) as unknown as Promise<PrismaSlimProductRow[]>,
+      this.client.product.count({ where: fullWhere }),
+    ]);
+    const products: ProductListItem[] = rows.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: { bn: r.titleBn, en: r.titleEn },
+      status: r.status as ProductStatus,
+      createdAt: r.createdAt.toISOString(),
+      variants: r.variants.map((v) => ({
+        pricePoisha: v.pricePoisha,
+        stock: v.stock,
+        isActive: v.isActive,
+      })),
+    }));
+    if (filter.sort === "price-asc" || filter.sort === "price-desc") {
+      const minPrice = (p: ProductListItem): number => {
+        const prices = p.variants.filter((v) => v.isActive).map((v) => v.pricePoisha);
+        return prices.length ? Math.min(...prices) : 0;
+      };
+      products.sort((a, b) =>
+        filter.sort === "price-asc" ? minPrice(a) - minPrice(b) : minPrice(b) - minPrice(a),
+      );
+    } else if (filter.sort === "newest") {
+      products.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+    return { products, total, page, pageSize };
+  }
+
+  async countProductsByStatus(filter: ProductFilter & { liveOnly?: boolean }) {
+    // The list where WITHOUT any status condition (status "ALL"
+    // drops it in buildListWhere), grouped by status in ONE query.
+    // A status with no rows is simply absent from the groups -> 0.
+    const fullWhere = this.buildListWhere({ ...filter, status: "ALL" }, "ACTIVE");
+    const groups = await this.client.product.groupBy({
+      by: ["status"],
+      where: fullWhere,
+      _count: { _all: true },
+    });
+    const counts = { ALL: 0, ACTIVE: 0, DRAFT: 0, ARCHIVED: 0 };
+    for (const g of groups) {
+      const n = g._count._all;
+      counts.ALL += n;
+      if (g.status === "ACTIVE" || g.status === "DRAFT" || g.status === "ARCHIVED") {
+        counts[g.status] += n;
+      }
+    }
+    return counts;
   }
 
   async getProductBySlug(slug: string) {

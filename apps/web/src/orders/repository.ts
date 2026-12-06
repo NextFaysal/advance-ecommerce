@@ -176,7 +176,22 @@ const ORDER_INCLUDE = {
  * future list consumer needing more must use the detail endpoint.
  */
 const ORDER_LIST_INCLUDE = {
-  items: true,
+  // Perf (2026-12-06): items carry a select limited to exactly the
+  // fields orderRowToOrder's item mapper keeps (variantId,
+  // productName, sku, unitPricePoisha, quantity) — the item id /
+  // orderId / createdAt columns no longer cross the wire per row.
+  // `history` (newest 4) STAYS: app/admin/orders/order-preview.tsx
+  // renders the timeline head from LIST rows' history, so it is a
+  // real list consumer, not dead weight.
+  items: {
+    select: {
+      variantId: true,
+      productName: true,
+      sku: true,
+      unitPricePoisha: true,
+      quantity: true,
+    },
+  },
   history: { orderBy: { createdAt: "desc" as const }, take: 4 },
   notes: {
     where: { text: { contains: "[pickup:" } },

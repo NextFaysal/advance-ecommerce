@@ -13,7 +13,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
-import { listDraftOrders, saveDraftOrder, type DraftActor } from "@/orders/drafts";
+import { listDraftOrderSummaries, saveDraftOrder, type DraftActor } from "@/orders/drafts";
 
 function err(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -45,7 +45,9 @@ function actorFrom(session: { user: { id: string; permissions: readonly string[]
 export async function GET() {
   const auth = await requireAdmin("orders.view");
   if ("error" in auth) return auth.error;
-  const drafts = await listDraftOrders();
+  // Perf (2026-12-06): slim OPEN-only summaries — the strip never
+  // rendered other statuses or the payload (see drafts.ts).
+  const drafts = await listDraftOrderSummaries();
   return NextResponse.json({
     data: drafts,
     meta: { db: "PRISMA", source: "DATABASE", generatedAt: new Date().toISOString() },

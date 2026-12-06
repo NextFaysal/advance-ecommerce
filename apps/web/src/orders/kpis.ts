@@ -91,60 +91,78 @@ export async function getOrderKpis(fromYmd: string, toYmd: string): Promise<Orde
   const { startUtc, endUtc } = dhakaRangeUtc(fromYmd, toYmd);
   const inRange = { gte: startUtc, lte: endUtc };
 
+  // Perf (2026-12-06): KPI semantics preserved EXACTLY — only the
+  // data transfer shrank. The created cohort is fetched ids-only;
+  // the advance rate is two COUNT queries over the same cohort
+  // predicate (created in range, advanceRequiredPoisha > 0, and of
+  // those the ones with advanceSatisfiedAt set) instead of filtering
+  // full rows in JS; and the event-based distinct-order counts come
+  // from groupBy [to, orderId] — one row per (order, status) pair,
+  // counted in JS — instead of streaming every matching history row.
+  // The delivered-cohort money read and the payment aggregate below
+  // are unchanged.
   const created = await prisma.order.findMany({
     where: { createdAt: inRange, deletedAt: null },
-    select: {
-      id: true,
-      totalPoisha: true,
-      paymentMethod: true,
-      advanceRequiredPoisha: true,
-      advanceSatisfiedAt: true,
-    },
+    select: { id: true },
   });
   const createdIds = created.map((o) => o.id);
 
-  const [confirmedIds, cancelledIds, deliveredIds, shippedIds, returnedOrderIds] =
-    await Promise.all([
-      createdIds.length
-        ? distinctOrderIds(
-            prisma.orderStatusHistory.findMany({
-              where: { orderId: { in: createdIds }, to: { in: CONFIRMED_OR_BEYOND } },
-              select: { orderId: true },
-              distinct: ["orderId"],
-            }),
-          )
-        : Promise.resolve([] as string[]),
-      createdIds.length
-        ? distinctOrderIds(
-            prisma.orderStatusHistory.findMany({
-              where: { orderId: { in: createdIds }, to: "CANCELLED" },
-              select: { orderId: true },
-              distinct: ["orderId"],
-            }),
-          )
-        : Promise.resolve([] as string[]),
-      distinctOrderIds(
-        prisma.orderStatusHistory.findMany({
-          where: { to: "DELIVERED", createdAt: inRange },
-          select: { orderId: true },
-          distinct: ["orderId"],
-        }),
-      ),
-      distinctOrderIds(
-        prisma.orderStatusHistory.findMany({
-          where: { to: "SHIPPED", createdAt: inRange },
-          select: { orderId: true },
-          distinct: ["orderId"],
-        }),
-      ),
-      distinctOrderIds(
-        prisma.return.findMany({
-          where: { status: "COMPLETED", updatedAt: inRange, deletedAt: null },
-          select: { orderId: true },
-          distinct: ["orderId"],
-        }),
-      ),
-    ]);
+  const [
+    advanceRequiredCount,
+    advanceSatisfiedCount,
+    cohortGroups,
+    eventGroups,
+    returnedOrderIds,
+  ] = await Promise.all([
+    prisma.order.count({
+      where: { createdAt: inRange, deletedAt: null, advanceRequiredPoisha: { gt: 0 } },
+    }),
+    prisma.order.count({
+      where: {
+        createdAt: inRange,
+        deletedAt: null,
+        advanceRequiredPoisha: { gt: 0 },
+        advanceSatisfiedAt: { not: null },
+      },
+    }),
+    createdIds.length
+      ? prisma.orderStatusHistory.groupBy({
+          by: ["to", "orderId"],
+          where: {
+            orderId: { in: createdIds },
+            to: { in: [...CONFIRMED_OR_BEYOND, "CANCELLED"] as OrderStatus[] },
+          },
+        })
+      : Promise.resolve([] as Array<{ to: OrderStatus; orderId: string }>),
+    prisma.orderStatusHistory.groupBy({
+      by: ["to", "orderId"],
+      where: { to: { in: ["DELIVERED", "SHIPPED"] as OrderStatus[] }, createdAt: inRange },
+    }),
+    distinctOrderIds(
+      prisma.return.findMany({
+        where: { status: "COMPLETED", updatedAt: inRange, deletedAt: null },
+        select: { orderId: true },
+        distinct: ["orderId"],
+      }),
+    ),
+  ]);
+
+  const confirmedIdSet = new Set<string>();
+  const cancelledIdSet = new Set<string>();
+  for (const g of cohortGroups) {
+    if (g.to === "CANCELLED") cancelledIdSet.add(g.orderId);
+    else confirmedIdSet.add(g.orderId);
+  }
+  const confirmedIds = [...confirmedIdSet];
+  const cancelledIds = [...cancelledIdSet];
+  const deliveredIdSet = new Set<string>();
+  const shippedIdSet = new Set<string>();
+  for (const g of eventGroups) {
+    if (g.to === "DELIVERED") deliveredIdSet.add(g.orderId);
+    else shippedIdSet.add(g.orderId);
+  }
+  const deliveredIds = [...deliveredIdSet];
+  const shippedIds = [...shippedIdSet];
 
   const deliveredOrders = deliveredIds.length
     ? await prisma.order.findMany({
@@ -171,9 +189,6 @@ export async function getOrderKpis(fromYmd: string, toYmd: string): Promise<Orde
     codCollectedPoisha = agg._sum.paidPoisha ?? 0;
   }
 
-  const advanceRequired = created.filter((o) => o.advanceRequiredPoisha > 0);
-  const advanceSatisfied = advanceRequired.filter((o) => o.advanceSatisfiedAt !== null);
-
   return {
     range: { from: fromYmd, to: toYmd },
     ordersCreated: created.length,
@@ -189,7 +204,7 @@ export async function getOrderKpis(fromYmd: string, toYmd: string): Promise<Orde
           : null,
     },
     returnRate: rate(returnedOrderIds.length, deliveredIds.length),
-    advanceCollectionRate: rate(advanceSatisfied.length, advanceRequired.length),
+    advanceCollectionRate: rate(advanceSatisfiedCount, advanceRequiredCount),
     codCollectionRate: {
       ...rate(codCollectedPoisha, codDuePoisha),
       collectedPoisha: codCollectedPoisha,

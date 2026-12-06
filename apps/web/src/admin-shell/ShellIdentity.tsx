@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchStaffSession } from "../admin/staff-identity";
 
 /**
  * ShellIdentity — the signed-in staff member's real name, role and
@@ -8,11 +9,11 @@ import { useEffect, useState } from "react";
  *
  * Replaces the hardcoded gradient "N" / "Admin / session active"
  * dressing the Sidebar and Topbar used to render for every user.
- * Identity comes from the same who-am-I endpoint the table-prefs
- * module already uses (GET /api/v1/admin/auth/session — display-safe
- * fields of the caller's OWN session only), fetched once per page
- * load behind a module-level promise cache, exactly like
- * fetchStaffUserId in src/admin/table-prefs.tsx.
+ * Identity comes from the who-am-I endpoint (GET
+ * /api/v1/admin/auth/session — display-safe fields of the caller's
+ * OWN session only), fetched once per page load through the SHARED
+ * module-level promise in src/admin/staff-identity (the table-prefs
+ * module reads the same fetch — one request per page load total).
  *
  * Honesty rules: nothing name-like renders before the fetch resolves
  * (a muted placeholder dot, no letter), and on failure the chip falls
@@ -28,27 +29,15 @@ interface StaffIdentity {
   role: string | null;
 }
 
-let identityPromise: Promise<StaffIdentity | null> | null = null;
-
 function fetchStaffIdentity(): Promise<StaffIdentity | null> {
-  if (!identityPromise) {
-    identityPromise = fetch("/api/v1/admin/auth/session")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const body = (await res.json().catch(() => null)) as
-          | { data?: { user?: { name?: string; email?: string; role?: string | null } } }
-          | null;
-        const u = body?.data?.user;
-        if (!u || typeof u.email !== "string") return null;
-        return {
-          name: typeof u.name === "string" ? u.name : "",
-          email: u.email,
-          role: typeof u.role === "string" ? u.role : null,
-        };
-      })
-      .catch(() => null);
-  }
-  return identityPromise;
+  return fetchStaffSession().then((u) => {
+    if (!u || typeof u.email !== "string") return null;
+    return {
+      name: typeof u.name === "string" ? u.name : "",
+      email: u.email,
+      role: typeof u.role === "string" ? u.role : null,
+    };
+  });
 }
 
 function useStaffIdentity(): StaffIdentity | null | undefined {

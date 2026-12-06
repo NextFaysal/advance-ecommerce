@@ -504,6 +504,9 @@ model Product {
   bundleComponents BundleComponent[] @relation("ProductBundleComponents")
   @@index([categoryId])
   @@index([status])
+  // Perf (2026-12-06): admin products list — status filter + soft-delete
+  // gate + newest-first paging in one index walk.
+  @@index([status, deletedAt, createdAt])
 }
 
 model ProductVariant {
@@ -1011,6 +1014,9 @@ model Order {
   @@index([paymentStatus])
   @@index([createdAt])
   @@index([deletedAt])
+  // Perf (2026-12-06): admin orders list — status filter + sort/paging.
+  @@index([status, createdAt])
+  @@index([status, updatedAt])
 }
 
 // Kitchen tickets (ADV-23 vertical 1, doc 23 wave 56): the restaurant
@@ -1188,6 +1194,9 @@ model OrderStatusHistory {
   reason      String?
   createdAt   DateTime    @default(now())
   @@index([orderId, createdAt])
+  // Perf (2026-12-06): order KPI event counts group by (to, orderId)
+  // over a createdAt range.
+  @@index([to, createdAt])
 }
 
 model OrderNote {
@@ -2276,6 +2285,8 @@ model PosSale {
   syncedOrderId  String?
   createdAt      DateTime @default(now())
   @@index([shiftId, createdAt])
+  // Perf (2026-12-06): POS sales report scans a createdAt range.
+  @@index([createdAt])
 }
 
 // ---- SMS ingestion (added by integration, Agent 49 remaining wiring) ----

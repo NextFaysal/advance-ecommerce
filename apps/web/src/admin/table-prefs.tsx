@@ -18,6 +18,7 @@
 // device.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchStaffSession } from "./staff-identity";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
@@ -26,21 +27,11 @@ import { ADMIN_STRINGS } from "@/admin/strings";
 /* Identity                                                           */
 /* ------------------------------------------------------------------ */
 
-let identityPromise: Promise<string | null> | null = null;
-
+/* Perf (2026-12-06): the session fetch itself lives in the shared
+ * src/admin/staff-identity module — this module and the admin shell
+ * (ShellIdentity) now share ONE request per page load. */
 function fetchStaffUserId(): Promise<string | null> {
-  if (!identityPromise) {
-    identityPromise = fetch("/api/v1/admin/auth/session")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const body = (await res.json().catch(() => null)) as
-          | { data?: { user?: { id?: string } } }
-          | null;
-        return body?.data?.user?.id ?? null;
-      })
-      .catch(() => null);
-  }
-  return identityPromise;
+  return fetchStaffSession().then((u) => u?.id ?? null);
 }
 
 /** The signed-in staff user's id, or null while loading / on failure. */

@@ -234,6 +234,50 @@ export async function listDraftOrders(): Promise<DraftOrderView[]> {
   return rows.map(toView);
 }
 
+/** Slim row for the drafts strip (perf, 2026-12-06): exactly the
+ *  fields drafts-panel.tsx renders — no payloadJson crosses the
+ *  wire (it is read server-side only to derive itemCount, the same
+ *  payloadItems count toView computes). The query filters to OPEN
+ *  in SQL: the panel only ever showed OPEN drafts, and within OPEN
+ *  the old status-asc/updatedAt-desc ordering reduces to
+ *  updatedAt desc, so the visible list is unchanged. The full
+ *  listDraftOrders above (and the detail paths) keep the payload. */
+export interface DraftOrderSummary {
+  id: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  totalPreviewPoisha: number | null;
+  itemCount: number;
+  status: "OPEN" | "CONVERTED" | "DISCARDED";
+  updatedAt: string;
+}
+
+export async function listDraftOrderSummaries(): Promise<DraftOrderSummary[]> {
+  const rows = await prisma.draftOrder.findMany({
+    where: { status: "OPEN" },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      payloadJson: true,
+      customerName: true,
+      customerPhone: true,
+      totalPreviewPoisha: true,
+      status: true,
+      updatedAt: true,
+    },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    customerName: row.customerName,
+    customerPhone: row.customerPhone,
+    totalPreviewPoisha: row.totalPreviewPoisha,
+    itemCount: payloadItems(asRecord(row.payloadJson) ?? {}).length,
+    status: row.status,
+    updatedAt: row.updatedAt.toISOString(),
+  }));
+}
+
 export async function getDraftOrder(id: string): Promise<DraftOrderView | null> {
   const row = await findDraftRow(id);
   return row ? toView(row) : null;

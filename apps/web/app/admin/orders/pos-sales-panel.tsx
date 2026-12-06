@@ -15,7 +15,7 @@
 import { useEffect, useState } from "react";
 import { formatBdt } from "../../../src/checkout/pricing";
 import { shiftYmd, todayDhakaYmd } from "../../../src/lib/dhaka-date";
-import { pick, intlLocale, type Locale } from "../../../src/i18n/locale";
+import { interpolate, pick, intlLocale, type Locale } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
 
@@ -39,6 +39,13 @@ interface PosSalesReport {
 }
 
 type RangeKey = "today" | "7d" | "30d";
+
+/** Perf (2026-12-06): the endpoint still returns up to 200 rows (and
+ *  the range totals stay computed over the FULL range server-side),
+ *  but the panel only RENDERS the first 20 — a 200-row table was
+ *  most of this panel's paint cost. The note under the table says
+ *  how many of the returned rows are on screen. */
+const POS_PANEL_ROW_CAP = 20;
 
 const RANGE_OPTIONS: Array<{ key: RangeKey; label: Record<Locale, string>; days: number }> = [
   { key: "today", label: { bn: "আজ", en: "Today" }, days: 0 },
@@ -156,7 +163,7 @@ export function PosSalesPanel() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {report.rows.map((r) => (
+                  {report.rows.slice(0, POS_PANEL_ROW_CAP).map((r) => (
                     <tr key={r.id}>
                       <td className="py-2 pr-3 font-mono font-semibold">{r.receiptRef}</td>
                       <td className="py-2 pr-3 text-text-muted">
@@ -174,6 +181,14 @@ export function PosSalesPanel() {
                   ))}
                 </tbody>
               </table>
+              {report.rows.length > POS_PANEL_ROW_CAP ? (
+                <p className="mt-2 text-caption text-text-subtle">
+                  {interpolate(s.posShowingNote, {
+                    shown: POS_PANEL_ROW_CAP.toLocaleString(intlLocale(locale)),
+                    total: report.rows.length.toLocaleString(intlLocale(locale)),
+                  })}
+                </p>
+              ) : null}
             </div>
           )}
         </>

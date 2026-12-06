@@ -30,6 +30,7 @@
 // header, status pills, payment/risk badges, filter chips with real
 // counts, designed empty/loading states. Data flow unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import type { Order, OrderStatus } from "../../../src/orders/types";
 import { MANUAL_ORDER_STEPS } from "../../../src/orders/manual-order";
 import { displayPhone, riskLevel } from "../../../src/orders/customer";
@@ -47,7 +48,12 @@ import {
   itemsSummaryLabel,
   orderAgeLabel,
 } from "./list-helpers";
-import { ManualOrderBuilder } from "./manual-order-builder";
+/* Perf (2026-12-06): the manual builder is a heavy form most list
+ * visits never touch — it loads as its own chunk via next/dynamic
+ * instead of riding the page bundle. */
+const ManualOrderBuilder = dynamic(
+  () => import("./manual-order-builder").then((m) => m.ManualOrderBuilder),
+);
 import { OrderImportCard } from "./order-import-card";
 import { StaleUnpaidPanel } from "./stale-unpaid-panel";
 import { AgingPanel } from "./aging-panel";
@@ -225,6 +231,14 @@ function apiSortParam(sort: OrderSort | null): string {
   return sort.dir === "asc" ? "status_asc" : "status_desc";
 }
 
+/** One URL param for the lazy state initialisers (perf wave,
+ *  2026-12-06). Null on the server render, where the defaults apply
+ *  exactly as before. */
+function initialUrlParam(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get(key);
+}
+
 export default function AdminOrdersPage() {
   const { locale, t } = useLocale();
   const s = pick(locale, ORDER_STRINGS);
@@ -246,17 +260,39 @@ export default function AdminOrdersPage() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadError, setLoadError] = useState("");
   const [fetching, setFetching] = useState(false);
-  const [filter, setFilter] = useState<"ALL" | OrderStatus>("ALL");
+  /* Perf (2026-12-06): initial list state comes from the URL
+   * synchronously (lazy initialisers), so a palette/deep link
+   * landing fetches ONCE with its params — previously the defaults
+   * fetched first and a mount effect then restored the URL state
+   * and fetched again. Validation mirrors the old restore effect
+   * exactly (status allow-list, page > 1, pageSize in 25/50/100,
+   * ?search= kept as the legacy alias of ?q=). */
+  const [filter, setFilter] = useState<"ALL" | OrderStatus>(() => {
+    const v = initialUrlParam("status");
+    return v && (STATUSES as string[]).includes(v) ? (v as "ALL" | OrderStatus) : "ALL";
+  });
   /* ADV-26 (BUILD-LITE): workflow-stage filter + definitions. The
    * defs arrive in the list response meta (present only while
    * module.workflow_stages is ON); "" = no stage filter. */
-  const [stageFilter, setStageFilter] = useState("");
+  const [stageFilter, setStageFilter] = useState(() => initialUrlParam("stage") ?? "");
   const [stageDefs, setStageDefs] = useState<WorkflowStageDef[]>([]);
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [view, setView] = useState<"table" | "kanban">("table");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [search, setSearch] = useState(
+    () => initialUrlParam("q") ?? initialUrlParam("search") ?? "",
+  );
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    () => initialUrlParam("q") ?? initialUrlParam("search") ?? "",
+  );
+  const [view, setView] = useState<"table" | "kanban">(() =>
+    initialUrlParam("view") === "kanban" ? "kanban" : "table",
+  );
+  const [page, setPage] = useState(() => {
+    const n = Number(initialUrlParam("page"));
+    return Number.isInteger(n) && n > 1 ? n : 1;
+  });
+  const [pageSize, setPageSize] = useState(() => {
+    const n = Number(initialUrlParam("pageSize"));
+    return [25, 50, 100].includes(n) ? n : 25;
+  });
   /* Sort state (date / total / status) is kept in the table's own
    * shape for the saved views, and mapped to the API sort param by
    * apiSortParam — sorting happens on the server. null = API default
@@ -329,9 +365,15 @@ export default function AdminOrdersPage() {
     }
   }, []);
 
-  /* Debounce the search box into the value the server sees. */
+  /* Debounce the search box into the value the server sees. The
+   * applied-value ref keeps a URL-initialised landing a no-op (the
+   * state already starts at the URL's search, so the timer must not
+   * re-apply it and reset a URL-given page back to 1). */
+  const appliedSearchRef = useRef(search);
   useEffect(() => {
     const t = setTimeout(() => {
+      if (search === appliedSearchRef.current) return;
+      appliedSearchRef.current = search;
       setDebouncedSearch(search);
       setPage(1);
     }, 350);
@@ -343,36 +385,32 @@ export default function AdminOrdersPage() {
     void load();
   }, [load, filter, debouncedSearch, sort, page, pageSize, stageFilter]);
 
+  /* Perf (2026-12-06): the POS-sales and drafts panels are
+   * secondary to the list itself — they mount only after the first
+   * list load settles (ready or error), on an idle callback where
+   * available, so their requests never compete with the first list
+   * fetch. Both render nothing / a loading line until their own
+   * data lands, so the page looks the same, just sequenced. */
+  const [deferredPanels, setDeferredPanels] = useState(false);
+  useEffect(() => {
+    if (deferredPanels || loadState === "loading") return;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(() => setDeferredPanels(true));
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(() => setDeferredPanels(true), 0);
+    return () => clearTimeout(t);
+  }, [deferredPanels, loadState]);
+
   /* If the result set shrank under the current page (e.g. after bulk
    * actions), step back to the last page that exists. */
   useEffect(() => {
     if (loadState === "ready" && page > totalPages) setPage(totalPages);
   }, [loadState, page, totalPages]);
-
-  useEffect(() => {
-    // Initial state from the URL (command-palette natural-language links
-    // land here with ?status= / ?q= / ?district=). Setting state is all
-    // it takes — the query effect above refetches; the server search
-    // covers order number / name / district / phone. Doc 35 wave 2:
-    // the URL sync below also WRITES these params, so the read now
-    // restores everything the write can produce (view / stage / page /
-    // pageSize included), each value validated before it is trusted.
-    const params = new URLSearchParams(window.location.search);
-    const statusParam = params.get("status");
-    if (statusParam && (STATUSES as string[]).includes(statusParam)) {
-      setFilter(statusParam as OrderStatus);
-    }
-    const q = params.get("q") ?? params.get("search");
-    if (q) setSearch(q);
-    const stageParam = params.get("stage");
-    if (stageParam) setStageFilter(stageParam);
-    const viewParam = params.get("view");
-    if (viewParam === "table" || viewParam === "kanban") setView(viewParam);
-    const pageParam = Number(params.get("page"));
-    if (Number.isInteger(pageParam) && pageParam > 1) setPage(pageParam);
-    const sizeParam = Number(params.get("pageSize"));
-    if ([25, 50, 100].includes(sizeParam)) setPageSize(sizeParam);
-  }, []);
 
   /* Doc 35 wave 2 (guidelines P1): write the list state back to the
    * URL so a refresh or a shared link restores the exact view. Uses
@@ -381,8 +419,8 @@ export default function AdminOrdersPage() {
    * this page does not own (e.g. ?district= from palette links) are
    * preserved untouched; default values are omitted to keep URLs
    * short. The first run is skipped: on mount the URL is the SOURCE
-   * (the read effect above), not something to overwrite with the
-   * not-yet-applied defaults. */
+   * (the state initialisers above already read it), not something
+   * to overwrite. */
   const urlSyncArmed = useRef(false);
   useEffect(() => {
     if (!urlSyncArmed.current) {
@@ -484,8 +522,9 @@ export default function AdminOrdersPage() {
       <KpiPanel />
       {/* POS counter sales, read-only (doc 17 O9-2): reported here for
        *  the orders team; never converted into orders — POS stock
-       *  already moved in the POS flow. */}
-      <PosSalesPanel />
+       *  already moved in the POS flow. Mount deferred until after
+       *  the first list load (perf wave, 2026-12-06). */}
+      {deferredPanels ? <PosSalesPanel /> : null}
 
       {loadState === "loading" && (
         <div role="status" aria-label={s.ordLoadingAria}>
@@ -1018,8 +1057,10 @@ export default function AdminOrdersPage() {
 
       {/* Parked manual-order drafts (doc 17 O9-2): Resume loads one
        *  into the builder below; Convert re-validates its payload
-       *  through the manual create. Renders nothing when empty. */}
-      <DraftsPanel onConverted={load} />
+       *  through the manual create. Renders nothing when empty.
+       *  Mount deferred until after the first list load (perf wave,
+       *  2026-12-06). */}
+      {deferredPanels ? <DraftsPanel onConverted={load} /> : null}
 
       {/* Manual order — posts to the admin create endpoint */}
       <Card className="mt-8">
