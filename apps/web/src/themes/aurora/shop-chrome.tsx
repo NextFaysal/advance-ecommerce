@@ -280,6 +280,15 @@ export default function AuroraShopChrome({
           {s.inStockOnlyLabel}
         </SidebarLink>
       </FilterSection>
+
+      <FilterSection title={s.productTypeTitle}>
+        <SidebarLink href={buildHref(current, { type: undefined })} active={!current.type}>
+          {t.allProducts}
+        </SidebarLink>
+        <SidebarLink href={buildHref(current, { type: "BUNDLE" })} active={current.type === "BUNDLE"}>
+          {s.bundleOnlyLabel}
+        </SidebarLink>
+      </FilterSection>
     </>
   );
 

@@ -169,6 +169,7 @@ export interface ShopChromeFilterState {
   instock?: string;
   q?: string;
   rating?: string;
+  type?: string;
   attr: string[];
 }
 

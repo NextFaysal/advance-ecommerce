@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCatalogRepository, handleServiceError } from "@/catalog/api";
 import { searchPublicProducts } from "@/catalog/search-service";
+import { PRODUCT_TYPES } from "@/catalog/service";
+import type { ProductType } from "@/catalog/types";
 import { catalogCacheHeaders } from "@/lib/http-cache";
 
 // GET /api/v1/public/products — public list + search. With ?q= the
@@ -23,6 +25,17 @@ export async function GET(req: Request) {
     // Meilisearch hydration (see search-service).
     const ratingParam = url.searchParams.get("rating");
     const ratingMin = ratingParam === "4" ? 4 : ratingParam === "3" ? 3 : undefined;
+    // Product-type filter (Bazaar combo wave follow-up): the shop's
+    // ?type= param, validated against the catalogue's type enum —
+    // anything else means no type filter, mirroring the rating
+    // contract above. ProductFilter.type is enforced in SQL on the
+    // Postgres path and re-checked during Meilisearch hydration.
+    const typeParam = url.searchParams.get("type");
+    const type: ProductType | undefined = (PRODUCT_TYPES as readonly string[]).includes(
+      typeParam ?? "",
+    )
+      ? (typeParam as ProductType)
+      : undefined;
     // Wave 14: repeated `attr=key:value` params (split on the FIRST
     // colon — values may themselves contain colons). Malformed pairs
     // (no colon, empty key or value) are ignored, never fatal.
@@ -42,6 +55,7 @@ export async function GET(req: Request) {
       maxPricePoisha: max !== null ? Number(max) : undefined,
       inStockOnly: url.searchParams.get("inStock") === "true",
       ratingMin,
+      type,
       sort:
         sortParam === "price-asc" || sortParam === "price-desc" || sortParam === "rating" || sortParam === "newest"
           ? sortParam

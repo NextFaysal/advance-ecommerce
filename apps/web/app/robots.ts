@@ -1,6 +1,7 @@
 /**
  * /robots.txt — public storefront crawlable; admin + API surfaces
- * are not for crawlers. Points at the ADV-17 sitemap.
+ * are not for crawlers. Points at the ADV-17 sitemap plus the
+ * product image sitemap (app/image-sitemap.xml/route.ts).
  */
 import type { MetadataRoute } from "next";
 
@@ -31,6 +32,6 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: [`${baseUrl}/sitemap.xml`, `${baseUrl}/image-sitemap.xml`],
   };
 }

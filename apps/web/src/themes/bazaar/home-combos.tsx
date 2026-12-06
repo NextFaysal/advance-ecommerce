@@ -14,10 +14,9 @@
  * discount figure is invented here. With the option off, or no
  * live bundles in the catalogue, the section renders nothing.
  *
- * "View All" points at the plain shop: neither ShopBrowser nor the
- * public products API accepts a product-type filter today, so
- * there is no bundle-filtered shop URL to link to (the same
- * unfiltered /shop target the brands row's SEE ALL uses).
+ * "View All" points at the bundle-filtered shop (/shop?type=BUNDLE):
+ * ShopBrowser and the public products API both honour the type
+ * filter, so the rail's full set is one click away.
  */
 import { useRef } from "react";
 import Link from "next/link";
@@ -60,7 +59,7 @@ export default function BazaarHomeCombos({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link
-            href="/shop"
+            href="/shop?type=BUNDLE"
             className="inline-flex min-h-[44px] items-center text-sm font-bold text-primary hover:underline"
           >
             {s.viewAllItems}

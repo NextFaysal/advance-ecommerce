@@ -50,6 +50,21 @@ export const revalidate = 60;
 // intended ISR behaviour explicitly.
 export const dynamic = "force-static";
 
+// Soft-404 fix (2026-12-06): do NOT add a loading.tsx to this
+// segment. Verified empirically on Next 14.2.35 (and reproduced
+// against this app's production build): with a loading boundary in
+// the segment, a notFound() thrown for a missing slug is absorbed
+// into the Suspense-wrapped static render and the branded 404 is
+// cached and served as a normal PAGE entry — HTTP 200 instead of
+// 404 — for EVERY route-config variant (force-static, revalidate-
+// only, even notFound() inside generateMetadata). Without the
+// boundary the error reaches the top-level render handler, the
+// response status is a real 404, and ISR caching behaves exactly
+// as the category page (no loading.tsx there) already demonstrates.
+// The trade-off is deliberate: PDP navigations lose the instant
+// skeleton, but prerendered/cached PDPs serve immediately anyway,
+// and a soft-404 wastes crawl budget on every dead product link.
+
 /** The URL locale of this segment (the [locale] layout already
  *  404s unknown segments; the fallback only guards generateMetadata,
  *  which can run outside the layout's validation). */

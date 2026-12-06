@@ -3,7 +3,7 @@
 // ShopBrowser — Wave 47 (shop speed): the whole /shop UI, moved
 // client-side out of the old per-request server page. State lives in
 // the URL (useSearchParams is the single source of truth — the param
-// contract category/brand/sort/min/max/instock/q/rating/attr is
+// contract category/brand/sort/min/max/instock/q/rating/attr/type is
 // byte-identical to the server page's, and every control is a
 // shareable <Link> or a router.push, so links behave as before, just
 // without a full page load). Data comes from the edge-cached public
@@ -34,7 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PublicProduct } from "@/catalog/types";
+import type { ProductType, PublicProduct } from "@/catalog/types";
 import type { SortOption } from "@/catalog/search";
 import type { PublicBrand } from "@/catalog/public-brands";
 import type { AdminAttributeSet } from "@/catalog/attributes-admin";
@@ -140,6 +140,17 @@ function parseRating(value: string | string[] | undefined): number | undefined {
   return undefined;
 }
 
+/** Product-type filter: only the catalogue's type enum is honoured
+ *  (the Bazaar Combo rail links here with type=BUNDLE); anything
+ *  else means no type filter, mirroring parseRating's contract. */
+const PRODUCT_TYPE_VALUES: readonly ProductType[] = ["SIMPLE", "DIGITAL", "BUNDLE", "PREORDER"];
+function parseProductType(value: string | string[] | undefined): ProductType | undefined {
+  const v = first(value);
+  return v !== undefined && (PRODUCT_TYPE_VALUES as readonly string[]).includes(v)
+    ? (v as ProductType)
+    : undefined;
+}
+
 interface AttrPair {
   key: string;
   value: string;
@@ -177,6 +188,7 @@ interface ShopState {
   instock?: string;
   q?: string;
   rating?: string;
+  type?: string;
   /** Raw "key:value" entries, one per selected attribute value. */
   attr: string[];
 }
@@ -318,6 +330,7 @@ export function ShopBrowser() {
     () => parseAttrs(searchParams?.getAll("attr") ?? []),
     [searchParams],
   );
+  const productType = parseProductType(searchParams?.get("type") ?? undefined);
   const current: ShopState = {
     category: first(searchParams?.get("category") ?? undefined),
     brand: first(searchParams?.get("brand") ?? undefined),
@@ -327,6 +340,9 @@ export function ShopBrowser() {
     instock: first(searchParams?.get("instock") ?? undefined),
     q: first(searchParams?.get("q") ?? undefined),
     rating: first(searchParams?.get("rating") ?? undefined),
+    // Only the validated enum value enters URL state, so an invalid
+    // ?type= is dropped from every href this page builds.
+    type: productType,
     attr: attrPairs.map(pairToParam),
   };
   const { category, brand, q } = current;
@@ -403,6 +419,7 @@ export function ShopBrowser() {
     if (maxPoisha !== undefined) qs.set("maxPricePoisha", String(maxPoisha));
     if (inStockOnly) qs.set("inStock", "true");
     if (ratingMin !== undefined) qs.set("rating", String(ratingMin));
+    if (productType) qs.set("type", productType);
     if (withAttrs && attributeFilters) {
       for (const pair of attrPairs) qs.append("attr", pairToParam(pair));
     }
@@ -479,7 +496,7 @@ export function ShopBrowser() {
   const activeCategory = categories.find((c) => c.slug === category);
   const hasPriceFilter = minPoisha !== undefined || maxPoisha !== undefined;
   const hasAnyFilter = Boolean(
-    category || brand || hasPriceFilter || inStockOnly || ratingMin !== undefined || attrPairs.length > 0,
+    category || brand || hasPriceFilter || inStockOnly || ratingMin !== undefined || productType !== undefined || attrPairs.length > 0,
   );
   const priceChipLabel = hasPriceFilter
     ? `${minPoisha !== undefined ? TakaShort(minPoisha) : s.priceZeroLabel} – ${maxPoisha !== undefined ? TakaShort(maxPoisha) : s.priceMaxLabel}`
@@ -535,6 +552,12 @@ export function ShopBrowser() {
     activeChips.push({ key: "instock", label: s.inStockOnlyChip, href: buildHref(current, { instock: undefined }) });
   if (ratingMin !== undefined)
     activeChips.push({ key: "rating", label: interpolate(s.ratingChip, { rating: ratingMin }), href: buildHref(current, { rating: undefined }) });
+  if (productType)
+    activeChips.push({
+      key: "type",
+      label: productType === "BUNDLE" ? s.bundleOnlyChip : interpolate(s.typeChip, { type: productType }),
+      href: buildHref(current, { type: undefined }),
+    });
   for (const pair of attrPairs) {
     activeChips.push({
       key: `attr-${pairToParam(pair)}`,
