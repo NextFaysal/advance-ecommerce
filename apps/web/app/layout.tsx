@@ -7,28 +7,55 @@ import ThemeShell from "@/storefront-shell/ThemeShell";
 import ThemeStyleSync from "@/components/ui/theme-style-sync";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { getStoreDefaultLocale } from "@/i18n/server";
+import { getStoreSeoDefaults, fallbackDescription } from "@/seo/store";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 
-export const metadata: Metadata = {
-  title: "Advance Ecommerce — Storefront",
-  description: "Bangladesh-first ecommerce platform (local first)",
-  manifest: "/manifest.webmanifest",
-  icons: [
-    { rel: "icon", type: "image/svg+xml", url: "/favicon.svg" },
-    // iOS home-screen icon (Safari ignores the web manifest's icons).
-    { rel: "apple-touch-icon", type: "image/png", url: "/icons/icon-192.png" },
-  ],
-  // iOS "Add to Home Screen" behaviour: launch standalone (no Safari
-  // chrome) with the store name — the Apple-side half of the customer
-  // PWA (see apps/customer-app/README.md). Android/desktop use the web
-  // manifest above; theme colour is in the viewport export below.
-  appleWebApp: {
-    capable: true,
-    title: "AdvEcommerce",
-    statusBarStyle: "default",
-  },
-};
+// SEO wave (2026-12-06): the root metadata is generated from the
+// STORE's own settings (Admin → Settings → SEO + general.store_name),
+// never the platform's name: title template "<page> | <store>",
+// the merchant's default description (seo.default_description_* in
+// the store default locale, store-name fallback), default OG image
+// (seo.default_og_image, else the store logo) and the Google Search
+// Console verification token when one is saved. metadataBase comes
+// from NEXT_PUBLIC_APP_URL so every page's relative canonical/OG
+// URLs resolve absolutely; when the env is unset it stays undefined
+// and Next keeps its relative behaviour, exactly as before.
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getStoreSeoDefaults();
+  const storeName = seo.storeName || "Store";
+  const description = seo.defaultDescription || fallbackDescription(seo.storeName, seo.locale);
+  const ogImage = seo.defaultOgImage || seo.logoUrl;
+  return {
+    ...(seo.baseUrl ? { metadataBase: new URL(seo.baseUrl) } : {}),
+    title: { default: storeName, template: `%s | ${storeName}` },
+    description,
+    manifest: "/manifest.webmanifest",
+    icons: [
+      { rel: "icon", type: "image/svg+xml", url: "/favicon.svg" },
+      // iOS home-screen icon (Safari ignores the web manifest's icons).
+      { rel: "apple-touch-icon", type: "image/png", url: "/icons/icon-192.png" },
+    ],
+    openGraph: {
+      siteName: storeName,
+      title: storeName,
+      description,
+      type: "website",
+      locale: seo.locale === "en" ? "en_US" : "bn_BD",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
+    ...(seo.gscVerification ? { verification: { google: seo.gscVerification } } : {}),
+    // iOS "Add to Home Screen" behaviour: launch standalone (no Safari
+    // chrome) with the store name — the Apple-side half of the customer
+    // PWA (see apps/customer-app/README.md). Android/desktop use the web
+    // manifest above; theme colour is in the viewport export below.
+    appleWebApp: {
+      capable: true,
+      title: storeName,
+      statusBarStyle: "default",
+    },
+  };
+}
 
 // Browser chrome colour for the PWA / mobile browser UI. Matches the
 // web manifest theme_color (#4F46E5) in light mode; brand-900 in dark.

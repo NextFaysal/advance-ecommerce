@@ -13,6 +13,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getPublishedPostBySlug, getRelatedPosts } from "@/cms/blog";
 import { cmsStore } from "@/reports/cms";
+import { getStoreSeoDefaults } from "@/seo/store";
+import { buildBlogPostingJsonLd, serializeJsonLd, siteBaseUrl } from "@/seo/json-ld";
 import { BlogBody } from "./BlogBody";
 
 // Wave 52 (ISR conversion): a post page reads only the CMS row for
@@ -57,8 +59,13 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = post.seoTitle ?? post.titleBn;
   const description = post.seoDescription ?? post.excerpt;
   return {
-    title: `${title} — Advance Ecommerce ব্লগ`,
+    // SEO wave (2026-12-06): the root layout's title template adds
+    // the store name — no platform name is baked in here any more.
+    // Canonical: the merchant-set seo.canonical wins; otherwise the
+    // post self-canonicals.
+    title: `${title} — ব্লগ`,
     description,
+    alternates: { canonical: post.canonicalUrl ?? `/blog/${params.slug}` },
     openGraph: {
       title,
       description,
@@ -94,8 +101,27 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
 
   const related = await getRelatedPosts(post);
 
+  // SEO wave (2026-12-06): BlogPosting structured data — author is
+  // the STORE (posts carry no byline), datePublished is the post's
+  // display date. CmsPost has no cover image, so none is emitted.
+  const seo = await getStoreSeoDefaults();
+  const blogPostingJsonLd = {
+    "@context": "https://schema.org",
+    ...buildBlogPostingJsonLd({
+      headline: post.seoTitle ?? post.titleBn,
+      description: post.seoDescription ?? post.excerpt,
+      datePublished: post.publishedDate,
+      authorName: seo.storeName || "Store",
+      url: `${siteBaseUrl()}/blog/${post.slug}`,
+    }),
+  };
+
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(blogPostingJsonLd) }}
+      />
       <Link
         href="/blog"
         className="focus-ring inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"

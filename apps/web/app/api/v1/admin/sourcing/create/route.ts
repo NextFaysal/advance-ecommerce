@@ -12,9 +12,10 @@ import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { SLUG_REGEX, productInputSchema, slugify, validateCreateInput, type ProductInput } from "@/catalog/service";
 
-/** slugify() keeps Bengali letters, but the create schema's SLUG_REGEX
- *  is ASCII-only — strip anything else so a Bangla/Chinese source
- *  title can never produce an un-creatable slug. */
+/** slugify() keeps Bengali letters (and SLUG_REGEX accepts them
+ *  since the 2026-12-06 SEO wave), but imported products deliberately
+ *  get ASCII-only slugs — strip anything else so a Bangla/Chinese
+ *  source title produces a portable imported slug. */
 function asciiSlug(value: string): string {
   return slugify(value)
     .replace(/[^a-z0-9-]+/g, "-")

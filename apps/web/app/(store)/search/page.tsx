@@ -27,7 +27,13 @@ import { STORE_STRINGS } from "../store-strings";
 // settings store only, no request APIs; see shop/page.tsx).
 export async function generateMetadata(): Promise<Metadata> {
   const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
-  return { title: s.searchMetaTitle, description: s.searchMetaDescription };
+  return {
+    title: s.searchMetaTitle,
+    description: s.searchMetaDescription,
+    // SEO wave (2026-12-06): search-result pages are thin/duplicate
+    // by nature — noindex, but links on them stay crawlable.
+    robots: { index: false, follow: true },
+  };
 }
 
 // The shell itself never changes; a long revalidate keeps it a pure

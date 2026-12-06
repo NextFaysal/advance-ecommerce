@@ -1395,7 +1395,10 @@ export function ProductEditor({
           setUploadItems((prev) =>
             prev.map((it) => (it.id === itemId ? { ...it, progress: 100, status: "done" as const } : it)),
           );
-          setImageRows((prev) => [...prev, { key: nextKey(), url: ticket.publicUrl, altBn: "", altEn: "" }]);
+          // SEO wave (2026-12-06): a fresh image defaults its alt
+          // text to the product's current title (bn/en) — the
+          // merchant can still edit or clear it per image.
+          setImageRows((prev) => [...prev, { key: nextKey(), url: ticket.publicUrl, altBn: titleBn, altEn: titleEn }]);
           resolve();
         } else {
           fail(interpolate(s.uploadStorageFail, { status: xhr.status }));
@@ -2637,7 +2640,7 @@ export function ProductEditor({
           </div>
           <button
             type="button"
-            onClick={() => setImageRows((prev) => [...prev, { key: nextKey(), url: "", altBn: "", altEn: "" }])}
+            onClick={() => setImageRows((prev) => [...prev, { key: nextKey(), url: "", altBn: titleBn, altEn: titleEn }])}
             className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           >
             {s.addImageBtn}
@@ -3151,18 +3154,22 @@ export function ProductEditor({
           <label className={labelCls}>
             {s.seoTitleBnLabel}
             <input value={seoTitleBn} onChange={(e) => setSeoTitleBn(e.target.value)} className={inputCls} placeholder={s.seoTitleBnPh} />
+            <span className="mt-1 block text-xs font-normal text-text-subtle">{interpolate(s.seoCharCount, { count: seoTitleBn.length, target: 60 })}</span>
           </label>
           <label className={labelCls}>
             {s.seoTitleEnLabel}
             <input value={seoTitleEn} onChange={(e) => setSeoTitleEn(e.target.value)} className={inputCls} placeholder={s.seoTitleEnPh} />
+            <span className="mt-1 block text-xs font-normal text-text-subtle">{interpolate(s.seoCharCount, { count: seoTitleEn.length, target: 60 })}</span>
           </label>
           <label className={labelCls}>
             {s.seoDescBnLabel}
             <textarea value={seoDescriptionBn} onChange={(e) => setSeoDescriptionBn(e.target.value)} rows={3} className={inputCls} />
+            <span className="mt-1 block text-xs font-normal text-text-subtle">{interpolate(s.seoCharCount, { count: seoDescriptionBn.length, target: 160 })}</span>
           </label>
           <label className={labelCls}>
             {s.seoDescEnLabel}
             <textarea value={seoDescriptionEn} onChange={(e) => setSeoDescriptionEn(e.target.value)} rows={3} className={inputCls} />
+            <span className="mt-1 block text-xs font-normal text-text-subtle">{interpolate(s.seoCharCount, { count: seoDescriptionEn.length, target: 160 })}</span>
           </label>
           <div className="md:col-span-2">
             <label className={labelCls}>

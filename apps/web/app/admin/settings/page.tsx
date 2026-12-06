@@ -243,6 +243,22 @@ export default async function AdminSettingsPage() {
     } satisfies CardStatus;
   }, s);
 
+  // SEO (2026-12-06 wave): presence of the seo.* defaults — the
+  // store-name fallback covers everything unset, so this is a
+  // completeness signal, never an error state.
+  const seo = await probe(async () => {
+    const [dBn, dEn, gsc] = await Promise.all([
+      getSetting("seo.default_description_bn"),
+      getSetting("seo.default_description_en"),
+      getSetting("seo.gsc_verification"),
+    ]);
+    const hasDesc = (dBn ?? "").trim() !== "" || (dEn ?? "").trim() !== "";
+    const hasGsc = (gsc ?? "").trim() !== "";
+    if (hasDesc && hasGsc) return { tone: "success", label: s.stConfigured, detail: s.seoStatusSet } satisfies CardStatus;
+    if (hasDesc || hasGsc) return { tone: "neutral", label: s.stPartial, detail: s.seoStatusPartial } satisfies CardStatus;
+    return { tone: "neutral", label: s.stNotConfigured, detail: s.seoStatusNone } satisfies CardStatus;
+  }, s);
+
   // Accounting / VAT: the effective rate, parsed with the same rule
   // the order flow uses — blank/invalid means no VAT split is recorded.
   const accounting = await probe(async () => {
@@ -454,6 +470,13 @@ export default async function AdminSettingsPage() {
       title: s.cardTrackingTitle,
       description: s.cardTrackingDesc,
       status: tracking,
+    },
+    {
+      href: "/admin/settings/seo",
+      icon: <Icon name="search" size={22} />,
+      title: s.cardSeoTitle,
+      description: s.cardSeoDesc,
+      status: seo,
     },
     {
       href: "/admin/settings/accounting",

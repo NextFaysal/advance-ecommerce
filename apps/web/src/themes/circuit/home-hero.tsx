@@ -30,10 +30,16 @@ import { StoreImage } from "@/storefront-ux/components/StoreImage";
 function SlidePanel({
   slide,
   priority = false,
+  headlineAsTitle = false,
 }: {
   slide: HeroSlide;
   priority?: boolean;
+  /** SEO wave (2026-12-06): the MAIN hero panel's headline is the
+   *  page <h1>; side/secondary panels keep a plain span so the home
+   *  page carries exactly one H1. */
+  headlineAsTitle?: boolean;
 }) {
+  const HeadlineTag = headlineAsTitle ? ("h1" as const) : ("span" as const);
   const inner = (
     <>
       {slide.imageUrl ? (
@@ -46,13 +52,13 @@ function SlidePanel({
         className={`absolute inset-0 ${slide.imageUrl ? "bg-gradient-to-t from-black/65 via-black/15 to-transparent" : ""}`}
       />
       <span className="absolute inset-x-0 bottom-0 block p-5 sm:p-7">
-        <span
+        <HeadlineTag
           className={`block max-w-lg font-display text-2xl font-extrabold leading-snug sm:text-3xl ${
             slide.imageUrl ? "text-white" : "text-text-main"
           }`}
         >
           {slide.headlineBn}
-        </span>
+        </HeadlineTag>
         {slide.subtextBn ? (
           <span
             className={`mt-1.5 block max-w-md text-sm leading-6 ${
@@ -97,9 +103,9 @@ function StaticPanel() {
       <span aria-hidden="true" className="bg-accent absolute -right-12 -top-12 h-48 w-48 rounded-full opacity-20" />
       <span aria-hidden="true" className="absolute -bottom-16 -left-10 h-56 w-56 rounded-full bg-primary/10" />
       <span className="absolute inset-x-0 bottom-0 block p-5 sm:p-7">
-        <span className="block max-w-lg font-display text-2xl font-extrabold leading-snug text-text-main sm:text-3xl">
+        <h1 className="block max-w-lg font-display text-2xl font-extrabold leading-snug text-text-main sm:text-3xl">
           {str.staticHeadline}
-        </span>
+        </h1>
         <span className="mt-1.5 block max-w-md text-sm leading-6 text-text-muted">
           {str.staticSubtext}
         </span>
@@ -253,7 +259,7 @@ export default function CircuitHomeHero({
     >
       <div className="relative min-w-0">
         {slides.length > 0 ? (
-          <SlidePanel slide={slides[index]!} priority={index === 0} />
+          <SlidePanel slide={slides[index]!} priority={index === 0} headlineAsTitle />
         ) : (
           <StaticPanel />
         )}

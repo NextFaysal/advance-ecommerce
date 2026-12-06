@@ -25,6 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: s.cartMetaTitle,
     description: s.cartMetaDescription,
+    // SEO wave (2026-12-06): the cart is per-visitor state — keep it
+    // (and everything it links to from here) out of the index.
+    robots: { index: false, follow: false },
   };
 }
 

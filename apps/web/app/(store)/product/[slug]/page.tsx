@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { fromPoisha } from "@advance-ecommerce/validators";
 import { getLivePublicProductBySlug } from "@/catalog/server-read";
+import { cmsStore } from "@/reports/cms";
+import { getStoreDefaultLocale } from "@/i18n/server";
+import { truncateMetaDescription } from "@/seo/store";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqPageJsonLd,
+  buildProductJsonLd,
+  siteBaseUrl,
+} from "@/seo/json-ld";
 import { maxVariantPricePoisha, minVariantPricePoisha, toPublicProduct } from "@/catalog/types";
 import { LOW_STOCK_THRESHOLD, socialProofEnabled } from "@/marketing/social-proof";
 import { getBoxPdpData } from "@/boxes/service";
@@ -43,18 +52,34 @@ export const dynamic = "force-static";
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const product = await getLivePublicProductBySlug(params.slug);
   if (!product) return { title: "পণ্য পাওয়া যায়নি" };
-  const title = product.seoTitle?.bn ?? product.title.bn;
-  const description = product.seoDescription?.bn ?? product.description.bn;
+  // SEO wave (2026-12-06): metadata follows the STORE DEFAULT locale
+  // (ISR-safe, like the home page) — seoTitle/seoDescription in that
+  // locale with a bn fallback, then the product title / a truncated
+  // description. Self-referencing canonical, og:locale + og:url, and
+  // the product price tags crawlers read from `other`.
+  const locale = await getStoreDefaultLocale();
+  const title =
+    product.seoTitle?.[locale] ?? product.seoTitle?.bn ?? product.title[locale] ?? product.title.bn;
+  const seoDesc = product.seoDescription?.[locale] ?? product.seoDescription?.bn;
+  const description =
+    seoDesc ?? truncateMetaDescription(product.description[locale] ?? product.description.bn);
   // Share image: the product's dedicated OG image wins; otherwise the
   // first gallery image (images arrive sorted by sortOrder).
   const shareImage = product.ogImage ?? product.images[0]?.url;
+  const canonicalPath = `/product/${params.slug}`;
+  const minPrice = minVariantPricePoisha(product);
+  const priced = !product.priceOnRequest && minPrice > 0;
+  const anyInStock = product.variants.some((v) => v.isActive && v.stock > 0);
   return {
     title,
     description,
+    alternates: { canonical: canonicalPath },
     openGraph: {
       title,
       description,
       type: "website",
+      locale: locale === "en" ? "en_US" : "bn_BD",
+      url: canonicalPath,
       ...(shareImage ? { images: [{ url: shareImage, alt: product.title.bn }] } : {}),
     },
     twitter: {
@@ -63,6 +88,15 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       description,
       ...(shareImage ? { images: [shareImage] } : {}),
     },
+    ...(priced
+      ? {
+          other: {
+            "product:price:amount": fromPoisha(minPrice).toFixed(2),
+            "product:price:currency": "BDT",
+            "product:availability": anyInStock ? "in stock" : "out of stock",
+          },
+        }
+      : {}),
   };
 }
 
@@ -74,7 +108,17 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function ProductPage({ params }: { params: { slug: string } }) {
   const raw = await getLivePublicProductBySlug(params.slug);
-  if (!raw) notFound();
+  if (!raw) {
+    // SEO wave (2026-12-06): a renamed product slug follows the
+    // SeoRedirect row the admin update route records on rename —
+    // same not-found-path pattern as the blog, resolved at render /
+    // revalidation time under this page's ISR semantics.
+    const target = await cmsStore
+      .resolvePathRedirect(`/product/${params.slug}`)
+      .catch(() => null);
+    if (target && target !== `/product/${params.slug}`) redirect(target);
+    notFound();
+  }
   // Wave 15-3: 360° spin viewer (module.product_extras) for products
   // with enough gallery frames to spin.
   await ensureDbFeatureFlags();
@@ -236,41 +280,55 @@ export default async function ProductPage({ params }: { params: { slug: string }
     viewedAt: new Date().toISOString(),
   };
 
-  // JSON-LD outline — display-only conversion (fromPoisha) for schema.org;
-  // internal money stays integer poisha everywhere else.
+  // JSON-LD (SEO wave, 2026-12-06): built by the shared helpers in
+  // src/seo/json-ld.ts and rendered by the compositions through the
+  // safe serializer. One @graph: the Product (AggregateOffer when a
+  // real price range exists, single Offer otherwise; gtin only from
+  // a valid-length first-variant barcode), the Home → Category →
+  // Product breadcrumb, and FAQPage when the product carries FAQ
+  // items — the same filtered items the page renders below.
+  // No offers block for price-on-request products: publishing a
+  // price in structured data would defeat the point of hiding it.
   const galleryUrls = product.images.map((img) => img.url);
   const firstVariant = product.variants[0];
-  const jsonLd = {
+  const baseUrl = siteBaseUrl();
+  const pdpUrl = `${baseUrl}/product/${product.slug}`;
+  const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.title.bn,
-    description: product.description.bn,
-    ...(galleryUrls.length > 0 ? { image: galleryUrls } : {}),
-    ...(firstVariant ? { sku: firstVariant.sku } : {}),
-    ...(product.reviewCount > 0 && product.ratingAverage !== null
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: product.ratingAverage,
-            reviewCount: product.reviewCount,
-          },
-        }
-      : {}),
-    brand: product.brandName ? { "@type": "Brand", name: product.brandName } : undefined,
-    // No offers block for price-on-request products: publishing a
-    // price in structured data would defeat the point of hiding it.
-    ...(priceOnRequest
-      ? {}
-      : {
-          offers: {
-            "@type": "Offer",
-            priceCurrency: "BDT",
-            price: fromPoisha(minPrice).toFixed(2),
-            availability: product.variants.some((v) => v.stock > 0)
-              ? "https://schema.org/InStock"
-              : "https://schema.org/OutOfStock",
-          },
-        }),
+    "@graph": [
+      buildProductJsonLd({
+        name: product.title.bn,
+        description: product.description.bn,
+        imageUrls: galleryUrls,
+        ...(firstVariant ? { sku: firstVariant.sku } : {}),
+        gtin: firstVariant?.barcode ?? null,
+        brandName: product.brandName,
+        categoryName: product.categoryName.bn,
+        ratingAverage: product.ratingAverage,
+        reviewCount: product.reviewCount,
+        url: pdpUrl,
+        priceOnRequest,
+        minPricePoisha: minPrice,
+        maxPricePoisha: maxPrice,
+        offerCount: product.variants.filter((v) => v.isActive).length,
+        inStock: product.variants.some((v) => v.stock > 0),
+      }),
+      buildBreadcrumbJsonLd([
+        { name: "হোম", url: `${baseUrl}/` },
+        {
+          name: product.categoryName.bn,
+          url: `${baseUrl}/category/${product.categorySlug}`,
+        },
+        { name: product.title.bn, url: pdpUrl },
+      ]),
+      ...(faqItems.length > 0
+        ? [
+            buildFaqPageJsonLd(
+              faqItems.map((f) => ({ question: f.q, answer: f.a })),
+            ),
+          ]
+        : []),
+    ],
   };
 
   // PdpComposition slot (S3b): the arrangement (gallery + buy-box

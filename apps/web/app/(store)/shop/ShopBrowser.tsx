@@ -242,7 +242,7 @@ function EmptyState({
           <path d="M8.5 11h5" />
         </svg>
       </span>
-      <h2 className="mt-5 font-display text-xl font-bold text-text-main">{title}</h2>
+      <div className="mt-5 font-display text-xl font-bold text-text-main">{title}</div>
       <p className="mt-2 max-w-md break-words text-sm leading-6 text-text-muted [overflow-wrap:anywhere]">
         {description}
       </p>

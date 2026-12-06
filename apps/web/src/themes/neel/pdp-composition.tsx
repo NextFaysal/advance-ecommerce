@@ -32,6 +32,7 @@
  * directory by relative path, as the other compositions do.
  */
 import Link from "next/link";
+import { serializeJsonLd } from "@/seo/json-ld";
 import { fromPoisha } from "@advance-ecommerce/validators";
 import { getStoreDefaultLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
@@ -146,7 +147,7 @@ export default async function NeelPdpComposition({
       <RecordRecentlyViewedLazy entry={recentlyViewedEntry} />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       <div className="mx-auto min-w-0 max-w-[1440px] px-4 py-5 sm:px-6 lg:py-7">

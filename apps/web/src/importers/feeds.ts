@@ -28,6 +28,17 @@ export interface FeedItem {
   brand: string;
   categoryName: string;
   stock: number;
+  /** Variant barcode as recorded ("" when none). Emitted as a GTIN
+   *  only when it is a valid GTIN length — see validGtin(). */
+  barcode: string;
+}
+
+/** A barcode is a GTIN only when it is 8/12/13/14 digits (EAN-8,
+ *  UPC-A, EAN-13, GTIN-14). Anything else (internal codes, SKUs with
+ *  letters) must NOT be shipped as g:gtin — Google rejects them. */
+export function validGtin(barcode: string): string {
+  const digits = barcode.trim();
+  return /^\d{8}$|^\d{12}$|^\d{13}$|^\d{14}$/.test(digits) ? digits : "";
 }
 
 function absoluteUrl(baseUrl: string, url: string): string {
@@ -68,6 +79,7 @@ export async function listFeedItems(baseUrl: string): Promise<FeedItem[]> {
           stock: true,
           imageUrl: true,
           attributes: true,
+          barcode: true,
         },
       },
     },
@@ -99,6 +111,7 @@ export async function listFeedItems(baseUrl: string): Promise<FeedItem[]> {
         brand: product.brand?.name ?? "",
         categoryName: product.category?.nameEn ?? "",
         stock: variant.stock,
+        barcode: variant.barcode ?? "",
       });
     }
   }
@@ -152,6 +165,18 @@ export function buildGoogleShoppingXml(
     lines.push(`<g:availability>${item.inStock ? "in_stock" : "out_of_stock"}</g:availability>`);
     lines.push(`<g:condition>new</g:condition>`);
     if (item.brand !== "") lines.push(`<g:brand>${xmlEscape(item.brand)}</g:brand>`);
+    // SEO wave (2026-12-06): GTIN from the variant barcode when it
+    // is a valid GTIN; with neither a GTIN nor a brand, Google wants
+    // an explicit identifier_exists=no instead of silence.
+    const gtin = validGtin(item.barcode);
+    if (gtin !== "") {
+      lines.push(`<g:gtin>${xmlEscape(gtin)}</g:gtin>`);
+    } else if (item.brand === "") {
+      lines.push(`<g:identifier_exists>no</g:identifier_exists>`);
+    }
+    if (item.categoryName !== "") {
+      lines.push(`<g:product_type>${xmlEscape(item.categoryName)}</g:product_type>`);
+    }
     if (item.groupSize > 1) lines.push(`<g:item_group_id>${xmlEscape(item.groupId)}</g:item_group_id>`);
     lines.push("</item>");
   }
@@ -170,9 +195,10 @@ export function buildFacebookCatalogCsv(items: FeedItem[]): string {
     link: item.link,
     image_link: item.imageLink,
     brand: item.brand,
+    gtin: validGtin(item.barcode),
   }));
   return buildCsv(
-    ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand"],
+    ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand", "gtin"],
     rows,
   );
 }

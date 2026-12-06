@@ -1727,6 +1727,7 @@ model CmsPage {
   status      CmsStatus @default(DRAFT)
   seoTitle    String?
   seoDescription String?
+  canonicalUrl String?
   publishedAt DateTime?
   scheduledAt DateTime?
   deletedAt   DateTime?
@@ -1748,6 +1749,7 @@ model CmsPost {
   status      CmsStatus @default(DRAFT)
   seoTitle    String?
   seoDescription String?
+  canonicalUrl String?
   publishedAt DateTime?
   scheduledAt DateTime?
   deletedAt   DateTime?

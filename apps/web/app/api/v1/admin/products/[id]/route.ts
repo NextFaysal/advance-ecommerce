@@ -10,6 +10,7 @@ import { hasPermission } from "@/lib/rbac";
 import { canSeeCostPrices, maskCatalogProduct } from "@/lib/cost-masking";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { productUpdateSchema } from "@/catalog/service";
+import { cmsStore } from "@/reports/cms";
 import { productTypePayloadLocked } from "@/catalog/product-types";
 import { getEntityCustomFieldValues } from "@/extensibility/custom-fields-store";
 
@@ -100,6 +101,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       return apiError("SLUG_TAKEN", `Slug already in use: ${parsed.data.slug}`, 409);
     }
     const { product } = await repo.updateProduct(params.id, parsed.data, session.userId);
+    // SEO wave (2026-12-06): a slug change records a permanent
+    // SeoRedirect /product/<old> → /product/<new> so indexed links
+    // keep working (the PDP's not-found path follows it). Failure to
+    // record must not fail the update itself.
+    if (parsed.data.slug && parsed.data.slug !== before.slug) {
+      await cmsStore
+        .recordPathRedirect(`/product/${before.slug}`, `/product/${product.slug}`)
+        .catch(() => {});
+    }
     const priceChanged =
       parsed.data.variants !== undefined &&
       parsed.data.variants.some((v) =>

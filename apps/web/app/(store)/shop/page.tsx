@@ -29,7 +29,13 @@ import { STORE_STRINGS } from "../store-strings";
 // the per-visitor override applies to the rendered UI, not metadata.
 export async function generateMetadata(): Promise<Metadata> {
   const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
-  return { title: s.shopDefaultTitle, description: s.shopMetaDescription };
+  return {
+    title: s.shopDefaultTitle,
+    description: s.shopMetaDescription,
+    // SEO wave (2026-12-06): one canonical for every query variant —
+    // filter/sort/search params all canonical to the bare /shop.
+    alternates: { canonical: "/shop" },
+  };
 }
 
 // The shell itself never changes; a long revalidate keeps it a pure
@@ -42,10 +48,21 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-static";
 export const revalidate = 300;
 
-export default function ShopPage() {
+export default async function ShopPage() {
+  // SEO wave (2026-12-06): the shell server-renders the page's one
+  // <h1> (the generic shop title in the store default locale).
+  // ShopBrowser bails out of prerendering (useSearchParams), so
+  // without this the served HTML carried no H1 at all; the chrome's
+  // dynamic heading is a <div> now, so the hydrated page also has
+  // exactly one H1. Visually hidden — the chrome keeps showing its
+  // dynamic heading exactly as before.
+  const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
   return (
-    <Suspense fallback={null}>
-      <ShopBrowser />
-    </Suspense>
+    <>
+      <h1 className="sr-only">{s.shopDefaultTitle}</h1>
+      <Suspense fallback={null}>
+        <ShopBrowser />
+      </Suspense>
+    </>
   );
 }

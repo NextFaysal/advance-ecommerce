@@ -11,6 +11,7 @@
 import type { Metadata } from "next";
 import { Icon } from "@/components/ui/icon";
 import { loadPickupPoints, loadRetailLocations, type PickupPoint } from "@/checkout/pickup-points";
+import { buildStoreItemListJsonLd, serializeJsonLd } from "@/seo/json-ld";
 
 // Wave 52 (ISR conversion): this page reads only merchant Settings
 // documents (stores.pickup_points / stores.retail_locations) — no
@@ -21,7 +22,7 @@ import { loadPickupPoints, loadRetailLocations, type PickupPoint } from "@/check
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "আমাদের স্টোর — Advance Ecommerce",
+  title: "আমাদের স্টোর",
   description: "আমাদের পিকআপ পয়েন্ট ও স্টোরের ঠিকানা এবং খোলার সময়।",
 };
 
@@ -77,8 +78,31 @@ export default async function StoresPage() {
   ]);
   const total = pickupPoints.length + retailLocations.length;
 
+  // SEO wave (2026-12-06): Store ItemList structured data from the
+  // same locations this page renders (recorded name/address/hours
+  // only — nothing invented), emitted only when locations exist.
+  const storesJsonLd =
+    total > 0
+      ? {
+          "@context": "https://schema.org",
+          ...buildStoreItemListJsonLd(
+            [...pickupPoints, ...retailLocations].map((p) => ({
+              name: p.name,
+              address: p.address,
+              hours: p.hours ?? null,
+            })),
+          ),
+        }
+      : null;
+
   return (
     <main className="mx-auto w-full max-w-[1100px] px-4 pb-24 pt-6 sm:px-6">
+      {storesJsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(storesJsonLd) }}
+        />
+      ) : null}
       <h1 className="font-display text-h1">আমাদের স্টোর ও পিকআপ পয়েন্ট</h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-text-muted">
         অনলাইনে অর্ডার করে পিকআপ পয়েন্ট থেকে নিজে সংগ্রহ করতে পারবেন — চেকআউটে পিকআপ বেছে

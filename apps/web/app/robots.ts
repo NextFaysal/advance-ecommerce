@@ -11,7 +11,24 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/api/", "/pay/", "/sandbox/"],
+        disallow: [
+          "/admin",
+          "/api/",
+          "/pay/",
+          "/sandbox/",
+          // SEO wave (2026-12-06): transactional / per-visitor /
+          // role surfaces — nothing here is indexable content.
+          "/cart",
+          "/checkout",
+          "/account",
+          "/track",
+          "/f/",
+          "/owner",
+          "/rider",
+          "/warehouse",
+          "/reseller",
+          "/vendor",
+        ],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

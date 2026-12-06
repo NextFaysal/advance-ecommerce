@@ -7,8 +7,9 @@
 // published manually or back to draft — mirroring the publishedAt
 // lifecycle; the worker's cms-scheduled-publish sweep
 // (src/cms/scheduled-publish.ts) flips due rows to PUBLISHED.
-// Contract note — the one field the input schema accepts but the
-// schema has no column for is seo.canonical (not persisted).
+// Contract note — seo.canonical IS persisted (canonicalUrl column,
+// migration 20261206_seo_cms_canonical): the blog post page and the
+// public CMS pages route render it as alternates.canonical when set.
 // CmsPage has no category/tags columns, so pages read back with
 // tags: [] and no category (posts persist both).
 import { z } from "zod";
@@ -60,6 +61,7 @@ interface CmsRow {
   status: string;
   seoTitle: string | null;
   seoDescription: string | null;
+  canonicalUrl?: string | null;
   scheduledAt?: Date | null;
   category?: string | null;
   tags?: string[];
@@ -80,7 +82,11 @@ function rowToPage(kind: CmsKind, row: CmsRow): CmsPage {
     scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
     category: row.category ?? undefined,
     tags: row.tags ?? [],
-    seo: { title: row.seoTitle ?? "", description: row.seoDescription ?? "" },
+    seo: {
+      title: row.seoTitle ?? "",
+      description: row.seoDescription ?? "",
+      ...(row.canonicalUrl ? { canonical: row.canonicalUrl } : {}),
+    },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -120,6 +126,7 @@ export class CmsStore {
             slug: input.slug, titleBn: input.titleBn, titleEn: input.titleEn || null,
             bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
             seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
+            canonicalUrl: input.seo.canonical || null,
             publishedAt, scheduledAt,
           },
         });
@@ -131,6 +138,7 @@ export class CmsStore {
           bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
           category: input.category ?? null, tags: input.tags,
           seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
+          canonicalUrl: input.seo.canonical || null,
           publishedAt, scheduledAt,
         },
       });
@@ -170,6 +178,7 @@ export class CmsStore {
             slug: input.slug, titleBn: input.titleBn, titleEn: input.titleEn || null,
             bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
             seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
+            canonicalUrl: input.seo.canonical || null,
             publishedAt, scheduledAt,
           },
         });
@@ -182,6 +191,7 @@ export class CmsStore {
           bodyBn: input.bodyBn, bodyEn: input.bodyEn || null, status,
           category: input.category ?? null, tags: input.tags,
           seoTitle: input.seo.title || null, seoDescription: input.seo.description || null,
+          canonicalUrl: input.seo.canonical || null,
           publishedAt, scheduledAt,
         },
       });
@@ -220,8 +230,43 @@ export class CmsStore {
     return post.count > 0;
   }
 
+  /**
+   * Public read for the /pages/[slug] route (SEO wave, 2026-12-06):
+   * only a PUBLISHED, non-deleted page resolves — drafts/scheduled/
+   * deleted slugs read exactly like missing ones, same visibility
+   * contract as the blog's getPublishedPostBySlug.
+   */
+  async getPublishedPageBySlug(slug: string): Promise<CmsPage | undefined> {
+    const row = await prisma.cmsPage.findFirst({
+      where: { slug, status: "PUBLISHED", deletedAt: null },
+    });
+    return row ? rowToPage("page", row as unknown as CmsRow) : undefined;
+  }
+
   async resolveRedirect(slug: string): Promise<string | null> {
     const row = await prisma.seoRedirect.findUnique({ where: { fromPath: slug } });
+    return row?.toPath ?? null;
+  }
+
+  /**
+   * Path-keyed redirects (SEO wave, 2026-12-06): catalog slug changes
+   * record FULL public paths ("/product/<old>" → "/product/<new>",
+   * "/category/<old>" → "/category/<new>") in the same SeoRedirect
+   * table the CMS slug renames use with bare slugs — the two key
+   * shapes never collide (a bare slug contains no "/"). Upsert so a
+   * slug renamed twice keeps pointing at the latest target.
+   */
+  async recordPathRedirect(fromPath: string, toPath: string): Promise<void> {
+    if (fromPath === toPath) return;
+    await prisma.seoRedirect.upsert({
+      where: { fromPath },
+      create: { fromPath, toPath },
+      update: { toPath },
+    });
+  }
+
+  async resolvePathRedirect(path: string): Promise<string | null> {
+    const row = await prisma.seoRedirect.findUnique({ where: { fromPath: path } });
     return row?.toPath ?? null;
   }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { cmsStore } from "@/reports/cms";
 import { writeAudit } from "@/lib/audit";
 import {
   TaxonomyError,
@@ -41,6 +42,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Category not found." } }, { status: 404 });
     }
     const category = await updateCategoryAdmin(params.id, parsed.data);
+    // SEO wave (2026-12-06): a slug change records a permanent
+    // SeoRedirect /category/<old> → /category/<new> (followed by the
+    // category landing page's not-found path). Best-effort — the
+    // update itself has already succeeded.
+    if (parsed.data.slug && parsed.data.slug !== before.slug) {
+      await cmsStore
+        .recordPathRedirect(`/category/${before.slug}`, `/category/${category.slug}`)
+        .catch(() => {});
+    }
     await writeAudit({
       actorId: guard.userId,
       action: "categories.update",

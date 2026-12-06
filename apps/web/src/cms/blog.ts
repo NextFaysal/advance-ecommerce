@@ -38,6 +38,7 @@ export interface BlogPostRow {
   status: string;
   seoTitle: string | null;
   seoDescription: string | null;
+  canonicalUrl: string | null;
   publishedAt: Date | null;
   deletedAt: Date | null;
   createdAt: Date;
@@ -60,6 +61,9 @@ export interface BlogPostFull extends BlogPostSummary {
   bodyEnHtml: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Merchant-set canonical URL (seo.canonical in the CMS), null =
+   *  the post canonicals to itself. */
+  canonicalUrl: string | null;
 }
 
 /* ------------------------- pure helpers ------------------------- */
@@ -124,6 +128,7 @@ export function toBlogPostFull(row: BlogPostRow): BlogPostFull {
     bodyEnHtml: row.bodyEn ? renderDescriptionHtml(row.bodyEn) : null,
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,
+    canonicalUrl: row.canonicalUrl ?? null,
   };
 }
 

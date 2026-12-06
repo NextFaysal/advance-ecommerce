@@ -32,7 +32,12 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   // (every v1 page), the fallback is EXACTLY the historical behaviour
   // — title = titleBn, description = titleEn — so nothing already
   // indexed changes until an owner opts in.
-  if (!page.seo) return { title: page.titleBn, description: page.titleEn };
+  if (!page.seo)
+    return {
+      title: page.titleBn,
+      description: page.titleEn,
+      alternates: { canonical: `/lp/${params.slug}` },
+    };
   const locale = await getRequestLocale();
   const seo = page.seo;
   const pickField = (bn: string, en: string): string =>
@@ -43,6 +48,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   return {
     title,
     ...(description ? { description } : {}),
+    alternates: { canonical: `/lp/${params.slug}` },
     openGraph: {
       title,
       ...(description ? { description } : {}),

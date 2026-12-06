@@ -296,9 +296,7 @@ export default function BoighorShopChrome({
       {/* Header row — category landing treatment: big H1 left,
           breadcrumb right. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <h1 className="min-w-0 break-words font-display text-2xl font-extrabold text-text-main [overflow-wrap:anywhere] sm:text-3xl">
-          {heading}
-        </h1>
+        <div className="min-w-0 break-words font-display text-2xl font-extrabold text-text-main [overflow-wrap:anywhere] sm:text-3xl">{heading}</div>
         <div className="shrink-0 pt-1">{breadcrumb}</div>
       </div>
 

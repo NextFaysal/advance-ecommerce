@@ -24,6 +24,7 @@
  * the reference implementation the other compositions are held to.
  */
 import Link from "next/link";
+import { serializeJsonLd } from "@/seo/json-ld";
 import { fromPoisha } from "@advance-ecommerce/validators";
 import { EmiNote } from "@/marketing/components/EmiNote";
 import { RecentOrdersSection } from "@/marketing/components/RecentOrdersSection";
@@ -170,7 +171,7 @@ export default async function AuroraPdpComposition({
   return (
     <main className="mx-auto min-w-0 max-w-[1440px] px-4 py-6 sm:px-6 lg:py-8">
       <RecordRecentlyViewedLazy entry={recentlyViewedEntry} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumbAria} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-text-subtle">

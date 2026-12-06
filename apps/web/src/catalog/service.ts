@@ -43,7 +43,10 @@ import { applyProductFilter, expandQueryTokens } from "./search";
 import { removeProductFromSearchIndex, syncProductSearchIndex } from "./indexer";
 import { MOCK_CATEGORIES, MOCK_PRODUCTS } from "./mock";
 
-export const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// SEO wave (2026-12-06): aligned with slugify() below, which keeps
+// the Bengali Unicode block (U+0980–U+09FF) — generated Bangla slugs
+// now validate against the same alphabet that produced them.
+export const SLUG_REGEX = /^[a-z0-9\u0980-\u09ff]+(?:-[a-z0-9\u0980-\u09ff]+)*$/;
 
 export function slugify(value: string): string {
   return value
@@ -162,7 +165,7 @@ export const preorderInputSchema = z.object({
 });
 
 export const productInputSchema = z.object({
-  slug: z.string().regex(SLUG_REGEX, "Slug must be lowercase letters, digits and hyphens only"),
+  slug: z.string().regex(SLUG_REGEX, "Slug must be lowercase letters (Latin or Bengali), digits and hyphens only"),
   titleBn: z.string().min(1).max(255),
   titleEn: z.string().min(1).max(255),
   descriptionBn: z.string().min(1),

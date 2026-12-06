@@ -31,6 +31,7 @@ const ITEMS: RailItem[] = [
   { href: "/admin/settings/integrations", icon: "settings", label: (s) => s.cardIntegrationsTitle },
   { href: "/admin/settings/connectors", icon: "sparkles", label: (s) => s.cardConnectorsTitle },
   { href: "/admin/settings/tracking", icon: "chart", label: (s) => s.cardTrackingTitle },
+  { href: "/admin/settings/seo", icon: "search", label: (s) => s.cardSeoTitle },
   { href: "/admin/settings/accounting", icon: "banknote", label: (s) => s.cardAccountingTitle },
   { href: "/admin/settings/orders", icon: "cart", label: (s) => s.cardOrdersTitle },
   { href: "/admin/settings/checkout-fields", icon: "package", label: (s) => s.cardCheckoutTitle },

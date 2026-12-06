@@ -11,6 +11,8 @@ import { ThemeBoundary } from "@/themes/theme-boundary";
 import type { HomeSectionsProps } from "@/themes/slots";
 import { pick } from "@/i18n/locale";
 import { getStoreDefaultLocale } from "@/i18n/server";
+import { getStoreSeoDefaults } from "@/seo/store";
+import { buildHomeJsonLd, serializeJsonLd } from "@/seo/json-ld";
 import { STORE_STRINGS } from "./(store)/store-strings";
 
 // NOTE on route groups: Next.js forbids both app/page.tsx and app/(store)/page.tsx
@@ -44,13 +46,23 @@ export const dynamic = "force-static";
 // the per-visitor override applies to client surfaces after mount.
 export async function generateMetadata(): Promise<Metadata> {
   const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
+  // SEO wave (2026-12-06): the OG title is the STORE's name (never
+  // the platform's), the OG image falls back seo.default_og_image →
+  // first hero slide image → store logo, and the page self-canonicals
+  // to "/" (metadataBase in the root layout makes it absolute).
+  const seo = await getStoreSeoDefaults();
+  const heroSlides = await getActiveHeroSlides().catch(() => []);
+  const ogImage =
+    seo.defaultOgImage || heroSlides.find((slide) => slide.imageUrl)?.imageUrl || seo.logoUrl;
   return {
     title: s.homeMetaTitle,
     description: s.homeMetaDescription,
+    alternates: { canonical: "/" },
     openGraph: {
-      title: "Advance Ecommerce",
+      title: seo.storeName || s.homeMetaTitle,
       description: s.homeOgDescription,
       type: "website",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
     },
   };
 }
@@ -132,13 +144,32 @@ export default async function Home() {
     heroStats,
   };
 
+  // SEO wave (2026-12-06): Organization + WebSite (SearchAction)
+  // JSON-LD, built from the store's own public settings. Emitted on
+  // the home page only — it describes the store/website, not every
+  // page — and rendered through the shared safe serializer.
+  const seo = await getStoreSeoDefaults();
+  const homeJsonLd = buildHomeJsonLd({
+    name: seo.storeName || s.homeMetaTitle,
+    url: seo.baseUrl || "/",
+    ...(seo.logoUrl ? { logo: seo.logoUrl } : {}),
+    ...(seo.supportPhone ? { phone: seo.supportPhone } : {}),
+    ...(seo.supportEmail ? { email: seo.supportEmail } : {}),
+  });
+
   return (
-    <ThemeBoundary
-      slotName="HomeSections"
-      packageId={themeView.packageId}
-      fallback={<AuroraHomeSections {...sectionsProps} />}
-    >
-      <HomeSections {...sectionsProps} />
-    </ThemeBoundary>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd) }}
+      />
+      <ThemeBoundary
+        slotName="HomeSections"
+        packageId={themeView.packageId}
+        fallback={<AuroraHomeSections {...sectionsProps} />}
+      >
+        <HomeSections {...sectionsProps} />
+      </ThemeBoundary>
+    </>
   );
 }

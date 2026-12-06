@@ -63,6 +63,15 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   "general.support_phone": { category: "general", value: "", isPublic: true },
   "general.support_email": { category: "general", value: "", isPublic: true },
   "general.store_address": { category: "general", value: "", isPublic: true },
+  // Store-level SEO defaults (SEO wave, 2026-12-06 — src/seo/store.ts).
+  // Descriptions + the default OG image are public-safe (they are
+  // printed into the storefront's own meta tags); the Search Console
+  // verification token is only ever read server-side into a meta tag,
+  // so it stays non-public like the other verification values.
+  "seo.default_description_bn": { category: "seo", value: "", isPublic: true },
+  "seo.default_description_en": { category: "seo", value: "", isPublic: true },
+  "seo.default_og_image": { category: "seo", value: "", isPublic: true },
+  "seo.gsc_verification": { category: "seo", value: "", isPublic: false },
   // EMI display (ADV-18B — src/marketing/emi.ts). DISPLAY ONLY: no
   // gateway, no change to amounts charged; the breakdown is computed
   // from these values and labelled as bank-card terms. months is a

@@ -315,7 +315,7 @@ export default function AuroraShopChrome({
           <div className="sticky top-16 z-30 -mx-4 border-b border-border/60 bg-bg-app/85 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-b-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
               <div className="min-w-0">
-                <h1 className="break-words font-display text-h1 text-text-main [overflow-wrap:anywhere]">{heading}</h1>
+                <div className="break-words font-display text-h1 text-text-main [overflow-wrap:anywhere]">{heading}</div>
                 <p className="mt-0.5 text-sm text-text-muted">
                   {interpolate(s.productsCountLine, { count: displayTotal === null ? "…" : displayTotal })}
                   {filtersApplied ? s.filtersAppliedSuffix : ""}

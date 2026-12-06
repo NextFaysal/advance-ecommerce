@@ -21,6 +21,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { FAQ_CONTENT, LEGAL_LAST_UPDATED_DRAFT } from "@/legal/content";
 import { getStoreDefaultLocale } from "@/i18n/server";
+import { buildFaqPageJsonLd, serializeJsonLd } from "@/seo/json-ld";
 
 // Speed fix (2026-10-29): ISR + force-static, the same pin the
 // homepage and PDP carry. revalidate 300 matches the blog/CMS
@@ -35,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getStoreDefaultLocale();
   const content = FAQ_CONTENT[locale];
   return {
-    title: `${content.title} — Advance Ecommerce`,
+    title: content.title,
     description: content.description,
   };
 }
@@ -43,8 +44,20 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function FaqPage() {
   const locale = await getStoreDefaultLocale();
   const content = FAQ_CONTENT[locale];
+  // SEO wave (2026-12-06): FAQPage structured data from the same
+  // FAQ_CONTENT items the page renders (store default locale).
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    ...buildFaqPageJsonLd(
+      content.items.map((item) => ({ question: item.question, answer: item.answer })),
+    ),
+  };
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
+      />
       <h1 className="font-display text-3xl font-extrabold leading-snug text-text-main">
         {content.title}
       </h1>
