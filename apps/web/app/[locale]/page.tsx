@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { listActiveBundleProducts, listActivePublicProducts, listCategories } from "@/catalog/server-read";
+import { listActiveBundleProducts, listActivePublicProducts, listCategories, listTopSellingPublicProducts } from "@/catalog/server-read";
 import { CountUp } from "@/components/ui/count-up";
 import { getActiveHeroSlides } from "@/cms/site-content";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
@@ -86,8 +86,12 @@ export async function generateMetadata({
 export default async function Home({ params }: { params: { locale: string } }) {
   const locale = pageLocale(params);
   const s = pick(locale, STORE_STRINGS);
-  const [products, bundleProducts, categories, heroSlides, customerReviews] = await Promise.all([
+  const [products, topSellingProducts, bundleProducts, categories, heroSlides, customerReviews] = await Promise.all([
     listActivePublicProducts(8),
+    // Wave B: the "Top Selling" rails' real sales ranking (90-day
+    // units sold, newest-backfilled) — packages without such a rail
+    // ignore the prop.
+    listTopSellingPublicProducts(8),
     // ACTIVE bundle (combo) products for packages with a combo
     // rail (Bazaar); fail-safe [] inside the helper, and packages
     // without the rail ignore the prop.
@@ -153,6 +157,7 @@ export default async function Home({ params }: { params: { locale: string } }) {
   const sectionsProps: HomeSectionsProps = {
     locale,
     products,
+    topSellingProducts,
     bundleProducts,
     categories,
     heroSlides,

@@ -34,6 +34,7 @@ import { toPublicProduct } from "./types";
 import type { PublicProduct } from "./types";
 import { expandQuery } from "../search/banglish";
 import type { BanglishMappedToken } from "../search/banglish";
+import { getSalesRankMap } from "./sales-rank";
 
 export type SearchEngine = "meilisearch" | "postgres";
 
@@ -80,7 +81,14 @@ export async function searchPublicProducts(
   const hasAttributeFilters =
     filter.attributeFilters !== undefined && Object.keys(filter.attributeFilters).length > 0;
 
-  if (query && !hasAttributeFilters) {
+  // Best-selling sort (Wave B): the sales ranking is not a search
+  // index attribute — it lives in Postgres order data and is cached
+  // in-process (./sales-rank) — so a best-selling request goes
+  // straight to the Postgres path below with the ranking injected,
+  // exactly like attribute-filtered requests.
+  const hasSalesSort = filter.sort === "best-selling";
+
+  if (query && !hasAttributeFilters && !hasSalesSort) {
     const outcome = await searchMeilisearchProducts({ ...filter, query: effectiveQuery, page, pageSize });
     if (outcome.ok) {
       // Hydrate in Meilisearch ranking order; drop anything Postgres
@@ -154,6 +162,10 @@ export async function searchPublicProducts(
   const fallback = await getPublicProducts(repo, {
     ...filter,
     ...(query ? { query: effectiveQuery } : {}),
+    // Wave B: hand the repository the cached sales ranking so the
+    // best-selling sort ranks the full filtered set before paging
+    // (an empty map degrades the sort to newest-first downstream).
+    ...(hasSalesSort ? { salesRank: await getSalesRankMap() } : {}),
     page,
     pageSize,
   });

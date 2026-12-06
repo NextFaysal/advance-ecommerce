@@ -103,6 +103,16 @@ export interface HomeSectionsProps {
   /** ACTIVE public products (page's `listActivePublicProducts(8)`). */
   products: PublicProduct[];
   /**
+   * "Top Selling" rail products (page's
+   * `listTopSellingPublicProducts(8)`, Wave B): ranked by REAL units
+   * sold over the last 90 days, backfilled with the newest ACTIVE
+   * products when sales data is thin. Optional: only packages with
+   * a dedicated top-selling rail (Bazaar, Neel, Shobji) read it and
+   * fall back to `products` when it is absent; every other package
+   * ignores the prop entirely.
+   */
+  topSellingProducts?: PublicProduct[];
+  /**
    * ACTIVE bundle (combo) products (page's
    * `listActiveBundleProducts(10)`), card-shaped. Optional: only
    * packages with a combo rail (Bazaar) read it; every other

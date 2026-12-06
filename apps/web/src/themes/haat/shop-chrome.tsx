@@ -54,6 +54,7 @@ function priceRanges(s: HaatStrings): ReadonlyArray<{ label: string; min?: numbe
 function sortOptions(s: HaatStrings): ReadonlyArray<{ value: string; label: string }> {
   return [
     { value: "relevance", label: s.sortPopularity },
+    { value: "best-selling", label: s.sortBestSelling },
     { value: "newest", label: s.sortNewest },
     { value: "price-asc", label: s.sortPriceAsc },
     { value: "price-desc", label: s.sortPriceDesc },

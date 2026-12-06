@@ -504,6 +504,7 @@ export const BOIGHOR_SORT_OPTIONS: Record<
 > = {
   bn: [
     { value: "relevance", label: "জনপ্রিয়তা" },
+    { value: "best-selling", label: "সবচেয়ে বেশি বিক্রিত" },
     { value: "newest", label: "নতুন আগে" },
     { value: "price-asc", label: "দাম: কম থেকে বেশি" },
     { value: "price-desc", label: "দাম: বেশি থেকে কম" },
@@ -511,6 +512,7 @@ export const BOIGHOR_SORT_OPTIONS: Record<
   ],
   en: [
     { value: "relevance", label: "Popularity" },
+    { value: "best-selling", label: "Best selling" },
     { value: "newest", label: "Newest First" },
     { value: "price-asc", label: "Price: Low to High" },
     { value: "price-desc", label: "Price: High to Low" },

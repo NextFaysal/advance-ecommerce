@@ -106,7 +106,8 @@ export type SortOption =
   | "price-asc"
   | "price-desc"
   | "rating"
-  | "newest";
+  | "newest"
+  | "best-selling";
 
 export interface ProductFilter {
   query?: string;
@@ -139,11 +140,22 @@ export interface ProductFilter {
    */
   ratingMin?: number;
   sort?: SortOption;
+  /**
+   * Sales ranking for the "best-selling" sort (Wave B): productId →
+   * rank index (0 = best seller), built from REAL order data by
+   * src/catalog/sales-rank.ts and injected by the search service —
+   * the repository/applyProductFilter layer never queries orders
+   * itself. Products absent from the map have no qualifying sales
+   * and fall back to newest-first within the sort. Absent/empty map
+   * = no signal at all: the sort degrades to newest-first outright.
+   */
+  salesRank?: ReadonlyMap<string, number>;
 }
 
 /** Apply filter+sort to a mock list (mirrors the Meilisearch query the real
  *  service will build). Used by shop/search pages until Step 10 wiring lands. */
 export function applyProductFilter<T extends {
+  id: string;
   slug: string;
   categorySlug: string;
   brandName: string | null;
@@ -207,6 +219,19 @@ export function applyProductFilter<T extends {
     case "newest":
       out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       break;
+    case "best-selling": {
+      // Ranked products first (best seller = lowest rank index);
+      // products with no qualifying sales keep newest-first order
+      // among themselves — the documented fallback for thin data.
+      const rank = filter.salesRank;
+      out.sort((a, b) => {
+        const ra = rank?.get(a.id) ?? Number.POSITIVE_INFINITY;
+        const rb = rank?.get(b.id) ?? Number.POSITIVE_INFINITY;
+        if (ra !== rb) return ra - rb;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+      break;
+    }
     default:
       break;
   }

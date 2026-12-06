@@ -61,6 +61,7 @@ function priceRanges(s: ShobjiStrings): ReadonlyArray<{ label: string; min?: num
 function sortOptions(s: ShobjiStrings): ReadonlyArray<{ value: string; label: string }> {
   return [
     { value: "relevance", label: s.sortPopularity },
+    { value: "best-selling", label: s.sortBestSelling },
     { value: "newest", label: s.sortNewest },
     { value: "price-asc", label: s.sortPriceAsc },
     { value: "price-desc", label: s.sortPriceDesc },

@@ -7,6 +7,7 @@
 // test fixture and is not imported here.
 
 import { getCatalogRepository } from "./api";
+import { getSalesRanking } from "./sales-rank";
 import type { CatalogRepository } from "./service";
 import type { Category, Product, PublicProduct } from "./types";
 import { toPublicProduct } from "./types";
@@ -127,6 +128,59 @@ export async function listActiveBundleProducts(pageSize = 10): Promise<PublicPro
         liveOnly: true,
       });
       return result.products;
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * PUBLIC "Top Selling" rail data (Wave B, 2026-12-06): products
+ * ranked by REAL units sold over the last 90 days (see
+ * ./sales-rank for the counted order statuses), hydrated through
+ * the card projection in rank order with the storefront-live gate
+ * (ACTIVE + publishAt) re-checked per product, exactly as the
+ * search hydration path gates its rows. When fewer than `pageSize`
+ * products have qualifying sales — a new store, a quiet quarter —
+ * the rail backfills with the newest ACTIVE products so it never
+ * renders short; with no sales at all it is exactly
+ * listActivePublicProducts. Returns [] only when the DB is not
+ * ready (the rail then hides, like every other empty section).
+ */
+export async function listTopSellingPublicProducts(pageSize = 8): Promise<PublicProduct[]> {
+  const repo = await tryCatalogRepository();
+  if (!repo) return [];
+  try {
+    return await cachedPublicRead(`top-selling:${pageSize}`, async () => {
+      const rankedIds = await getSalesRanking();
+      const out: PublicProduct[] = [];
+      if (rankedIds.length > 0) {
+        const cards = await repo.getProductCardsByIds(rankedIds);
+        const byId = new Map(cards.map((p) => [p.id, p] as const));
+        const now = Date.now();
+        for (const id of rankedIds) {
+          if (out.length >= pageSize) break;
+          const p = byId.get(id);
+          if (
+            p &&
+            p.status === "ACTIVE" &&
+            (p.publishAt === null || new Date(p.publishAt).getTime() <= now)
+          ) {
+            out.push(p);
+          }
+        }
+      }
+      if (out.length < pageSize) {
+        const seen = new Set(out.map((p) => p.id));
+        const newest = await listActivePublicProducts(
+          Math.min(100, pageSize + seen.size + 8),
+        );
+        for (const p of newest) {
+          if (out.length >= pageSize) break;
+          if (!seen.has(p.id)) out.push(p);
+        }
+      }
+      return out;
     });
   } catch {
     return [];

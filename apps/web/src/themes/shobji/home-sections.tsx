@@ -83,6 +83,7 @@ function RailHeading({ title, href, s }: { title: string; href: string; s: Shobj
 export default async function ShobjiHomeSections({
   locale,
   products,
+  topSellingProducts,
   categories,
   heroSlides,
   customerReviews,
@@ -162,8 +163,8 @@ export default async function ShobjiHomeSections({
           {/* ---------- Popular category tiles ---------- */}
           <ShobjiHomeCategories categories={categories} />
 
-          {/* ---------- Featured rail (the store's featured list) ---------- */}
-          <ShobjiHomeTopSelling products={products} />
+          {/* ---------- Featured rail (real 90-day sales ranking, Wave B) ---------- */}
+          <ShobjiHomeTopSelling products={topSellingProducts ?? products} />
 
           {/* ---------- Our Brands (real brand names only) ---------- */}
           <ShobjiHomeBrands brands={brands} />

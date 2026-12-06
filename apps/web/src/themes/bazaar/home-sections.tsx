@@ -76,6 +76,7 @@ function RailHeading({ title, href, viewAllLabel }: { title: string; href: strin
 export default async function BazaarHomeSections({
   locale,
   products,
+  topSellingProducts,
   bundleProducts,
   categories,
   heroSlides,
@@ -145,8 +146,8 @@ export default async function BazaarHomeSections({
         ))}
       </section>
 
-      {/* ---------- Top Selling (the store's featured list) ---------- */}
-      <BazaarHomeTopSelling products={products} />
+      {/* ---------- Top Selling (real 90-day sales ranking, Wave B) ---------- */}
+      <BazaarHomeTopSelling products={topSellingProducts ?? products} />
 
       {/* ---------- Combo Deals (real bundle products) ---------- */}
       <BazaarHomeCombos products={bundleProducts ?? []} />

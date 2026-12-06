@@ -72,6 +72,7 @@ function RailHeading({ title, href, s }: { title: string; href: string; s: NeelS
 export default async function NeelHomeSections({
   locale,
   products,
+  topSellingProducts,
   categories,
   heroSlides,
   customerReviews,
@@ -133,8 +134,8 @@ export default async function NeelHomeSections({
       {/* ---------- Circular category row (signature) ---------- */}
       <NeelHomeCategories categories={categories} />
 
-      {/* ---------- Featured rail (the store's featured list) ---------- */}
-      <NeelHomeTopSelling products={products} />
+      {/* ---------- Featured rail (real 90-day sales ranking, Wave B) ---------- */}
+      <NeelHomeTopSelling products={topSellingProducts ?? products} />
 
       {/* ---------- Category rails (real membership only) ---------- */}
       {rails.map(({ category, items }) => (

@@ -59,6 +59,7 @@ function priceRanges(s: BazaarStrings): ReadonlyArray<{ label: string; min?: num
 function sortOptions(s: BazaarStrings): ReadonlyArray<{ value: string; label: string }> {
   return [
     { value: "relevance", label: s.sortRelevance },
+    { value: "best-selling", label: s.sortBestSelling },
     { value: "newest", label: s.sortNewest },
     { value: "price-asc", label: s.sortPriceAsc },
     { value: "price-desc", label: s.sortPriceDesc },

@@ -1228,6 +1228,30 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // leak DRAFT/ARCHIVED products.
     const resolvedStatus = filter.status ?? "ACTIVE";
     const fullWhere = this.buildListWhere(filter, resolvedStatus);
+    // Wave B: the best-selling sort ranks by the caller-supplied
+    // salesRank map (real order data — see search.ts), which SQL
+    // cannot express and page-local sorting would corrupt. With a
+    // non-empty ranking the FULL filtered set is fetched, ranked in
+    // memory by applyProductFilter, then paged. An absent/empty
+    // ranking keeps the normal SQL path below, where the in-memory
+    // pass degrades the sort to newest-first.
+    if (filter.sort === "best-selling" && filter.salesRank && filter.salesRank.size > 0) {
+      const rows = await this.client.product.findMany({
+        where: fullWhere,
+        include: PRODUCT_INCLUDE,
+        orderBy: { createdAt: "desc" as const },
+      });
+      const ranked = applyProductFilter(
+        rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r))),
+        filter,
+      );
+      return {
+        products: ranked.slice((page - 1) * pageSize, page * pageSize),
+        total: ranked.length,
+        page,
+        pageSize,
+      };
+    }
     const orderBy =
       filter.sort === "rating"
         ? { ratingAverage: "desc" as const }
@@ -1364,6 +1388,23 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // projection and the mapper differ (see PUBLIC_CARD_SELECT).
     const resolvedStatus = filter.status ?? "ACTIVE";
     const fullWhere = this.buildListWhere(filter, resolvedStatus);
+    // Wave B: best-selling branch — same full-set rank-then-page
+    // discipline as listProducts (see there); only the projection
+    // and the mapper differ.
+    if (filter.sort === "best-selling" && filter.salesRank && filter.salesRank.size > 0) {
+      const rows = (await this.client.product.findMany({
+        where: fullWhere,
+        select: PUBLIC_CARD_SELECT,
+        orderBy: { createdAt: "desc" as const },
+      })) as unknown as PrismaCardProductRow[];
+      const ranked = applyProductFilter(rows.map(mapCardRowToPublicProduct), filter);
+      return {
+        products: ranked.slice((page - 1) * pageSize, page * pageSize),
+        total: ranked.length,
+        page,
+        pageSize,
+      };
+    }
     const orderBy =
       filter.sort === "rating"
         ? { ratingAverage: "desc" as const }

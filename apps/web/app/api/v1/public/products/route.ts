@@ -57,7 +57,11 @@ export async function GET(req: Request) {
       ratingMin,
       type,
       sort:
-        sortParam === "price-asc" || sortParam === "price-desc" || sortParam === "rating" || sortParam === "newest"
+        sortParam === "price-asc" ||
+        sortParam === "price-desc" ||
+        sortParam === "rating" ||
+        sortParam === "newest" ||
+        sortParam === "best-selling"
           ? sortParam
           : "relevance",
       page: Number.isFinite(page) ? page : 1,

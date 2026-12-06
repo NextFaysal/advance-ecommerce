@@ -5,12 +5,14 @@
  * island: horizontal cards (ShobjiProductCardHorizontal) in a
  * scrollable rail with purple circular arrow buttons.
  *
- * Honesty note: the platform carries NO per-product sales-count
- * signal in the public shape, so this rail is the store's own
- * featured list — the home page's product fetch order — under our
- * own section label. No sales figures, ranks or "sold" counts are
- * printed anywhere in the rail; the cards show only the real
- * price/discount/type signals the shared card anatomy uses.
+ * Data note (Wave B): the rail is fed by the home page's
+ * `topSellingProducts` prop — products ranked by REAL units sold
+ * over the last 90 days (src/catalog/sales-rank.ts, via
+ * listTopSellingPublicProducts), backfilled with the newest ACTIVE
+ * products when sales history is thin. No sales figures, ranks or
+ * "sold" counts are printed anywhere in the rail; the cards show
+ * only the real price/discount/type signals the shared card
+ * anatomy uses.
  */
 import { useRef } from "react";
 import { Icon } from "@/components/ui/icon";

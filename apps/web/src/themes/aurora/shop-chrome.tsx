@@ -40,6 +40,7 @@ const PRICE_RANGES: ReadonlyArray<{ labelKey: keyof AuroraStrings; min?: number;
 
 const SORT_OPTIONS: ReadonlyArray<{ value: string; labelKey: keyof AuroraStrings }> = [
   { value: "relevance", labelKey: "sortRelevance" },
+  { value: "best-selling", labelKey: "sortBestSelling" },
   { value: "newest", labelKey: "sortNewest" },
   { value: "price-asc", labelKey: "sortPriceAsc" },
   { value: "price-desc", labelKey: "sortPriceDesc" },

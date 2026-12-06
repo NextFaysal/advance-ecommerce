@@ -116,7 +116,7 @@ async function fetchProductsPage(
 
 function parseSort(value: string | string[] | undefined): SortOption {
   const v = Array.isArray(value) ? value[0] : value;
-  if (v === "price-asc" || v === "price-desc" || v === "rating" || v === "newest") return v;
+  if (v === "price-asc" || v === "price-desc" || v === "rating" || v === "newest" || v === "best-selling") return v;
   return "relevance";
 }
 
