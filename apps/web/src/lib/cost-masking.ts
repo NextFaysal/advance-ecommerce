@@ -5,8 +5,10 @@
  * staff holding the `products.edit_cost_price` permission — the
  * catalogue's designated cost permission since the RBAC foundation
  * (src/lib/rbac.ts: costPriceForViewer). The Owner role holds every
- * permission (permissionsForRole("Owner") = PERMISSIONS), so the
- * owner is never masked. Everyone else — including roles that can
+ * permission EXCEPT the developer-only `feature_flags.activate`
+ * (permissionsForRole("Owner") = PERMISSIONS minus
+ * DEVELOPER_ONLY_PERMISSIONS — irrelevant to cost prices, which the
+ * Owner does hold), so the owner is never masked. Everyone else — including roles that can
  * view products/inventory — receives cost fields as null, and the
  * response meta carries `costMasked: true` so the UI can render "—"
  * and say why, instead of the field silently disappearing

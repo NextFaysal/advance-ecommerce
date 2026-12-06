@@ -37,9 +37,11 @@ import { recordDemoAudit } from "../audit-log/store";
 // issued by someone who already holds that permission (403) — a
 // client's Owner cannot mint one and thereby gain module activation.
 // The FIRST Developer account on an install is created by the
-// platform developer himself at install time through server access
-// (the same trust level as the first-Owner CLI above); after that,
-// a Developer holder can invite further Developer accounts here.
+// platform developer himself at install time via
+// packages/db/scripts/create-first-developer.ts (run once, local
+// env — the same trust level as the first-Owner CLI above); after
+// that, a Developer holder can invite further Developer accounts
+// here.
 
 const listQuerySchema = z.object({
   status: z.enum(["ACTIVE", "INVITED", "SUSPENDED"]).optional(),

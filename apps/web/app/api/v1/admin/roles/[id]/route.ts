@@ -31,6 +31,15 @@ import {
 //   DEVELOPER_PERMISSION_RESERVED) — otherwise a client Owner could
 //   hand module activation to a role they control and bypass the
 //   activation gate entirely.
+// - The Developer role itself is locked to holders of
+//   feature_flags.activate (403 DEVELOPER_ROLE_LOCKED): without this,
+//   any staff.manage holder could PUT the Developer role with an
+//   empty permission set and strip module activation from the only
+//   role that holds it. Independently, REMOVING a developer-only
+//   permission from ANY role also requires holding it (same 403
+//   DEVELOPER_PERMISSION_RESERVED) — the grant guard alone would not
+//   stop a non-holder emptying a custom role that legitimately holds
+//   the permission.
 // - Self-lockout: a non-Owner editor cannot remove staff.manage from
 //   their OWN role (422 SELF_LOCKOUT) — that is the very permission
 //   this route requires; removing it from a different role, or from
@@ -97,14 +106,37 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 
   const uniqueKeys = [...new Set(permissionKeys)];
 
+  const callerCanActivate = guard.permissions.includes("feature_flags.activate");
+
+  // The Developer role is editable ONLY by a holder of the
+  // developer-only permission it exists to carry (see header rails).
+  if (role.name === "Developer" && !callerCanActivate) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "DEVELOPER_ROLE_LOCKED",
+          message:
+            "The Developer role can only be edited by the platform Developer account (holder of feature_flags.activate).",
+        },
+      },
+      { status: 403 },
+    );
+  }
+
   const grantsDeveloperOnly = uniqueKeys.some((k) => isDeveloperOnlyPermission(k));
-  if (grantsDeveloperOnly && !guard.permissions.includes("feature_flags.activate")) {
+  // Removing a developer-only permission the role currently holds is
+  // guarded exactly like granting one: both change who can activate
+  // modules, so both belong to the platform Developer alone.
+  const removesDeveloperOnly = role.permissionKeys.some(
+    (k) => isDeveloperOnlyPermission(k) && !uniqueKeys.includes(k),
+  );
+  if ((grantsDeveloperOnly || removesDeveloperOnly) && !callerCanActivate) {
     return NextResponse.json(
       {
         error: {
           code: "DEVELOPER_PERMISSION_RESERVED",
           message:
-            "Developer-only permissions (feature_flags.activate) can only be granted by the platform Developer account.",
+            "Developer-only permissions (feature_flags.activate) can only be granted or removed by the platform Developer account.",
         },
       },
       { status: 403 },

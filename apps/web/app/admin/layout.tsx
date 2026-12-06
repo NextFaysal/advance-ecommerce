@@ -116,7 +116,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Sidebar groups={navGroups} pathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} />
         {/* Content column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Topbar pathname={pathname} locale={locale} />
+          <Topbar
+            pathname={pathname}
+            locale={locale}
+            showQuickPos={canActivateModules || !offFlagSet.has("module.pos")}
+          />
           <main id="main-content" className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8">
             <div className="mx-auto w-full max-w-[1440px]">{children}</div>
           </main>

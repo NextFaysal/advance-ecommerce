@@ -37,6 +37,10 @@ import { getRequestLocale } from "@/i18n/server";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
 import { getDashboardData } from "@/reports/dashboard";
+import { cookies } from "next/headers";
+import { featureFlags } from "@/lib/feature-flags";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { validateSessionToken } from "@/lib/auth";
 import { AttendanceCard } from "@/team/attendance-card";
 import type { OrderStatus } from "@/orders/types";
 
@@ -188,6 +192,23 @@ function PeriodStrip({ items }: { items: { label: string; value: string }[] }) {
 export default async function AdminHome() {
   const locale: Locale = await getRequestLocale();
   const s = pick(locale, ADMIN_STRINGS);
+
+  /* Client Lite visibility (2026-12-06): the hero's Riders button
+   * follows the same rule as the admin nav — rendered only when the
+   * `module.rider` flag is ON or the viewer holds the developer-only
+   * `feature_flags.activate` permission. Resolved server-side exactly
+   * as in app/admin/layout.tsx; fail-closed on any error. */
+  await ensureDbFeatureFlags();
+  let canActivateModules = false;
+  try {
+    const token = (await cookies()).get("admin_session")?.value;
+    const session = token ? await validateSessionToken(token) : null;
+    canActivateModules = session?.user.permissions.includes("feature_flags.activate") ?? false;
+  } catch {
+    canActivateModules = false;
+  }
+  const showRiders = canActivateModules || featureFlags.isFeatureEnabled("module.rider");
+
   const data = await getDashboardData();
   const { totals } = data;
 
@@ -274,10 +295,12 @@ export default async function AdminHome() {
               <Icon name="Package" className="h-4 w-4" />
               {s.addProduct}
             </Link>
-            <Link href="/admin/riders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
-              <Icon name="Bike" className="h-4 w-4" />
-              {s.myRiders}
-            </Link>
+            {showRiders ? (
+              <Link href="/admin/riders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                <Icon name="Bike" className="h-4 w-4" />
+                {s.myRiders}
+              </Link>
+            ) : null}
           </div>
         </div>
       </section>

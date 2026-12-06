@@ -133,9 +133,15 @@ function pageEntries(
   const needle = query.trim().toLowerCase();
   // Client Lite visibility (2026-12-06): disabled modules never appear
   // here for viewers without the developer-only activation permission.
+  // FAIL-CLOSED: when the layout could not supply the off-flag set
+  // (offFlags === null), a non-holder sees only core items — unknown
+  // flag state is treated as OFF, never as "show everything". Holders
+  // of feature_flags.activate keep the full catalogue either way.
   const visible: AdminNavItem[] = offFlags
     ? ADMIN_NAV.filter((item) => !isNavItemHiddenForViewer(item, offFlags, canActivateModules))
-    : [...ADMIN_NAV];
+    : canActivateModules
+      ? [...ADMIN_NAV]
+      : ADMIN_NAV.filter((item) => item.featureFlag === null);
   const items: AdminNavItem[] =
     needle.length === 0
       ? visible

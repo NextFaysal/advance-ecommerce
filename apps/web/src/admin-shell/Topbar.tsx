@@ -36,7 +36,17 @@ import { activeNavItem } from "./nav-utils";
  * button, a primary CTA — the gradient is reserved for hero, primary
  * CTAs and logo marks, nowhere else.
  */
-export function Topbar({ pathname, locale }: { pathname: string; locale: Locale }) {
+export function Topbar({
+  pathname,
+  locale,
+  showQuickPos = false,
+}: {
+  pathname: string;
+  locale: Locale;
+  /** Resolved in app/admin/layout.tsx: the QuickCreateMenu POS item is
+   *  shown only when module.pos is ON or the viewer is the Developer. */
+  showQuickPos?: boolean;
+}) {
   const s = pick(locale, ADMIN_STRINGS);
   const activeItem = activeNavItem(pathname);
   return (
@@ -58,7 +68,7 @@ export function Topbar({ pathname, locale }: { pathname: string; locale: Locale 
         <CommandPaletteTrigger />
       </div>
       <span className="ml-auto flex items-center gap-1.5 lg:ml-0">
-        <QuickCreateMenu />
+        <QuickCreateMenu showPos={showQuickPos} />
         <ThemeToggle />
         <LanguageSwitcher />
         <span className="ml-1">

@@ -33,7 +33,7 @@ import { pick } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ShellIcon } from "./icons";
 
-export function QuickCreateMenu() {
+export function QuickCreateMenu({ showPos = false }: { showPos?: boolean }) {
   const { locale } = useLocale();
   const s = pick(locale, ADMIN_STRINGS);
   const [open, setOpen] = useState(false);
@@ -51,10 +51,18 @@ export function QuickCreateMenu() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open ]);
 
+  // Client Lite visibility (2026-12-06): the POS item follows the same
+  // rule as the admin nav — it is included only when the `module.pos`
+  // flag is ON or the viewer holds the developer-only
+  // `feature_flags.activate` permission. The decision is resolved
+  // server-side in app/admin/layout.tsx and arrives via the Topbar as
+  // `showPos`; this island never fetches flag state itself.
   const items = [
     { href: "/admin/products/new", label: s.quickNewProduct, icon: "Package" },
     { href: "/admin/orders", label: s.quickNewOrder, icon: "ShoppingCart" },
-    { href: "/admin/pos", label: s.quickNewSale, icon: "CreditCard" },
+    ...(showPos
+      ? [{ href: "/admin/pos", label: s.quickNewSale, icon: "CreditCard" }]
+      : []),
   ];
 
   return (

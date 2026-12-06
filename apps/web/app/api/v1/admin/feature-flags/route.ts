@@ -11,7 +11,7 @@ import { recordDemoAudit } from "../audit-log/store";
 // held only by the platform Developer's role (never by the client's
 // Owner — see DEVELOPER_ONLY_PERMISSIONS in src/lib/rbac.ts).
 // Disabling a flag keeps the plain settings.edit gate.
-// The catalogue mirrors seed FEATURE_FLAGS exactly (19 module.* keys,
+// The catalogue mirrors seed FEATURE_FLAGS exactly (40 module.* keys,
 // all seeded OFF). Enabled state persists in the FeatureFlag table
 // (src/lib/feature-flags-db.ts): GET hydrates from the DB, PATCH
 // writes through the unified reader and awaits the DB write before

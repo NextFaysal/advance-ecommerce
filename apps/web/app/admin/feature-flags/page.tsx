@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 // Feature Flags admin.
 // The catalogue below mirrors the FEATURE_FLAGS catalogue in
-// packages/db/prisma/seed.ts (19 module.* keys, all seeded OFF) — the
+// packages/db/prisma/seed.ts (40 module.* keys, all seeded OFF) — the
 // English descriptions are copied verbatim from the seed; Bangla text
 // and module-page links are presentation only.
 // REAL STATE (rewired 2026-10-25): each flag's ON/OFF state is read

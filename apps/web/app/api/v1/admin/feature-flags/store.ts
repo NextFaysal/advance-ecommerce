@@ -5,7 +5,7 @@
  * This module is a thin route-local facade over the ONE unified flag
  * store in src/lib/feature-flags.ts: the catalogue is
  * FEATURE_FLAG_DEFINITIONS there, which mirrors FEATURE_FLAGS in
- * packages/db/prisma/seed.ts exactly (19 keys, all OFF by default).
+ * packages/db/prisma/seed.ts exactly (40 keys, all OFF by default).
  *
  * Enabled state now persists in the FeatureFlag table through the DB
  * source in src/lib/feature-flags-db.ts: the async helpers below
@@ -42,11 +42,6 @@ export function isKnownFlag(key: string): boolean {
 /** Reads the unified store (DB source once installed/hydrated). */
 export function isFlagEnabledDemo(key: string): boolean {
   return featureFlags.isFeatureEnabled(key);
-}
-
-/** Writes through to the unified store — visible to all migrated consumers. */
-export function setFlagEnabledDemo(key: string, enabled: boolean): void {
-  featureFlags.setFeatureEnabled(key, enabled);
 }
 
 export function listFlagsWithState(): FeatureFlagRecord[] {
