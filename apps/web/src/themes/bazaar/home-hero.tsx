@@ -14,15 +14,20 @@
  * ever faked: every image, headline and link comes from CMS data or
  * the live category list passed in as props.
  *
- * Auto-advance pauses on hover/focus; dot indicators double as the
- * slide picker. All copy is the merchant's CMS copy (or our static
- * fallback lines) — no third-party campaign text or artwork.
+ * Auto-advance pauses on hover/focus and is gated by the package's
+ * `heroAutoplay` merchant option (default on; manual navigation —
+ * dots and the prev/next arrow buttons — always works). Dot
+ * indicators double as the slide picker. All copy is the merchant's
+ * CMS copy (or our static fallback lines) — no third-party campaign
+ * text or artwork.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Icon } from "@/components/ui/icon";
 import type { Category } from "@/catalog/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
+import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
 import type { HeroSlide } from "@/cms/site-content-types";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
@@ -189,8 +194,12 @@ export default function BazaarHomeHero({
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const themeView = useThemeView();
   const { locale } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
+  // Merchant option (default on): off = no interval at all; the
+  // dots and arrow buttons keep manual navigation working.
+  const autoplay = themeView.options.heroAutoplay !== false;
 
   const goTo = useCallback(
     (i: number) => {
@@ -201,14 +210,14 @@ export default function BazaarHomeHero({
   );
 
   useEffect(() => {
-    if (paused || slides.length < 2) return;
+    if (!autoplay || paused || slides.length < 2) return;
     timer.current = setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, 6000);
     return () => {
       if (timer.current) clearInterval(timer.current);
     };
-  }, [paused, slides.length]);
+  }, [autoplay, paused, slides.length]);
 
   const sideSlide = slides.length >= 2 ? slides[1]! : null;
 
@@ -227,6 +236,26 @@ export default function BazaarHomeHero({
         ) : (
           <StaticPanel />
         )}
+        {slides.length > 1 ? (
+          <>
+            <button
+              type="button"
+              onClick={() => goTo(index - 1)}
+              aria-label={s.prevBannerAria}
+              className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            >
+              <Icon name="chevron-right" size={18} className="rotate-180" />
+            </button>
+            <button
+              type="button"
+              onClick={() => goTo(index + 1)}
+              aria-label={s.nextBannerAria}
+              className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            >
+              <Icon name="chevron-right" size={18} />
+            </button>
+          </>
+        ) : null}
         {slides.length > 1 ? (
           <div className="absolute bottom-4 right-5 flex items-center gap-1.5" role="tablist" aria-label={s.bannerPickerAria}>
             {slides.map((slide, i) => (

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { listActivePublicProducts, listCategories } from "@/catalog/server-read";
+import { listActiveBundleProducts, listActivePublicProducts, listCategories } from "@/catalog/server-read";
 import { CountUp } from "@/components/ui/count-up";
 import { getActiveHeroSlides } from "@/cms/site-content";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
@@ -57,8 +57,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Home() {
   const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
-  const [products, categories, heroSlides, customerReviews] = await Promise.all([
+  const [products, bundleProducts, categories, heroSlides, customerReviews] = await Promise.all([
     listActivePublicProducts(8),
+    // ACTIVE bundle (combo) products for packages with a combo
+    // rail (Bazaar); fail-safe [] inside the helper, and packages
+    // without the rail ignore the prop.
+    listActiveBundleProducts(10),
     listCategories(),
     // CMS hero campaign slides (Admin → Content). Fail-safe: the
     // store degrades to [] on any DB problem, and [] renders the
@@ -119,6 +123,7 @@ export default async function Home() {
   const AuroraHomeSections = AURORA_SLOTS.HomeSections;
   const sectionsProps: HomeSectionsProps = {
     products,
+    bundleProducts,
     categories,
     heroSlides,
     customerReviews,

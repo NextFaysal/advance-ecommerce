@@ -6,9 +6,10 @@
  * (HomeSectionsProps — the same fetch Aurora receives):
  *
  *   hero (asymmetric carousel + narrow promo) → trust strip →
- *   Featured Categories carousel → Top Selling rail → Our Brands →
- *   per-category rails (+ a full-width banner when a third CMS
- *   slide exists) → Just For You grid + LOAD MORE → testimonials.
+ *   Top Selling rail → Combo Deals rail (real bundle products) →
+ *   full-width promo banner (a third CMS slide, when one exists) →
+ *   testimonials → Featured Categories carousel → Our Brands →
+ *   per-category rails → Just For You grid + LOAD MORE.
  *
  * Aurora-only mechanics (flash countdown, spin wheel, social-proof
  * ticker, why-us band, newsletter) do NOT render here — doc 24 T3.
@@ -25,12 +26,16 @@
  *   "Just For You" grid always carries the full list + LOAD MORE.
  * - "Our Brands" derives from the products' real `brandName`
  *   values (no brand-logo assets exist; tiles are text tiles).
+ * - Combo Deals are the catalogue's real BUNDLE-type products
+ *   (HomeSectionsProps.bundleProducts); an empty fetch renders no
+ *   rail.
  * - Testimonials are the real approved homepage reviews.
  * - No sales counts, ranks or ratings are fabricated anywhere.
  *
- * Option gating (homeShowBrands / homeShowTestimonials) happens in
- * the client islands — this server composition stays option-free
- * and passes the data through, exactly like Aurora's.
+ * Option gating (homeShowBrands / homeShowTestimonials /
+ * homeShowCombos) happens in the client islands — this server
+ * composition stays option-free and passes the data through,
+ * exactly like Aurora's.
  */
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
@@ -40,12 +45,13 @@ import type { HomeSectionsProps } from "../slots";
 import BazaarHomeHero from "./home-hero";
 import BazaarHomeCategories from "./home-categories";
 import BazaarHomeTopSelling from "./home-top-selling";
+import BazaarHomeCombos from "./home-combos";
+import BazaarHomePromoBanner from "./home-promo-banner";
 import BazaarHomeBrands from "./home-brands";
 import BazaarHomeTestimonials from "./home-testimonials";
 import { getStoreDefaultLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
-import { StoreImage } from "@/storefront-ux/components/StoreImage";
 
 /* Our own generic service points (icon + line), drawn from the
    platform's real storefront promises — COD, nationwide delivery,
@@ -70,6 +76,7 @@ function RailHeading({ title, href, viewAllLabel }: { title: string; href: strin
 
 export default async function BazaarHomeSections({
   products,
+  bundleProducts,
   categories,
   heroSlides,
   customerReviews,
@@ -104,7 +111,7 @@ export default async function BazaarHomeSections({
   );
 
   // Full-width banner slot: a third CMS slide, when the merchant
-  // has one, sits between the rails and the closing grid (doc 24 T3).
+  // has one, sits right after the Combo Deals rail.
   const bannerSlide = heroSlides.length >= 3 ? heroSlides[2]! : null;
 
   return (
@@ -139,11 +146,20 @@ export default async function BazaarHomeSections({
         ))}
       </section>
 
-      {/* ---------- Featured Categories ---------- */}
-      <BazaarHomeCategories categories={categories} />
-
       {/* ---------- Top Selling (the store's featured list) ---------- */}
       <BazaarHomeTopSelling products={products} />
+
+      {/* ---------- Combo Deals (real bundle products) ---------- */}
+      <BazaarHomeCombos products={bundleProducts ?? []} />
+
+      {/* ---------- Full-width banner (third CMS slide, if any) ---------- */}
+      {bannerSlide ? <BazaarHomePromoBanner slide={bannerSlide} /> : null}
+
+      {/* ---------- Testimonials (real approved reviews) ---------- */}
+      <BazaarHomeTestimonials reviews={customerReviews} />
+
+      {/* ---------- Featured Categories ---------- */}
+      <BazaarHomeCategories categories={categories} />
 
       {/* ---------- Our Brands (real brand names only) ---------- */}
       <BazaarHomeBrands brands={brands} />
@@ -159,52 +175,6 @@ export default async function BazaarHomeSections({
           </div>
         </section>
       ))}
-
-      {/* ---------- Full-width banner (third CMS slide, if any) ---------- */}
-      {bannerSlide ? (
-        <section className="mt-12" aria-label={bannerSlide.headlineBn}>
-          <Link
-            href={bannerSlide.ctaHref || "/shop"}
-            className="relative block min-h-[160px] overflow-hidden rounded-2xl shadow-card sm:min-h-[200px]"
-          >
-            {bannerSlide.imageUrl ? (
-              <StoreImage
-                src={bannerSlide.imageUrl}
-                alt={bannerSlide.headlineBn}
-                preset="hero"
-                fillParent
-              />
-            ) : (
-              <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
-            )}
-            <span
-              aria-hidden="true"
-              className={`absolute inset-0 ${bannerSlide.imageUrl ? "bg-gradient-to-r from-black/55 via-black/15 to-transparent" : ""}`}
-            />
-            <span className="absolute inset-y-0 left-0 flex max-w-lg flex-col justify-center p-5 sm:p-8">
-              <span
-                className={`font-display text-xl font-extrabold leading-snug sm:text-2xl ${
-                  bannerSlide.imageUrl ? "text-white" : "text-text-main"
-                }`}
-              >
-                {bannerSlide.headlineBn}
-              </span>
-              {bannerSlide.subtextBn ? (
-                <span
-                  className={`mt-1 text-sm leading-6 ${bannerSlide.imageUrl ? "text-white/85" : "text-text-muted"}`}
-                >
-                  {bannerSlide.subtextBn}
-                </span>
-              ) : null}
-              {bannerSlide.ctaLabelBn ? (
-                <span className="mt-3 inline-flex h-11 w-fit items-center rounded-md bg-primary px-4 text-sm font-bold text-white shadow-md">
-                  {bannerSlide.ctaLabelBn}
-                </span>
-              ) : null}
-            </span>
-          </Link>
-        </section>
-      ) : null}
 
       {/* ---------- Just For You: the full fetched list ---------- */}
       {products.length > 0 ? (
@@ -225,9 +195,6 @@ export default async function BazaarHomeSections({
           </div>
         </section>
       ) : null}
-
-      {/* ---------- Testimonials (real approved reviews) ---------- */}
-      <BazaarHomeTestimonials reviews={customerReviews} />
 
       <div className="mb-10" />
     </main>

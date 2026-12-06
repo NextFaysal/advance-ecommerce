@@ -96,6 +96,13 @@ export type ThemeFooterSlot = ComponentType<ThemeFooterProps>;
 export interface HomeSectionsProps {
   /** ACTIVE public products (page's `listActivePublicProducts(8)`). */
   products: PublicProduct[];
+  /**
+   * ACTIVE bundle (combo) products (page's
+   * `listActiveBundleProducts(10)`), card-shaped. Optional: only
+   * packages with a combo rail (Bazaar) read it; every other
+   * package ignores the prop entirely.
+   */
+  bundleProducts?: PublicProduct[];
   /** Live categories with product counts (`listCategories()`). */
   categories: Category[];
   /** Active CMS hero slides; [] renders the static hero. */

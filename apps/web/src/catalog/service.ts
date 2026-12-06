@@ -1204,6 +1204,10 @@ export class PrismaCatalogRepository implements CatalogRepository {
       ...where,
       ...(filter.categorySlug ? { category: { slug: filter.categorySlug } } : {}),
       ...(filter.brandName ? { brand: { name: filter.brandName } } : {}),
+      // Product-type equality (Bazaar combo rail): the `type`
+      // column is selected by PUBLIC_CARD_SELECT, and
+      // applyProductFilter re-checks the same predicate in memory.
+      ...(filter.type ? { type: filter.type } : {}),
       // Wave 16: rating floor in SQL (ratingAverage is maintained by
       // the reviews module) so filtered totals stay catalogue-exact.
       ...(filter.ratingMin !== undefined ? { ratingAverage: { gte: filter.ratingMin } } : {}),

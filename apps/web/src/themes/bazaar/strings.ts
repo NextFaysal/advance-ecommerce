@@ -91,6 +91,8 @@ const bn = {
   highlightsAria: "হাইলাইট",
   bannerPickerAria: "ব্যানার বেছে নিন",
   bannerNumberAria: "ব্যানার {n}",
+  prevBannerAria: "আগের ব্যানার",
+  nextBannerAria: "পরের ব্যানার",
 
   // Home categories
   featuredCategoriesAria: "ফিচার্ড ক্যাটাগরি",
@@ -114,6 +116,10 @@ const bn = {
   topSelling: "সেরা বিক্রি",
   prevProductsAria: "আগের পণ্য",
   nextProductsAria: "পরের পণ্য",
+
+  // Home combos
+  comboDealsAria: "কম্বো ডিল",
+  comboDeals: "কম্বো ডিল",
 
   // Shop chrome
   filterByCategory: "ক্যাটাগরি দিয়ে ফিল্টার",
@@ -300,6 +306,8 @@ const en: BazaarStrings = {
   highlightsAria: "Highlights",
   bannerPickerAria: "Choose a banner",
   bannerNumberAria: "Banner {n}",
+  prevBannerAria: "Previous banner",
+  nextBannerAria: "Next banner",
 
   // Home categories
   featuredCategoriesAria: "Featured categories",
@@ -323,6 +331,10 @@ const en: BazaarStrings = {
   topSelling: "Top Selling",
   prevProductsAria: "Previous products",
   nextProductsAria: "Next products",
+
+  // Home combos
+  comboDealsAria: "Combo deals",
+  comboDeals: "Combo Deals",
 
   // Shop chrome
   filterByCategory: "Filter by Category",

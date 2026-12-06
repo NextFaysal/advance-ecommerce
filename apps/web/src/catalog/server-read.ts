@@ -106,6 +106,33 @@ export async function listActivePublicProductsFull(pageSize = 100): Promise<Publ
   }
 }
 
+/**
+ * PUBLIC bundle (combo) products for the home combo rail: ACTIVE +
+ * liveOnly, card projection (PUBLIC_CARD_SELECT already selects
+ * `type`), newest first — the same read discipline as
+ * listActivePublicProducts, narrowed by the ProductFilter `type`
+ * predicate. Returns [] when the DB is not ready or the store has
+ * no live bundles; the rail renders nothing for an empty list.
+ */
+export async function listActiveBundleProducts(pageSize = 10): Promise<PublicProduct[]> {
+  const repo = await tryCatalogRepository();
+  if (!repo) return [];
+  try {
+    return await cachedPublicRead(`active-bundles:${pageSize}`, async () => {
+      const result = await repo.listProductsPublicCards({
+        status: "ACTIVE",
+        type: "BUNDLE",
+        page: 1,
+        pageSize,
+        liveOnly: true,
+      });
+      return result.products;
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** PUBLIC filtered list (shop/search filters) with cost stripped. */
 export async function listPublicProducts(
   filter: Parameters<CatalogRepository["listProducts"]>[0],

@@ -175,8 +175,9 @@ export const AURORA_PACKAGE: ThemePackage = {
  * support buttons. Palette is a designed system (orange primary,
  * deep green, warm cream) — hence lockPalette — and the layout is
  * light-first, hence supportsDark: false. Every option below is
- * consumed by the package's components (S4a header/cards; the two
- * home toggles are read by S4b's home composition).
+ * consumed by the package's components (S4a header/cards; the home
+ * section toggles and the hero autoplay switch are read by the
+ * package's home islands).
  */
 export const BAZAAR_PACKAGE: ThemePackage = {
   id: "bazaar",
@@ -224,6 +225,20 @@ export const BAZAAR_PACKAGE: ThemePackage = {
       type: "boolean",
       label: "Show testimonials on home",
       labelBn: "হোমে ক্রেতাদের মতামত দেখান",
+      default: true,
+    },
+    {
+      key: "homeShowCombos",
+      type: "boolean",
+      label: "Show combo deals on home",
+      labelBn: "হোমে কম্বো ডিল দেখান",
+      default: true,
+    },
+    {
+      key: "heroAutoplay",
+      type: "boolean",
+      label: "Auto-play hero banners",
+      labelBn: "হিরো ব্যানার অটো-প্লে",
       default: true,
     },
   ],

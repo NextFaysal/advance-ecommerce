@@ -2,6 +2,7 @@
 // Bangla + Banglish aware, typo-tolerant. The real indexer (Step 10) must use
 // exactly these searchable/filterable/sortable attributes so admin and storefront
 // search behave the same.
+import type { ProductType } from "./types";
 
 /** Banglish -> Bangla synonym groups. Kept small and curated; admin can extend it. */
 export const BANGLISH_SYNONYMS: Record<string, string[]> = {
@@ -111,6 +112,14 @@ export interface ProductFilter {
   query?: string;
   categorySlug?: string;
   brandName?: string;
+  /**
+   * Product-type equality filter (wave: Bazaar combo rail): a
+   * product matches when its `type` column equals this value
+   * (e.g. "BUNDLE"). Enforced in SQL by buildListWhere and
+   * re-checked by applyProductFilter, like the other scalar
+   * predicates.
+   */
+  type?: ProductType;
   minPricePoisha?: number;
   maxPricePoisha?: number;
   inStockOnly?: boolean;
@@ -138,6 +147,7 @@ export function applyProductFilter<T extends {
   slug: string;
   categorySlug: string;
   brandName: string | null;
+  type: ProductType;
   variants: { pricePoisha: number; stock: number; isActive: boolean; attributes?: Record<string, string> }[];
   ratingAverage: number | null;
   createdAt: string;
@@ -153,6 +163,7 @@ export function applyProductFilter<T extends {
   }
   if (filter.categorySlug) out = out.filter((p) => p.categorySlug === filter.categorySlug);
   if (filter.brandName) out = out.filter((p) => p.brandName === filter.brandName);
+  if (filter.type) out = out.filter((p) => p.type === filter.type);
   if (filter.ratingMin !== undefined) {
     out = out.filter((p) => (p.ratingAverage ?? 0) >= filter.ratingMin!);
   }
