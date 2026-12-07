@@ -22,14 +22,74 @@ import { toPublicProduct } from "./types";
 /* result must never extend an outage). Admin reads are NOT cached.   */
 /* ------------------------------------------------------------------ */
 const PUBLIC_READ_TTL_MS = 30_000;
-const publicReadCache = new Map<string, { at: number; value: unknown }>();
+
+/**
+ * F4 (2026-12-07) cache hardening. The old cache was an unbounded,
+ * never-evicting Map keyed by user-supplied filter JSON (every
+ * unique shop filter combination permanently added an entry — a
+ * memory-growth DoS on a public route), returned the cached object
+ * BY REFERENCE (a caller mutating its result — e.g. sorting a list
+ * in place — corrupted the entry for every later reader), and had
+ * no in-flight dedupe (parallel misses stampeded the repository at
+ * every TTL expiry). Now:
+ *  - bounded at PUBLIC_READ_CACHE_MAX entries with LRU eviction
+ *    (Map insertion order; a hit re-inserts to refresh recency);
+ *  - entries store the load PROMISE, so concurrent misses share
+ *    one repository load; a rejected load evicts itself so a
+ *    transient failure never poisons the TTL;
+ *  - every caller receives a structuredClone of the value, so the
+ *    cached graph is never aliased by a consumer.
+ */
+const PUBLIC_READ_CACHE_MAX = 200;
+const publicReadCache = new Map<string, { at: number; promise: Promise<unknown> }>();
 
 async function cachedPublicRead<T>(key: string, load: () => Promise<T>): Promise<T> {
   const hit = publicReadCache.get(key);
-  if (hit && Date.now() - hit.at < PUBLIC_READ_TTL_MS) return hit.value as T;
-  const value = await load();
-  publicReadCache.set(key, { at: Date.now(), value });
-  return value;
+  if (hit && Date.now() - hit.at < PUBLIC_READ_TTL_MS) {
+    // LRU refresh: move the entry to the most-recent position.
+    publicReadCache.delete(key);
+    publicReadCache.set(key, hit);
+    return structuredClone(await hit.promise) as T;
+  }
+  const promise = load() as Promise<unknown>;
+  publicReadCache.delete(key);
+  publicReadCache.set(key, { at: Date.now(), promise });
+  while (publicReadCache.size > PUBLIC_READ_CACHE_MAX) {
+    const oldest = publicReadCache.keys().next().value;
+    if (oldest === undefined) break;
+    publicReadCache.delete(oldest);
+  }
+  promise.catch(() => {
+    if (publicReadCache.get(key)?.promise === promise) publicReadCache.delete(key);
+  });
+  return structuredClone(await promise) as T;
+}
+
+/**
+ * Deterministic cache key for a public-list filter (F4). Plain
+ * JSON.stringify silently serializes a Map as "{}", so two
+ * best-selling lists carrying DIFFERENT salesRank maps collided on
+ * one key and served each other's ranking for the TTL. The replacer
+ * encodes a Map as its size + a stable FNV-1a hash of its sorted
+ * entries — compact, and different rankings hash differently.
+ */
+function publicListCacheKey(filter: unknown): string {
+  const json = JSON.stringify(filter, (_key, value: unknown) => {
+    if (value instanceof Map) {
+      const entries = [...value.entries()].sort((a, b) =>
+        String(a[0]).localeCompare(String(b[0])),
+      );
+      let hash = 0x811c9dc5;
+      const text = entries.map(([k, v]) => `${String(k)}:${String(v)}`).join(",");
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+      }
+      return `__map:${value.size}:${(hash >>> 0).toString(36)}`;
+    }
+    return value;
+  });
+  return `public-list:${json ?? ""}`;
 }
 
 /** The Prisma catalog repository, or null when the DB is not ready. */
@@ -194,7 +254,7 @@ export async function listPublicProducts(
   const repo = await tryCatalogRepository();
   if (!repo) return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100 };
   try {
-    return await cachedPublicRead(`public-list:${JSON.stringify(filter)}`, async () => {
+    return await cachedPublicRead(publicListCacheKey(filter), async () => {
       // Perf wave (2026-12-06): card projection, already PUBLIC-shaped.
       const result = await repo.listProductsPublicCards({ ...filter, status: "ACTIVE", liveOnly: true });
       return result;

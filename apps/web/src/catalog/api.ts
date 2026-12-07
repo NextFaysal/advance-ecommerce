@@ -8,7 +8,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { CatalogRepository } from "./service";
-import { DbNotReadyError, PrismaCatalogRepository, hasPrismaCatalog } from "./service";
+import {
+  CatalogValidationError,
+  DbNotReadyError,
+  PrismaCatalogRepository,
+  hasPrismaCatalog,
+} from "./service";
 
 export function apiError(code: string, message: string, status: number) {
   return NextResponse.json({ error: { code, message } }, { status });
@@ -65,6 +70,10 @@ export async function writeCatalogAudit(input: {
 
 export function handleServiceError(error: unknown): NextResponse {
   if (error instanceof DbNotReadyError) return apiError("DB_NOT_READY", error.message, 503);
+  // F4: typed catalog payload errors (duplicate SKU in an update
+  // payload, unknown variant id, …) are client errors with stable
+  // codes — never a raw constraint failure surfacing as a 500.
+  if (error instanceof CatalogValidationError) return apiError(error.code, error.message, 400);
   if (error instanceof Error && error.message.includes("not found")) return apiError("NOT_FOUND", error.message, 404);
   if (error instanceof Error && error.message.includes("Reason is required")) return apiError("REASON_REQUIRED", error.message, 400);
   // Wave 15: bundle-component validation failures are client errors.

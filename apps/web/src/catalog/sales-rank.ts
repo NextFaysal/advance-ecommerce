@@ -25,17 +25,26 @@
 // Checkout never reads it. Any failure (DB package unavailable,
 // query error) resolves to an EMPTY ranking and every caller falls
 // back to its previous newest-first behaviour; this module never
-// throws.
+// throws. A failure is NOT cached (F4, 2026-12-07): the loader
+// throws, ttl-cache evicts the rejected promise, and only the
+// failing caller sees the empty fallback — the next caller retries
+// the load instead of serving a failure as an empty ranking for
+// the whole TTL.
 //
 // O2 materialization (2026-12-07): every recompute (cache miss) also
 // persists the ranking onto the Product rows it describes —
 // unitsSold90d (raw units) + salesRank (0-based position) — so the
 // shop's best-selling sort can ORDER BY the column in SQL instead
 // of ranking the whole catalogue in memory. Persistence is
-// best-effort: it runs only for a non-empty ranking, writes only
-// rows whose values actually changed, and any failure is swallowed
-// (the in-memory ranking is still returned; the columns simply stay
-// stale until the next successful refresh).
+// best-effort: it writes only rows whose values actually changed,
+// and any failure is swallowed (the in-memory ranking is still
+// returned; the columns simply stay stale until the next successful
+// refresh). F4: persistence now also runs for an EMPTY recompute —
+// a store whose sales all aged out of the window gets its stale
+// materialized ranks RESET (persistSalesRanking resets rows absent
+// from the ranking), instead of the old behaviour where an empty
+// result skipped persistence and the expired ranking sorted
+// forever.
 
 import { cached } from "@/lib/ttl-cache";
 import { qtyNumber } from "@/lib/quantity";
@@ -117,24 +126,34 @@ async function persistSalesRanking(prisma: DbPrisma, entries: RankedEntry[]): Pr
   }
 }
 
+/**
+ * The cache loader. THROWS on any load failure (DB package
+ * unavailable, query error): ttl-cache evicts rejected loads, so a
+ * transient failure is never cached as an empty ranking (F4) —
+ * getSalesRanking converts the throw to the empty fallback for the
+ * caller that hit it, and the next caller retries fresh. A
+ * SUCCESSFUL load always persists its materialization, including
+ * an empty ranking (the reset of stale ranks — see header).
+ */
 async function loadSalesRanking(): Promise<string[]> {
-  try {
-    // Dynamic import, mirroring getCatalogRepository: when the DB
-    // package cannot load, the ranking is empty rather than fatal.
-    const { prisma } = await import("@advance-ecommerce/db");
-    const since = new Date(Date.now() - SALES_RANK_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-    const grouped = await prisma.orderItem.groupBy({
-      by: ["variantId"],
-      where: {
-        order: {
-          status: { in: [...COUNTED_ORDER_STATUSES] },
-          deletedAt: null,
-          createdAt: { gte: since },
-        },
+  // Dynamic import, mirroring getCatalogRepository: when the DB
+  // package cannot load, the loader throws and the ranking reads
+  // empty for that caller rather than being cached as empty.
+  const { prisma } = await import("@advance-ecommerce/db");
+  const since = new Date(Date.now() - SALES_RANK_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const grouped = await prisma.orderItem.groupBy({
+    by: ["variantId"],
+    where: {
+      order: {
+        status: { in: [...COUNTED_ORDER_STATUSES] },
+        deletedAt: null,
+        createdAt: { gte: since },
       },
-      _sum: { quantity: true },
-    });
-    if (grouped.length === 0) return [];
+    },
+    _sum: { quantity: true },
+  });
+  const entries: RankedEntry[] = [];
+  if (grouped.length > 0) {
     const variants = await prisma.productVariant.findMany({
       where: { id: { in: grouped.map((g) => g.variantId) } },
       select: { id: true, productId: true },
@@ -149,25 +168,24 @@ async function loadSalesRanking(): Promise<string[]> {
         (unitsByProduct.get(productId) ?? 0) + qtyNumber(g._sum.quantity ?? 0),
       );
     }
-    const entries: RankedEntry[] = [...unitsByProduct.entries()]
-      .map(([productId, units]) => ({ productId, units }))
-      .sort((a, b) => b.units - a.units || a.productId.localeCompare(b.productId));
-    // O2: materialize the ranking for the SQL best-selling sort.
-    // Only for a non-empty ranking (an empty one is "no signal" —
-    // the previous materialization, if any, stays authoritative),
-    // and never allowed to break the read: failures are swallowed.
-    if (entries.length > 0) {
-      try {
-        await persistSalesRanking(prisma, entries);
-      } catch {
-        // Columns stay stale until the next successful refresh;
-        // the in-memory ranking returned below is unaffected.
-      }
-    }
-    return entries.map((e) => e.productId);
-  } catch {
-    return [];
+    entries.push(
+      ...[...unitsByProduct.entries()]
+        .map(([productId, units]) => ({ productId, units }))
+        .sort((a, b) => b.units - a.units || a.productId.localeCompare(b.productId)),
+    );
   }
+  // O2 + F4: materialize the ranking for the SQL best-selling sort
+  // on EVERY successful recompute — an empty entries list is a real
+  // result ("no qualifying sales in the window"), and persisting it
+  // is what resets previously materialized ranks back to NULL/0.
+  // Persistence itself stays best-effort: failures are swallowed.
+  try {
+    await persistSalesRanking(prisma, entries);
+  } catch {
+    // Columns stay stale until the next successful refresh;
+    // the in-memory ranking returned below is unaffected.
+  }
+  return entries.map((e) => e.productId);
 }
 
 /**
@@ -177,7 +195,7 @@ async function loadSalesRanking(): Promise<string[]> {
  * treat empty as "no signal" and fall back to newest-first.
  */
 export function getSalesRanking(): Promise<string[]> {
-  return cached("catalog:sales-rank", SALES_RANK_TTL_MS, loadSalesRanking);
+  return cached("catalog:sales-rank", SALES_RANK_TTL_MS, loadSalesRanking).catch(() => []);
 }
 
 /** The same ranking as productId → rank index (0 = best seller). */

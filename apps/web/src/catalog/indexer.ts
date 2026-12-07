@@ -50,6 +50,7 @@ export function toMeilisearchDocument(product: Product): MeilisearchProductDocum
     descriptionEn: product.description.en,
     categorySlug: product.categorySlug,
     brandName: product.brandName,
+    type: product.type,
     tags: product.tags,
     minPricePoisha: minVariantPricePoisha(product),
     maxPricePoisha: maxVariantPricePoisha(product),
@@ -360,6 +361,11 @@ function buildSearchFilter(filter: ProductFilter): string[] {
   const clauses: string[] = ['status = "ACTIVE"'];
   if (filter.categorySlug) clauses.push(`categorySlug = "${escapeFilterValue(filter.categorySlug)}"`);
   if (filter.brandName) clauses.push(`brandName = "${escapeFilterValue(filter.brandName)}"`);
+  // F4: the type filter is enforced by the engine as well (the
+  // document carries `type` and it is filterable) — and hydration
+  // re-checks it in Postgres, so neither a stale document nor an
+  // index that predates the attribute can leak a wrong-type hit.
+  if (filter.type) clauses.push(`type = "${escapeFilterValue(filter.type)}"`);
   if (filter.inStockOnly) clauses.push("inStock = true");
   if (filter.minPricePoisha !== undefined) clauses.push(`maxPricePoisha >= ${Math.trunc(filter.minPricePoisha)}`);
   if (filter.maxPricePoisha !== undefined) clauses.push(`minPricePoisha <= ${Math.trunc(filter.maxPricePoisha)}`);

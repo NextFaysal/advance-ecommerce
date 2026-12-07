@@ -147,6 +147,17 @@ export async function searchPublicProducts(
           ) {
             continue;
           }
+          // type alignment (F4): buildSearchFilter now asks the
+          // engine for the type clause too, but an index built
+          // before the `type` attribute existed (or a document
+          // written before a type change) can still return a
+          // wrong-type hit — re-check against the LIVE Postgres row
+          // exactly like the status/inStock/rating gates above, so
+          // ?type=BUNDLE with a query can never surface a non-bundle
+          // the Postgres path's SQL equality would have excluded.
+          if (filter.type !== undefined && product.type !== filter.type) {
+            continue;
+          }
           hydrated.push(toPublicProduct(product));
         }
       }

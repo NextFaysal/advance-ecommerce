@@ -8,7 +8,7 @@ import {
   writeCatalogAudit,
 } from "@/catalog/api";
 import { hasPermission } from "@/lib/rbac";
-import { DbNotReadyError } from "@/catalog/service";
+import { CatalogValidationError, DbNotReadyError } from "@/catalog/service";
 import type { Product } from "@/catalog/types";
 
 // POST /api/v1/admin/products/bulk — list power tools (Wave 13-3).
@@ -42,6 +42,10 @@ type BulkOutcome =
   | { id: string; ok: false; code: string; message: string };
 
 function failure(id: string, error: unknown): BulkOutcome {
+  // F4: typed catalog validation errors keep their stable code.
+  if (error instanceof CatalogValidationError) {
+    return { id, ok: false, code: error.code, message: error.message };
+  }
   if (error instanceof Error && error.message.includes("not found")) {
     return { id, ok: false, code: "NOT_FOUND", message: error.message };
   }
@@ -52,10 +56,12 @@ function failure(id: string, error: unknown): BulkOutcome {
 }
 
 /** Full variant payload for updateProduct — update semantics replace
- *  the variant set by SKU, so EVERY field is carried from the stored
- *  product; only the field the bulk action owns is changed. */
+ *  the variant set, matched by variant id (F4), so EVERY field is
+ *  carried from the stored product; only the field the bulk action
+ *  owns is changed. */
 function variantInputs(product: Product, pricePoishaBySku?: Map<string, number>) {
   return product.variants.map((v) => ({
+    id: v.id,
     attributes: v.attributes,
     sku: v.sku,
     barcode: v.barcode,

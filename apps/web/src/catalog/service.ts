@@ -65,6 +65,18 @@ export class DbNotReadyError extends Error {
   }
 }
 
+/** Typed client error for catalog payloads (F4, 2026-12-07):
+ *  carries a stable machine code the route layer maps to a 400
+ *  instead of leaking a raw Prisma constraint failure as a 500. */
+export class CatalogValidationError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "CatalogValidationError";
+    this.code = code;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Zod input schemas (every API input goes through these)
 // ---------------------------------------------------------------------------
@@ -203,7 +215,39 @@ export const productInputSchema = z.object({
   variants: z.array(variantInputSchema).min(1).max(200),
 });
 
+/**
+ * Variant payload for UPDATES (F4, 2026-12-07). Deliberately NOT
+ * variantInputSchema: the create schema's .default()s (stock 0,
+ * isActive true, attributes {}) are right for a NEW row but
+ * destructive on an existing one — productUpdateSchema used to be
+ * a shallow .partial() of the create schema, so the nested variant
+ * defaults survived the partial and a PATCH carrying only
+ * { sku, pricePoisha } parsed with stock: 0 / isActive: true /
+ * attributes: {} filled in, which updateProduct then wrote over
+ * the stored variant (a price-only edit wiped its stock, with a
+ * ledger entry blessing the wipe). Here every field is optional
+ * and NOTHING defaults: updateProduct writes exactly the fields
+ * present. `id`, when sent, is the match key (SKU stays an
+ * editable field); a variant WITHOUT an id matches by SKU
+ * (full-payload callers that predate ids — the admin editor, bulk
+ * actions) or, when nothing matches, is a create and must carry
+ * sku + pricePoisha (enforced in updateProduct).
+ */
+export const variantUpdateInputSchema = z.object({
+  id: z.string().min(1).max(64).optional(),
+  attributes: z.record(z.string()).optional(),
+  sku: z.string().min(1).max(64).optional(),
+  barcode: z.string().min(1).max(64).nullable().optional(),
+  pricePoisha: z.number().int().min(0).optional(),
+  compareAtPoisha: z.number().int().min(0).nullable().optional(),
+  costPoisha: z.number().int().min(0).nullable().optional(),
+  stock: z.number().int().min(0).optional(),
+  imageUrl: variantImageUrlSchema.nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
 export const productUpdateSchema = productInputSchema.partial().extend({
+  variants: z.array(variantUpdateInputSchema).min(1).max(200).optional(),
   // Price changes are a sensitive action (audit.ts): reason is required
   // by the route whenever any variant pricePoisha changes.
   reason: z.string().max(500).optional(),
@@ -212,6 +256,7 @@ export const productUpdateSchema = productInputSchema.partial().extend({
 export type ProductInput = z.infer<typeof productInputSchema>;
 export type ProductUpdateInput = z.infer<typeof productUpdateSchema>;
 export type VariantInput = z.infer<typeof variantInputSchema>;
+export type VariantUpdateInput = z.infer<typeof variantUpdateInputSchema>;
 
 // ---------------------------------------------------------------------------
 // Row shapes (service-internal flattened contract; the Prisma adapter
@@ -1095,6 +1140,11 @@ export interface PrismaLikeClient {
     ) => Promise<{ sku: string; id?: string; productId?: string; deletedAt?: Date | null }[]>;
     create: (args: Record<string, unknown>) => Promise<{ id: string; sku: string; stock: number }>;
     update: (args: Record<string, unknown>) => Promise<unknown>;
+    // F4: the global price sort aggregates min variant price per
+    // product (see productIdsInPriceOrder on the repository).
+    groupBy: (
+      args: Record<string, unknown>,
+    ) => Promise<Array<{ productId: string; _min: { pricePoisha: number | null } }>>;
   };
   productImage: {
     deleteMany: (args: Record<string, unknown>) => Promise<unknown>;
@@ -1118,6 +1168,13 @@ export interface PrismaLikeClient {
     upsert: (args: Record<string, unknown>) => Promise<unknown>;
   };
   $transaction: <T>(fn: (tx: PrismaLikeClient) => Promise<T>) => Promise<T>;
+  /**
+   * F4: optional raw-query seam — updateProduct uses it (when the
+   * client provides it, as the real generated client does) to take
+   * FOR UPDATE row locks inside its transaction. Optional so a
+   * partial structural client keeps working, minus the lock.
+   */
+  $queryRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
 }
 
 /** Returns true only if the runtime client actually has the catalog delegates. */
@@ -1262,6 +1319,52 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return [...rank.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
   }
 
+  /**
+   * F4 (2026-12-07): GLOBAL price ordering for the list paths.
+   * Prisma cannot ORDER BY an aggregate over a relation, and there
+   * is no denormalized min-price column on Product — so the order
+   * is resolved in two queries: the ids (+ createdAt) of every row
+   * the list `where` matches, and one groupBy for the min ACTIVE
+   * variant price per product. The sort itself is exact and
+   * global (the old code ordered by createdAt in SQL and sorted
+   * only the fetched page by price in memory, so the globally
+   * cheapest product could never reach page 1). Min-price
+   * semantics mirror applyProductFilter: min over active,
+   * non-deleted variants; a product with none sorts as 0. Ties
+   * keep the createdAt-desc order every other sort falls back to.
+   */
+  private async productIdsInPriceOrder(
+    where: Record<string, unknown>,
+    direction: "asc" | "desc",
+  ): Promise<string[]> {
+    const rows = await this.client.product.findMany({
+      where,
+      select: { id: true, createdAt: true },
+    });
+    if (rows.length === 0) return [];
+    const groups = await this.client.productVariant.groupBy({
+      by: ["productId"],
+      where: {
+        productId: { in: rows.map((r) => r.id) },
+        isActive: true,
+        deletedAt: null,
+      },
+      _min: { pricePoisha: true },
+    });
+    const minByProduct = new Map(
+      groups.map((g) => [g.productId, g._min.pricePoisha ?? 0] as const),
+    );
+    const createdAtById = new Map(rows.map((r) => [r.id, r.createdAt.getTime()] as const));
+    return rows
+      .map((r) => r.id)
+      .sort((a, b) => {
+        const pa = minByProduct.get(a) ?? 0;
+        const pb = minByProduct.get(b) ?? 0;
+        if (pa !== pb) return direction === "asc" ? pa - pb : pb - pa;
+        return (createdAtById.get(b) ?? 0) - (createdAtById.get(a) ?? 0);
+      });
+  }
+
   async listProducts(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
     const page = Math.max(1, filter.page ?? 1);
     const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
@@ -1325,6 +1428,36 @@ export class PrismaCatalogRepository implements CatalogRepository {
       // No signal anywhere: fall through to the normal SQL path —
       // createdAt desc, the documented newest-first degradation.
     }
+    // F4: price sorts order GLOBALLY by min variant price (see
+    // productIdsInPriceOrder) — the page is sliced from the fully
+    // ordered id list, then hydrated in that order.
+    if (filter.sort === "price-asc" || filter.sort === "price-desc") {
+      const orderedIds = await this.productIdsInPriceOrder(
+        fullWhere,
+        filter.sort === "price-asc" ? "asc" : "desc",
+      );
+      const total = orderedIds.length;
+      const pageIds = orderedIds.slice((page - 1) * pageSize, page * pageSize);
+      const rows =
+        pageIds.length > 0
+          ? await this.client.product.findMany({
+              where: { id: { in: pageIds } },
+              include: PRODUCT_INCLUDE,
+            })
+          : [];
+      const byId = new Map(rows.map((r) => [r.id, r] as const));
+      const products = pageIds
+        .map((pid) => byId.get(pid))
+        .filter((r): r is PrismaProductRow => r !== undefined)
+        .map((r) => mapRowToProduct(mapPrismaRowToProductRow(r)));
+      // Predicates-only pass (sort stripped), the best-selling
+      // discipline: applyProductFilter must not re-sort this page
+      // with its page-local comparator and corrupt the global
+      // order; its filter predicates are idempotent over
+      // SQL-matched rows.
+      const filtered = applyProductFilter(products, { ...filter, sort: undefined });
+      return { products: filtered, total, page, pageSize };
+    }
     const orderBy =
       filter.sort === "rating"
         ? { ratingAverage: "desc" as const }
@@ -1342,9 +1475,9 @@ export class PrismaCatalogRepository implements CatalogRepository {
       this.client.product.count({ where: fullWhere }),
     ]);
     const products = rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r)));
-    // applyProductFilter stays for the price sorts (no SQL equivalent for
-    // min-variant-price ordering) — its filter predicates are idempotent
-    // over rows the SQL already matched.
+    // applyProductFilter re-checks the filter predicates (idempotent
+    // over rows the SQL already matched) and applies the rating /
+    // newest sorts, which have no SQL equivalent here.
     const filtered = applyProductFilter(products, filter);
     return { products: filtered, total, page, pageSize };
   }
@@ -1354,39 +1487,19 @@ export class PrismaCatalogRepository implements CatalogRepository {
     const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
     const resolvedStatus = filter.status ?? "ACTIVE";
     const fullWhere = this.buildListWhere(filter, resolvedStatus);
-    const orderBy =
-      filter.sort === "rating"
-        ? { ratingAverage: "desc" as const }
-        : { createdAt: "desc" as const };
-    // Same where + paging as listProducts; only the projection is
-    // narrower. Every predicate applyProductFilter would re-check in
-    // memory already has its exact SQL counterpart in buildListWhere
-    // (that is how listProducts works too — its in-memory pass is
-    // documented there as idempotent over SQL-matched rows), so the
-    // slim path only re-applies the two page-local sorts that have no
-    // SQL equivalent (min-variant-price ordering, newest tie-break).
-    const [rows, total] = await Promise.all([
-      this.client.product.findMany({
-        where: fullWhere,
-        select: {
-          id: true,
-          slug: true,
-          titleBn: true,
-          titleEn: true,
-          status: true,
-          createdAt: true,
-          variants: {
-            where: { deletedAt: null },
-            select: { pricePoisha: true, stock: true, isActive: true },
-          },
-        },
-        orderBy,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }) as unknown as Promise<PrismaSlimProductRow[]>,
-      this.client.product.count({ where: fullWhere }),
-    ]);
-    const products: ProductListItem[] = rows.map((r) => ({
+    const slimSelect = {
+      id: true,
+      slug: true,
+      titleBn: true,
+      titleEn: true,
+      status: true,
+      createdAt: true,
+      variants: {
+        where: { deletedAt: null },
+        select: { pricePoisha: true, stock: true, isActive: true },
+      },
+    };
+    const toListItem = (r: PrismaSlimProductRow): ProductListItem => ({
       id: r.id,
       slug: r.slug,
       title: { bn: r.titleBn, en: r.titleEn },
@@ -1397,16 +1510,53 @@ export class PrismaCatalogRepository implements CatalogRepository {
         stock: v.stock,
         isActive: v.isActive,
       })),
-    }));
+    });
+    // F4: price sorts order GLOBALLY by min variant price (see
+    // productIdsInPriceOrder / listProducts) — previously the slim
+    // path sorted only the fetched page in memory.
     if (filter.sort === "price-asc" || filter.sort === "price-desc") {
-      const minPrice = (p: ProductListItem): number => {
-        const prices = p.variants.filter((v) => v.isActive).map((v) => v.pricePoisha);
-        return prices.length ? Math.min(...prices) : 0;
-      };
-      products.sort((a, b) =>
-        filter.sort === "price-asc" ? minPrice(a) - minPrice(b) : minPrice(b) - minPrice(a),
+      const orderedIds = await this.productIdsInPriceOrder(
+        fullWhere,
+        filter.sort === "price-asc" ? "asc" : "desc",
       );
-    } else if (filter.sort === "newest") {
+      const total = orderedIds.length;
+      const pageIds = orderedIds.slice((page - 1) * pageSize, page * pageSize);
+      const rows =
+        pageIds.length > 0
+          ? ((await this.client.product.findMany({
+              where: { id: { in: pageIds } },
+              select: slimSelect,
+            })) as unknown as PrismaSlimProductRow[])
+          : [];
+      const byId = new Map(rows.map((r) => [r.id, r] as const));
+      const products = pageIds
+        .map((pid) => byId.get(pid))
+        .filter((r): r is PrismaSlimProductRow => r !== undefined)
+        .map(toListItem);
+      return { products, total, page, pageSize };
+    }
+    const orderBy =
+      filter.sort === "rating"
+        ? { ratingAverage: "desc" as const }
+        : { createdAt: "desc" as const };
+    // Same where + paging as listProducts; only the projection is
+    // narrower. Every predicate applyProductFilter would re-check in
+    // memory already has its exact SQL counterpart in buildListWhere
+    // (that is how listProducts works too — its in-memory pass is
+    // documented there as idempotent over SQL-matched rows), so the
+    // slim path only re-applies the newest tie-break in memory.
+    const [rows, total] = await Promise.all([
+      this.client.product.findMany({
+        where: fullWhere,
+        select: slimSelect,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }) as unknown as Promise<PrismaSlimProductRow[]>,
+      this.client.product.count({ where: fullWhere }),
+    ]);
+    const products: ProductListItem[] = rows.map(toListItem);
+    if (filter.sort === "newest") {
       products.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
     return { products, total, page, pageSize };
@@ -1497,6 +1647,31 @@ export class PrismaCatalogRepository implements CatalogRepository {
       }
       // No signal anywhere: fall through to the normal SQL path.
     }
+    // F4: price sorts order GLOBALLY by min variant price — same
+    // discipline as listProducts (see there).
+    if (filter.sort === "price-asc" || filter.sort === "price-desc") {
+      const orderedIds = await this.productIdsInPriceOrder(
+        fullWhere,
+        filter.sort === "price-asc" ? "asc" : "desc",
+      );
+      const total = orderedIds.length;
+      const pageIds = orderedIds.slice((page - 1) * pageSize, page * pageSize);
+      const rows =
+        pageIds.length > 0
+          ? ((await this.client.product.findMany({
+              where: { id: { in: pageIds } },
+              select: PUBLIC_CARD_SELECT,
+            })) as unknown as PrismaCardProductRow[])
+          : [];
+      const byId = new Map(rows.map((r) => [r.id, r] as const));
+      const products = pageIds
+        .map((pid) => byId.get(pid))
+        .filter((r): r is PrismaCardProductRow => r !== undefined)
+        .map(mapCardRowToPublicProduct);
+      // Predicates-only pass (sort stripped) — see listProducts.
+      const filtered = applyProductFilter(products, { ...filter, sort: undefined });
+      return { products: filtered, total, page, pageSize };
+    }
     const orderBy =
       filter.sort === "rating"
         ? { ratingAverage: "desc" as const }
@@ -1513,9 +1688,9 @@ export class PrismaCatalogRepository implements CatalogRepository {
     ]);
     const products = rows.map(mapCardRowToPublicProduct);
     // The same in-memory pass listProducts applies (its predicates
-    // are idempotent over SQL-matched rows; the price/rating/newest
-    // sorts have no SQL equivalent) — the card DTO carries every
-    // field applyProductFilter reads.
+    // are idempotent over SQL-matched rows; the rating/newest sorts
+    // ride along) — the card DTO carries every field
+    // applyProductFilter reads.
     const filtered = applyProductFilter(products, filter);
     return { products: filtered, total, page, pageSize };
   }
@@ -1828,17 +2003,92 @@ export class PrismaCatalogRepository implements CatalogRepository {
   }
 
   async updateProduct(id: string, input: ProductUpdateInput, actorId: string | null) {
-    const existing = await this.getProductById(id);
-    if (!existing) throw new Error("Product not found");
-    const priceChanged =
-      input.variants !== undefined &&
-      input.variants.some((v) =>
-        existing.variants.some((ev) => ev.sku === v.sku && ev.pricePoisha !== v.pricePoisha),
-      );
-    if (priceChanged && (input.reason === undefined || input.reason.trim() === "")) {
-      throw new Error("Reason is required when variant prices change (products.price_change).");
-    }
     const result = await this.client.$transaction(async (tx) => {
+      // F4 (2026-12-07): the existing-state read lives INSIDE the
+      // transaction (it used to be read via this.client before the
+      // transaction opened), and the product + its variant rows are
+      // locked FOR UPDATE first, in id order — a concurrent order
+      // claim decrementing variant.stock can no longer interleave
+      // between the read and the writes below, which is what let a
+      // lost update falsify the stock ledger's quantityBefore /
+      // quantityAfter chain. (Skipped only when a structural test
+      // client provides no $queryRaw; the real client always does.)
+      if (typeof tx.$queryRaw === "function") {
+        await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${id} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "ProductVariant" WHERE "productId" = ${id} AND "deletedAt" IS NULL ORDER BY "id" FOR UPDATE`;
+      }
+      const existingRow = await tx.product.findUnique({
+        where: { id },
+        include: PRODUCT_INCLUDE,
+      });
+      if (!existingRow || existingRow.deletedAt !== null) throw new Error("Product not found");
+      const existing = mapRowToProduct(mapPrismaRowToProductRow(existingRow));
+
+      // Variant resolution (F4): a payload variant matches a stored
+      // variant by ID when it carries one (SKU is then just an
+      // editable field), else by SKU — the full-payload callers
+      // that predate ids (the admin editor, bulk actions). Resolved
+      // once here; the price-change check and the write loop share
+      // the same matching.
+      const existingById = new Map(existing.variants.map((v) => [v.id, v]));
+      const existingBySku = new Map(existing.variants.map((v) => [v.sku, v]));
+      const matchFor = (v: VariantUpdateInput) =>
+        (v.id !== undefined ? existingById.get(v.id) : undefined) ??
+        (v.sku !== undefined ? existingBySku.get(v.sku) : undefined);
+
+      if (input.variants !== undefined) {
+        // Duplicate SKUs inside one payload are refused with a
+        // typed error: under SKU matching they cross-applied two
+        // rows' price/stock onto one variant, and as creates they
+        // would only surface as a raw unique-constraint 500.
+        const seenSkus = new Set<string>();
+        for (const v of input.variants) {
+          if (v.sku === undefined) continue;
+          if (seenSkus.has(v.sku)) {
+            throw new CatalogValidationError(
+              "DUPLICATE_VARIANT_SKU",
+              `Duplicate SKU in payload: ${v.sku}`,
+            );
+          }
+          seenSkus.add(v.sku);
+        }
+        // An id naming a variant of another product (or none) is a
+        // client error, never a silent create — creating would
+        // duplicate the row the caller meant to edit.
+        for (const v of input.variants) {
+          if (v.id !== undefined && !existingById.has(v.id)) {
+            throw new CatalogValidationError(
+              "VARIANT_NOT_FOUND",
+              `Variant not found on this product: ${v.id}`,
+            );
+          }
+        }
+        // Two payload rows resolving to the SAME stored variant
+        // would apply sequentially, the second silently winning.
+        const matchedIds = new Set<string>();
+        for (const v of input.variants) {
+          const m = matchFor(v);
+          if (!m) continue;
+          if (matchedIds.has(m.id)) {
+            throw new CatalogValidationError(
+              "DUPLICATE_VARIANT_MATCH",
+              `Two payload variants match the same stored variant: ${m.sku}`,
+            );
+          }
+          matchedIds.add(m.id);
+        }
+      }
+
+      const priceChanged =
+        input.variants !== undefined &&
+        input.variants.some((v) => {
+          const ev = matchFor(v);
+          return ev !== undefined && v.pricePoisha !== undefined && ev.pricePoisha !== v.pricePoisha;
+        });
+      if (priceChanged && (input.reason === undefined || input.reason.trim() === "")) {
+        throw new Error("Reason is required when variant prices change (products.price_change).");
+      }
+
       if (input.bundleComponents !== undefined) {
         await this.validateBundleComponents(tx, id, input.bundleComponents);
       }
@@ -1846,32 +2096,38 @@ export class PrismaCatalogRepository implements CatalogRepository {
       const movementRows: StockMovementWrite[] = [];
 
       if (input.variants !== undefined) {
-        const existingBySku = new Map(existing.variants.map((v) => [v.sku, v]));
-        const payloadSkus = new Set<string>();
+        const keptIds = new Set<string>();
         for (const v of input.variants) {
-          payloadSkus.add(v.sku);
-          const match = existingBySku.get(v.sku);
+          const match = matchFor(v);
           if (match) {
+            keptIds.add(match.id);
+            // F4: write ONLY the fields the payload actually sent.
+            // The update schema fills no create-time defaults, so a
+            // price-only PATCH leaves stock / isActive / attributes
+            // / barcode exactly as stored (previously the parsed
+            // defaults overwrote all of them).
+            const data: Record<string, unknown> = {};
+            if (v.attributes !== undefined) data.attributes = v.attributes;
+            if (v.sku !== undefined) data.sku = v.sku;
+            if (v.barcode !== undefined) data.barcode = v.barcode;
+            if (v.pricePoisha !== undefined) data.pricePoisha = v.pricePoisha;
+            if (v.compareAtPoisha !== undefined) data.compareAtPoisha = v.compareAtPoisha;
+            if (v.costPoisha !== undefined) data.costPoisha = v.costPoisha;
+            if (v.stock !== undefined) data.stock = v.stock;
+            if (v.imageUrl !== undefined) data.imageUrl = v.imageUrl;
+            if (v.isActive !== undefined) data.isActive = v.isActive;
             await tx.productVariant.update({
               where: { id: match.id },
-              data: {
-                attributes: v.attributes,
-                barcode: v.barcode ?? null,
-                pricePoisha: v.pricePoisha,
-                compareAtPoisha: v.compareAtPoisha ?? null,
-                costPoisha: v.costPoisha ?? null,
-                stock: v.stock,
-                imageUrl: v.imageUrl ?? null,
-                isActive: v.isActive,
-              },
+              data,
             });
-            if (v.stock !== match.stock) {
+            const nextStock = v.stock !== undefined ? v.stock : match.stock;
+            if (nextStock !== match.stock) {
               const entry: StockLedgerEntry = {
                 productId: id,
                 variantId: match.id,
-                sku: v.sku,
+                sku: v.sku ?? match.sku,
                 type: "ADJUSTMENT",
-                quantityChange: v.stock - match.stock,
+                quantityChange: nextStock - match.stock,
                 reason: input.reason ?? "Stock adjustment on product update (ledger-only)",
                 actorId,
               };
@@ -1879,36 +2135,47 @@ export class PrismaCatalogRepository implements CatalogRepository {
               movementRows.push({
                 variantId: match.id,
                 type: "ADJUSTMENT",
-                quantityDelta: v.stock - match.stock,
+                quantityDelta: nextStock - match.stock,
                 quantityBefore: match.stock,
-                quantityAfter: v.stock,
+                quantityAfter: nextStock,
                 reason: entry.reason,
                 actorId,
               });
             }
           } else {
+            // No match = a CREATE: the row has no stored state to
+            // preserve, so sku + pricePoisha are required and the
+            // remaining fields take the create-schema defaults.
+            if (v.sku === undefined || v.pricePoisha === undefined) {
+              throw new CatalogValidationError(
+                "VARIANT_FIELDS_REQUIRED",
+                "A new variant in an update payload must carry sku and pricePoisha.",
+              );
+            }
+            const initialStock = v.stock ?? 0;
             const createdVariant = await tx.productVariant.create({
               data: {
                 productId: id,
-                attributes: v.attributes,
+                attributes: v.attributes ?? {},
                 sku: v.sku,
                 barcode: v.barcode ?? null,
                 pricePoisha: v.pricePoisha,
                 compareAtPoisha: v.compareAtPoisha ?? null,
                 costPoisha: v.costPoisha ?? null,
-                stock: v.stock,
+                stock: initialStock,
                 imageUrl: v.imageUrl ?? null,
-                isActive: v.isActive,
+                isActive: v.isActive ?? true,
               },
               select: { id: true, sku: true, stock: true },
             });
-            if (v.stock > 0) {
+            keptIds.add(createdVariant.id);
+            if (initialStock > 0) {
               const entry: StockLedgerEntry = {
                 productId: id,
                 variantId: createdVariant.id,
                 sku: v.sku,
                 type: "INITIAL_STOCK",
-                quantityChange: v.stock,
+                quantityChange: initialStock,
                 reason: "Initial stock for variant added on product update (ledger-only)",
                 actorId,
               };
@@ -1916,9 +2183,9 @@ export class PrismaCatalogRepository implements CatalogRepository {
               movementRows.push({
                 variantId: createdVariant.id,
                 type: "INITIAL_STOCK",
-                quantityDelta: v.stock,
+                quantityDelta: initialStock,
                 quantityBefore: 0,
-                quantityAfter: v.stock,
+                quantityAfter: initialStock,
                 reason: entry.reason,
                 actorId,
               });
@@ -1928,7 +2195,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
         // Variants dropped from the payload are soft-deleted, never
         // hard-deleted, so order history keeps its references.
         for (const ev of existing.variants) {
-          if (!payloadSkus.has(ev.sku)) {
+          if (!keptIds.has(ev.id)) {
             await tx.productVariant.update({
               where: { id: ev.id },
               data: { deletedAt: new Date(), isActive: false },

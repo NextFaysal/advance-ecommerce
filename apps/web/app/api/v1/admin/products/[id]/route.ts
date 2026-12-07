@@ -85,15 +85,23 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     // WITHOUT products.edit_cost_price reads costs masked (null) —
     // if their payload were written back as-is, every edit would
     // wipe the recorded costs. So for those callers the EXISTING
-    // cost (matched by SKU; new variants have none) is substituted
-    // here, server-side, before the update runs.
+    // cost is substituted here, server-side, before the update
+    // runs — matched by variant id when the payload carries one
+    // (F4: updateProduct matches by id first), else by SKU; new
+    // variants have none.
     if (!canSeeCostPrices(session.permissions) && parsed.data.variants !== undefined) {
+      const existingCostById = new Map(before.variants.map((v) => [v.id, v.costPoisha ?? null]));
       const existingCostBySku = new Map(before.variants.map((v) => [v.sku, v.costPoisha ?? null]));
       parsed.data = {
         ...parsed.data,
         variants: parsed.data.variants.map((v) => ({
           ...v,
-          costPoisha: existingCostBySku.get(v.sku) ?? null,
+          costPoisha:
+            (v.id !== undefined
+              ? existingCostById.get(v.id)
+              : v.sku !== undefined
+                ? existingCostBySku.get(v.sku)
+                : undefined) ?? null,
         })),
       };
     }

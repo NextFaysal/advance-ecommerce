@@ -22,16 +22,28 @@ export interface PublicBrand {
 }
 
 export async function listPublicBrands(): Promise<PublicBrand[]> {
+  // F4 (2026-12-07): the LIVE gate, identical to the product lists'
+  // liveOnly predicate (buildListWhere in service.ts): a product
+  // counts only when it is ACTIVE, non-deleted AND already
+  // published (publishAt null or in the past). The old predicate
+  // skipped publishAt, so a brand whose products were all scheduled
+  // for the future leaked into the public facet with a count the
+  // shop could never list.
+  const liveProduct = () => ({
+    deletedAt: null,
+    status: "ACTIVE" as const,
+    OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }],
+  });
   const rows = await prisma.brand.findMany({
     where: {
       deletedAt: null,
-      products: { some: { deletedAt: null, status: "ACTIVE" } },
+      products: { some: liveProduct() },
     },
     select: {
       name: true,
       slug: true,
       _count: {
-        select: { products: { where: { deletedAt: null, status: "ACTIVE" } } },
+        select: { products: { where: liveProduct() } },
       },
     },
     orderBy: [{ name: "asc" }],

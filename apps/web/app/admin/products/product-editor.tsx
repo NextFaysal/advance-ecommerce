@@ -60,7 +60,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBdt } from "@advance-ecommerce/validators";
-import { generateVariantDrafts, validateVariantDrafts } from "@/catalog/variants";
+import {
+  generateVariantDrafts,
+  validateVariantDrafts,
+  VariantCombinationLimitError,
+} from "@/catalog/variants";
 import { renderDescriptionHtml } from "@/catalog/description";
 import { formatFileSize, type ProductTypeValue, type ProductWithTypeFields } from "@/catalog/product-type-contract";
 import type { Product, ProductAttribute, ProductStatus } from "@/catalog/types";
@@ -818,6 +822,7 @@ export function ProductEditor({
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveMessage, setSaveMessage] = useState("");
   const [saveErrors, setSaveErrors] = useState<string[]>([]);
+  const [genError, setGenError] = useState<string | null>(null);
 
   const attributes: ProductAttribute[] = useMemo(() => {
     return attrRows
@@ -875,11 +880,29 @@ export function ProductEditor({
    *  rows that already exist keep their edited values; brand-new
    *  combinations arrive with the base price/cost defaults. */
   function handleGenerate() {
-    const drafts = generateVariantDrafts(slug || "product", attributes, {
-      pricePoisha: basePricePoisha,
-      compareAtPoisha: takaToPoisha(baseCompareAtTaka),
-      costPoisha: takaToPoisha(baseCostTaka),
-    });
+    // F4: the generator refuses over-cap combination sets with a
+    // typed error (it used to try to build them all and hang the
+    // tab) — surface it next to the button instead of throwing.
+    let drafts: ReturnType<typeof generateVariantDrafts>;
+    try {
+      drafts = generateVariantDrafts(slug || "product", attributes, {
+        pricePoisha: basePricePoisha,
+        compareAtPoisha: takaToPoisha(baseCompareAtTaka),
+        costPoisha: takaToPoisha(baseCostTaka),
+      });
+    } catch (error) {
+      if (error instanceof VariantCombinationLimitError) {
+        setGenError(
+          interpolate(s.errVariantLimit, {
+            count: String(error.combinations),
+            limit: String(error.limit),
+          }),
+        );
+        return;
+      }
+      throw error;
+    }
+    setGenError(null);
     setRows((prev) => {
       const kept = prev.filter((r) => !isPristineEmptyRow(r));
       const bySku = new Map(kept.map((r) => [r.sku, r]));
@@ -2676,6 +2699,11 @@ export function ProductEditor({
                 {s.addVariantManual}
               </button>
             </div>
+            {genError ? (
+              <p role="alert" className="mt-3 text-xs font-medium leading-relaxed text-red-600">
+                {genError}
+              </p>
+            ) : null}
             <p className="mt-3 text-xs leading-relaxed text-text-subtle">
               {s.generateNote}
               {mode === "edit" && s.generateNoteEditSuffix}

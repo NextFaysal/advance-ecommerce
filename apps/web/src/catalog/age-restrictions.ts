@@ -21,12 +21,20 @@
  * restricted item and no attestation is refused with
  * 400 AGE_ATTESTATION_REQUIRED; there is no bypass.
  *
- * Parsing is tolerant (the pickup-points contract): malformed
- * documents / rows degrade to the usable rows, a DB failure
- * degrades to no restrictions, and this module never throws — a
- * broken config must not take checkout down with it. The DEFAULT
- * is an empty restriction list: nothing is age-gated until the
- * merchant configures it.
+ * Parsing is tolerant (the pickup-points contract): individual
+ * malformed ROWS degrade to the usable rows. But a load FAILURE —
+ * the Settings read throwing, or a present-but-unparseable
+ * document — is NOT the same as "nothing configured" (F4,
+ * 2026-12-07): the old code degraded both to an empty list, so one
+ * typo in the document or a transient DB error silently removed
+ * EVERY age restriction and the gate failed open. The loaders
+ * below therefore split the two cases: loadAgeRestrictionsChecked
+ * reports failure explicitly, the GATE paths (orders route,
+ * evaluateAgeGateForVariants) fail CLOSED on it (block + surface),
+ * and only display-grade readers (PDP badge, admin editor) keep
+ * the fail-soft loadAgeRestrictions wrapper. The DEFAULT is an
+ * empty restriction list: nothing is age-gated until the merchant
+ * configures it.
  */
 import { prisma } from "@advance-ecommerce/db";
 import { z } from "zod";
@@ -82,13 +90,52 @@ export function parseAgeRestrictions(raw: string | null | undefined): AgeRestric
   return Array.from(bySlug.entries()).map(([slug, minAge]) => ({ slug, minAge }));
 }
 
-/** Load the configured restrictions. NEVER throws. */
-export async function loadAgeRestrictions(): Promise<AgeRestriction[]> {
+/** The outcome of a restrictions load, with "not configured"
+ *  (ok, empty list) kept distinct from "could not load" — the
+ *  distinction the gate paths fail closed on (see header). */
+export type AgeRestrictionsLoad =
+  | { ok: true; restrictions: AgeRestriction[] }
+  | { ok: false; reason: "settings_read_failed" | "malformed_document" };
+
+/**
+ * Load the configured restrictions, reporting failure honestly.
+ * NEVER throws. An absent/empty document is a successful load of
+ * zero restrictions (nothing configured); a read error or a
+ * present-but-unparseable document is a FAILED load.
+ */
+export async function loadAgeRestrictionsChecked(): Promise<AgeRestrictionsLoad> {
+  let raw: string | null;
   try {
-    return parseAgeRestrictions(await getSetting(AGE_RESTRICTIONS_KEY));
+    raw = await getSetting(AGE_RESTRICTIONS_KEY);
   } catch {
-    return [];
+    return { ok: false, reason: "settings_read_failed" };
   }
+  if (raw === null || raw === undefined || raw.trim() === "") {
+    return { ok: true, restrictions: [] };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "malformed_document" };
+  }
+  if (!documentSchema.safeParse(parsed).success) {
+    return { ok: false, reason: "malformed_document" };
+  }
+  // Shape is valid; row-level tolerance (bad rows dropped, strictest
+  // duplicate wins) stays with parseAgeRestrictions.
+  return { ok: true, restrictions: parseAgeRestrictions(raw) };
+}
+
+/**
+ * Load the configured restrictions, FAIL-SOFT: any failure reads as
+ * "no restrictions". Display-grade callers only (PDP badge, admin
+ * editor) — the gate paths must use loadAgeRestrictionsChecked and
+ * fail closed instead. NEVER throws.
+ */
+export async function loadAgeRestrictions(): Promise<AgeRestriction[]> {
+  const load = await loadAgeRestrictionsChecked();
+  return load.ok ? load.restrictions : [];
 }
 
 /** The strictest restriction matching any of the given category
@@ -140,14 +187,53 @@ export async function getAgeRestrictionForCategorySlug(slug: string): Promise<Ag
 export async function evaluateAgeGateForVariants(
   variantIds: readonly string[],
   attested: boolean,
-): Promise<AgeGateEvaluation & { restrictedVariantIds: string[] }> {
-  if (variantIds.length === 0) return { required: false, minAge: null, ok: true, restrictedVariantIds: [] };
-  const restrictions = await loadAgeRestrictions();
-  if (restrictions.length === 0) return { required: false, minAge: null, ok: true, restrictedVariantIds: [] };
+): Promise<
+  AgeGateEvaluation & {
+    restrictedVariantIds: string[];
+    /** True when the restrictions could not be loaded at all —
+     *  the evaluation failed CLOSED (required, not ok) and callers
+     *  must surface an error, never treat the cart as cleared. */
+    loadFailed: boolean;
+    /** Submitted ids that do not resolve to a live variant row.
+     *  When restrictions are configured, any unknown id fails the
+     *  gate closed: its category cannot be verified unrestricted. */
+    unknownVariantIds: string[];
+  }
+> {
+  if (variantIds.length === 0) {
+    return { required: false, minAge: null, ok: true, restrictedVariantIds: [], loadFailed: false, unknownVariantIds: [] };
+  }
+  // F4: fail CLOSED on a load failure — the old fail-soft load
+  // turned a broken config / DB error into "no restrictions", so
+  // the gate silently opened for every cart.
+  const load = await loadAgeRestrictionsChecked();
+  if (!load.ok) {
+    return { required: true, minAge: null, ok: false, restrictedVariantIds: [], loadFailed: true, unknownVariantIds: [] };
+  }
+  const restrictions = load.restrictions;
+  if (restrictions.length === 0) {
+    return { required: false, minAge: null, ok: true, restrictedVariantIds: [], loadFailed: false, unknownVariantIds: [] };
+  }
   const variants = await prisma.productVariant.findMany({
     where: { id: { in: [...variantIds] } },
     select: { id: true, product: { select: { category: { select: { slug: true } } } } },
   });
+  // F4: unknown ids fail closed while restrictions are configured.
+  // Previously an id that resolved to nothing simply vanished from
+  // the evaluation, so a cart of ONLY unknown ids returned
+  // ok: true even though none of it could be verified.
+  const resolvedIds = new Set(variants.map((v) => v.id));
+  const unknownVariantIds = [...new Set(variantIds)].filter((id) => !resolvedIds.has(id));
+  if (unknownVariantIds.length > 0) {
+    return {
+      required: true,
+      minAge: Math.max(...restrictions.map((r) => r.minAge)),
+      ok: false,
+      restrictedVariantIds: [],
+      loadFailed: false,
+      unknownVariantIds,
+    };
+  }
   const restrictedSlugs = new Set(restrictions.map((r) => r.slug));
   const restrictedVariantIds = variants
     .filter((v) => restrictedSlugs.has(v.product.category.slug))
@@ -157,7 +243,7 @@ export async function evaluateAgeGateForVariants(
     restrictions,
     attested,
   );
-  return { ...evaluation, restrictedVariantIds };
+  return { ...evaluation, restrictedVariantIds, loadFailed: false, unknownVariantIds: [] };
 }
 
 export const AGE_ATTESTATION_MARKER = "[age-attestation]";

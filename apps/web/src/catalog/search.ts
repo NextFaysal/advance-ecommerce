@@ -63,6 +63,12 @@ export interface MeilisearchProductDocument {
   descriptionEn: string;
   categorySlug: string;
   brandName: string | null;
+  /** Product type (wave F4, 2026-12-07): filterable so the public
+   *  `type` filter (e.g. the Bazaar combo rail's ?type=BUNDLE) is
+   *  enforced by the engine too — previously the document carried
+   *  no type at all, so a text query silently bypassed the filter
+   *  the Postgres path applies in SQL. */
+  type: ProductType;
   tags: string[];
   /** Integer poisha — filterable range, never float */
   minPricePoisha: number;
@@ -87,6 +93,7 @@ export const PRODUCTS_INDEX_CONFIG = {
     "status",
     "categorySlug",
     "brandName",
+    "type",
     "tags",
     "minPricePoisha",
     "maxPricePoisha",

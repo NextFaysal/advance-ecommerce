@@ -229,7 +229,7 @@ import { findDeliverySlot, loadDeliverySlots } from "@/checkout/delivery-slots";
 import {
   ageAttestationNoteText,
   evaluateAgeGate,
-  loadAgeRestrictions,
+  loadAgeRestrictionsChecked,
 } from "@/catalog/age-restrictions";
 import { findPickupPoint, loadPickupPoints, pickupChoiceNoteText } from "@/checkout/pickup-points";
 import { isPackEnabled } from "@/business-modules/packs";
@@ -930,9 +930,23 @@ async function processCreate(
   // note (below). The record is a SELF-DECLARATION, not age or
   // identity verification — the note text says so verbatim
   // (src/catalog/age-restrictions.ts).
+  // F4 (2026-12-07): the gate fails CLOSED on a restrictions load
+  // failure. The old fail-soft load turned a Settings read error or
+  // a malformed restrictions document into "no restrictions", so a
+  // broken config silently removed every age restriction at
+  // checkout. An unverifiable gate refuses the order with a
+  // surfaced 503 instead of waving it through.
+  const ageRestrictionsLoad = await loadAgeRestrictionsChecked();
+  if (!ageRestrictionsLoad.ok) {
+    return errorResponse(
+      "AGE_GATE_UNAVAILABLE",
+      "বয়স-সীমাবদ্ধতার যাচাই এই মুহূর্তে সম্ভব হচ্ছে না — কিছুক্ষণ পরে আবার চেষ্টা করুন। / Age-restriction check is unavailable right now — please try again shortly.",
+      503,
+    );
+  }
   const ageGate = evaluateAgeGate(
     categorySlugs,
-    await loadAgeRestrictions(),
+    ageRestrictionsLoad.restrictions,
     form.ageAttestation?.confirmed === true,
   );
   if (ageGate.required && !ageGate.ok) {

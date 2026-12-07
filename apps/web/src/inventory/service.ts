@@ -102,12 +102,22 @@ export function planMovement(
       after = { ...before, quantityOnHand: before.quantityOnHand + input.quantity, quantityAvailable: before.quantityAvailable + input.quantity }; break;
     default: throw new Error("unknown movement action");
   }
-  // OnHand delta for the movement row: reserve/release only touch reserved.
-  const onHandDelta = input.action === "reserve" || input.action === "release" ? 0
-    : input.action === "transfer_out" || input.action === "damage" ? -input.quantity : input.quantity;
+  // F4 (2026-12-07): the movement row's quantityDelta ALWAYS equals
+  // the movement's on-hand delta — reserve/release move only the
+  // reserved bucket (delta 0), commit takes stock OUT (-qty), and
+  // the inbound actions add it (+qty). Deriving it from before/after
+  // makes the equality structural instead of a per-action table that
+  // can drift: previously SALE_COMMIT booked +qty while on-hand fell
+  // by qty, and reserve/release booked +qty against a 0 on-hand
+  // change, so the ledger's signed sum diverged from on-hand. This
+  // matches MOVEMENT_DELTA_SIGN in ./ledger.ts, which always
+  // documented exactly this convention. (The orders path's own
+  // SALE_RESERVE/SALE_RELEASE rows are a separate writer with its own
+  // consumers and are untouched.)
+  const quantityDelta = after.quantityOnHand - before.quantityOnHand;
   return {
     after,
-    quantityDelta: onHandDelta === 0 ? input.quantity : onHandDelta,
+    quantityDelta,
     type: ACTION_TO_MOVEMENT[input.action],
   };
 }

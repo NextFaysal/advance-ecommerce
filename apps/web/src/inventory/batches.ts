@@ -279,7 +279,10 @@ async function loadRecordedBatchTakes(
  * batches FEFO for one DELIVERED order. Best-effort by contract: the
  * caller (delivered hooks) isolates failures, and this function also
  * never throws for missing/partial tracking — untracked units are
- * simply not recorded anywhere, exactly as before ADV-20.
+ * simply not recorded anywhere, exactly as before ADV-20. The one
+ * deliberate throw is a serial-claim conflict (F4): if a concurrent
+ * delivery claimed a unit this run selected, the transaction rolls
+ * back rather than double-sell the unit, and a replay converges.
  */
 export async function applyDeliveryDepth(order: {
   id: string;
@@ -321,10 +324,31 @@ export async function applyDeliveryDepth(order: {
           select: { id: true },
         });
         if (available.length > 0) {
+          // F4 (2026-12-07): the claim itself re-checks IN_STOCK —
+          // the findMany above is only a candidate read, so two
+          // concurrent deliveries could both select the same unit;
+          // without the status predicate the second updateMany would
+          // silently overwrite the first order's claim (the same
+          // physical unit SOLD twice). The claimed count must equal
+          // the selected count: a shortfall means a race was lost,
+          // and the whole depth transaction rolls back (the
+          // delivered-hooks caller isolates the failure; a replay
+          // re-counts this order's SOLD units and converges) rather
+          // than recording a partial double-claim.
           const res = await tx.serialUnit.updateMany({
-            where: { id: { in: available.map((u) => u.id) } },
+            where: { id: { in: available.map((u) => u.id) }, status: "IN_STOCK" },
             data: { status: "SOLD", orderId: order.id },
           });
+          if (res.count !== available.length) {
+            // Plain Error, not DepthError: DepthError codes are the
+            // RECEIVE path's contract (purchase-receive.ts maps them
+            // to PurchaseReceiveError codes); this is a delivery-path
+            // conflict and the delivered-hooks seam isolates any
+            // throw from here as a failed depth run.
+            throw new Error(
+              `Serial claim conflict for order ${order.id} variant ${item.variantId}: selected ${available.length} IN_STOCK units but claimed ${res.count} — a concurrent delivery took the rest.`,
+            );
+          }
           serialsMarkedSold += res.count;
         }
       }
@@ -343,11 +367,35 @@ export async function applyDeliveryDepth(order: {
         });
         for (const batch of batches) {
           if (remaining <= 0) break;
-          const take = Math.min(batch.quantityOnHand, remaining);
-          await tx.inventoryBatch.update({
-            where: { id: batch.id },
+          // F4 (2026-12-07): GUARDED take — the findMany above is a
+          // candidate read; a concurrent delivery can drain the same
+          // lot between the read and the write, and an unguarded
+          // decrement drove quantityOnHand negative. The updateMany
+          // only lands while the lot still holds at least `take`;
+          // on a lost race the lot is re-read once and the take
+          // retried against its fresh quantity. If it is drained (or
+          // lost twice), this lot contributes nothing more — the
+          // marker below records only what actually depleted, so a
+          // replay converges on the remainder instead of the lot
+          // ever going negative.
+          let take = Math.min(batch.quantityOnHand, remaining);
+          let claimed = await tx.inventoryBatch.updateMany({
+            where: { id: batch.id, quantityOnHand: { gte: take } },
             data: { quantityOnHand: { decrement: take } },
           });
+          if (claimed.count === 0) {
+            const fresh = await tx.inventoryBatch.findUnique({
+              where: { id: batch.id },
+              select: { quantityOnHand: true },
+            });
+            if (!fresh || fresh.quantityOnHand <= 0) continue;
+            take = Math.min(fresh.quantityOnHand, remaining);
+            claimed = await tx.inventoryBatch.updateMany({
+              where: { id: batch.id, quantityOnHand: { gte: take } },
+              data: { quantityOnHand: { decrement: take } },
+            });
+            if (claimed.count === 0) continue;
+          }
           batchUnitsDepleted += take;
           remaining -= take;
           recorded.byVariant.set(item.variantId, (recorded.byVariant.get(item.variantId) ?? 0) + take);
@@ -412,8 +460,11 @@ export async function restoreSerialsForReturnDepth(input: {
             select: { id: true },
           });
           if (units.length > 0) {
+            // F4: status guard on the write too (same discipline as
+            // the delivery claim) — a unit whose state moved since
+            // the candidate read is not silently flipped back.
             const res = await tx.serialUnit.updateMany({
-              where: { id: { in: units.map((u) => u.id) } },
+              where: { id: { in: units.map((u) => u.id) }, status: "SOLD", orderId: input.orderId },
               data: { status: "IN_STOCK", orderId: null },
             });
             restockedToInStock += res.count;
@@ -428,8 +479,10 @@ export async function restoreSerialsForReturnDepth(input: {
             select: { id: true },
           });
           if (units.length > 0) {
+            // F4: status guard on the write too — see the restock
+            // leg above.
             const res = await tx.serialUnit.updateMany({
-              where: { id: { in: units.map((u) => u.id) } },
+              where: { id: { in: units.map((u) => u.id) }, status: "SOLD", orderId: input.orderId },
               data: { status: "RETURNED" },
             });
             markedReturned += res.count;
