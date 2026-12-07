@@ -216,6 +216,7 @@ import { publishOrderCreated } from "@/orders/event-bus";
 import { resolveResellerAttribution } from "@/reseller/store";
 import { resolveAffiliateAttribution } from "@/loyalty/affiliate-attribution";
 import {
+  CouponLimitError,
   RentalCapacityError,
   ServiceBookingCapacityError,
   createOrderRecord,
@@ -1409,6 +1410,18 @@ async function processCreate(
         422,
         { giftCardError: err.code },
       );
+    }
+    // Audit F2b: the coupon passed the snapshot evaluation but its
+    // usage limit was exhausted by concurrent creates before this
+    // transaction re-counted under the Coupon row lock. The create
+    // rolled back in full — no order, no charge — and the wrapper
+    // releases the idempotency claim on this 409 so the customer
+    // can retry (the coupon will then evaluate as rejected and the
+    // order can proceed without it).
+    if (err instanceof CouponLimitError) {
+      return errorResponse("COUPON_LIMIT_REACHED", err.message, 409, {
+        couponError: err.reason,
+      });
     }
     throw err;
   }

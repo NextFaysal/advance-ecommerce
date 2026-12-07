@@ -120,6 +120,61 @@ export function abandonedCaptureRateKey(rawPhone: string, ip: string): string {
 }
 
 /* ------------------------------------------------------------------ */
+/* Guarded capture writes (audit F2b)                                  */
+/* ------------------------------------------------------------------ */
+
+function isUniqueViolation(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    (e as { code?: string }).code === "P2002"
+  );
+}
+
+type AbandonedRow = Awaited<ReturnType<typeof prisma.abandonedCheckout.create>>;
+
+/**
+ * Refresh a capture ONLY while it is still open (OPEN, or EXPIRED —
+ * a fresh capture revives an expired row with a new TTL). Returns
+ * null when the row has closed (RECOVERED/DISMISSED) in the
+ * meantime: a closed capture is never overwritten back to OPEN.
+ */
+async function updateOpenCapture(
+  sessionKey: string,
+  data: Parameters<typeof prisma.abandonedCheckout.updateMany>[0]["data"],
+): Promise<AbandonedRow | null> {
+  const res = await prisma.abandonedCheckout.updateMany({
+    where: { sessionKey, status: { in: ["OPEN", "EXPIRED"] } },
+    data,
+  });
+  if (res.count === 0) return null;
+  return prisma.abandonedCheckout.findUnique({ where: { sessionKey } });
+}
+
+/** The closed no-op result for a capture that closed mid-flight. */
+async function closedCaptureResult(
+  sessionKey: string,
+  droppedVariantIds: string[],
+): Promise<CaptureResult> {
+  const fresh = await prisma.abandonedCheckout.findUnique({
+    where: { sessionKey },
+    select: { id: true, status: true },
+  });
+  if (!fresh) {
+    // Rows are never deleted, so this is unreachable in practice;
+    // fail loudly rather than fabricate a result.
+    throw new AbandonedError("CAPTURE_CONFLICT", "Abandoned checkout conflict.", 409);
+  }
+  return {
+    id: fresh.id,
+    status: fresh.status as AbandonedStatus,
+    closed: true,
+    droppedVariantIds,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Capture                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -233,30 +288,52 @@ export async function captureAbandonedCheckout(
   // Prisma's Json input type rejects plain interfaces (no index
   // signature); both values are plain JSON by construction — the same
   // `as never` pattern src/lib/audit.ts uses for its Json columns.
-  const row = await prisma.abandonedCheckout.upsert({
-    where: { sessionKey: input.sessionKey },
-    create: {
-      sessionKey: input.sessionKey,
-      customerPhone: phone,
-      customerName: input.name?.trim() ? input.name.trim() : null,
-      itemsJson: items as never,
-      addressJson: (address ?? undefined) as never,
-      subtotalPoisha,
-      status: "OPEN",
-      expiresAt,
-      lastSeenAt: now,
-    },
-    update: {
-      customerPhone: phone,
-      customerName: input.name?.trim() ? input.name.trim() : undefined,
-      itemsJson: items as never,
-      addressJson: (address ?? undefined) as never,
-      subtotalPoisha,
-      status: "OPEN",
-      expiresAt,
-      lastSeenAt: now,
-    },
-  });
+  const captureWrite = {
+    customerPhone: phone,
+    customerName: input.name?.trim() ? input.name.trim() : null,
+    itemsJson: items as never,
+    addressJson: (address ?? undefined) as never,
+    subtotalPoisha,
+    status: "OPEN",
+    expiresAt,
+    lastSeenAt: now,
+  };
+  // The refresh payload differs from the create payload in exactly
+  // one field (the old upsert's two branches): an absent name on a
+  // refresh post leaves the stored name untouched instead of
+  // nulling it.
+  const captureRefresh = {
+    ...captureWrite,
+    customerName: input.name?.trim() ? input.name.trim() : undefined,
+  };
+  // Audit F2b: the refresh write is GUARDED — it lands only while
+  // the row is still OPEN (or EXPIRED, which a fresh capture revives
+  // with a new TTL, as before). The pre-check above is only the fast
+  // path: a capture flipped to RECOVERED/DISMISSED between that read
+  // and this write (the order placement's markAbandonedCheckout-
+  // Recovered) must never be overwritten back to OPEN, which the old
+  // unconditional upsert allowed.
+  let row: Awaited<ReturnType<typeof prisma.abandonedCheckout.create>>;
+  let createdNew = false;
+  if (existing === null) {
+    try {
+      row = await prisma.abandonedCheckout.create({
+        data: { sessionKey: input.sessionKey, ...captureWrite },
+      });
+      createdNew = true;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      // A concurrent first capture won the insert — continue as a
+      // guarded refresh of the winner's row.
+      const updated = await updateOpenCapture(input.sessionKey, captureRefresh);
+      if (updated === null) return closedCaptureResult(input.sessionKey, droppedVariantIds);
+      row = updated;
+    }
+  } else {
+    const updated = await updateOpenCapture(input.sessionKey, captureRefresh);
+    if (updated === null) return closedCaptureResult(input.sessionKey, droppedVariantIds);
+    row = updated;
+  }
   // Automation lifecycle (ADV-7): checkout.abandoned fires ONLY for a
   // brand-new capture — the storefront re-posts the same sessionKey on
   // a debounce while the shopper edits, and those refresh posts must
@@ -264,7 +341,7 @@ export async function captureAbandonedCheckout(
   // evaluate against lastSeenAt when the job runs). A closed session
   // returned early above and never reaches here. The producer is
   // flag-gated and never throws.
-  if (existing === null) {
+  if (createdNew) {
     await emitAutomationEvent("checkout.abandoned", row.id);
     // Webhooks (ADV-26): additive call at the same emit seam — the
     // payload builder exposes ids/totals only, never the phone or
@@ -278,6 +355,29 @@ export async function captureAbandonedCheckout(
     const existingOrder = await prisma.order.findUnique({
       where: { idempotencyKey: incompleteKey },
     });
+
+    // Audit F2b: the recorded totals come from the REAL shipping
+    // engine — the same computeOrderShipping the conversion path
+    // below runs (district from the captured address; an unknown or
+    // missing district prices as outside-Dhaka, the established
+    // fallback) — never the old hardcoded flat ৳60, which recorded
+    // an outside-Dhaka cart at half its real delivery charge.
+    let totalWeightGrams = 0;
+    for (const i of items) {
+      const s = snapshots.get(i.variantId);
+      if (s) {
+        totalWeightGrams += roundHalfUpDiv(s.weightGrams * qtyToMilli(i.quantity), QTY_MILLI);
+      }
+    }
+    const shipping = await computeOrderShipping({
+      district: address?.district?.trim() || existingOrder?.district || "",
+      shippingMethod: "outside_dhaka",
+      totalWeightGrams,
+      subtotalPoisha,
+    });
+    const recordedShippingPoisha = shipping.shippingPoisha;
+    const recordedCodFeePoisha = shipping.codFeePoisha;
+    const recordedTotalPoisha = subtotalPoisha + recordedShippingPoisha + recordedCodFeePoisha;
 
     if (existingOrder) {
       if (existingOrder.status === "INCOMPLETE") {
@@ -294,7 +394,9 @@ export async function captureAbandonedCheckout(
               union: address?.union || existingOrder.union,
               addressLine: address?.addressLine || existingOrder.addressLine,
               subtotalPoisha,
-              totalPoisha: subtotalPoisha + 6000,
+              shippingPoisha: recordedShippingPoisha,
+              codFeePoisha: recordedCodFeePoisha,
+              totalPoisha: recordedTotalPoisha,
               items: {
                 create: items.map((i) => {
                   const s = snapshots.get(i.variantId);
@@ -311,7 +413,7 @@ export async function captureAbandonedCheckout(
           });
           await tx.payment.updateMany({
             where: { orderId: existingOrder.id },
-            data: { amountPoisha: subtotalPoisha + 6000 },
+            data: { amountPoisha: recordedTotalPoisha },
           });
         });
       }
@@ -344,10 +446,10 @@ export async function captureAbandonedCheckout(
             paymentStatus: "UNPAID",
             subtotalPoisha,
             discountPoisha: 0,
-            shippingPoisha: 6000,
-            codFeePoisha: 0,
+            shippingPoisha: recordedShippingPoisha,
+            codFeePoisha: recordedCodFeePoisha,
             taxPoisha: 0,
-            totalPoisha: subtotalPoisha + 6000,
+            totalPoisha: recordedTotalPoisha,
             riskScore: 0,
             source: "website_incomplete",
             idempotencyKey: incompleteKey,
@@ -378,7 +480,7 @@ export async function captureAbandonedCheckout(
           data: {
             orderId: order.id,
             method: "COD",
-            amountPoisha: subtotalPoisha + 6000,
+            amountPoisha: recordedTotalPoisha,
             paidPoisha: 0,
             status: "UNPAID",
           },
@@ -498,36 +600,46 @@ export async function createAbandonedCallTask(id: string): Promise<{
   callTaskId: string;
   alreadyCreated: boolean;
 }> {
-  const row = await loadCapture(id);
-  if (row.status !== "OPEN") {
-    throw new AbandonedError(
-      "CAPTURE_CLOSED",
-      "এই ক্যাপচারটি আর খোলা নেই। / This capture is no longer open.",
-      409,
-    );
-  }
-  if (row.callTaskId) {
-    return { callTaskId: row.callTaskId, alreadyCreated: true };
-  }
-  const items = row.itemsJson as unknown as CapturedItem[];
-  const itemCount = items.reduce((sum, i) => addQty(sum, i.quantity), 0);
-  const task = await prisma.callTask.create({
-    data: {
-      kind: "ABANDONED_CHECKOUT",
-      priority: priorityForSource("ABANDONED_CHECKOUT"),
-      status: "QUEUED",
-      customerPhoneMasked: maskPhone(row.customerPhone),
-      customerPhone: row.customerPhone,
-      customerName: row.customerName,
-      note: `পরিত্যক্ত চেকআউট ফলো-আপ — ${itemCount}টি পণ্য, কার্ট মূল্য ${row.subtotalPoisha} পয়সা। Abandoned checkout ${row.id}.`,
-      attempts: 0,
-    },
+  // Audit F2b: the check + task create + link write run in ONE
+  // transaction under the capture row's lock, so two concurrent
+  // calls serialize — the loser re-reads under the lock, sees the
+  // winner's callTaskId, and creates no second (orphaned) task.
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "AbandonedCheckout" WHERE "id" = ${id} FOR UPDATE`;
+    const row = await tx.abandonedCheckout.findUnique({ where: { id } });
+    if (!row) {
+      throw new AbandonedError("NOT_FOUND", "Abandoned checkout not found.", 404);
+    }
+    if (row.status !== "OPEN") {
+      throw new AbandonedError(
+        "CAPTURE_CLOSED",
+        "এই ক্যাপচারটি আর খোলা নেই। / This capture is no longer open.",
+        409,
+      );
+    }
+    if (row.callTaskId) {
+      return { callTaskId: row.callTaskId, alreadyCreated: true };
+    }
+    const items = row.itemsJson as unknown as CapturedItem[];
+    const itemCount = items.reduce((sum, i) => addQty(sum, i.quantity), 0);
+    const task = await tx.callTask.create({
+      data: {
+        kind: "ABANDONED_CHECKOUT",
+        priority: priorityForSource("ABANDONED_CHECKOUT"),
+        status: "QUEUED",
+        customerPhoneMasked: maskPhone(row.customerPhone),
+        customerPhone: row.customerPhone,
+        customerName: row.customerName,
+        note: `পরিত্যক্ত চেকআউট ফলো-আপ — ${itemCount}টি পণ্য, কার্ট মূল্য ${row.subtotalPoisha} পয়সা। Abandoned checkout ${row.id}.`,
+        attempts: 0,
+      },
+    });
+    await tx.abandonedCheckout.update({
+      where: { id: row.id },
+      data: { callTaskId: task.id },
+    });
+    return { callTaskId: task.id, alreadyCreated: false };
   });
-  await prisma.abandonedCheckout.update({
-    where: { id: row.id },
-    data: { callTaskId: task.id },
-  });
-  return { callTaskId: task.id, alreadyCreated: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -546,10 +658,23 @@ export async function dismissAbandonedCheckout(id: string): Promise<{
       409,
     );
   }
-  await prisma.abandonedCheckout.update({
-    where: { id: row.id },
+  // Audit F2b: guarded flip — the DISMISSED write lands only while
+  // the capture is still open, so a conversion completing between
+  // the read above and this write is never overwritten back to
+  // DISMISSED (and a racing dismiss is reported, not lost).
+  const res = await prisma.abandonedCheckout.updateMany({
+    where: { id: row.id, status: { in: ["OPEN", "EXPIRED"] } },
     data: { status: "DISMISSED" },
   });
+  if (res.count === 0) {
+    const fresh = await loadCapture(id);
+    if (fresh.status === "DISMISSED") return { alreadyDismissed: true };
+    throw new AbandonedError(
+      "CAPTURE_RECOVERED",
+      "এই ক্যাপচার থেকে ইতিমধ্যে অর্ডার হয়েছে, তাই বাতিল করা যাবে না। / This capture already became an order and cannot be dismissed.",
+      409,
+    );
+  }
   return { alreadyDismissed: false };
 }
 
@@ -587,6 +712,16 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
       "CAPTURE_DISMISSED",
       "বাতিল করা ক্যাপচার থেকে অর্ডার করা যাবে না। / A dismissed capture cannot be converted.",
       409,
+    );
+  }
+  // Audit F2b: an expired capture never converts — neither one the
+  // status already names EXPIRED nor an OPEN row whose TTL has
+  // passed (no sweeper flips those, so the instant is checked too).
+  if (row.status === "EXPIRED" || row.expiresAt.getTime() <= Date.now()) {
+    throw new AbandonedError(
+      "CAPTURE_EXPIRED",
+      "এই ক্যাপচারটির মেয়াদ শেষ হয়ে গেছে — এটি থেকে আর অর্ডার করা যাবে না। / This capture has expired and can no longer be converted.",
+      410,
     );
   }
 
@@ -758,8 +893,10 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
     if (!existingRow) {
       throw new AbandonedError("IDEMPOTENCY_CONFLICT", "This conversion was already processed.", 409);
     }
-    await prisma.abandonedCheckout.update({
-      where: { id: row.id },
+    // Guarded (audit F2b): never overwrite a DISMISSED (or an
+    // already-RECOVERED) state — the order exists either way.
+    await prisma.abandonedCheckout.updateMany({
+      where: { id: row.id, status: { notIn: ["DISMISSED", "RECOVERED"] } },
       data: { status: "RECOVERED", recoveredOrderId: existingRow.id },
     });
     return { orderId: existingRow.id, orderNo: existingRow.orderNo, alreadyConverted: true };
@@ -767,8 +904,8 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
 
   const storedRow = await findOrderByIdempotencyKey(`abandoned-convert-${row.id}`);
   if (storedRow) publishOrderCreated(orderRowToEnriched(storedRow));
-  await prisma.abandonedCheckout.update({
-    where: { id: row.id },
+  await prisma.abandonedCheckout.updateMany({
+    where: { id: row.id, status: { notIn: ["DISMISSED", "RECOVERED"] } },
     data: { status: "RECOVERED", recoveredOrderId: created.orderId },
   });
   return { orderId: created.orderId, orderNo: created.orderNo, alreadyConverted: false };

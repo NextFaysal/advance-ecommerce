@@ -72,6 +72,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
 import {
+  CouponLimitError,
   RentalCapacityError,
   ServiceBookingCapacityError,
   createOrderRecord,
@@ -642,6 +643,13 @@ export async function createManualOrder(
     // ADV-23 rental (wave 56): every unit for the window went out
     // between validation and the create — rolled back in full.
     if (e instanceof RentalCapacityError) {
+      return fail(409, e.code, e.message);
+    }
+    // Audit F2b: the coupon's usage limit was exhausted between the
+    // snapshot evaluation above and the create transaction's locked
+    // re-count — rolled back in full; staff can retry without the
+    // coupon.
+    if (e instanceof CouponLimitError) {
       return fail(409, e.code, e.message);
     }
     if (e instanceof PreorderCapError) {

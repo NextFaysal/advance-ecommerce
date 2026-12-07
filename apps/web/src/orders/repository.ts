@@ -1076,6 +1076,29 @@ export class RentalCapacityError extends Error {
   }
 }
 
+/**
+ * Raised inside the create transaction when the applied coupon's
+ * usage limits were exhausted between the caller's snapshot
+ * evaluation (evaluateOrderCoupon reads the marketing snapshot)
+ * and this create (audit F2b). The Coupon row is locked FOR UPDATE
+ * and usages are re-counted inside the transaction, so concurrent
+ * creates can never all pass a limit-1 coupon on a stale snapshot.
+ * The create seams translate it to 409 COUPON_LIMIT_REACHED;
+ * `reason` carries the applyCoupon reason code
+ * ("usage_limit_reached" | "per_user_limit_reached") so surfaces
+ * can reuse the existing coupon-reason copy.
+ */
+export class CouponLimitError extends Error {
+  readonly code = "COUPON_LIMIT_REACHED";
+  constructor(
+    readonly reason: "usage_limit_reached" | "per_user_limit_reached",
+    message: string,
+  ) {
+    super(message);
+    this.name = "CouponLimitError";
+  }
+}
+
 export type CreateOrderRecordResult =
   | {
       replayed: false;
@@ -1182,7 +1205,10 @@ export async function nextOrderNoTx(tx: ProductTypesTx): Promise<string> {
  *   3. OrderStatusHistory (null -> PENDING)
  *   4. Payment row (UNPAID until a gateway verifies)
  *   5. CouponUsage row when the applied coupon exists in the DB
- *      (@@unique([couponId, orderId]) backstop)
+ *      (@@unique([couponId, orderId]) backstop) — with the coupon's
+ *      usage limits re-checked under the Coupon row lock first
+ *      (audit F2b: the caller's snapshot verdict is not trusted for
+ *      limits; see CouponLimitError)
  * Idempotency: the caller checks findOrderByIdempotencyKey first; the
  * UNIQUE idempotencyKey column is the backstop — a P2002 on it is
  * converted here into { replayed: true } with the winning row.
@@ -1440,6 +1466,42 @@ export async function createOrderRecord(
         });
       }
       if (dbCoupon && input.appliedCoupon) {
+        // Audit F2b: usage limits are enforced HERE, under the
+        // Coupon row lock — the caller's eligibility verdict came
+        // from the marketing snapshot (evaluateOrderCoupon), which
+        // concurrent creates can all pass simultaneously for a
+        // limit-1 coupon. Locking the Coupon row serializes every
+        // create that spends this coupon (the gift-card row-lock
+        // idiom), and the counts below are read inside this
+        // transaction, so the check and the CouponUsage insert are
+        // atomic. A refusal throws CouponLimitError and rolls the
+        // whole create back — no order, no usage row.
+        const lockedCoupon = await tx.$queryRaw<
+          { usageLimit: number | null; perUserLimit: number | null }[]
+        >`SELECT "usageLimit", "perUserLimit" FROM "Coupon" WHERE "id" = ${dbCoupon.id} FOR UPDATE`;
+        const limits = lockedCoupon[0];
+        if (limits?.usageLimit !== null && limits?.usageLimit !== undefined) {
+          const totalUses = await tx.couponUsage.count({
+            where: { couponId: dbCoupon.id },
+          });
+          if (totalUses >= limits.usageLimit) {
+            throw new CouponLimitError(
+              "usage_limit_reached",
+              "এই কুপনটির ব্যবহারের সীমা শেষ হয়ে গেছে — অর্ডারটি তৈরি হয়নি। / This coupon's usage limit has been reached — the order was not created.",
+            );
+          }
+        }
+        if (limits?.perUserLimit !== null && limits?.perUserLimit !== undefined) {
+          const customerUses = await tx.couponUsage.count({
+            where: { couponId: dbCoupon.id, customerId: customer.id },
+          });
+          if (customerUses >= limits.perUserLimit) {
+            throw new CouponLimitError(
+              "per_user_limit_reached",
+              "আপনি এই কুপনটি সর্বোচ্চ যতবার ব্যবহার করা যায় ততবার ব্যবহার করেছেন — অর্ডারটি তৈরি হয়নি। / You have already used this coupon the maximum number of times — the order was not created.",
+            );
+          }
+        }
         await tx.couponUsage.create({
           data: {
             couponId: dbCoupon.id,

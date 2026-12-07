@@ -123,7 +123,21 @@ export type PricingBreakdown = {
 export function computePricing(input: PricingInput): PricingBreakdown {
   const zero = Money.zero();
   const subtotal = Money.fromPoisha(input.itemsSubtotalPoisha);
-  const couponDiscount = Money.fromPoisha(input.couponDiscountPoisha);
+  // Boundary clamps (audit F2b): every legitimate caller passes
+  // in-range values (discounts come from calculateDiscount, which
+  // caps at the subtotal; shipping/COD come from the shipping
+  // engine; taxBps is 0 or a configured rate), so these clamps are
+  // byte-identical for them — they exist so an out-of-range scalar
+  // from any future caller can never INFLATE the taxable base (a
+  // negative coupon), discount more than the merchandise is worth
+  // (coupon > subtotal, also capped in the reported breakdown), or
+  // tax above 100% (taxBps outside [0, 10000]).
+  const couponDiscount = Money.fromPoisha(Math.max(0, input.couponDiscountPoisha)).min(
+    subtotal.max(zero),
+  );
+  const shipping = Money.fromPoisha(Math.max(0, input.shippingPoisha));
+  const codFee = Money.fromPoisha(Math.max(0, input.codFeePoisha));
+  const taxBps = Math.min(10000, Math.max(0, input.taxBps));
   // Tier discount clamps to the post-coupon remainder and never below 0.
   const tierDiscount = subtotal
     .subtract(couponDiscount)
@@ -132,11 +146,8 @@ export function computePricing(input: PricingInput): PricingBreakdown {
   const taxable = subtotal.subtract(couponDiscount).subtract(tierDiscount).max(zero);
   // Integer-only tax: basis points keep this exact without floats
   // (percentBps half-up is the legacy Math.round(x * bps / 10000)).
-  const tax = taxable.percentBps(input.taxBps);
-  const preGiftCardTotal = taxable
-    .add(Money.fromPoisha(input.shippingPoisha))
-    .add(Money.fromPoisha(input.codFeePoisha))
-    .add(tax);
+  const tax = taxable.percentBps(taxBps);
+  const preGiftCardTotal = taxable.add(shipping).add(codFee).add(tax);
   const giftCardApplied = preGiftCardTotal.min(
     Money.fromPoisha(Math.max(0, input.giftCardAppliedPoisha ?? 0)),
   );
@@ -154,8 +165,8 @@ export function computePricing(input: PricingInput): PricingBreakdown {
     subtotalPoisha: subtotal.toPoisha(),
     couponDiscountPoisha: couponDiscount.toPoisha(),
     tierDiscountPoisha: tierDiscount.toPoisha(),
-    shippingPoisha: input.shippingPoisha,
-    codFeePoisha: input.codFeePoisha,
+    shippingPoisha: shipping.toPoisha(),
+    codFeePoisha: codFee.toPoisha(),
     taxPoisha: tax.toPoisha(),
     giftCardAppliedPoisha: giftCardApplied.toPoisha(),
     rentalDepositPoisha: rentalDeposit.toPoisha(),
