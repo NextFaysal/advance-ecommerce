@@ -58,6 +58,13 @@ export const customerRegisterSchema = z.object({
   phone: phoneField,
   email: z.string().email("সঠিক ইমেইল দিন").optional().or(z.literal("")),
   password: z.string().min(8, "পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে").max(128),
+  // Audit wave F1b: required ONLY in the claim case — when the phone
+  // already has a passwordless (guest) Customer row, claiming it
+  // requires a verified customer OTP for that phone (registerCustomer
+  // consumes it via otp.ts verifyAuthOtp). Brand-new phones ignore
+  // the field. Optional in the schema because whether this is a
+  // claim is only known after the row lookup.
+  otpCode: z.string().regex(/^\d{6}$/, "৬ সংখ্যার কোড দিন").optional(),
 });
 
 export const customerLoginSchema = z.object({
@@ -107,6 +114,18 @@ export function toPublicCustomer(c: {
 /* ------------------------------------------------------------------ */
 /* Registration — claims the guest Customer row for the phone if one  */
 /* exists (checkout created it), otherwise creates a fresh row.       */
+/*                                                                    */
+/* CLAIM SECURITY (audit wave F1b, 2026-12-07): the guest row holds  */
+/* the phone's order history and saved addresses, so claiming it     */
+/* requires proof of phone ownership — a verified customer OTP       */
+/* (otp.ts verifyAuthOtp, the same OtpCode flow OTP login uses; the  */
+/* code is consumed by the verification). Before F1b, anyone who     */
+/* knew a phone number with guest orders could set a password and    */
+/* take the account over. The claim write itself is a guarded        */
+/* updateMany (passwordHash still NULL), so concurrent claims        */
+/* cannot overwrite each other — the loser writes 0 rows and fails   */
+/* generically. Brand-new registrations (no existing row) are        */
+/* unchanged and need no OTP.                                        */
 /* ------------------------------------------------------------------ */
 
 export type RegisterResult =
@@ -118,6 +137,7 @@ export async function registerCustomer(input: CustomerRegisterInput): Promise<Re
   if (!parsed.success) return { status: "failed" };
   const { name, phone, password } = parsed.data;
   const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
+  const otpCode = parsed.data.otpCode;
 
   const existing = await prisma.customer.findUnique({ where: { phone } });
   if (existing !== null) {
@@ -126,10 +146,23 @@ export async function registerCustomer(input: CustomerRegisterInput): Promise<Re
     if (existing.passwordHash !== null || existing.blocked || existing.deletedAt !== null) {
       return { status: "failed" };
     }
-    // Guest row from past checkouts: claim it. Orders stay attached
-    // because they reference this row's id.
-    const claimed = await prisma.customer.update({
-      where: { id: existing.id },
+    // Guest row from past checkouts: claim it — but only with proof
+    // of phone ownership (see the section header). A missing or
+    // unverified OTP is the same generic failure as every other
+    // rejection here. verifyAuthOtp is loaded lazily: otp.ts imports
+    // this module (fireCustomerRegistered), so a static import would
+    // close a module cycle.
+    if (otpCode === undefined) return { status: "failed" };
+    const { verifyAuthOtp } = await import("./otp");
+    const verification = await verifyAuthOtp(phone, otpCode);
+    if (!verification.ok) return { status: "failed" };
+    // Atomic claim: guarded on the password still being unset. The
+    // loser of a concurrent claim updates 0 rows and fails; its OTP
+    // is already consumed by the verification above, so it must
+    // request a fresh code — it can never overwrite the winner's
+    // password.
+    const claim = await prisma.customer.updateMany({
+      where: { id: existing.id, passwordHash: null },
       data: {
         name,
         ...(email !== null ? { email } : {}),
@@ -138,6 +171,9 @@ export async function registerCustomer(input: CustomerRegisterInput): Promise<Re
         lockedUntil: null,
       },
     });
+    if (claim.count !== 1) return { status: "failed" };
+    const claimed = await prisma.customer.findUnique({ where: { id: existing.id } });
+    if (claimed === null) return { status: "failed" };
     // Wave 4B: a claimed guest row predates referral codes — lazily
     // mint the customer's own code now that they are registered (a
     // code failure must never fail a registration).

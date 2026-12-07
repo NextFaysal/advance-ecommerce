@@ -11,6 +11,11 @@
  *    the form says no real SMS was sent (ডেমো মোড).
  *  - Password stays as the secondary method (and the only
  *    registration form — it claims the guest row for the phone).
+ *    Since audit wave F1b the claim needs phone-ownership proof:
+ *    when the phone already has a guest row, the register form's
+ *    OTP code (requested through the same OTP endpoint) must
+ *    accompany the password submission; a brand-new phone needs
+ *    no code. The API failure stays generic either way.
  *  - Google renders ONLY when the server says it is configured
  *    (googleEnabled prop from the /account server page) — an
  *    unconfigured install shows no dead button.
@@ -86,6 +91,14 @@ export default function AuthForms({
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [otpSimulated, setOtpSimulated] = useState(false);
 
+  // Register-claim OTP state (F1b): only needed when the register
+  // phone already has a guest row — the form cannot know that (the
+  // API never reveals it), so the code field is offered to everyone
+  // with copy explaining exactly when it is required.
+  const [regOtpCode, setRegOtpCode] = useState("");
+  const [regOtpNotice, setRegOtpNotice] = useState<string | null>(null);
+  const [regOtpSimulated, setRegOtpSimulated] = useState(false);
+
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -93,13 +106,37 @@ export default function AuthForms({
     const result =
       mode === "login"
         ? await postJson("/api/v1/public/account/login", { phone, password })
-        : await postJson("/api/v1/public/account/register", { name, phone, email, password });
+        : await postJson("/api/v1/public/account/register", {
+            name,
+            phone,
+            email,
+            password,
+            ...(regOtpCode.length === 6 ? { otpCode: regOtpCode } : {}),
+          });
     setBusy(false);
     if (result.ok) {
       router.refresh();
     } else {
       setError(result.message ?? "আবার চেষ্টা করুন।");
     }
+  }
+
+  async function requestRegisterOtp() {
+    setError(null);
+    setRegOtpNotice(null);
+    setBusy(true);
+    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message ?? "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।");
+      return;
+    }
+    if (result.data?.sent !== true) {
+      setError("এই মুহূর্তে কোড পাঠানো যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+      return;
+    }
+    setRegOtpSimulated(result.meta?.deliveryMode === "simulated");
+    setRegOtpNotice("কোড পাঠানোর অনুরোধ কিউতে দেওয়া হয়েছে। ৬ সংখ্যার কোডটি ১০ মিনিট বৈধ।");
   }
 
   async function requestOtp() {
@@ -354,6 +391,42 @@ export default function AuthForms({
           <div>
             <label className={labelCls} htmlFor="acc-password-reg">পাসওয়ার্ড *</label>
             <input id="acc-password-reg" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="new-password" placeholder="অন্তত ৮ অক্ষর" />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="acc-otp-reg">যাচাইকরণ কোড (আগে অতিথি হিসেবে অর্ডার করে থাকলে)</label>
+            <div className="flex gap-2">
+              <input
+                id="acc-otp-reg"
+                className={inputCls}
+                value={regOtpCode}
+                onChange={(e) => setRegOtpCode(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="------"
+              />
+              <button
+                type="button"
+                disabled={busy || phone.trim() === ""}
+                onClick={requestRegisterOtp}
+                className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 disabled:opacity-60"
+              >
+                কোড পাঠান
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-text-muted">
+              আগে এই নম্বর দিয়ে অতিথি হিসেবে অর্ডার করে থাকলে, সেই অ্যাকাউন্টটি দাবি করতে
+              SMS-এ পাঠানো কোডটি আবশ্যক — নম্বরটি যে আপনার, তার প্রমাণ। একদম নতুন নম্বর হলে
+              কোড ছাড়াই অ্যাকাউন্ট তৈরি হবে।
+            </p>
+            {regOtpNotice ? (
+              <p className="mt-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{regOtpNotice}</p>
+            ) : null}
+            {regOtpSimulated ? (
+              <p className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+                ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
+              </p>
+            ) : null}
           </div>
 
           {error ? (

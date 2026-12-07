@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * Reseller portal login form (ADV-12) — posts phone + reseller code to
+ * Reseller portal login form (ADV-12; credential replaced in audit
+ * wave F1b, 2026-12-07) — posts phone + portal PIN to
  * /api/v1/public/reseller/login; the API sets the httpOnly session
- * cookie. This component never sees a token.
+ * cookie. This component never sees a token. The PIN is set by the
+ * store admin — the public referral code no longer logs anyone in.
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -11,7 +13,7 @@ import { useRouter } from "next/navigation";
 export default function ResellerLoginForm() {
   const router = useRouter();
   const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +25,7 @@ export default function ResellerLoginForm() {
       const res = await fetch("/api/v1/public/reseller/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone, code }),
+        body: JSON.stringify({ phone, pin }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         error?: { message?: string };
@@ -56,13 +58,15 @@ export default function ResellerLoginForm() {
         />
       </label>
       <label className="block">
-        <span className="text-sm font-medium text-text-main">রিসেলার কোড</span>
+        <span className="text-sm font-medium text-text-main">পোর্টাল পিন</span>
         <input
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoComplete="off"
-          placeholder="যেমন: AB3K9XYZ"
-          className="mt-1.5 h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm uppercase text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/[^\d]/g, "").slice(0, 8))}
+          type="password"
+          inputMode="numeric"
+          autoComplete="current-password"
+          placeholder="আপনার পিন (৪–৮ সংখ্যা)"
+          className="mt-1.5 h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
           required
         />
       </label>
@@ -79,7 +83,8 @@ export default function ResellerLoginForm() {
         {busy ? "লগইন হচ্ছে…" : "লগইন করুন"}
       </button>
       <p className="text-xs leading-6 text-text-muted">
-        আপনার কোডটি আপনার রেফারেল লিংকের কোডই — এটি গোপন রাখুন, এটিই এই পোর্টালের পাসওয়ার্ডের মতো কাজ করে।
+        পিনটি স্টোর থেকে দেওয়া হয় — পিন না থাকলে বা ভুলে গেলে স্টোরে যোগাযোগ করুন।
+        আপনার রেফারেল কোড দিয়ে আর লগইন হয় না; কোডটি শুধু অর্ডার অ্যাট্রিবিউশনের জন্য।
       </p>
     </form>
   );

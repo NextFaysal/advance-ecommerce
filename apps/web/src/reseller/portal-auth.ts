@@ -1,12 +1,20 @@
 /**
- * Reseller portal auth — ADV-12 v1.
+ * Reseller portal auth — ADV-12 v1; credential replaced in audit
+ * wave F1b (2026-12-07).
  *
- * Credential: the reseller signs in with their phone number + their
- * public attribution code (the code is the shared secret for v1 —
- * it is what the reseller already guards as their earning identity).
- * The submitted code is compared against the stored code by hashing
- * BOTH sides with SHA-256 and timingSafeEqual on the digests, so the
- * comparison leaks neither length nor prefix timing.
+ * Credential: the reseller signs in with their phone number + a
+ * portal PIN that exists ONLY as a scrypt hash (Reseller.portalPinHash,
+ * the platform's hashPassword format from src/lib/auth.ts). An admin
+ * sets/resets the PIN from the resellers admin panel; the reseller
+ * never picks it through any public flow.
+ *
+ * The v1 credential — the PUBLIC attribution code (?ref=CODE) — was
+ * removed as a login factor: the code travels in share links anyone
+ * can see, so it identified the reseller but could never prove
+ * identity (audit critical: portal login = phone + public code).
+ * The code is now attribution-only. Resellers whose portalPinHash is
+ * still NULL cannot log in at all (fail closed) until an admin sets
+ * a PIN for them.
  *
  * Session: a stateless signed token (HMAC-SHA256 over a JSON payload,
  * keyed with AUTH_ENCRYPTION_KEY / SETTINGS_ENCRYPTION_KEY) in an
@@ -31,7 +39,8 @@
  * async; a counter read failure fails closed (verify → null,
  * create → null) rather than honouring an uncheckable token.
  */
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { hashPassword, verifyPassword } from "../lib/auth";
 import { getPortalTokenVersion } from "../lib/portal-token-versions";
 
 export const RESELLER_SESSION_COOKIE = "reseller_session";
@@ -46,16 +55,28 @@ export function isPortalAuthConfigured(): boolean {
   return sessionSecret() !== null;
 }
 
-function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+/** Portal PIN shape: 4–8 digits. The admin sets it in the panel and
+ *  hands it to the reseller out-of-band (phone call / in person) —
+ *  it is never displayed again after setting. */
+export const PORTAL_PIN_PATTERN = /^\d{4,8}$/;
+
+export function isValidPortalPin(pin: string): boolean {
+  return PORTAL_PIN_PATTERN.test(pin);
 }
 
-/** Timing-safe comparison of a submitted reseller code vs the stored one. */
-export function verifyResellerCode(storedCode: string | null | undefined, submitted: string): boolean {
-  if (!storedCode || !submitted) return false;
-  const a = Buffer.from(sha256Hex(storedCode.trim().toUpperCase()), "hex");
-  const b = Buffer.from(sha256Hex(submitted.trim().toUpperCase()), "hex");
-  return timingSafeEqual(a, b);
+/** Hash a portal PIN for storage (scrypt, src/lib/auth.ts format). */
+export function hashPortalPin(pin: string): string {
+  return hashPassword(pin);
+}
+
+/**
+ * Verify a submitted PIN against the stored hash. A NULL hash (no
+ * PIN set yet) NEVER verifies — portal login fails closed until an
+ * admin sets a PIN. verifyPassword is timing-safe on the digest.
+ */
+export function verifyPortalPin(storedHash: string | null | undefined, submitted: string): boolean {
+  if (!storedHash || !submitted) return false;
+  return verifyPassword(submitted, storedHash);
 }
 
 interface SessionPayload {

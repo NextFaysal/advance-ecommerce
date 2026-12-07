@@ -2,7 +2,8 @@
  * /reseller — reseller self-service portal (ADV-12).
  *
  * Gate: module.reseller_portal (seeded OFF) + the reseller_session
- * cookie (phone + code login at /reseller/login). All data comes from
+ * cookie (phone + portal PIN login at /reseller/login; the ?ref=
+ * code shown below is attribution-only since audit wave F1b). All data comes from
  * buildPortalDashboard (src/reseller/portal.ts): the reseller's own
  * code + referral link, tier derived from lifetime earned commission
  * with progress to the next tier, attributed orders (customer phone

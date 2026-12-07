@@ -37,6 +37,27 @@
  *   created before codes existed; checkout attribution resolves it via
  *   resolveResellerAttribution. Code shape/generation live in
  *   ./attribution (shared with the storefront capture component).
+ *
+ * Audit wave F1b (2026-12-07) hardening in this file:
+ * - Every wallet-mutating transaction (creditDeliveredOrderDb,
+ *   requestWithdrawalDb, reviewWithdrawalDb) opens by taking a
+ *   SELECT … FOR UPDATE lock on the Reseller row — the same
+ *   discipline payout-store.ts already used — so the check-then-write
+ *   sequences inside are serialised per reseller. There is
+ *   deliberately NO @@unique on ResellerWalletEntry: the REVERSAL
+ *   kind legitimately writes one entry per reversed credit (up to
+ *   two per order) and ADJUSTMENT is a repeatable manual correction,
+ *   so a blanket (resellerId, refId, kind) unique would break real
+ *   flows; the idempotent credit kinds are protected by the lock +
+ *   the in-transaction duplicate probe instead.
+ * - requestWithdrawalDb validates against the UNIFIED committed
+ *   balance (payouts.ts committedAvailablePoisha): ledger balance
+ *   minus PAID and PENDING/APPROVED payout requests — the same figure
+ *   payout creation validates against — so the two money-out flows
+ *   can no longer commit the same poisha twice.
+ * - Reseller.portalPinHash is the portal login credential (scrypt,
+ *   set via setResellerPortalPinDb from the admin panel). The public
+ *   `code` above is attribution-only and never authenticates.
  */
 import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
@@ -62,7 +83,9 @@ import {
   type WalletEntryType,
   type WithdrawalRequest,
 } from "./types";
-import { creditDeliveredOrder, requestWithdrawal, reviewWithdrawal } from "./wallet";
+import { creditDeliveredOrder, requestWithdrawal, reviewWithdrawal, walletBalance } from "./wallet";
+import { committedAvailablePoisha, type PayoutStatus } from "./payouts";
+import { hashPortalPin } from "./portal-auth";
 
 type ResellerRow = NonNullable<Awaited<ReturnType<typeof prisma.reseller.findUnique>>>;
 type WalletRow = NonNullable<Awaited<ReturnType<typeof prisma.resellerWalletEntry.findUnique>>>;
@@ -427,6 +450,43 @@ export async function setResellerStatus(
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Portal PIN credential (audit wave F1b)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Set/reset a reseller's portal PIN. Only the scrypt hash is stored
+ * (Reseller.portalPinHash); the plaintext PIN exists only in the
+ * admin's request and is never returned or logged. `wasSet` tells the
+ * caller whether this was a first set or a reset (for the audit
+ * record). PIN format is validated by the caller (portal-auth's
+ * isValidPortalPin) — this function hashes whatever it is given.
+ */
+export async function setResellerPortalPinDb(
+  resellerId: string,
+  pin: string,
+): Promise<{ ok: true; wasSet: boolean } | { ok: false; error: string; notFound?: boolean }> {
+  const existing = await prisma.reseller.findUnique({
+    where: { id: resellerId },
+    select: { id: true, portalPinHash: true },
+  });
+  if (!existing) return { ok: false as const, error: "Reseller not found.", notFound: true };
+  await prisma.reseller.update({
+    where: { id: resellerId },
+    data: { portalPinHash: hashPortalPin(pin) },
+  });
+  return { ok: true as const, wasSet: existing.portalPinHash !== null };
+}
+
+/** Per-reseller "portal PIN is set" flags for the admin list — the
+ *  hash itself never leaves this module. */
+export async function listResellerPortalPinStates(): Promise<Map<string, boolean>> {
+  const rows = await prisma.reseller.findMany({
+    select: { id: true, portalPinHash: true },
+  });
+  return new Map(rows.map((r) => [r.id, r.portalPinHash !== null]));
+}
+
 /**
  * Set (upsert) a reseller's selling price for a variant. The margin rule
  * is enforced by pricing.computeMargin — a price below base is an ERROR,
@@ -497,6 +557,11 @@ export async function creditDeliveredOrderDb(input: {
   | { ok: false; error: string }
 > {
   return prisma.$transaction(async (tx) => {
+    // F1b: serialise per reseller BEFORE the duplicate probe — two
+    // concurrent delivered-hook executions for the same order used to
+    // both pass the probe below and double-credit. The lock makes the
+    // probe authoritative (mirrors payout-store.ts discipline).
+    await tx.$queryRaw`SELECT "id" FROM "Reseller" WHERE "id" = ${input.resellerId} FOR UPDATE`;
     const already = await tx.resellerWalletEntry.findMany({
       where: { resellerId: input.resellerId, refId: input.orderId, kind: { in: [...CREDIT_KINDS] } },
       orderBy: { createdAt: "asc" },
@@ -562,6 +627,9 @@ export async function requestWithdrawalDb(input: {
   | { ok: false; error: string }
 > {
   return prisma.$transaction(async (tx) => {
+    // F1b: serialise per reseller (see creditDeliveredOrderDb) — the
+    // balance validation below is only meaningful under the lock.
+    await tx.$queryRaw`SELECT "id" FROM "Reseller" WHERE "id" = ${input.resellerId} FOR UPDATE`;
     const resellerRow = await tx.reseller.findUnique({ where: { id: input.resellerId } });
     const entries = (
       await tx.resellerWalletEntry.findMany({
@@ -585,6 +653,26 @@ export async function requestWithdrawalDb(input: {
       createdAt: now,
     });
     if (!result.ok) return { ok: false as const, error: result.error };
+    // F1b unified committed balance: the pure check above validates
+    // against the LEDGER balance only, but payout requests never
+    // write ledger entries — money already PAID out through, or
+    // committed to, a payout request must also be unavailable here,
+    // or the same poisha can be paid twice (once per flow). Both
+    // request paths now validate against committedAvailablePoisha.
+    const payoutRows = await tx.resellerPayoutRequest.findMany({
+      where: { resellerId: input.resellerId },
+      select: { status: true, amountPoisha: true },
+    });
+    const committedAvailable = committedAvailablePoisha(
+      walletBalance(entries),
+      payoutRows as Array<{ status: PayoutStatus; amountPoisha: number }>,
+    );
+    if (input.amountPoisha > committedAvailable) {
+      return {
+        ok: false as const,
+        error: `Withdrawal of ${input.amountPoisha} poisha exceeds the available balance of ${committedAvailable} poisha once outstanding payout requests are counted.`,
+      };
+    }
     await tx.resellerWithdrawal.create({
       data: {
         id: result.request.id,
@@ -617,6 +705,18 @@ export async function reviewWithdrawalDb(
   | { ok: false; error: string; notFound?: boolean }
 > {
   return prisma.$transaction(async (tx) => {
+    const probe = await tx.resellerWithdrawal.findUnique({
+      where: { id: withdrawalId },
+      select: { resellerId: true },
+    });
+    if (!probe) return { ok: false as const, error: "Withdrawal not found.", notFound: true };
+    // F1b: serialise per reseller (see creditDeliveredOrderDb), then
+    // RE-READ the withdrawal under the lock — two concurrent reviews
+    // (e.g. double REJECTED) used to both validate against the same
+    // stale snapshot and both append a WITHDRAWAL_RELEASE, inflating
+    // the balance. The second review now sees the first's committed
+    // status and the state machine refuses it.
+    await tx.$queryRaw`SELECT "id" FROM "Reseller" WHERE "id" = ${probe.resellerId} FOR UPDATE`;
     const row = await tx.resellerWithdrawal.findUnique({ where: { id: withdrawalId } });
     if (!row) return { ok: false as const, error: "Withdrawal not found.", notFound: true };
     const resellerRow = await tx.reseller.findUnique({ where: { id: row.resellerId } });

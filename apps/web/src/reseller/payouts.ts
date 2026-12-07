@@ -10,6 +10,17 @@
  * Because payout requests never write wallet entries, the two flows
  * can never double-count the same poisha.
  *
+ * UNIFIED COMMITTED BALANCE (audit wave F1b, 2026-12-07): the formula
+ * above is exposed as committedAvailablePoisha() and BOTH money-out
+ * request paths validate against it — payout creation (here) and the
+ * legacy withdrawal creation (store.ts requestWithdrawalDb). Before
+ * F1b the withdrawal path checked ONLY the ledger balance, so money
+ * already committed to (or paid out through) a payout request could
+ * be withdrawn a second time. Withdrawal holds need no separate term
+ * in the formula: a WITHDRAWAL_HOLD is a negative ledger entry, so
+ * outstanding withdrawal holds are already deducted inside
+ * walletBalance itself.
+ *
  * PAID is a RECORD, not a transfer: it means a staff member recorded
  * that they paid the reseller externally (bKash/Nagad/bank). No money
  * moves through this module automatically.
@@ -47,21 +58,50 @@ export interface PayoutBalances {
   availablePoisha: number;
 }
 
-export function computePayoutBalances(
-  walletBalancePoisha: number,
+/** Σ PAID payout requests + Σ (PENDING + APPROVED) payout requests. */
+export function payoutCommitmentsPoisha(
   requests: readonly Pick<PayoutRequest, "status" | "amountPoisha">[],
-): PayoutBalances {
+): { paidOutPoisha: number; heldPoisha: number } {
   let paidOutPoisha = 0;
   let heldPoisha = 0;
   for (const r of requests) {
     if (r.status === "PAID") paidOutPoisha += r.amountPoisha;
     else if (r.status === "PENDING" || r.status === "APPROVED") heldPoisha += r.amountPoisha;
   }
+  return { paidOutPoisha, heldPoisha };
+}
+
+/**
+ * The ONE available-balance figure every money-out request path must
+ * validate against (audit wave F1b):
+ *
+ *   committed available = ledger balance
+ *                       − Σ PAID payout requests        (gone for good)
+ *                       − Σ PENDING/APPROVED payouts    (committed)
+ *
+ * Outstanding WITHDRAWAL holds are not a separate term — they are
+ * negative ledger entries (WITHDRAWAL_HOLD), already inside
+ * `ledgerBalancePoisha`. Used by payout creation (computePayoutBalances
+ * below) and by the legacy withdrawal creation in store.ts.
+ */
+export function committedAvailablePoisha(
+  ledgerBalancePoisha: number,
+  requests: readonly Pick<PayoutRequest, "status" | "amountPoisha">[],
+): number {
+  const { paidOutPoisha, heldPoisha } = payoutCommitmentsPoisha(requests);
+  return ledgerBalancePoisha - paidOutPoisha - heldPoisha;
+}
+
+export function computePayoutBalances(
+  walletBalancePoisha: number,
+  requests: readonly Pick<PayoutRequest, "status" | "amountPoisha">[],
+): PayoutBalances {
+  const { paidOutPoisha, heldPoisha } = payoutCommitmentsPoisha(requests);
   return {
     walletBalancePoisha,
     paidOutPoisha,
     heldPoisha,
-    availablePoisha: walletBalancePoisha - paidOutPoisha - heldPoisha,
+    availablePoisha: committedAvailablePoisha(walletBalancePoisha, requests),
   };
 }
 

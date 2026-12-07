@@ -2405,6 +2405,13 @@ model Reseller {
   // on admin reads, so pre-existing rows start NULL. Unique when present
   // (Postgres allows many NULLs under a unique constraint).
   code      String?  @unique
+  // Portal login credential (audit wave F1b, 2026-12-07): scrypt hash
+  // (src/lib/auth hashPassword format) of the reseller's portal PIN.
+  // Deliberately SEPARATE from `code`: the code is public (it travels
+  // in ?ref= share links) and must never authenticate anyone. NULL =
+  // no PIN set yet — portal login fails closed until an admin sets one
+  // from the resellers admin panel.
+  portalPinHash String?
   createdAt DateTime @default(now())
   priceEntries ResellerPriceEntry[]
   walletEntries ResellerWalletEntry[]

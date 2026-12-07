@@ -40,7 +40,7 @@ function PortalShell({ children }: { children: ReactNode }) {
         <div>
           <h2 className="max-w-md font-display text-4xl font-extrabold leading-snug">রিসেলার পোর্টাল</h2>
           <p className="mt-4 max-w-md text-sm leading-relaxed text-white/85">
-            আপনার মোবাইল নম্বর ও রিসেলার কোড দিয়ে লগইন করুন — কমিশন, অর্ডার ও পে-আউট সব এক জায়গায়।
+            আপনার মোবাইল নম্বর ও পোর্টাল পিন দিয়ে লগইন করুন — কমিশন, অর্ডার ও পে-আউট সব এক জায়গায়।
           </p>
           <ul className="mt-8 space-y-2 text-sm text-white/90">
             <li>✓ কমিশন</li>
@@ -86,7 +86,7 @@ export default async function ResellerLoginPage() {
     <PortalShell>
       <h1 className="font-display text-2xl font-bold text-text-main">রিসেলার লগইন</h1>
       <p className="mt-2 text-sm leading-7 text-text-muted">
-        আপনার মোবাইল নম্বর ও রিসেলার কোড দিয়ে লগইন করুন — কমিশন, অর্ডার ও পে-আউট সব এক জায়গায়।
+        আপনার মোবাইল নম্বর ও পোর্টাল পিন দিয়ে লগইন করুন — কমিশন, অর্ডার ও পে-আউট সব এক জায়গায়।
       </p>
       <ResellerLoginForm />
     </PortalShell>

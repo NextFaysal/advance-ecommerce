@@ -1,10 +1,14 @@
 /**
  * POST /api/v1/public/account/register — create a customer account.
  *
- * Body: { name, phone, email?, password }. The phone is normalized to
- * +8801XXXXXXXXX. If a guest Customer row already exists for the phone
- * (from past checkouts) and has no password yet, registration CLAIMS
- * that row — its past orders become this account's order history. If
+ * Body: { name, phone, email?, password, otpCode? }. The phone is
+ * normalized to +8801XXXXXXXXX. If a guest Customer row already
+ * exists for the phone (from past checkouts) and has no password
+ * yet, registration CLAIMS that row — its past orders become this
+ * account's order history — but only with phone-ownership proof:
+ * `otpCode` must carry a valid customer OTP for the phone (audit
+ * wave F1b; registerCustomer consumes it via verifyAuthOtp).
+ * Brand-new phones register without a code. If
  * the phone already has an account, the error is generic (no phone-
  * existence enumeration). On success the customer is logged in
  * immediately (customer_session cookie) and { data: { customer } } is

@@ -1,11 +1,12 @@
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { demoResellerFlags, isResellerEnabled } from "@/reseller/flags";
-import { buildDashboardsDb, listPriceEntries, listWithdrawals } from "@/reseller/store";
+import { buildDashboardsDb, listPriceEntries, listResellerPortalPinStates, listWithdrawals } from "@/reseller/store";
 import { listPayoutRequestsAdmin } from "@/reseller/payout-store";
 import { computeMargin } from "@/reseller/pricing";
 import { formatBdt } from "@/checkout/pricing";
 import { CreateResellerForm } from "./create-reseller-form";
 import PayoutActions from "./payout-actions";
+import { PortalPinActions } from "./portal-pin-actions";
 import { RevokeResellerSessions } from "./revoke-sessions";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
@@ -58,11 +59,12 @@ export default async function AdminResellersPage() {
       </main>
     );
   }
-  const [dashboards, priceEntries, withdrawals, payoutRequests] = await Promise.all([
+  const [dashboards, priceEntries, withdrawals, payoutRequests, portalPinStates] = await Promise.all([
     buildDashboardsDb(),
     listPriceEntries(),
     listWithdrawals(),
     listPayoutRequestsAdmin(),
+    listResellerPortalPinStates(),
   ]);
   // Share-link base: the public storefront origin (NEXT_PUBLIC_APP_URL,
   // same env the bd-tools payment links use). Unset locally -> the
@@ -77,6 +79,7 @@ export default async function AdminResellersPage() {
 
       <section className="space-y-3">
         <h2 className="font-display text-base font-semibold text-text-main">{s.listTitle}</h2>
+        <p className="max-w-3xl text-small text-text-muted">{s.pinNote}</p>
         {dashboards.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-strong bg-surface-2/40 px-4 py-3">
             <p className="text-small text-text-muted">{s.emptyResellers}</p>
@@ -98,6 +101,7 @@ export default async function AdminResellersPage() {
                     <th scope="col" className={thCls}>{s.colPendingWithdrawal}</th>
                     <th scope="col" className={thCls}>{s.colReferralCode}</th>
                     <th scope="col" className={thCls}>{s.colShareLink}</th>
+                    <th scope="col" className={thCls}>{s.colPortalPin}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -125,6 +129,9 @@ export default async function AdminResellersPage() {
                         ) : (
                           "—"
                         )}
+                      </td>
+                      <td className={tdCls}>
+                        <PortalPinActions resellerId={d.resellerId} pinSet={portalPinStates.get(d.resellerId) ?? false} />
                       </td>
                     </tr>
                   ))}
@@ -184,6 +191,10 @@ export default async function AdminResellersPage() {
                       </div>
                     </div>
                   ) : null}
+                  <div className="mt-3 border-t border-border/60 pt-3">
+                    <span className="mb-2 block text-caption text-text-subtle">{s.colPortalPin}</span>
+                    <PortalPinActions resellerId={d.resellerId} pinSet={portalPinStates.get(d.resellerId) ?? false} />
+                  </div>
                 </article>
               ))}
             </div>

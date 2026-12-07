@@ -10,15 +10,20 @@ import {
   resellerSessionCookieOptions,
   RESELLER_SESSION_COOKIE,
   RESELLER_SESSION_TTL_MS,
-  verifyResellerCode,
+  verifyPortalPin,
 } from "@/reseller/portal-auth";
 
-// Reseller portal login (ADV-12) — phone + attribution code.
-// v1 credential: the code is the reseller's shared secret; comparison
-// is hash-vs-hash timing-safe (portal-auth.ts). Only ACTIVE resellers
-// can sign in. Rate-limited per phone via the shared limiter.
-// Errors never reveal WHICH part failed (phone vs code vs status is
-// only distinguished once the credential itself matched).
+// Reseller portal login (ADV-12; credential replaced in audit wave
+// F1b, 2026-12-07) — phone + portal PIN. The PIN exists only as a
+// scrypt hash on the Reseller row (portalPinHash), set/reset by an
+// admin from the resellers panel. The public attribution code NO
+// LONGER authenticates: it travels in ?ref= share links, so it can
+// identify a reseller but never prove identity. A reseller with no
+// PIN set cannot log in (fail closed) until an admin sets one.
+// Only ACTIVE resellers can sign in. Rate-limited per phone via the
+// shared limiter. Errors never reveal WHICH part failed (phone vs
+// PIN vs missing PIN vs status is only distinguished once the
+// credential itself matched).
 export const dynamic = "force-dynamic";
 
 function locked() {
@@ -37,12 +42,12 @@ export async function POST(req: Request) {
       { status: 503 },
     );
   }
-  const body = (await req.json().catch(() => ({}))) as { phone?: unknown; code?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { phone?: unknown; pin?: unknown };
   const phone = typeof body.phone === "string" ? normalizeBdPhone(body.phone) : null;
-  const code = typeof body.code === "string" ? body.code : "";
-  if (!phone || !code) {
+  const pin = typeof body.pin === "string" ? body.pin : "";
+  if (!phone || !pin) {
     return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "সঠিক মোবাইল নম্বর ও আপনার রিসেলার কোড দিন।" } },
+      { error: { code: "INVALID_INPUT", message: "সঠিক মোবাইল নম্বর ও আপনার পোর্টাল পিন দিন।" } },
       { status: 400 },
     );
   }
@@ -55,11 +60,13 @@ export async function POST(req: Request) {
   }
   const row = await prisma.reseller.findUnique({
     where: { phone },
-    select: { id: true, name: true, phone: true, status: true, code: true },
+    select: { id: true, name: true, phone: true, status: true, portalPinHash: true },
   });
-  if (!row || !verifyResellerCode(row.code, code)) {
+  // verifyPortalPin fails closed on a NULL hash: no PIN set = no
+  // login, indistinguishable from a wrong PIN to the caller.
+  if (!row || !verifyPortalPin(row.portalPinHash, pin)) {
     return NextResponse.json(
-      { error: { code: "INVALID_CREDENTIALS", message: "মোবাইল নম্বর বা কোড মেলেনি।" } },
+      { error: { code: "INVALID_CREDENTIALS", message: "মোবাইল নম্বর বা পিন মেলেনি।" } },
       { status: 401 },
     );
   }
