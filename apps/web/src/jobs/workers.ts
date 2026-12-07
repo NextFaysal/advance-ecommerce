@@ -94,6 +94,35 @@ export const CONCURRENCY_BY_QUEUE: Record<QueueName, number> = {
   [QUEUE_NAMES.inventoryAutoReorder]: 1,
 };
 
+/**
+ * BullMQ lock durations per queue (F3a). BullMQ's default lock is
+ * 30 s: a job still running when its lock expires is declared
+ * stalled and REDELIVERED while the first execution continues — for
+ * long jobs (bulk actions over many orders, catalog imports, report
+ * generation) that meant two executions of the same job side by
+ * side. Slow queues get a 30-minute lock (matching
+ * IDEMPOTENCY_CLAIM_TTL_MS, so an idempotency claim never expires
+ * underneath a still-running job); everything else gets 5 minutes,
+ * comfortably above any single provider call. stalledInterval /
+ * maxStalledCount are set explicitly in createWorkers so the values
+ * are reviewed here, not inherited silently from library defaults.
+ */
+export const DEFAULT_LOCK_DURATION_MS = 5 * 60 * 1000;
+export const LONG_LOCK_DURATION_MS = 30 * 60 * 1000;
+export const STALLED_INTERVAL_MS = 30 * 1000;
+export const MAX_STALLED_COUNT = 1;
+
+export const LOCK_DURATION_BY_QUEUE: Record<QueueName, number> = Object.fromEntries(
+  (Object.values(QUEUE_NAMES) as QueueName[]).map((queue) => [
+    queue,
+    queue === QUEUE_NAMES.bulkActions ||
+    queue === QUEUE_NAMES.importExport ||
+    queue === QUEUE_NAMES.report
+      ? LONG_LOCK_DURATION_MS
+      : DEFAULT_LOCK_DURATION_MS,
+  ]),
+) as Record<QueueName, number>;
+
 /** BullMQ-shaped job options derived from the retry policy. */
 export function bullMqJobOptions(queue: QueueName): {
   attempts: number;
@@ -132,7 +161,13 @@ export interface BullMqWorkerConstructor {
   new <TPayload>(
     queueName: string,
     processor: (job: BullMqJobLike<TPayload>) => Promise<HandlerResult>,
-    options: { connection: unknown; concurrency: number },
+    options: {
+      connection: unknown;
+      concurrency: number;
+      lockDuration: number;
+      stalledInterval: number;
+      maxStalledCount: number;
+    },
   ): BullMqWorkerLike;
 }
 
@@ -291,6 +326,9 @@ export function createWorkers(
     return new factory.Worker(queue, processor, {
       connection,
       concurrency: CONCURRENCY_BY_QUEUE[queue],
+      lockDuration: LOCK_DURATION_BY_QUEUE[queue],
+      stalledInterval: STALLED_INTERVAL_MS,
+      maxStalledCount: MAX_STALLED_COUNT,
     });
   });
   return {

@@ -2,9 +2,12 @@
  * Job handlers — Agent 12 (Steps 17/22/26/31, workers base).
  *
  * One handler per queue in src/jobs/queues.ts. Rules for every handler:
- *  - Idempotent: the envelope's idempotencyKey is checked before any work
- *    and marked after success. A replay returns { status: "duplicate" }
- *    and performs NO provider call and NO state change.
+ *  - Idempotent: the envelope's idempotencyKey is CLAIMED before any
+ *    work runs (F3a claim-first — see IdempotencyStore) and completed
+ *    only on a non-skipped result. A replay of a completed key returns
+ *    { status: "duplicate" } and performs NO provider call and NO
+ *    state change; a replay while the first execution is in flight
+ *    returns "skipped".
  *  - Logging: only ids, template keys, provider names and masked refs.
  *    Never log a phone number, email address, message body, address, or
  *    any credential. Payloads already carry refs (recipientRef, payloadRef)
@@ -82,6 +85,20 @@ export interface AutomationJob {
   workflowId: string;
   triggerEvent: string;
   entityId: string;
+  /** F3a: stable id of the emitted event (minted once in
+   *  producers.emitAutomationEvent). Effect idempotency keys derive
+   *  from it, and a scheduled rule's re-invocation carries the SAME
+   *  id, so a delayed execution can never re-send what the first
+   *  pass already sent. Absent on jobs enqueued before F3a. */
+  eventId?: string;
+  /** F3a loop breaker: the rule whose effect emitted this event, if
+   *  any. The engine never re-runs the originating rule for its own
+   *  emitted event. */
+  sourceRuleId?: string;
+  /** F3a loop breaker: emission depth (0 = a funnel emitted it
+   *  directly; +1 per effect-emitted hop). The engine refuses to
+   *  evaluate events at depth >= MAX_AUTOMATION_EVENT_DEPTH. */
+  depth?: number;
   /** When true the runner evaluates but never persists a run log
    *  (the automation engine's dry-run contract). */
   dryRun?: boolean;
@@ -149,25 +166,68 @@ export const consoleJobLogger: JobLogger = {
   },
 };
 
+/**
+ * Claim-first idempotency (F3a, audit 2026-12-07). The old has()/mark()
+ * pair was check-then-act: two concurrent deliveries of one job could
+ * both pass has() and both do the work, and a crash between the work
+ * and mark() re-ran the work on retry. The store contract is now:
+ *
+ *  - claim(key) atomically takes the key in a PROCESSING state and
+ *    returns "claimed"; a key already completed returns "done"; a key
+ *    claimed by a live execution returns "busy"; a claim whose TTL
+ *    has expired (its owner crashed) may be reclaimed ("claimed").
+ *  - complete(key) marks a claimed key done (terminal dedupe record).
+ *  - release(key) drops a PROCESSING claim without completing it —
+ *    used when the work threw (BullMQ will retry) or returned
+ *    "skipped" (a skipped result must NOT mark the key complete: a
+ *    later replay after the missing dep is wired must still run).
+ */
+export type IdempotencyClaim = "claimed" | "done" | "busy";
+
 export interface IdempotencyStore {
-  has(key: string): Promise<boolean>;
-  mark(key: string): Promise<void>;
+  claim(key: string): Promise<IdempotencyClaim>;
+  complete(key: string): Promise<void>;
+  release(key: string): Promise<void>;
 }
 
 /**
- * Local-dev default. The worker deployment must replace this with a
- * DB unique constraint / Redis SETNX store shared across worker
- * processes — an in-memory Set cannot dedupe across processes.
+ * How long a claim may sit in PROCESSING before another delivery may
+ * reclaim it. Sized to the longest BullMQ lock duration in workers.ts
+ * (30 min for bulk / import-export / report), so a still-running job
+ * is never reclaimed underneath itself.
+ */
+export const IDEMPOTENCY_CLAIM_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Local-dev default. The production worker assembly (worker-deps.ts)
+ * wires the DB-backed PrismaIdempotencyStore from
+ * src/jobs/idempotency-store.ts — an in-memory Map cannot dedupe
+ * across processes and loses every record on restart.
  */
 export class InMemoryIdempotencyStore implements IdempotencyStore {
-  private readonly seen = new Set<string>();
+  private readonly entries = new Map<
+    string,
+    { state: "processing" | "done"; claimedAt: number }
+  >();
 
-  async has(key: string): Promise<boolean> {
-    return this.seen.has(key);
+  async claim(key: string): Promise<IdempotencyClaim> {
+    const now = Date.now();
+    const existing = this.entries.get(key);
+    if (existing !== undefined) {
+      if (existing.state === "done") return "done";
+      if (now - existing.claimedAt < IDEMPOTENCY_CLAIM_TTL_MS) return "busy";
+    }
+    this.entries.set(key, { state: "processing", claimedAt: now });
+    return "claimed";
   }
 
-  async mark(key: string): Promise<void> {
-    this.seen.add(key);
+  async complete(key: string): Promise<void> {
+    this.entries.set(key, { state: "done", claimedAt: Date.now() });
+  }
+
+  async release(key: string): Promise<void> {
+    const existing = this.entries.get(key);
+    if (existing?.state === "processing") this.entries.delete(key);
   }
 }
 
@@ -413,12 +473,38 @@ async function runIdempotent<TPayload>(
   ref: string,
   work: () => Promise<HandlerResult>,
 ): Promise<HandlerResult> {
-  if (await store.has(envelope.idempotencyKey)) {
+  // F3a claim-first: the key is claimed BEFORE any work runs, so a
+  // concurrent duplicate delivery sees "busy" (or "done") instead of
+  // racing through the same provider call.
+  const claim = await store.claim(envelope.idempotencyKey);
+  if (claim === "done") {
     return { status: "duplicate", ref, detail: "idempotency-key already processed" };
   }
-  const result = await work();
-  await store.mark(envelope.idempotencyKey);
-  return result;
+  if (claim === "busy") {
+    return {
+      status: "skipped",
+      ref,
+      detail: "idempotency-key claimed by an in-flight execution",
+    };
+  }
+  try {
+    const result = await work();
+    if (result.status === "skipped") {
+      // A skip means the work did NOT happen (dep unwired, legacy
+      // queue): the key must stay unprocessed so a later replay —
+      // after the dep is wired — still executes. Bookkeeping errors
+      // here never mask the handler's own result.
+      await store.release(envelope.idempotencyKey).catch(() => undefined);
+    } else {
+      await store.complete(envelope.idempotencyKey).catch(() => undefined);
+    }
+    return result;
+  } catch (error) {
+    // The job failed and BullMQ will retry it: release the claim so
+    // the retry can re-claim and actually run the work.
+    await store.release(envelope.idempotencyKey).catch(() => undefined);
+    throw error;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -929,6 +1015,30 @@ export function createHandlers(
         bulkJobId: envelope.payload.bulkJobId,
         bulkStatus: out.status,
       });
+      // F3a: the bulk job's REAL terminal status propagates. Before
+      // this, a bulk job that ended FAILED or COMPLETED_WITH_FAILURES
+      // was reported to BullMQ as "succeeded" — the failure existed
+      // only on the job record, invisible to retries / dead-letter.
+      // Throwing fails this queue job (the per-order outcomes stay
+      // recorded on the BulkJob itself; processBulkJob is re-entry
+      // safe, so BullMQ retries re-read the terminal status and fail
+      // again until the policy exhausts into the dead-letter sink).
+      if (out.status === "FAILED") {
+        throw new Error(`BULK_JOB_FAILED:${envelope.payload.bulkJobId}`);
+      }
+      if (out.status === "COMPLETED_WITH_FAILURES") {
+        throw new Error(`BULK_JOB_COMPLETED_WITH_FAILURES:${envelope.payload.bulkJobId}`);
+      }
+      if (out.status === "QUEUED" || out.status === "RUNNING") {
+        // Not terminal: another processor holds the claim and is
+        // running (or will run) the job — this delivery has nothing
+        // to report yet, and "succeeded" would be a lie.
+        return {
+          status: "skipped",
+          ref: out.ref,
+          detail: `bulk job ${out.status.toLowerCase()} — another processor holds the claim`,
+        };
+      }
       return { status: "succeeded", ref: out.ref, detail: out.status };
     });
 

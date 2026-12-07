@@ -2934,3 +2934,35 @@ model Funnel {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ---- F3a (audit 2026-12-07): durable job idempotency + dead letters ----
+// The BullMQ worker assembly (src/jobs/worker-deps.ts) wires these as
+// the production IdempotencyStore / DeadLetterSink, replacing the
+// in-memory defaults that lost state on restart and could not dedupe
+// across worker processes. JobIdempotency.state is "processing" (a
+// claim is held; expiresAt is the claim TTL after which a crashed
+// claim may be reclaimed) or "done" (expiresAt is then the retention
+// horizon for the dedupe record). JobDeadLetter mirrors the
+// DeadLetterEntry shape in src/jobs/handlers.ts (ids/refs/codes only).
+model JobIdempotency {
+  key       String   @id
+  state     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model JobDeadLetter {
+  id             String   @id @default(cuid())
+  queue          String
+  jobId          String
+  idempotencyKey String
+  errorCode      String
+  attempts       Int
+  payloadRef     String
+  createdAt      DateTime @default(now())
+
+  @@index([queue, createdAt])
+}

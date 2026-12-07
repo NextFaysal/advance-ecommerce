@@ -48,6 +48,14 @@ export interface AutomationStore {
   deleteRule(id: string): Promise<boolean>;
   appendRun(run: AutomationRunLog): Promise<void>;
   listRuns(ruleId?: string): Promise<AutomationRunLog[]>;
+  /**
+   * F3a scheduling marker: the persisted "scheduled" run for one
+   * (rule, event) pair, if one exists. The automation runner checks
+   * this BEFORE persisting a new scheduled run / enqueueing the
+   * delayed re-invocation, so a re-delivered job can never schedule
+   * the same event twice.
+   */
+  findScheduledRunForEvent(ruleId: string, eventId: string): Promise<AutomationRunLog | undefined>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -96,6 +104,16 @@ export class InMemoryAutomationStore implements AutomationStore {
     return this.runs
       .filter((r) => !ruleId || r.ruleId === ruleId)
       .map((r) => ({ ...r, trace: [...r.trace], effects: [...r.effects] }));
+  }
+
+  async findScheduledRunForEvent(
+    ruleId: string,
+    eventId: string,
+  ): Promise<AutomationRunLog | undefined> {
+    const run = this.runs.find(
+      (r) => r.ruleId === ruleId && r.status === "scheduled" && r.eventId === eventId,
+    );
+    return run ? { ...run, trace: [...run.trace], effects: [...run.effects] } : undefined;
   }
 }
 
@@ -159,6 +177,8 @@ function ruleRowToRule(row: AutomationRuleRowShape): AutomationRule {
 interface AutomationRunDetail {
   ruleName: string;
   trigger: AutomationTrigger;
+  /** F3a: the evaluated event's stable id (scheduling marker). */
+  eventId?: string;
   dryRun: boolean;
   trace: AutomationRunLog["trace"];
   effects: AutomationRunLog["effects"];
@@ -191,6 +211,7 @@ function runRowToLog(row: AutomationRunRowShape): AutomationRunLog {
     effects: detail?.effects ?? [],
     evaluatedAt: detail?.evaluatedAt ?? row.createdAt.toISOString(),
   };
+  if (detail?.eventId) log.eventId = detail.eventId;
   if (detail?.customerPhoneMasked) log.customerPhoneMasked = detail.customerPhoneMasked;
   if (detail?.orderId) log.orderId = detail.orderId;
   if (row.executeAfter) log.executeAfter = row.executeAfter.toISOString();
@@ -254,6 +275,7 @@ export class PrismaAutomationStore implements AutomationStore {
     const detail: AutomationRunDetail = {
       ruleName: run.ruleName,
       trigger: run.trigger,
+      ...(run.eventId ? { eventId: run.eventId } : {}),
       dryRun: run.dryRun,
       trace: run.trace,
       effects: run.effects,
@@ -280,6 +302,23 @@ export class PrismaAutomationStore implements AutomationStore {
       orderBy: { createdAt: "asc" },
     });
     return rows.map(runRowToLog);
+  }
+
+  async findScheduledRunForEvent(
+    ruleId: string,
+    eventId: string,
+  ): Promise<AutomationRunLog | undefined> {
+    // The event id rides inside detailJson (no column — see the
+    // header's schema-drift note), so the match is: this rule's
+    // scheduled runs, newest first, filtered on the round-tripped
+    // eventId. Scheduled runs per rule are few and short-lived, so
+    // the bounded scan stays cheap.
+    const rows = await prisma.automationRunLog.findMany({
+      where: { ruleId, status: "scheduled" },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return rows.map(runRowToLog).find((log) => log.eventId === eventId);
   }
 }
 

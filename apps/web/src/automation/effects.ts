@@ -53,11 +53,20 @@
  * describe without executing (the engine's "planned" effects are the
  * truthful record), and scheduled runs execute when their delayed
  * re-invocation runs — see createAutomationRunner in runners.ts.
+ *
+ * Idempotency (F3a, audit 2026-12-07): send effects are keyed per
+ * EVENT (the event's stable id + rule id + action index). send_sms
+ * claims its key in the durable JobIdempotency store BEFORE the
+ * provider is touched and completes it only after an accepted send,
+ * so a redelivered job can never send the same SMS twice; send_email
+ * passes its per-event key to the email producer, whose BullMQ
+ * jobId dedupe does the same for the queued email.
  */
 import { prisma } from "@advance-ecommerce/db";
 import { formatBdt } from "@advance-ecommerce/validators";
 import type { EnqueueEmailResult } from "../email/send";
 import type { SmsProvider } from "../integrations/sms";
+import { prismaIdempotencyStore } from "../jobs/idempotency-store";
 import type { EmailJob } from "../jobs/queues";
 import { RENDERABLE_EMAIL_TEMPLATES } from "./types";
 import type {
@@ -155,7 +164,9 @@ async function resolveSmsRecipient(event: AutomationEvent): Promise<string | nul
 
 async function executeSmsEffect(
   effect: ActionEffect,
+  log: AutomationRunLog,
   event: AutomationEvent,
+  index: number,
   deps: AutomationEffectDeps,
 ): Promise<ActionEffect> {
   if (effect.action.type !== "send_sms") return effect;
@@ -169,6 +180,51 @@ async function executeSmsEffect(
       reason: "no_recipient_context",
     };
   }
+  // F3a idempotency: before this, the SMS effect had NO dedupe at
+  // all — a BullMQ redelivery of the automation job (or the delayed
+  // re-invocation of a scheduled rule) sent the customer a second
+  // real SMS. The key derives from the event's stable id + rule +
+  // action index and is CLAIMED in the durable JobIdempotency store
+  // before the provider is touched: "done" = this exact send already
+  // happened, "busy" = another execution is sending it right now.
+  // Fail-closed: if the claim itself cannot be recorded, the send
+  // does not happen (the run log says why) — an unrecorded send is
+  // exactly the duplicate risk being closed. Events without a
+  // stable id (hand-built dry-run/test events) cannot be deduped
+  // and keep the pre-F3a behaviour.
+  const claimKey =
+    event.id !== undefined
+      ? `automation-sms-${event.id}-${log.ruleId}-${index}`
+      : null;
+  if (claimKey !== null) {
+    let claim: string;
+    try {
+      claim = await prismaIdempotencyStore.claim(claimKey);
+    } catch {
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Send SMS (template ${templateKey}) — skipped, the idempotency claim could not be recorded; the send was not attempted.`,
+        reason: "idempotency_claim_failed",
+      };
+    }
+    if (claim !== "claimed") {
+      return {
+        ...effect,
+        status: "skipped",
+        description:
+          claim === "done"
+            ? `Send SMS (template ${templateKey}) — already sent for this event; duplicate suppressed.`
+            : `Send SMS (template ${templateKey}) — another execution is sending it now; duplicate suppressed.`,
+        reason: claim === "done" ? "duplicate_effect" : "effect_in_flight",
+      };
+    }
+  }
+  const releaseClaim = async (): Promise<void> => {
+    if (claimKey !== null) {
+      await prismaIdempotencyStore.release(claimKey).catch(() => undefined);
+    }
+  };
   try {
     const resolveProvider =
       deps.smsProvider ??
@@ -184,6 +240,9 @@ async function executeSmsEffect(
       orderId: event.order?.id ?? null,
     });
     if (result.status === "failed") {
+      // Nothing was delivered: release the claim so a redelivery of
+      // this job may retry the send instead of reading it as done.
+      await releaseClaim();
       return {
         ...effect,
         status: "skipped",
@@ -214,6 +273,11 @@ async function executeSmsEffect(
         // Bookkeeping only — the send already happened.
       }
     }
+    // The send happened: complete the claim so any redelivery of
+    // this event reads "done" and suppresses the duplicate.
+    if (claimKey !== null) {
+      await prismaIdempotencyStore.complete(claimKey).catch(() => undefined);
+    }
     return {
       ...effect,
       status: "applied",
@@ -225,6 +289,7 @@ async function executeSmsEffect(
           : "."),
     };
   } catch (error) {
+    await releaseClaim();
     const code = errorCodeOf(error);
     return {
       ...effect,
@@ -294,7 +359,16 @@ async function executeEmailEffect(
       // the worker renders it to the order's customer (the recipient
       // is resolved from the order, like order_confirmation).
       ...(templateKey === "automation_notice" ? { noticeSubject, noticeText } : {}),
-      idempotencyKey: `automation-email-${log.id}-${index}`,
+      // F3a: the key is per-EVENT, not per-run. It used to embed the
+      // run log id — a fresh random id per evaluation — so the same
+      // event re-emitted (or a scheduled rule's re-invocation)
+      // produced a brand-new key and queued a duplicate email. The
+      // event id is stable across all of those; the run id remains
+      // only as the fallback for hand-built events that carry none.
+      idempotencyKey:
+        event.id !== undefined
+          ? `automation-email-${event.id}-${log.ruleId}-${index}`
+          : `automation-email-${log.id}-${index}`,
     };
     const outcome = await enqueue(job);
     if (outcome.email === "queued") {
@@ -658,7 +732,7 @@ export async function executeAutomationEffects(
     if (effect.status !== "applied") {
       effects.push(effect);
     } else if (effect.action.type === "send_sms") {
-      effects.push(await executeSmsEffect(effect, event, deps));
+      effects.push(await executeSmsEffect(effect, log, event, index, deps));
     } else if (effect.action.type === "send_email") {
       effects.push(await executeEmailEffect(effect, log, event, index, deps));
     } else if (effect.action.type === "confirm_order") {

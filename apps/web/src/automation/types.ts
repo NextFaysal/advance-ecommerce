@@ -30,6 +30,32 @@ export const AUTOMATION_TRIGGERS = [
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
 
 /* ------------------------------------------------------------------ */
+/* Safety caps (F3a, audit 2026-12-07)                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Loop breaker: an event emitted by a funnel carries depth 0; every
+ * event an effect emits (e.g. confirm_order's order.status_changed)
+ * carries its origin event's depth + 1 and the originating rule id.
+ * The engine refuses to evaluate an event at depth >= this cap, and
+ * never re-runs the originating rule for its own emitted event — a
+ * rule can still chain into OTHER rules a few hops deep, but an
+ * automation cycle can never spin into an SMS storm.
+ */
+export const MAX_AUTOMATION_EVENT_DEPTH = 3;
+
+/** Most actions one rule may carry (schema cap + engine truncation). */
+export const MAX_RULE_ACTIONS = 10;
+
+/**
+ * Most nested condition groups a rule may carry. Enforced in the
+ * Zod schema at save time AND as a fail-closed guard in the
+ * evaluator (stored rules bypass the schema, so the evaluator is
+ * the real protection against a stack-deep tree).
+ */
+export const MAX_CONDITION_DEPTH = 5;
+
+/* ------------------------------------------------------------------ */
 /* Rule context — the flat field map conditions match against.         */
 /* Built from an event by buildRuleContext() in engine.ts.             */
 /* ------------------------------------------------------------------ */
@@ -218,6 +244,22 @@ export interface AutomationEvent {
   type: AutomationTrigger;
   /** ISO timestamp; injected by callers so evaluation is deterministic in tests. */
   occurredAt: string;
+  /**
+   * Stable event id (F3a): minted once per emission in
+   * producers.emitAutomationEvent and carried on the queue payload —
+   * including a scheduled rule's delayed re-invocation, which keeps
+   * the SAME id. Effect idempotency keys derive from it. Absent on
+   * hand-built events (admin dry-runs, tests).
+   */
+  id?: string;
+  /**
+   * Loop breaker (F3a): the rule whose effect emitted this event,
+   * when it was emitted from inside effect execution. The engine
+   * never evaluates the originating rule against its own event.
+   */
+  sourceRuleId?: string;
+  /** Loop breaker (F3a): emission depth — see MAX_AUTOMATION_EVENT_DEPTH. */
+  depth?: number;
   order?: {
     id: string;
     orderNo: string;
@@ -271,6 +313,10 @@ export interface AutomationRunLog {
   ruleId: string;
   ruleName: string;
   trigger: AutomationTrigger;
+  /** The evaluated event's stable id (F3a), when it carried one.
+   *  For a "scheduled" run this doubles as the scheduling marker:
+   *  the runner refuses to schedule the same (rule, event) twice. */
+  eventId?: string;
   dryRun: boolean;
   status: RunStatus;
   matched: boolean;
@@ -307,16 +353,29 @@ const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
   }),
 );
 
-export const conditionNodeSchema: z.ZodType<ConditionNode> = z.lazy(() =>
-  z.union([
-    conditionSchema,
-    z.object({
-      kind: z.literal("group"),
-      logic: z.enum(["AND", "OR"]),
-      nodes: z.array(conditionNodeSchema).min(1),
-    }),
-  ]),
-);
+/**
+ * Depth-capped condition schema (F3a): the recursion is built per
+ * depth level, and at MAX_CONDITION_DEPTH only a leaf condition is
+ * accepted — a group nested deeper than the cap fails validation at
+ * save time instead of reaching the evaluator.
+ */
+function conditionNodeSchemaAtDepth(depth: number): z.ZodType<ConditionNode> {
+  if (depth >= MAX_CONDITION_DEPTH) {
+    return z.lazy(() => conditionSchema);
+  }
+  return z.lazy(() =>
+    z.union([
+      conditionSchema,
+      z.object({
+        kind: z.literal("group"),
+        logic: z.enum(["AND", "OR"]),
+        nodes: z.array(conditionNodeSchemaAtDepth(depth + 1)).min(1),
+      }),
+    ]),
+  );
+}
+
+export const conditionNodeSchema: z.ZodType<ConditionNode> = conditionNodeSchemaAtDepth(0);
 
 export const automationActionSchema: z.ZodType<AutomationAction> = z.lazy(() =>
   z.discriminatedUnion("type", [
@@ -343,7 +402,11 @@ export const createRuleSchema = z.object({
   description: z.string().max(500).optional(),
   trigger: z.enum(AUTOMATION_TRIGGERS),
   conditions: conditionNodeSchema,
-  actions: z.array(automationActionSchema).min(1),
+  // F3a: an unbounded actions array let one rule carry N identical
+  // send_sms actions = N SMS to the same phone. Capped at save time;
+  // the engine additionally truncates longer STORED rules at
+  // evaluation (see runRule) so legacy rows can never crash or storm.
+  actions: z.array(automationActionSchema).min(1).max(MAX_RULE_ACTIONS),
   delaySeconds: z.number().int().min(0).max(7 * 24 * 3600).default(0),
   enabled: z.boolean().default(true),
 });
@@ -370,6 +433,9 @@ export const automationEventSchema: z.ZodType<AutomationEvent> = z.lazy(() =>
   z.object({
     type: z.enum(AUTOMATION_TRIGGERS),
     occurredAt: z.string().datetime(),
+    id: z.string().min(1).optional(),
+    sourceRuleId: z.string().min(1).optional(),
+    depth: z.number().int().min(0).max(100).optional(),
     order: z
       .object({
         id: z.string().min(1),

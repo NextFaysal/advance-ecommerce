@@ -21,6 +21,9 @@
  *    below (mirrored from handlers.ts, carrying the configured
  *    provider's name so logs and refs never claim a different provider
  *    than the one selected) and sends stay simulated + labelled.
+ *    F3a: a settings/DB ERROR during resolution is no longer folded
+ *    into "nothing is configured" — it throws SMS_RESOLVER_ERROR so
+ *    the job fails and retries (see trackedSettingsReader).
  *  - emailSend (ADV-3) — the email-send queue's send path is REAL:
  *    processEmailJob in src/email/send.ts renders the lifecycle
  *    templates (order confirmation, staff invite) and calls the
@@ -30,16 +33,17 @@
  *    below still returns the sandbox adapter ON PURPOSE: its only
  *    consumer is the notification-retry runner, whose contract
  *    expects a simulated "queued" result (see runners.ts).
- *  - courierProvider — resolver (ADV-5 part 1). For steadfast it
- *    first tries the REAL adapter (src/integrations/steadfast.ts)
- *    behind the Settings-driven resolver in
- *    src/integrations/steadfast-resolver.ts: when
- *    courier.steadfast is enabled AND carries api_key + secret_key in
- *    encrypted Settings, bookings/status go to the live Steadfast API;
- *    otherwise the sandbox factory below stays in use and stays
- *    labelled sandbox. Pathao / RedX remain sandbox-only for now.
- *    Paperfly / eCourier have no adapter at all yet and throw
- *    NO_ADAPTER:<name>, exactly like the handlers' own default.
+ *  - courierProvider — resolver (ADV-5). All five providers first
+ *    try their REAL adapter behind their Settings-driven resolver
+ *    (steadfast / pathao / redx / paperfly / ecourier): when the
+ *    provider is enabled AND carries its credentials in encrypted
+ *    Settings, bookings/status go to the live API. Unconfigured
+ *    steadfast/pathao/redx degrade to the labelled sandbox factory
+ *    below; unconfigured paperfly/ecourier throw NO_ADAPTER:<name>
+ *    (no sandbox adapter exists for them by design). F3a: a
+ *    settings/DB ERROR during resolution throws
+ *    COURIER_RESOLVER_ERROR instead of degrading (see
+ *    trackedSettingsReader).
  *  - bulkActionsRunner — real: getBulkJobAsync(id) -> processBulkJob(job)
  *    from src/jobs/bulk-actions.ts. ADV-10: the lookup reads through
  *    the Redis-backed registry, so jobs registered by the web process
@@ -99,10 +103,13 @@
  * fallback names, then to the built-in defaults, and still returns
  * the sandbox adapter. Nothing here imports lib/settings statically.
  *
- * Idempotency / dead-letter stores are intentionally NOT provided:
- * createWorkers() defaults them to the in-memory implementations.
- * A multi-process deployment must replace them with a Redis SETNX /
- * DB-backed store — see docs/RUNBOOK-LOCAL.md, "Worker daemon".
+ * Idempotency / dead-letter stores ARE provided (F3a): the
+ * DB-backed PrismaIdempotencyStore / PrismaDeadLetterSink from
+ * src/jobs/idempotency-store.ts (JobIdempotency / JobDeadLetter
+ * tables), so claims and dead letters survive restarts and are
+ * shared across worker processes. The in-memory implementations in
+ * handlers.ts remain only as createWorkers' default for tests and
+ * local one-process runs.
  */
 import { consoleJobLogger, type HandlerDeps } from "./handlers";
 import type { WorkerRuntimeDeps } from "./workers";
@@ -127,6 +134,7 @@ import {
   type SandboxCourierProvider,
 } from "../integrations/sandbox/courier-provider";
 import { getBulkJobAsync, processBulkJob } from "./bulk-actions";
+import { PrismaDeadLetterSink, PrismaIdempotencyStore } from "./idempotency-store";
 import {
   createAutomationRunner,
   createImportExportRunner,
@@ -238,27 +246,104 @@ const DEFAULT_SMS_PROVIDER: SmsProviderName = "bulksmsbd";
 /** Built-in default in lib/settings.ts SETTING_DEFAULTS. */
 const DEFAULT_EMAIL_PROVIDER: EmailProviderName = "resend";
 
+/** Error CODE only (first token) — the jobs modules' convention. */
+function errorCodeOf(error: unknown): string {
+  if (error instanceof Error) {
+    const firstToken = error.message.split(":")[0]?.trim();
+    return firstToken !== undefined && firstToken !== "" ? firstToken : error.name;
+  }
+  return "UNKNOWN_ERROR";
+}
+
+/**
+ * F3a (audit 2026-12-07): UNCONFIGURED vs ERROR are different facts
+ * and the resolvers below must not conflate them. The integration
+ * resolvers (sms-resolver, steadfast-resolver, …) deliberately
+ * fail-soft INTERNALLY — a settings read that throws is swallowed
+ * and reads as "not configured" — because their other callers
+ * (admin probes) want a diagnosis, not an exception. For the worker
+ * that conflation was dangerous: a DB/decrypt failure degraded a
+ * real send to the sandbox adapter, whose simulated "queued" result
+ * was then recorded as a successful send.
+ *
+ * The tracked reader restores the distinction WITHOUT changing the
+ * resolvers: it behaves exactly like the fail-soft reader (env
+ * fallback included), except every underlying throw is first
+ * recorded in the tracker and rethrown into the resolver's own
+ * swallow. After resolution:
+ *  - a provider resolved → return it (the config that built it was
+ *    read successfully; a partial failure elsewhere changed nothing
+ *    the old code would not also have produced);
+ *  - nothing resolved AND the tracker saw an error → the "not
+ *    configured" answer cannot be trusted: THROW, so the job fails
+ *    and BullMQ retries / dead-letters it — never a sandbox send
+ *    dressed as a real one;
+ *  - nothing resolved and no error → genuinely unconfigured: the
+ *    documented sandbox fallback applies.
+ */
+interface ResolverErrorTracker {
+  error: unknown;
+}
+
+function trackedSettingsReader(
+  tracker: ResolverErrorTracker,
+  category: "sms" | "courier",
+): {
+  getSetting: (key: string) => Promise<string | null>;
+  getProviderSecrets: (provider: string) => Promise<Record<string, string>>;
+} {
+  return {
+    getSetting: async (key) => {
+      try {
+        const settings = await import("../lib/settings");
+        const value = await settings.getSetting(key);
+        if (value !== null && value !== "") return value;
+      } catch (error) {
+        tracker.error ??= error;
+        throw error;
+      }
+      const envName = ENV_FALLBACK[key];
+      if (envName !== undefined) {
+        const envValue = process.env[envName];
+        if (envValue !== undefined && envValue !== "") return envValue;
+      }
+      return null;
+    },
+    getProviderSecrets: async (provider) => {
+      try {
+        const settings = await import("../lib/settings");
+        return await settings.getIntegrationConfigWithSecrets(category, provider);
+      } catch (error) {
+        tracker.error ??= error;
+        throw error;
+      }
+    },
+  };
+}
+
 async function resolveSmsProvider(providerName: string | null): Promise<SmsProvider> {
   // ADV-2: a configured real gateway wins. The resolver + settings
   // service load lazily (the Prisma landmine note above applies to
-  // both), and ANY failure in the real path degrades to the sandbox
-  // adapter below — a send is then simulated and labelled simulated,
-  // never silently "real".
+  // both). F3a: only a genuinely UNCONFIGURED resolution degrades
+  // to the sandbox adapter below — a resolver/settings ERROR throws
+  // (see trackedSettingsReader), failing the job for retry instead
+  // of recording a simulated send as a real one.
+  const tracker: ResolverErrorTracker = { error: null };
+  let resolved: Awaited<
+    ReturnType<typeof import("../integrations/sms-resolver").resolveConfiguredSmsProvider>
+  > = null;
   try {
     const resolver = await import("../integrations/sms-resolver");
-    const resolved = await resolver.resolveConfiguredSmsProvider(
-      {
-        getSetting: (key) => readSetting(key),
-        getProviderSecrets: async (provider) => {
-          const settings = await import("../lib/settings");
-          return settings.getIntegrationConfigWithSecrets("sms", provider);
-        },
-      },
+    resolved = await resolver.resolveConfiguredSmsProvider(
+      trackedSettingsReader(tracker, "sms"),
       providerName,
     );
-    if (resolved !== null) return resolved.provider;
-  } catch {
-    // fall through to the sandbox adapter
+  } catch (error) {
+    tracker.error ??= error;
+  }
+  if (resolved !== null) return resolved.provider;
+  if (tracker.error !== null) {
+    throw new Error(`SMS_RESOLVER_ERROR:${errorCodeOf(tracker.error)}`);
   }
   if (providerName !== null && (SMS_PROVIDERS as readonly string[]).includes(providerName)) {
     return sandboxSmsProvider(providerName as SmsProviderName);
@@ -275,88 +360,89 @@ async function resolveEmailProvider(providerName: string | null): Promise<EmailP
   return sandboxEmailProvider(pickProviderName(configured, EMAIL_PROVIDERS, DEFAULT_EMAIL_PROVIDER));
 }
 
-async function resolveCourierProvider(provider: CourierProviderName): Promise<CourierProvider> {
-  if (provider === "steadfast") {
-    // ADV-5 part 1: a configured live Steadfast wins. The resolver +
-    // settings service load lazily (the Prisma landmine note above),
-    // and ANY failure in the real path degrades to the sandbox adapter
-    // — a booking is then simulated and labelled simulated, never
-    // silently "real".
-    try {
+const LIVE_COURIER_PROVIDERS: readonly CourierProviderName[] = [
+  "steadfast",
+  "pathao",
+  "redx",
+  "paperfly",
+  "ecourier",
+];
+
+/**
+ * Resolve the LIVE adapter for one courier provider through its
+ * Settings-driven resolver, using the F3a tracked reader. Returns
+ * null only for a genuinely unconfigured provider; a settings/DB
+ * error recorded by the tracker is the caller's to act on.
+ */
+async function resolveLiveCourier(
+  provider: CourierProviderName,
+  tracker: ResolverErrorTracker,
+): Promise<CourierProvider | null> {
+  const reader = trackedSettingsReader(tracker, "courier");
+  switch (provider) {
+    case "steadfast": {
       const resolver = await import("../integrations/steadfast-resolver");
-      const resolved = await resolver.resolveSteadfastCourier({
-        getSetting: (key) => readSetting(key),
-        getProviderSecrets: async () => {
-          const settings = await import("../lib/settings");
-          return settings.getIntegrationConfigWithSecrets("courier", "steadfast");
-        },
-      });
-      if (resolved !== null) return resolved.provider;
-    } catch {
-      // fall through to the sandbox adapter
+      const resolved = await resolver.resolveSteadfastCourier(reader);
+      return resolved?.provider ?? null;
     }
-    return createSandboxCourierProvider("steadfast");
+    case "pathao": {
+      const resolver = await import("../integrations/pathao-resolver");
+      const resolved = await resolver.resolvePathaoCourier(reader);
+      return resolved?.provider ?? null;
+    }
+    case "redx": {
+      const resolver = await import("../integrations/redx-resolver");
+      const resolved = await resolver.resolveRedxCourier(reader);
+      return resolved?.provider ?? null;
+    }
+    case "paperfly": {
+      const resolver = await import("../integrations/paperfly-resolver");
+      const resolved = await resolver.resolvePaperflyCourier(reader);
+      return resolved?.provider ?? null;
+    }
+    case "ecourier": {
+      const resolver = await import("../integrations/ecourier-resolver");
+      const resolved = await resolver.resolveEcourierCourier(reader);
+      return resolved?.provider ?? null;
+    }
+    default:
+      return null;
   }
-  if (provider === "pathao" || provider === "redx") {
-    // ADV-5 remainder (wave 49): live Pathao/RedX adapters, same
-    // contract as steadfast — configured live adapter wins, any
-    // failure degrades to the labelled sandbox adapter.
+}
+
+async function resolveCourierProvider(provider: CourierProviderName): Promise<CourierProvider> {
+  if ((LIVE_COURIER_PROVIDERS as readonly string[]).includes(provider)) {
+    // ADV-5: a configured live adapter wins for all five providers.
+    // F3a: only a genuinely UNCONFIGURED resolution degrades — to
+    // the labelled sandbox adapter for steadfast/pathao/redx, and
+    // to the NO_ADAPTER throw for paperfly/ecourier, which have no
+    // sandbox adapter by design. A resolver/settings ERROR throws
+    // COURIER_RESOLVER_ERROR (see trackedSettingsReader): the job
+    // fails and retries instead of recording a simulated booking.
+    const tracker: ResolverErrorTracker = { error: null };
+    let resolved: CourierProvider | null = null;
     try {
-      const resolver =
-        provider === "pathao"
-          ? await import("../integrations/pathao-resolver")
-          : await import("../integrations/redx-resolver");
-      const resolveFn =
-        provider === "pathao"
-          ? (resolver as typeof import("../integrations/pathao-resolver")).resolvePathaoCourier
-          : (resolver as typeof import("../integrations/redx-resolver")).resolveRedxCourier;
-      const resolved = await resolveFn({
-        getSetting: (key) => readSetting(key),
-        getProviderSecrets: async () => {
-          const settings = await import("../lib/settings");
-          return settings.getIntegrationConfigWithSecrets("courier", provider);
-        },
-      });
-      if (resolved !== null) return resolved.provider;
-    } catch {
-      // fall through to the sandbox adapter
+      resolved = await resolveLiveCourier(provider, tracker);
+    } catch (error) {
+      tracker.error ??= error;
     }
-    return createSandboxCourierProvider(provider);
-  }
-  if (provider === "paperfly" || provider === "ecourier") {
-    // ADV-5 completion (wave 51): live Paperfly/eCourier adapters,
-    // same contract as pathao/redx — a configured live adapter wins.
-    // Unlike pathao/redx there is NO sandbox adapter for these two,
-    // so an unconfigured resolution falls through to the NO_ADAPTER
-    // throw below (honest job failure) — never a simulated booking.
-    try {
-      const resolver =
-        provider === "paperfly"
-          ? await import("../integrations/paperfly-resolver")
-          : await import("../integrations/ecourier-resolver");
-      const resolveFn =
-        provider === "paperfly"
-          ? (resolver as typeof import("../integrations/paperfly-resolver")).resolvePaperflyCourier
-          : (resolver as typeof import("../integrations/ecourier-resolver")).resolveEcourierCourier;
-      const resolved = await resolveFn({
-        getSetting: (key) => readSetting(key),
-        getProviderSecrets: async () => {
-          const settings = await import("../lib/settings");
-          return settings.getIntegrationConfigWithSecrets("courier", provider);
-        },
-      });
-      if (resolved !== null) return resolved.provider;
-    } catch {
-      // fall through to the NO_ADAPTER throw below
+    if (resolved !== null) return resolved;
+    if (tracker.error !== null) {
+      throw new Error(
+        `COURIER_RESOLVER_ERROR:${provider}:${errorCodeOf(tracker.error)}`,
+      );
     }
+    if (provider === "paperfly" || provider === "ecourier") {
+      throw new Error(`NO_ADAPTER:${provider}`);
+    }
+    return createSandboxCourierProvider(provider as SandboxCourierProvider);
   }
   if ((SANDBOX_COURIER_PROVIDERS as readonly string[]).includes(provider)) {
     return createSandboxCourierProvider(provider as SandboxCourierProvider);
   }
-  // No adapter of any kind exists for this provider (or its live
-  // adapter is unconfigured — paperfly/ecourier have no sandbox
-  // fallback by design). Throwing fails the job honestly so BullMQ
-  // retries and dead-letters it — never fake a booking.
+  // No adapter of any kind exists for this provider. Throwing fails
+  // the job honestly so BullMQ retries and dead-letters it — never
+  // fake a booking.
   throw new Error(`NO_ADAPTER:${provider}`);
 }
 
@@ -366,6 +452,13 @@ async function resolveCourierProvider(provider: CourierProviderName): Promise<Co
 
 export const workerDeps: WorkerRuntimeDeps = {
   logger: consoleJobLogger,
+  // F3a: durable idempotency + dead-letter stores (JobIdempotency /
+  // JobDeadLetter tables, src/jobs/idempotency-store.ts). Before
+  // this, createWorkers defaulted both to the in-memory
+  // implementations — records vanished on restart and were never
+  // shared between worker processes.
+  idempotencyStore: new PrismaIdempotencyStore(),
+  deadLetterSink: new PrismaDeadLetterSink(),
   smsProvider: resolveSmsProvider,
   emailProvider: resolveEmailProvider,
   // C4: call-center automation SMS jobs (sms queue, jobKind

@@ -90,14 +90,23 @@ import { dhakaDateOf, fetchSalesRows, withComparisonWindow } from "../reports/db
 import { dateRangeSchema } from "../reports/types";
 import { runRule } from "../automation/engine";
 import { automationStore, type AutomationStore } from "../automation/store";
-import { buildAutomationEvent } from "../automation/events";
+import {
+  buildAutomationEvent,
+  type AutomationEventMeta,
+} from "../automation/events";
 import {
   executeAutomationEffects,
   type AutomationEffectDeps,
 } from "../automation/effects";
-import { enqueueAutomationJob } from "../automation/producers";
+import {
+  enqueueAutomationJob,
+  isAutomationModuleEnabled,
+  runWithAutomationOrigin,
+} from "../automation/producers";
 import {
   AUTOMATION_TRIGGERS,
+  MAX_AUTOMATION_EVENT_DEPTH,
+  MAX_RULE_ACTIONS,
   type AutomationEvent,
   type AutomationTrigger,
 } from "../automation/types";
@@ -384,13 +393,24 @@ const automationJobSchema = z.object({
   entityId: z.string().min(1),
   dryRun: z.boolean().optional(),
   executeScheduled: z.boolean().optional(),
+  /** F3a: stable event id + loop-breaker provenance (see AutomationJob). */
+  eventId: z.string().min(1).optional(),
+  sourceRuleId: z.string().min(1).optional(),
+  depth: z.number().int().min(0).optional(),
 });
 
 export interface AutomationRunnerDeps {
   /** Rule + run-log store; default = the DB-backed automationStore. */
   store?: AutomationStore;
   /** Entity -> event builder; default = buildAutomationEvent (DB). */
-  eventBuilder?: (trigger: AutomationTrigger, entityId: string) => Promise<AutomationEvent>;
+  eventBuilder?: (
+    trigger: AutomationTrigger,
+    entityId: string,
+    meta?: AutomationEventMeta,
+  ) => Promise<AutomationEvent>;
+  /** F3a execution-time module.automation flag re-check; default =
+   *  the producers' fail-closed DB flag read. */
+  moduleEnabled?: () => Promise<boolean>;
   /** SMS resolver for send_sms effects — worker-deps injects the
    *  same resolver the sms-send queue uses. Absent, effects fall back
    *  to the sandbox simulator and are labelled simulated. */
@@ -425,6 +445,21 @@ export interface AutomationRunnerDeps {
  *    and executes for real. If the delayed enqueue fails, the job
  *    still completes: the scheduled run log is the visible record and
  *    the miss is logged, ids only.
+ *
+ * F3a (audit 2026-12-07) hardening of this runner:
+ *  - Loop breaker: the job's eventId / sourceRuleId / depth ride
+ *    into the built event; the engine refuses the originating rule
+ *    and any event at depth >= MAX_AUTOMATION_EVENT_DEPTH, and
+ *    effect execution runs inside runWithAutomationOrigin so events
+ *    the effects emit carry the provenance onward.
+ *  - Execution-time re-check: a matched run re-reads the rule and
+ *    the module.automation flag before anything executes or is
+ *    scheduled; a rule/module switched off after matching has its
+ *    effects rewritten to skipped and sends nothing.
+ *  - Scheduling marker: a persisted "scheduled" run for the same
+ *    (rule, eventId) suppresses duplicate scheduling on redelivery,
+ *    and the re-invocation carries the SAME eventId so effect
+ *    idempotency keys stay stable across the delay.
  */
 export function createAutomationRunner(
   deps: AutomationRunnerDeps = {},
@@ -442,6 +477,13 @@ export function createAutomationRunner(
     const { workflowId, triggerEvent, entityId } = parsed.data;
     const dryRun = parsed.data.dryRun === true;
     const executeScheduled = parsed.data.executeScheduled === true;
+    const eventMeta: AutomationEventMeta = {
+      ...(parsed.data.eventId !== undefined ? { id: parsed.data.eventId } : {}),
+      ...(parsed.data.sourceRuleId !== undefined
+        ? { sourceRuleId: parsed.data.sourceRuleId }
+        : {}),
+      ...(parsed.data.depth !== undefined ? { depth: parsed.data.depth } : {}),
+    };
 
     const rule = await store.getRule(workflowId);
     if (rule === undefined) {
@@ -450,7 +492,24 @@ export function createAutomationRunner(
       // reports a phantom success.
       throw new Error(`AUTOMATION_RULE_NOT_FOUND:${workflowId}`);
     }
-    const event = await buildEvent(triggerEvent, entityId);
+    const event = await buildEvent(triggerEvent, entityId, eventMeta);
+    // F3a loop breaker visibility: the engine turns both cases into
+    // effect-free not_matched logs; the warn lines name the cause
+    // (ids only) for the worker log.
+    if ((event.depth ?? 0) >= MAX_AUTOMATION_EVENT_DEPTH) {
+      deps.logger?.warn("automation.loop_breaker.depth", {
+        ruleId: rule.id,
+        triggerEvent,
+        entityId,
+        depth: event.depth ?? 0,
+      });
+    } else if (event.sourceRuleId !== undefined && event.sourceRuleId === rule.id) {
+      deps.logger?.warn("automation.loop_breaker.self_event", {
+        ruleId: rule.id,
+        triggerEvent,
+        entityId,
+      });
+    }
     // A scheduled re-invocation evaluates as an immediate run: the
     // delay has already elapsed in the queue, so the rule copy the
     // engine sees carries delaySeconds 0. Conditions are re-checked
@@ -463,11 +522,95 @@ export function createAutomationRunner(
       runId: `run_${randomUUID()}`,
     });
 
+    // F3a execution-time re-check: evaluation above used the rule as
+    // loaded at job start, but a rule can be disabled — or the whole
+    // module.automation add-on switched off — between the event's
+    // emission and this execution (the gap is widest for delayed
+    // rules). Before ANY effect executes or any re-invocation is
+    // scheduled, re-read both: a stale match must not send. The run
+    // log persists with every pending effect rewritten to a skipped
+    // outcome naming the reason, so the admin run log shows the run
+    // was stopped, not lost.
+    if (!dryRun && log.matched) {
+      const freshRule = await store.getRule(workflowId);
+      const moduleOn = await (deps.moduleEnabled ?? isAutomationModuleEnabled)().catch(
+        () => false,
+      );
+      if (freshRule === undefined || !freshRule.enabled || !moduleOn) {
+        const reason =
+          freshRule === undefined
+            ? "rule_deleted_at_execution"
+            : !freshRule.enabled
+              ? "rule_disabled_at_execution"
+              : "module_disabled_at_execution";
+        deps.logger?.warn("automation.execution.suppressed", {
+          ruleId: rule.id,
+          triggerEvent,
+          entityId,
+          reason,
+        });
+        log = {
+          ...log,
+          effects: log.effects.map((effect) =>
+            effect.status === "applied" || effect.status === "planned"
+              ? {
+                  ...effect,
+                  status: "skipped" as const,
+                  description: `${effect.description} — suppressed at execution: the rule or the automation module was switched off after this run matched.`,
+                  reason,
+                }
+              : effect,
+          ),
+        };
+        await store.appendRun(log);
+        return { ruleRef: rule.id };
+      }
+      // A rule carrying more actions than the schema cap (stored
+      // before F3a) is truncated by the engine — say so in the log.
+      if (freshRule.actions.length > MAX_RULE_ACTIONS) {
+        deps.logger?.warn("automation.rule.actions_truncated", {
+          ruleId: rule.id,
+          actions: freshRule.actions.length,
+        });
+      }
+    }
+
     if (!dryRun && log.status === "scheduled") {
+      // F3a scheduling marker: the persisted scheduled run for this
+      // (rule, event) IS the marker. A re-delivered job (BullMQ
+      // retry of the same automation job) finds it and stops — it
+      // must not persist a second scheduled run or enqueue a second
+      // delayed re-invocation for the same event.
+      const existing =
+        event.id !== undefined
+          ? await store.findScheduledRunForEvent(rule.id, event.id)
+          : undefined;
+      if (existing !== undefined) {
+        deps.logger?.info("automation.scheduled.duplicate_suppressed", {
+          ruleId: rule.id,
+          triggerEvent,
+          entityId,
+          scheduledRunId: existing.id,
+        });
+        return { ruleRef: rule.id };
+      }
       await store.appendRun(log);
       const delaySeconds = rule.delaySeconds;
       const ok = await enqueueScheduled(
-        { workflowId, triggerEvent, entityId, executeScheduled: true },
+        {
+          workflowId,
+          triggerEvent,
+          entityId,
+          executeScheduled: true,
+          // The re-invocation carries the SAME event id (effect
+          // idempotency keys stay stable across the delay) and the
+          // same loop-breaker provenance.
+          ...(event.id !== undefined ? { eventId: event.id } : {}),
+          ...(event.sourceRuleId !== undefined
+            ? { sourceRuleId: event.sourceRuleId }
+            : {}),
+          ...(event.depth !== undefined ? { depth: event.depth } : {}),
+        },
         delaySeconds,
         `automation-scheduled-${log.id}`,
       ).catch(() => false);
@@ -483,10 +626,17 @@ export function createAutomationRunner(
     }
 
     if (!dryRun && log.status === "matched") {
-      log = await executeAutomationEffects(log, event, {
-        smsProvider: deps.smsProvider,
-        emailEnqueue: deps.emailEnqueue,
-      });
+      // F3a: effects run inside the loop-breaker origin context, so
+      // any event an effect emits (confirm_order's status change)
+      // carries this rule + the event's depth into its own fan-out.
+      log = await runWithAutomationOrigin(
+        { ruleId: rule.id, depth: event.depth ?? 0 },
+        () =>
+          executeAutomationEffects(log, event, {
+            smsProvider: deps.smsProvider,
+            emailEnqueue: deps.emailEnqueue,
+          }),
+      );
     }
     if (!dryRun) {
       await store.appendRun(log);
@@ -749,6 +899,22 @@ export function createNotificationRetryRunner(
       // terminal: neither has anything truthful to re-drive.
       return { ref: record.id };
     }
+    // F3a atomic claim: flip FAILED -> QUEUED in ONE guarded update
+    // before any provider is touched. Before this, the runner read
+    // the FAILED row and then sent — two concurrent retry jobs for
+    // the same row (a redelivery, a second worker host) both read
+    // FAILED and both sent. The loser of the claim race now sees
+    // count 0 and returns without sending. QUEUED doubles as the
+    // claim marker: the success paths below overwrite it with the
+    // truthful end status, and the failure path flips the row back
+    // to FAILED so a later retry can claim it again.
+    const claim = await prisma.notificationLog.updateMany({
+      where: { id: record.id, status: "FAILED" },
+      data: { status: "QUEUED" },
+    });
+    if (claim.count === 0) {
+      return { ref: record.id };
+    }
 
     let endStatus: "QUEUED" | "SENT" = "QUEUED";
     try {
@@ -813,11 +979,17 @@ export function createNotificationRetryRunner(
         });
       }
     } catch (error) {
-      // Stamp the failure code on the record (ids/codes only) and let
-      // the job fail: BullMQ applies the queue retry policy, and the
-      // final attempt dead-letters with the record still FAILED.
+      // Release the claim: flip the row back to FAILED with the
+      // failure code stamped (ids/codes only) and let the job fail —
+      // BullMQ applies the queue retry policy, and the final attempt
+      // dead-letters with the record still FAILED and re-claimable.
+      // The flip is guarded on QUEUED (the claim state): a row some
+      // other path already advanced is never dragged backwards.
       await prisma.notificationLog
-        .update({ where: { id: record.id }, data: { errorRef: errorCodeOf(error) } })
+        .updateMany({
+          where: { id: record.id, status: "QUEUED" },
+          data: { status: "FAILED", errorRef: errorCodeOf(error) },
+        })
         .catch(() => undefined);
       throw error;
     }

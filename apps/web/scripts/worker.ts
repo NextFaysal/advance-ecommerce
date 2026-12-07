@@ -58,6 +58,8 @@ interface BullMqQueueConstructor {
       opts?: {
         repeat?: { every: number };
         jobId?: string;
+        attempts?: number;
+        backoff?: { type: string; delay: number };
         removeOnComplete?: boolean | number;
         removeOnFail?: boolean | number;
       },
@@ -196,6 +198,10 @@ async function main(): Promise<void> {
         "sweep",
         { sweepKey: "repeatable-subscriptions" },
         {
+          // F3a: a failing sweep occurrence retries with exponential
+          // backoff instead of dying silently until the next tick.
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
           repeat: { every: 15 * 60 * 1000 },
           jobId: "subscriptions-repeatable-sweep",
           removeOnComplete: 10,
@@ -213,6 +219,10 @@ async function main(): Promise<void> {
         "sweep",
         { sweepKey: "repeatable-cms-scheduled-publish" },
         {
+          // F3a: a failing sweep occurrence retries with exponential
+          // backoff instead of dying silently until the next tick.
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
           repeat: { every: 5 * 60 * 1000 },
           jobId: "cms-scheduled-publish-repeatable-sweep",
           removeOnComplete: 10,
@@ -234,6 +244,10 @@ async function main(): Promise<void> {
         "sweep",
         { sweepKey: "repeatable-inventory-auto-reorder" },
         {
+          // F3a: a failing sweep occurrence retries with exponential
+          // backoff instead of dying silently until the next tick.
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
           repeat: { every: 24 * 60 * 60 * 1000 },
           jobId: "inventory-auto-reorder-repeatable-sweep",
           removeOnComplete: 10,

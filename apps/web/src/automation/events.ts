@@ -26,7 +26,29 @@ import { getOrderByIdOrNo } from "../orders/repository";
 import type { AutomationEvent, AutomationTrigger } from "./types";
 import { addQty } from "../lib/quantity";
 
+/** F3a provenance carried on the queue payload (see AutomationJob):
+ *  the stable event id plus the loop-breaker origin. Stamped onto
+ *  the built event verbatim — the entity fields still load fresh
+ *  from the DB, only the identity/provenance rides the queue. */
+export interface AutomationEventMeta {
+  id?: string;
+  sourceRuleId?: string;
+  depth?: number;
+}
+
 export async function buildAutomationEvent(
+  trigger: AutomationTrigger,
+  entityId: string,
+  meta: AutomationEventMeta = {},
+): Promise<AutomationEvent> {
+  const event = await buildAutomationEventFromEntity(trigger, entityId);
+  if (meta.id !== undefined) event.id = meta.id;
+  if (meta.sourceRuleId !== undefined) event.sourceRuleId = meta.sourceRuleId;
+  if (meta.depth !== undefined) event.depth = meta.depth;
+  return event;
+}
+
+async function buildAutomationEventFromEntity(
   trigger: AutomationTrigger,
   entityId: string,
 ): Promise<AutomationEvent> {

@@ -19,17 +19,20 @@
  */
 import { maskPhone } from "../checkout/validation";
 import { canTransition } from "../orders/state-machine";
-import type {
-  ActionEffect,
-  AutomationAction,
-  AutomationEvent,
-  AutomationRule,
-  AutomationRunLog,
-  Condition,
-  ConditionNode,
-  ConditionTrace,
-  ConditionValue,
-  RuleContext,
+import {
+  MAX_AUTOMATION_EVENT_DEPTH,
+  MAX_CONDITION_DEPTH,
+  MAX_RULE_ACTIONS,
+  type ActionEffect,
+  type AutomationAction,
+  type AutomationEvent,
+  type AutomationRule,
+  type AutomationRunLog,
+  type Condition,
+  type ConditionNode,
+  type ConditionTrace,
+  type ConditionValue,
+  type RuleContext,
 } from "./types";
 
 /* ------------------------------------------------------------------ */
@@ -164,14 +167,29 @@ export function evaluateConditions(
   node: ConditionNode,
   ctx: RuleContext,
 ): { matched: boolean; trace: ConditionTrace[] } {
+  return evaluateConditionsAtDepth(node, ctx, 0);
+}
+
+function evaluateConditionsAtDepth(
+  node: ConditionNode,
+  ctx: RuleContext,
+  depth: number,
+): { matched: boolean; trace: ConditionTrace[] } {
   if (node.kind === "condition") {
     const trace = evaluateLeaf(node, ctx);
     return { matched: trace.matched, trace: [trace] };
   }
+  // F3a evaluator guard: the schema caps nesting at save time, but a
+  // STORED rule bypasses the schema — a group nested past the cap
+  // fails CLOSED (never matches) instead of recursing until the
+  // worker's stack gives out.
+  if (depth >= MAX_CONDITION_DEPTH) {
+    return { matched: false, trace: [] };
+  }
   const traces: ConditionTrace[] = [];
   let matched = node.logic === "AND";
   for (const child of node.nodes) {
-    const result = evaluateConditions(child, ctx);
+    const result = evaluateConditionsAtDepth(child, ctx, depth + 1);
     traces.push(...result.trace);
     matched = node.logic === "AND" ? matched && result.matched : matched || result.matched;
   }
@@ -261,8 +279,22 @@ export function runRule(rule: AutomationRule, event: AutomationEvent, opts: RunO
     dryRun: opts.dryRun,
     evaluatedAt: event.occurredAt,
   };
+  if (event.id !== undefined) base.eventId = event.id;
   if (ctx.orderId !== undefined) base.orderId = ctx.orderId;
   if (ctx.customerPhone !== undefined) base.customerPhoneMasked = maskPhone(ctx.customerPhone);
+
+  // F3a loop breaker: an event that has already hopped through
+  // MAX_AUTOMATION_EVENT_DEPTH effect emissions is never evaluated
+  // again, and a rule never re-runs against the event its OWN effect
+  // emitted (the confirm_order -> order.status_changed cycle). Both
+  // read as ordinary not_matched run logs — visible, never silent,
+  // and crucially effect-free.
+  if ((event.depth ?? 0) >= MAX_AUTOMATION_EVENT_DEPTH) {
+    return { ...base, status: "not_matched", matched: false, trace: [], effects: [] };
+  }
+  if (event.sourceRuleId !== undefined && event.sourceRuleId === rule.id) {
+    return { ...base, status: "not_matched", matched: false, trace: [], effects: [] };
+  }
 
   if (!rule.enabled || rule.trigger !== event.type) {
     return { ...base, status: "not_matched", matched: false, trace: [], effects: [] };
@@ -273,6 +305,11 @@ export function runRule(rule: AutomationRule, event: AutomationEvent, opts: RunO
     return { ...base, status: opts.dryRun ? "dry_run" : "not_matched", matched: false, trace, effects: [] };
   }
 
+  // F3a: stored rules predate the schema's actions cap (or bypassed
+  // it) — evaluation truncates to MAX_RULE_ACTIONS instead of
+  // crashing or executing an unbounded action list.
+  const actions = rule.actions.slice(0, MAX_RULE_ACTIONS);
+
   if (rule.delaySeconds > 0 && !opts.dryRun) {
     const executeAfter = new Date(
       new Date(event.occurredAt).getTime() + rule.delaySeconds * 1000,
@@ -282,7 +319,7 @@ export function runRule(rule: AutomationRule, event: AutomationEvent, opts: RunO
       status: "scheduled",
       matched: true,
       trace,
-      effects: rule.actions.map((a) => describeAction(a, ctx, "planned")),
+      effects: actions.map((a) => describeAction(a, ctx, "planned")),
       executeAfter,
     };
   }
@@ -293,7 +330,7 @@ export function runRule(rule: AutomationRule, event: AutomationEvent, opts: RunO
     status: opts.dryRun ? "dry_run" : "matched",
     matched: true,
     trace,
-    effects: rule.actions.map((a) => describeAction(a, ctx, mode)),
+    effects: actions.map((a) => describeAction(a, ctx, mode)),
   };
 }
 
