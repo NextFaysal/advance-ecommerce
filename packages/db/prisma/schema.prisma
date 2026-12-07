@@ -178,6 +178,11 @@ model User {
   twoFactorEnabled    Boolean   @default(false)
   twoFactorSecret     String?
   // Two-factor secret must be stored encrypted by the auth layer, never plain in logs/API.
+  // TOTP replay guard (audit F1a): the highest RFC 6238 time-step
+  // (floor(unixSeconds / 30)) whose code verifyTotp has accepted for
+  // this user. A code from this or an earlier step is rejected, so one
+  // intercepted code can never mint a second session.
+  twoFactorLastStep   Int?
   locale              String    @default("bn")
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?

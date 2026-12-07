@@ -29,6 +29,8 @@ import { z } from "zod";
 import { requireAdminPermission } from "@/integrations/sandbox/admin-auth";
 import { BkashProviderError } from "@/integrations/bkash/client";
 import { buildLiveBkashGateway, diagnoseBkash } from "@/integrations/bkash/resolver";
+import { findAttemptById } from "@/integrations/sandbox/db-store";
+import { writeAudit } from "@/lib/audit";
 import { bkashSettingsReader } from "@/payments/initiate";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +78,33 @@ export async function POST(req: Request) {
       // Each admin POST is an intentional, distinct refund operation
       // (partial refunds are legitimate); the key names it as such.
       idempotencyKey: `bkash-refund:${parsed.data.paymentAttemptId}:${parsed.data.amountPoisha}:${Date.now()}`,
+    });
+    // Audit (audit F1a, 2026-12-07): every EXECUTED gateway refund is
+    // written to the AuditLog — this route previously moved real money
+    // with no audit record at all. "payments.refund" is a
+    // reason-required sensitive action; the body's mandatory reason
+    // is the audit reason. The attempt lookup supplies the order id
+    // for the record; no credential or gateway secret is ever written.
+    // A failed lookup degrades to a null orderId — the refund already
+    // executed, so the audit write must not fail the response.
+    const attempt = await findAttemptById(parsed.data.paymentAttemptId).catch(() => null);
+    await writeAudit({
+      actorId: guard.user.id,
+      action: "payments.refund",
+      entityType: "PaymentAttempt",
+      entityId: parsed.data.paymentAttemptId,
+      beforeJson: null,
+      afterJson: {
+        provider: "bkash",
+        orderId: attempt?.orderId ?? null,
+        paymentAttemptId: parsed.data.paymentAttemptId,
+        amountPoisha: parsed.data.amountPoisha,
+        refundedPoisha: result.refundedPoisha,
+        status: result.status,
+      },
+      reason: parsed.data.reason,
+      ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+      userAgent: req.headers.get("user-agent") ?? undefined,
     });
     return NextResponse.json({
       data: { status: result.status, refundedPoisha: result.refundedPoisha },

@@ -517,12 +517,24 @@ export function generateTotp(secretBase32: string, atMs = Date.now()): string {
   return String(code % 1000000).padStart(6, "0");
 }
 
+/**
+ * The RFC 6238 time-step counter a code belongs to (within the ±1
+ * window), or null when the code matches no step. The counter — not
+ * the code — is what the replay guard records: steps are monotonic,
+ * so "at or below the last accepted step" is a total order even
+ * though three neighbouring steps are simultaneously valid.
+ */
+export function matchTotpStep(secretBase32: string, code: string, atMs = Date.now()): number | null {
+  for (const step of [-1, 0, 1]) {
+    const t = atMs + step * 30000;
+    if (generateTotp(secretBase32, t) === code) return Math.floor(t / 30000);
+  }
+  return null;
+}
+
 /** Pure code check against a resolved base32 secret (±1 step window). */
 export function verifyTotpCode(secretBase32: string, code: string, atMs = Date.now()): boolean {
-  for (const step of [-1, 0, 1]) {
-    if (generateTotp(secretBase32, atMs + step * 30000) === code) return true;
-  }
-  return false;
+  return matchTotpStep(secretBase32, code, atMs) !== null;
 }
 
 export async function verifyTotp(userId: string, code: string): Promise<boolean> {
@@ -535,7 +547,21 @@ export async function verifyTotp(userId: string, code: string): Promise<boolean>
   // that cannot be decrypted fails closed (null → reject the code).
   const secret = resolveTotpSecret(user.twoFactorSecret);
   if (secret === null) return false;
-  return verifyTotpCode(secret, code);
+  const matchedStep = matchTotpStep(secret, code);
+  if (matchedStep === null) return false;
+  // Replay protection (audit F1a, 2026-12-07): atomically claim the
+  // step on the user record. The guarded updateMany lands only when
+  // no code from this or a later step has been accepted before, so
+  // the same code can never mint two sessions — not even via two
+  // concurrent verify calls, where only one claim can win.
+  const claimed = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      OR: [{ twoFactorLastStep: null }, { twoFactorLastStep: { lt: matchedStep } }],
+    },
+    data: { twoFactorLastStep: matchedStep },
+  });
+  return claimed.count === 1;
 }
 
 export function generateTotpSecret(): string {
@@ -578,10 +604,15 @@ export async function confirmTotpEnrollment(userId: string, code: string): Promi
   if (user === null || user.twoFactorSecret === null) return false;
   const secret = resolveTotpSecret(user.twoFactorSecret);
   if (secret === null) return false;
-  if (!verifyTotpCode(secret, code)) return false;
+  const matchedStep = matchTotpStep(secret, code);
+  if (matchedStep === null) return false;
   await prisma.user.update({
     where: { id: userId },
-    data: { twoFactorEnabled: true },
+    // The enrolment code is consumed too: recording its step means it
+    // cannot be replayed as the first login code (verifyTotp claims
+    // steps monotonically). A re-enrolment mints a fresh secret, so
+    // overwriting the step here is correct.
+    data: { twoFactorEnabled: true, twoFactorLastStep: matchedStep },
   });
   return true;
 }

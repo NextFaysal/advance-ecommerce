@@ -100,6 +100,8 @@ export function smsRejectReasonLabels(locale: Locale): Record<SmsRejectReason, s
   return {
     empty: t.smsEmpty,
     no_provider: t.smsNoProvider,
+    provider_mismatch: t.smsProviderMismatch,
+    not_received: t.smsNotReceived,
     no_trxid: t.smsNoTrxid,
     no_amount: t.smsNoAmount,
   };

@@ -32,10 +32,25 @@
  *    (Bangla digits folded before parsing)
  *  "Your OTP is 482910, do not share it." ->
  *    { ok: false, reason: "no_provider" } — provider detection runs first,
- *    so a bare OTP (no provider hint) returns no_provider; no_trxid appears
- *    only when a provider is known/hinted but no TrxID is present
+ *    so a bare OTP returns no_provider; no_trxid appears only when a
+ *    provider is known from the text but no TrxID is present
  *    (corrected 2026-10-24). Never parsed as a payment, and an OTP body is
  *    never logged/stored by callers of this module.
+ *
+ * PROVIDER + DIRECTION RULES (audit F1a, 2026-12-07):
+ *  - The provider is determined from the message text ALONE. A caller
+ *    hint NEVER supplies or overrides it: a hint that disagrees with
+ *    the text-derived provider fails with "provider_mismatch", and a
+ *    message whose text names no provider fails with "no_provider"
+ *    even when hinted. Before this, the hint short-circuited detection,
+ *    so the same TrxID could be verified once as bKash and again as
+ *    Nagad — one transaction spent twice.
+ *  - Verification requires positive evidence the money was RECEIVED
+ *    (the providers' received markers — "received" / "credited" /
+ *    "cash in"). An outgoing-shaped message (payment sent, cash out,
+ *    send money) carries none of those markers and fails with
+ *    "not_received"; before this, a forwarded cash-out SMS could
+ *    verify as an incoming payment.
  */
 import { z } from "zod";
 import { maskPhone, normalizeBdPhone, toPoisha } from "@advance-ecommerce/validators";
@@ -59,7 +74,10 @@ export interface ParsedMerchantSms {
 
 export type ParseMerchantSmsResult =
   | { ok: true; sms: ParsedMerchantSms }
-  | { ok: false; reason: "no_provider" | "no_trxid" | "no_amount" | "empty" };
+  | {
+      ok: false;
+      reason: "no_provider" | "provider_mismatch" | "not_received" | "no_trxid" | "no_amount" | "empty";
+    };
 
 export function normalizeTrxId(raw: string): string {
   return raw.replace(/[\s-]/g, "").toUpperCase();
@@ -95,24 +113,47 @@ function parseTransactionDate(text: string): string | null {
   return null;
 }
 
-function detectProvider(text: string, hint?: MerchantProvider): MerchantProvider | null {
-  if (hint) return hint;
+/**
+ * Provider detection from the message text ALONE — a caller hint is
+ * never consulted here (see the module header for why). bKash merchant
+ * SMS usually arrives from the "bKash" sender id and always carries a
+ * "TrxID" label; Nagad uses "Txn ID". The label alone (without a
+ * provider name anywhere) is accepted as a weak signal.
+ */
+function detectProviderFromText(text: string): MerchantProvider | null {
   const lower = text.toLowerCase();
   if (lower.includes("bkash") || lower.includes("বিকাশ")) return "bkash";
   if (lower.includes("nagad") || lower.includes("নগদ")) return "nagad";
-  // bKash merchant SMS usually arrives from the "bKash" sender id and
-  // always carries a "TrxID" label; Nagad uses "Txn ID". The label alone
-  // (without a provider name anywhere) is accepted as a weak signal.
   if (/\btrxid\b/i.test(text)) return "bkash";
   if (/\btxn\s*id\b/i.test(text)) return "nagad";
   return null;
 }
 
+/**
+ * Positive evidence that money flowed INTO the merchant wallet. Both
+ * providers word their credit confirmations with a received marker
+ * ("You have received Tk …" / "You received Tk …"); a cash-in from an
+ * agent is likewise an inbound credit. Outgoing confirmations (payment
+ * sent, send money, cash out) never carry these markers, so requiring
+ * one fails them closed instead of verifying money that LEFT.
+ */
+function hasReceivedEvidence(text: string): boolean {
+  return /\b(?:received|credited)\b/i.test(text) || /\bcash\s*in\b/i.test(text);
+}
+
 export function parseMerchantSms(raw: string, hint?: MerchantProvider): ParseMerchantSmsResult {
   const folded = foldBanglaDigits(raw.trim());
   if (folded.length === 0) return { ok: false, reason: "empty" };
-  const provider = detectProvider(folded, hint);
+  // The provider comes from the message itself, never from the hint:
+  // an unidentifiable message stays unidentifiable, and a hint that
+  // contradicts the text is a hard mismatch — verifying under the
+  // hinted provider would let one TrxID be spent once per provider.
+  const provider = detectProviderFromText(folded);
   if (!provider) return { ok: false, reason: "no_provider" };
+  if (hint && hint !== provider) return { ok: false, reason: "provider_mismatch" };
+  // Direction: only an inbound (received) confirmation can verify a
+  // payment — outgoing/cash-out shaped messages fail here.
+  if (!hasReceivedEvidence(folded)) return { ok: false, reason: "not_received" };
 
   const trxMatch = folded.match(/(?:trxid|txn\s*id|transaction\s*id)\s*[:.]?\s*([A-Za-z0-9-]{6,32})/i);
   if (!trxMatch?.[1]) return { ok: false, reason: "no_trxid" };

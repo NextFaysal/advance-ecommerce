@@ -157,7 +157,7 @@ export interface SmsIngestionRecord {
   preview: string | null;
   parsed: IngestedSmsFields | null;
   outcome: SmsIngestionOutcome;
-  /** Parser rejection reason ("no_provider" | "no_trxid" | "no_amount" | "empty"), else null. */
+  /** Parser rejection reason ("no_provider" | "provider_mismatch" | "not_received" | "no_trxid" | "no_amount" | "empty"), else null. */
   rejectReason: string | null;
   candidates: SmsCandidateView[];
   /** The single proposed order when outcome is MATCHED — a PROPOSAL for staff, never an applied payment. */
@@ -186,7 +186,16 @@ export interface SmsIngestionRecord {
 
 export interface SmsIngestionStore {
   findByTrx(provider: MerchantProvider, trxId: string): Promise<SmsIngestionRecord | null>;
-  add(record: SmsIngestionRecord): Promise<void>;
+  /**
+   * Persist a record. Resolves true when THIS record was stored, and
+   * false when a record for the same (provider, TrxID) already existed
+   * (a concurrent ingest won the UNIQUE race) and this record was NOT
+   * persisted — callers must then surface the pre-existing record as
+   * the duplicate instead of presenting an unpersisted record (in
+   * particular, never an unpersisted MATCHED). REJECTED records have
+   * no (provider, TrxID) and always resolve true.
+   */
+  add(record: SmsIngestionRecord): Promise<boolean>;
   /** Newest first. */
   list(limit?: number): Promise<SmsIngestionRecord[]>;
 }
@@ -206,11 +215,13 @@ export class InMemorySmsIngestionStore implements SmsIngestionStore {
     return id ? (this.byId.get(id) ?? null) : null;
   }
 
-  async add(record: SmsIngestionRecord): Promise<void> {
-    this.byId.set(record.id, record);
+  async add(record: SmsIngestionRecord): Promise<boolean> {
     if (record.parsed) {
-      this.trxIndex.register(record.parsed.provider, record.parsed.trxId, record.id);
+      const claimed = this.trxIndex.register(record.parsed.provider, record.parsed.trxId, record.id);
+      if (!claimed) return false;
     }
+    this.byId.set(record.id, record);
+    return true;
   }
 
   async list(limit = 100): Promise<SmsIngestionRecord[]> {
@@ -284,12 +295,16 @@ export class PrismaSmsIngestionStore implements SmsIngestionStore {
     return row ? smsRowToRecord(row) : null;
   }
 
-  async add(record: SmsIngestionRecord): Promise<void> {
+  async add(record: SmsIngestionRecord): Promise<boolean> {
     if (!record.parsed) {
       this.rejected.push(record);
-      return;
+      return true;
     }
-    this.cache.set(record.id, record);
+    // Persist FIRST, cache only after the row exists (audit F1a,
+    // 2026-12-07): the cache is consulted by findByTrx before the DB,
+    // so caching first let a record whose create went on to lose the
+    // UNIQUE race be returned as the dedupe original — an unpersisted
+    // MATCHED that vanished on restart.
     try {
       await prisma.smsIngestion.create({
         data: {
@@ -307,11 +322,15 @@ export class PrismaSmsIngestionStore implements SmsIngestionStore {
         },
       });
     } catch (err) {
-      // UNIQUE(provider, trxId) backstop: a concurrent ingest won; the
-      // dedupe contract (original record wins) is enforced by findByTrx.
-      if (typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002") return;
+      // UNIQUE(provider, trxId) backstop: a concurrent ingest won and
+      // THIS record was never persisted. Report that honestly (false)
+      // so the caller surfaces the winning record as the duplicate;
+      // nothing is cached, so findByTrx can never return this record.
+      if (typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002") return false;
       throw err;
     }
+    this.cache.set(record.id, record);
+    return true;
   }
 
   async list(limit = 100): Promise<SmsIngestionRecord[]> {
@@ -493,7 +512,12 @@ export async function ingestSms(input: IngestSmsInput, deps: IngestSmsDeps): Pro
       marksPaid: false,
       device: input.device ?? null,
     };
-    await deps.store.add(record);
+    if (!(await deps.store.add(record))) {
+      // A concurrent ingest of the same TrxID persisted first — the
+      // stored original is the record of truth, reported as duplicate.
+      const existing = await deps.store.findByTrx(sms.provider, sms.trxId);
+      return { record: existing ?? record, duplicate: true };
+    }
     return { record, duplicate: false };
   }
 
@@ -517,7 +541,13 @@ export async function ingestSms(input: IngestSmsInput, deps: IngestSmsDeps): Pro
     marksPaid: false,
     device: input.device ?? null,
   };
-  await deps.store.add(record);
+  if (!(await deps.store.add(record))) {
+    // Lost the UNIQUE race to a concurrent ingest: this record was
+    // never persisted, so it must not be presented as a fresh MATCHED
+    // — surface the stored original as the duplicate instead.
+    const existing = await deps.store.findByTrx(sms.provider, sms.trxId);
+    return { record: existing ?? record, duplicate: true };
+  }
   return { record, duplicate: false };
 }
 

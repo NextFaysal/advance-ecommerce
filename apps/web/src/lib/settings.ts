@@ -437,7 +437,7 @@ export const SETTING_ENV_FALLBACK: Record<string, string> = {
   "sms.sender_id": "SMS_SENDER_ID",
 };
 
-const SECRET_KEY_SUFFIXES = ["api_key", "secret", "password", "token", "private_key", "client_secret", "access_key"];
+const SECRET_KEY_SUFFIXES = ["api_key", "app_key", "secret", "password", "token", "private_key", "client_secret", "access_key"];
 
 /**
  * Credential keys whose names carry no secret suffix but whose VALUES
@@ -555,8 +555,18 @@ export async function getSetting(key: string): Promise<string | null> {
 
 /** The uncached resolution chain behind getSetting's in-process memo. */
 async function resolveSetting(key: string): Promise<string | null> {
-  const cached = await getCachedValue(key);
-  if (cached !== null) return cached;
+  // Secret keys NEVER use the shared Redis cache in either direction
+  // (audit F1a, 2026-12-07): the decrypted plaintext used to be written
+  // to a predictable Redis key for 300s — readable by anyone with Redis
+  // access, no SETTINGS_ENCRYPTION_KEY needed — and a stale plaintext
+  // entry written before this guard must never be served either. The
+  // in-process memo in getSetting() still applies; only the shared
+  // cache is bypassed. Non-secret settings keep the cache as before.
+  const secret = isSecretSettingKey(key);
+  if (!secret) {
+    const cached = await getCachedValue(key);
+    if (cached !== null) return cached;
+  }
   let row = null;
   try {
     row = await prisma.setting.findUnique({ where: { key } });
@@ -565,7 +575,7 @@ async function resolveSetting(key: string): Promise<string | null> {
   }
   if (row !== null) {
     const value = row.valueEncrypted ? decryptValue(row.value) : row.value;
-    await setCachedValue(key, value);
+    if (!secret && !row.valueEncrypted) await setCachedValue(key, value);
     return value;
   }
   const envName = SETTING_ENV_FALLBACK[key];

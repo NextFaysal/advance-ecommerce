@@ -460,10 +460,31 @@ export async function updateRefundStatus(
     if (approvalBlock) return fail(approvalBlock.code, approvalBlock.message);
   }
 
-  const updated = await prisma.refund.update({
-    where: { id: refundId },
+  // Atomic claim (audit F1a, 2026-12-07): the status write is guarded
+  // by the status validated above, so two concurrent moves off the
+  // same snapshot (e.g. SENT vs CANCELLED on one PENDING row) cannot
+  // both land — the loser matches 0 rows and receives the same
+  // INVALID_TRANSITION conflict an illegal move produces, and none of
+  // the side effects below (markOrderPayment, ERP posting, audit) run
+  // for it. Previously the unconditional update let both racers run
+  // their side effects — a double payout recording.
+  const claim = await prisma.refund.updateMany({
+    where: { id: refundId, status: row.status },
     data: { status: input.to, reference },
   });
+  if (claim.count === 0) {
+    const current = await prisma.refund.findUnique({
+      where: { id: refundId },
+      select: { status: true },
+    });
+    const currentStatus = current?.status ?? row.status;
+    return fail(
+      "INVALID_TRANSITION",
+      `Refund in status ${currentStatus} cannot move to ${input.to}. / ${currentStatus} অবস্থা থেকে ${input.to} করা যাবে না।`,
+    );
+  }
+  const updated = await prisma.refund.findUnique({ where: { id: refundId } });
+  if (!updated) return fail("REFUND_NOT_FOUND", "Refund not found. / রিফান্ড পাওয়া যায়নি।");
 
   // Money actually moved ⇒ recompute the order's payment status from
   // rows through the single funnel (never set it by hand here).
