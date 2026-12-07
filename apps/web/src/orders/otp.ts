@@ -130,16 +130,43 @@ export async function verifyOrderOtp(orderId: string, code: string): Promise<Ver
   if (Date.now() > order.otpExpiresAt.getTime()) return { ok: false, error: "EXPIRED" };
 
   if (!hashesEqual(hashSessionToken(code), order.otpCodeHash)) {
-    const attempts = order.otpAttempts + 1;
-    await prisma.order.update({ where: { id: orderId }, data: { otpAttempts: attempts } });
+    // Atomic increment (audit F6): the counter moves by exactly one
+    // per guess in the database itself — the old read-modify-write
+    // let parallel guesses share one snapshot and slip past the cap.
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: { otpAttempts: { increment: 1 } },
+      select: { otpAttempts: true },
+    });
+    const attempts = updated.otpAttempts;
     if (attempts >= OTP_MAX_ATTEMPTS) return { ok: false, error: "TOO_MANY_ATTEMPTS" };
     return { ok: false, error: "MISMATCH", attemptsLeft: OTP_MAX_ATTEMPTS - attempts };
   }
 
-  await prisma.order.update({
-    where: { id: orderId },
+  // Guarded consume (audit F6): the stamp lands only if the row is
+  // still unverified, still carries THIS code's hash, and is still
+  // under the attempt cap — a parallel verify that already consumed
+  // the code (or parallel mismatches that burned the cap meanwhile)
+  // makes this match zero rows instead of double-consuming.
+  const consumed = await prisma.order.updateMany({
+    where: {
+      id: orderId,
+      otpVerifiedAt: null,
+      otpCodeHash: order.otpCodeHash,
+      otpAttempts: { lt: OTP_MAX_ATTEMPTS },
+    },
     data: { otpVerifiedAt: new Date(), otpCodeHash: null },
   });
+  if (consumed.count === 0) {
+    const now = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { otpVerifiedAt: true },
+    });
+    if (now?.otpVerifiedAt !== null && now?.otpVerifiedAt !== undefined) {
+      return { ok: false, error: "ALREADY_VERIFIED" };
+    }
+    return { ok: false, error: "TOO_MANY_ATTEMPTS" };
+  }
   return { ok: true };
 }
 
@@ -388,5 +415,12 @@ export async function processOrderOtpSmsJob(
     templateKey: "order_otp",
     orderId,
   });
+  // Honesty (audit F6): a provider-REPORTED failure must throw (the
+  // contract this module's header already states) so BullMQ retries
+  // per the sms queue policy — returning "succeeded" for a failed
+  // send silently strands the customer without their code.
+  if (result.status === "failed") {
+    throw new Error(`order OTP SMS provider-reported failure (messageId ${result.messageId})`);
+  }
   return { status: "succeeded", ref: result.messageId, detail: "order OTP SMS via adapter" };
 }

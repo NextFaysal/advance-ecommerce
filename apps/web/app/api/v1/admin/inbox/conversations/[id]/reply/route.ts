@@ -7,8 +7,9 @@ import { getConversationDb } from "@/inbox/store";
 import { MetaSendError, sendStaffReply } from "@/inbox/send";
 
 // Staff reply on an inbox conversation — doc 22 ADV-6 part 2.
-// Guard mirrors the sibling mark-read route: RBAC customers.view +
-// the module.f_commerce feature flag (OFF -> 403 FEATURE_LOCKED).
+// Guard: RBAC customers.edit (sending a message to a customer is a
+// WRITE — customers.view alone must not suffice, audit F6) + the
+// module.f_commerce feature flag (OFF -> 403 FEATURE_LOCKED).
 //
 // Behaviour by channel configuration (Settings meta.* keys, read
 // server-side only — no token ever appears in any response):
@@ -36,7 +37,7 @@ const replySchema = z.object({
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   await ensureDbFeatureFlags().catch(() => {});
-  const guard = await requireAdmin("customers.view");
+  const guard = await requireAdmin("customers.edit");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   if (!isInboxEnabled(demoInboxFlags)) return locked();
 

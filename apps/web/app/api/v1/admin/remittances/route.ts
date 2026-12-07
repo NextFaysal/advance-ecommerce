@@ -12,12 +12,23 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import {
   createRemittanceBatch,
   getOutstandingRemittances,
   listRemittanceBatches,
   type RemittanceResult,
 } from "@/orders/remittance";
+
+/** The module.remittance add-on gate (audit F6): every remittance
+ * route 403s FEATURE_LOCKED while the flag is OFF, mirroring the
+ * other module-gated admin APIs. */
+async function requireRemittanceModule(): Promise<NextResponse | null> {
+  await ensureDbFeatureFlags().catch(() => {});
+  if (isFeatureEnabled("module.remittance")) return null;
+  return err("FEATURE_LOCKED", "COD remittance is locked for this install (module.remittance is OFF).", 403);
+}
 
 function err(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -53,6 +64,8 @@ function unwrap<T>(result: RemittanceResult<T>): { value: T } | { response: Next
 export async function GET(req: Request) {
   const auth = await requireAdmin("payments.view");
   if ("error" in auth) return auth.error;
+  const lockedResponse = await requireRemittanceModule();
+  if (lockedResponse) return lockedResponse;
   const url = new URL(req.url);
   const page = Number(url.searchParams.get("page") ?? "1");
   const pageSize = Number(url.searchParams.get("pageSize") ?? "25");
@@ -82,6 +95,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await requireAdmin("payments.remit");
   if ("error" in auth) return auth.error;
+  const lockedResponse = await requireRemittanceModule();
+  if (lockedResponse) return lockedResponse;
   let body: { provider?: unknown; periodStart?: unknown; periodEnd?: unknown };
   try {
     body = (await req.json()) as typeof body;

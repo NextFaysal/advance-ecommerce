@@ -20,6 +20,16 @@ export const createReviewSchema = z.object({
     })
     .transform((v) => normalizeBdPhone(v) as string),
   rating: z.number().int().min(1).max(5),
+  // Optional phone-ownership proof for the verified-purchase link
+  // (audit F6): a 6-digit customer-login OTP code for the SAME phone,
+  // verified (and consumed) by the route via verifyAuthOtp. A
+  // logged-in customer session for the same phone is the other
+  // accepted proof. Without either, the review is stored UNLINKED —
+  // a bare self-claimed phone never earns the badge.
+  otpCode: z
+    .string()
+    .regex(/^\d{6}$/, "৬ সংখ্যার কোড দিন")
+    .optional(),
   title: z.string().trim().max(120).optional(),
   body: z.string().trim().min(3, "রিভিউ লিখুন").max(2000),
   // Photo URLs (Wave D): minted by the review upload-ticket endpoint

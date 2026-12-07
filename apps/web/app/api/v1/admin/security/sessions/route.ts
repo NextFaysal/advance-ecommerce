@@ -2,14 +2,17 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@advance-ecommerce/db";
 import { hashSessionToken, validateSessionToken } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 
 // Active staff sessions — the list behind the /admin/security
 // "সক্রিয় স্টাফ সেশন" card (ADV-28 core).
 //
-// Guard mirrors the sibling security routes (auth/session, auth/2fa):
-// a valid staff session is required, no extra permission key — every
-// signed-in staff member can see who else is signed in, which is the
-// point of a shared security page.
+// Guard (audit F6): a valid staff session PLUS the audit.view
+// permission. The list exposes every staff member's email, role,
+// IP, user agent and activity times — that is security-oversight
+// data, so it rides the same permission as the audit log itself
+// (the sibling security/alerts routes gate on audit.view too),
+// not merely "any signed-in staff".
 //
 // `isCurrent` is computed by hashing the CALLER's cookie token with
 // the same hashSessionToken() that validateSessionToken() uses for
@@ -30,6 +33,12 @@ export async function GET() {
       return NextResponse.json(
         { error: { code: "UNAUTHENTICATED", message: "Session expired. Login again." } },
         { status: 401 },
+      );
+    }
+    if (!hasPermission(caller.user.permissions, "audit.view")) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Missing permission: audit.view" } },
+        { status: 403 },
       );
     }
     const callerTokenHash = hashSessionToken(token);

@@ -76,7 +76,28 @@ export const checkoutFormSchema = z.object({
   note: z.string().max(500).optional(),
   shippingMethod: z.enum(["inside_dhaka", "outside_dhaka", "pickup"]),
   paymentMethod: z.enum(["cod", "bkash", "nagad", "rocket", "upay", "sslcommerz", "aamarpay", "shurjopay"]),
-  items: z.array(checkoutItemSchema).min(1, "Cart khali — age product add korun"),
+  items: z
+    .array(checkoutItemSchema)
+    .min(1, "Cart khali — age product add korun")
+    // Cap + duplicate guard (audit F6): the capture schema already
+    // caps at 50 lines; the checkout form had no max, and duplicate
+    // variantId lines reached per-line DB/stock/pricing work (the
+    // stock snapshot check does not aggregate duplicates). One line
+    // per variant — quantities live on the line itself.
+    .max(50, "Cart-e sorbochcho 50-ti item thakte parbe")
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.variantId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "variantId"],
+            message: "Ek-i variant cart-e dubar ache — poriman barie din",
+          });
+        }
+        seen.add(item.variantId);
+      });
+    }),
   /** Idempotency key: a UUID v4 generated once per checkout attempt. */
   idempotencyKey: z.string().uuid("Idempotency key UUID hote hobe"),
   couponCode: z.string().optional(),

@@ -379,6 +379,8 @@ model District {
   nameBn     String
   code       String?
   upazilas   Upazila[]
+
+  @@index([divisionId])
 }
 
 model Upazila {
@@ -389,6 +391,8 @@ model Upazila {
   nameBn     String
   code       String?
   unions     Union[]
+
+  @@index([districtId])
 }
 
 model Union {
@@ -397,6 +401,8 @@ model Union {
   upazila   Upazila @relation(fields: [upazilaId], references: [id])
   nameEn    String
   nameBn    String
+
+  @@index([upazilaId])
 }
 
 // ---------------------------------------------------------------- Catalog
@@ -714,6 +720,7 @@ model Review {
   deletedAt  DateTime?
   @@index([productId, status])
   @@index([status, createdAt])
+  @@index([customerId])
 }
 
 // ------------------------------------------------------- Contact inbox
@@ -2206,7 +2213,7 @@ model WebhookEndpoint {
 model WebhookDelivery {
   id            String   @id @default(cuid())
   endpointId    String
-  endpoint      WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  endpoint      WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Restrict)
   event         String
   entityId      String?
   // The exact payload object POSTed (serialised once at attempt time;

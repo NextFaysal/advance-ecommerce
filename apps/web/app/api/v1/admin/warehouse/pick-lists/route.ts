@@ -10,7 +10,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWarehouseAccess, warehouseErrorResponse } from "@/warehouse/guard";
+import { requireWarehouseAccess, requireWarehouseWriteAccess, warehouseErrorResponse } from "@/warehouse/guard";
 import { createPickList, listPickLists, prismaKeyValueStore } from "@/warehouse/pick-lists";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const outcome = await requireWarehouseAccess();
+  const outcome = await requireWarehouseWriteAccess();
   if (!outcome.ok) return outcome.response;
   const parsed = createSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {

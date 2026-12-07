@@ -30,7 +30,9 @@ async function requireAdmin(permission: PermissionKey) {
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const auth = await requireAdmin("orders.view");
+  // Sending an SMS spends real provider credit — a WRITE action, so it
+  // requires orders.edit, not the read-only orders.view (audit F6).
+  const auth = await requireAdmin("orders.edit");
   if ("error" in auth) return auth.error;
 
   try {

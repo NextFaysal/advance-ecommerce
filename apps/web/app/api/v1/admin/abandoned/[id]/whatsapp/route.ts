@@ -10,7 +10,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@advance-ecommerce/db";
 import { validateSessionToken } from "@/lib/auth";
-import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
+import { hasPermission, requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
 import { formatBdt } from "@/checkout/pricing";
 
@@ -33,8 +33,16 @@ async function requireAdmin(permission: PermissionKey) {
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const auth = await requireAdmin("orders.view");
+  // The wa.me URL embeds the customer's FULL phone number, so this
+  // route requires BOTH the write permission (orders.edit — it is a
+  // recovery action, not a read) AND customers.view_full_phone (the
+  // number itself is disclosed in the response). orders.view alone
+  // must never be enough (audit F6).
+  const auth = await requireAdmin("orders.edit");
   if ("error" in auth) return auth.error;
+  if (!hasPermission(auth.session.user.permissions, "customers.view_full_phone")) {
+    return err("FORBIDDEN", "Missing permission: customers.view_full_phone", 403);
+  }
 
   try {
     const row = await prisma.abandonedCheckout.findUnique({

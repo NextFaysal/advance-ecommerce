@@ -8,7 +8,9 @@ import {
   reviewRateLimitKey,
 } from "@/reviews/policy";
 import { checkReviewRateLimit } from "@/reviews/rate-limit";
-import { createReview, getApprovedReviewAggregate, listApprovedReviews } from "@/reviews/store";
+import { createReview, getApprovedReviewAggregate, listApprovedReviews, type ReviewLinkProof } from "@/reviews/store";
+import { requireCustomer } from "@/customer-auth/http";
+import { verifyAuthOtp } from "@/customer-auth/otp";
 import { isStoreReviewImageUrl } from "@/catalog/media-server";
 import { catalogCacheHeaders } from "@/lib/http-cache";
 
@@ -110,11 +112,26 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
   }
 
+  // Verified-purchase proof (audit F6): the review is linked to a
+  // customer (and can earn the badge) ONLY when the submitter proved
+  // ownership of the submitted phone — a customer session for that
+  // same phone, or an OTP code verified for this submission. A bare
+  // self-claimed phone still posts a review, but UNLINKED. A failed
+  // OTP never blocks the review itself; it just earns no link.
+  let proof: ReviewLinkProof | undefined;
+  const sessionCustomer = await requireCustomer().catch(() => null);
+  if (sessionCustomer !== null && sessionCustomer.phone === parsed.data.phone) {
+    proof = { customerId: sessionCustomer.id };
+  } else if (parsed.data.otpCode !== undefined) {
+    const verified = await verifyAuthOtp(parsed.data.phone, parsed.data.otpCode).catch(() => null);
+    if (verified !== null && verified.ok) proof = { customerId: null };
+  }
+
   try {
     const repo = await getCatalogRepository();
     const product = await getPublicProductBySlug(repo, params.slug);
     if (!product) return apiError("NOT_FOUND", "Product not found.", 404);
-    await createReview(product.id, parsed.data);
+    await createReview(product.id, parsed.data, proof);
     return NextResponse.json(
       {
         data: { review: { status: "PENDING" } },

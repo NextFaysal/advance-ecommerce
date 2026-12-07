@@ -133,13 +133,33 @@ export async function verifyAuthOtp(
   if (Date.now() > row.expiresAt.getTime()) return { ok: false, error: "EXPIRED" };
 
   if (!hashesEqual(hashSessionToken(code), row.codeHash)) {
-    const attempts = row.attempts + 1;
-    await prisma.otpCode.update({ where: { id: row.id }, data: { attempts } });
+    // Atomic increment (audit F6): parallel guesses can no longer
+    // share one read snapshot and slip past the attempt cap.
+    const updated = await prisma.otpCode.update({
+      where: { id: row.id },
+      data: { attempts: { increment: 1 } },
+      select: { attempts: true },
+    });
+    const attempts = updated.attempts;
     if (attempts >= OTP_MAX_ATTEMPTS) return { ok: false, error: "TOO_MANY_ATTEMPTS" };
     return { ok: false, error: "MISMATCH", attemptsLeft: OTP_MAX_ATTEMPTS - attempts };
   }
 
-  await prisma.otpCode.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+  // Guarded consume (audit F6): the stamp lands only while the row
+  // is unconsumed and under the cap, so the same correct code can
+  // never be consumed twice by parallel requests.
+  const consumed = await prisma.otpCode.updateMany({
+    where: { id: row.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
+    data: { consumedAt: new Date() },
+  });
+  if (consumed.count === 0) {
+    const now = await prisma.otpCode.findUnique({
+      where: { id: row.id },
+      select: { consumedAt: true, attempts: true },
+    });
+    if (now !== null && now.consumedAt !== null) return { ok: false, error: "NO_ACTIVE_CODE" };
+    return { ok: false, error: "TOO_MANY_ATTEMPTS" };
+  }
   return { ok: true };
 }
 

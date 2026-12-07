@@ -18,9 +18,21 @@
 // (NotificationStatus has no DELIVERED value). Callbacks with no
 // matching recorded send still answer recorded:false with the reason
 // — this route never claims persistence it did not perform.
+//
+// AUTHENTICATION (audit F6): this route mutates delivery state, so
+// it now requires a shared secret — the courier-webhook precedent.
+// The secret comes from Settings `sms.<provider>.webhook_secret`
+// (encrypted at rest), falling back to the SMS_DLR_WEBHOOK_SECRET
+// env value; the provider presents it as the `x-dlr-secret` header
+// or the `secret` query parameter (DLR callbacks are configured by
+// URL in the provider panel, so a query token is the practical
+// channel). Comparison is timing-safe. NO secret configured ->
+// every callback is rejected 401: fail closed, never open.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { SMS_PROVIDERS, type SmsProviderName } from "@/integrations/sms";
 import { applySmsDeliveryReport } from "@/jobs/delivery-reports";
+import { getSetting } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -83,8 +95,28 @@ function firstField(body: Record<string, unknown>, fields: readonly string[]): s
   return null;
 }
 
+/** The configured DLR shared secret for a provider, or null. */
+async function dlrSecret(provider: string): Promise<string | null> {
+  try {
+    const fromSettings = await getSetting(`sms.${provider}.webhook_secret`);
+    if (fromSettings) return fromSettings;
+  } catch {
+    // Settings/DB unavailable — fall through to the env value.
+  }
+  return process.env.SMS_DLR_WEBHOOK_SECRET ?? null;
+}
+
+/** Timing-safe secret equality (digests first: fixed length, no
+ *  length leak through the comparison). */
+function secretMatches(presented: string, expected: string): boolean {
+  const a = createHash("sha256").update(presented).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
-  const provider = new URL(req.url).searchParams.get("provider") ?? "";
+  const url = new URL(req.url);
+  const provider = url.searchParams.get("provider") ?? "";
   if (!(SMS_PROVIDERS as readonly string[]).includes(provider)) {
     return NextResponse.json(
       { error: { code: "INVALID_INPUT", message: "Unknown SMS provider." } },
@@ -92,6 +124,19 @@ export async function POST(req: Request) {
     );
   }
   const name = provider as SmsProviderName;
+
+  const expectedSecret = await dlrSecret(provider);
+  const presentedSecret = req.headers.get("x-dlr-secret") ?? url.searchParams.get("secret");
+  if (
+    expectedSecret === null ||
+    presentedSecret === null ||
+    !secretMatches(presentedSecret, expectedSecret)
+  ) {
+    return NextResponse.json(
+      { error: { code: "UNAUTHORIZED", message: "DLR callback is not authenticated." } },
+      { status: 401 },
+    );
+  }
 
   // Providers send DLRs as JSON or form-encoded; accept both.
   const rawText = await req.text().catch(() => "");

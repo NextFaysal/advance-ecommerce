@@ -28,7 +28,9 @@ const cardSchema = z.object({
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   await ensureDbFeatureFlags().catch(() => {});
-  const guard = await requireAdmin("customers.view");
+  // Persisting + dispatching a message to the customer is a WRITE —
+  // customers.edit, not customers.view (audit F6).
+  const guard = await requireAdmin("customers.edit");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   if (!isInboxEnabled(demoInboxFlags)) return locked();
 

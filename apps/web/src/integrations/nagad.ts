@@ -138,13 +138,47 @@ export function encryptNagadSensitiveData(plainJson: string, nagadPublicKeyPem: 
   }
 }
 
+/**
+ * Strip an EME-PKCS1-v1_5 block: 0x00 || 0x02 || PS || 0x00 || M,
+ * where PS is at least 8 non-zero bytes. Returns the message, or
+ * null on ANY deviation — the caller collapses every failure into
+ * one identical CRYPTO error, and the only ciphertext source is
+ * the gateway's own TLS response, so no padding oracle is exposed
+ * to callers of this adapter.
+ */
+function stripPkcs1V15Padding(block: Buffer): Buffer | null {
+  if (block.length < 11 || block[0] !== 0x00 || block[1] !== 0x02) return null;
+  let separator = -1;
+  for (let i = 2; i < block.length; i += 1) {
+    if (block[i] === 0x00) {
+      separator = i;
+      break;
+    }
+  }
+  if (separator < 10) return null; // PS spans indices 2..separator-1 and must be >= 8 bytes.
+  return block.subarray(separator + 1);
+}
+
 /** RSA-decrypt a gateway sensitive-data block with OUR private key. */
 export function decryptNagadSensitiveData(encoded: string, merchantPrivateKeyPem: string): string {
   try {
-    return privateDecrypt(
-      { key: merchantPrivateKeyPem, padding: cryptoConstants.RSA_PKCS1_PADDING },
+    // Node >= 20.11 refuses RSA_PKCS1_PADDING for privateDecrypt
+    // (Marvin attack mitigation, CVE-2023-46809), but Nagad's
+    // documented scheme IS PKCS#1 v1.5 — the request side above
+    // encrypts with it (publicEncrypt is not restricted), and the
+    // gateway encrypts its response the same way, so OAEP would
+    // not interop. The version-proof equivalent: raw RSA
+    // (RSA_NO_PADDING) + strict v1.5 unpadding — identical wire
+    // format, no removed padding mode. NEEDS a live sandbox
+    // confirmation like every other path in this adapter (see the
+    // file header's verification note).
+    const raw = privateDecrypt(
+      { key: merchantPrivateKeyPem, padding: cryptoConstants.RSA_NO_PADDING },
       Buffer.from(encoded, "base64"),
-    ).toString("utf8");
+    );
+    const plain = stripPkcs1V15Padding(raw);
+    if (plain === null) throw new Error("invalid PKCS#1 v1.5 padding");
+    return plain.toString("utf8");
   } catch {
     throw new NagadError("CRYPTO", "Nagad response decryption failed (check the merchant private key in Settings).");
   }
@@ -388,6 +422,20 @@ export function createNagadGateway(
       let callBackUrl: string | null = null;
       if (typeof data.sensitiveData === "string" && data.sensitiveData !== "") {
         const decrypted = decryptNagadSensitiveData(data.sensitiveData, credentials.merchantPrivateKeyPem);
+        // When the envelope carries a signature, it must verify
+        // against the decrypted plaintext with Nagad's public key
+        // (audit F6 — verifyNagadSignature previously had no caller
+        // on this path). Some gateway builds omit the field; an
+        // absent signature is accepted as before, a PRESENT but
+        // invalid one refuses the session outright.
+        if (typeof data.signature === "string" && data.signature !== "") {
+          if (!verifyNagadSignature(decrypted, data.signature, credentials.nagadPublicKeyPem)) {
+            throw new NagadError(
+              "CRYPTO",
+              "Nagad initialize response signature did not verify — refusing the checkout session.",
+            );
+          }
+        }
         try {
           const inner = JSON.parse(decrypted) as Record<string, unknown>;
           if (typeof inner.paymentReferenceId === "string") paymentReferenceId = inner.paymentReferenceId;

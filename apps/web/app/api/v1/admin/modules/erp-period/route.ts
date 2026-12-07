@@ -2,16 +2,33 @@
  * ERP Period Lock / Unlock API — /api/v1/admin/modules/erp-period
  *
  * Manages accounting period locks (ErpPeriod table).
- * RBAC: reports.accounting
+ * RBAC: reports.accounting, PLUS the module.erp_lite flag (audit F6,
+ * mirroring the payroll routes).
  */
 import { NextResponse } from "next/server";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "@/lib/audit";
 
+function locked() {
+  return NextResponse.json(
+    {
+      error: {
+        code: "FEATURE_LOCKED",
+        message: "ERP-lite module is locked for this install (module.erp_lite is OFF).",
+      },
+    },
+    { status: 403 },
+  );
+}
+
 export async function GET() {
+  await ensureDbFeatureFlags().catch(() => {});
   const guard = await requireAdmin("reports.accounting");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
+  if (!isFeatureEnabled("module.erp_lite")) return locked();
 
   try {
     const periods = await prisma.erpPeriod.findMany({
@@ -28,8 +45,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  await ensureDbFeatureFlags().catch(() => {});
   const guard = await requireAdmin("reports.accounting");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
+  if (!isFeatureEnabled("module.erp_lite")) return locked();
 
   let body: unknown;
   try {

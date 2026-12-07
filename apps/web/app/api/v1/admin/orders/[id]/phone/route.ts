@@ -16,10 +16,11 @@
  *   - The response carries the phone and nothing else — no name, no
  *     address, no other PII rides along.
  *
- * Audit is awaited before the response; writeAudit itself is
- * best-effort by design (it logs and returns null on a write
- * failure rather than throwing), matching the codebase's other
- * phone-access logging (lib/audit logPhoneAccess).
+ * Audit is awaited before the response, and a FAILED audit write
+ * refuses the reveal (audit F6): writeAudit returns null on a write
+ * failure, and this endpoint now answers 500 AUDIT_FAILED without
+ * the number instead of claiming `audited: true` for a reveal that
+ * was never recorded. An unaudited phone reveal must not happen.
  */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -57,7 +58,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   });
   if (!order) return err("NOT_FOUND", "Order not found.", 404);
 
-  await writeAudit({
+  const audit = await writeAudit({
     actorId: auth.session.user.id,
     action: "orders.phone_view",
     entityType: "Order",
@@ -66,6 +67,13 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     ip: req.headers.get("x-forwarded-for") ?? undefined,
     userAgent: req.headers.get("user-agent") ?? undefined,
   });
+  if (audit === null) {
+    return err(
+      "AUDIT_FAILED",
+      "The phone reveal could not be recorded in the audit log, so it was refused. Try again shortly.",
+      500,
+    );
+  }
 
   return NextResponse.json({
     data: { phone: order.customerPhone },

@@ -344,14 +344,23 @@ export async function authenticateStaff(
     return { status: "failed" };
   }
   if (!verifyPassword(password, user.passwordHash)) {
-    const failed = user.failedLoginAttempts + 1;
-    await prisma.user.update({
+    // Atomic increment (audit F6): the old read-modify-write let
+    // parallel failed logins share one snapshot and undercount,
+    // weakening the lockout. The counter now moves in the database;
+    // the lock is stamped in a second write only when the NEW count
+    // reaches the threshold.
+    const incremented = await prisma.user.update({
       where: { id: user.id },
-      data: {
-        failedLoginAttempts: failed,
-        lockedUntil: failed >= MAX_FAILED_LOGINS ? new Date(Date.now() + ACCOUNT_LOCK_MINUTES * 60 * 1000) : null,
-      },
+      data: { failedLoginAttempts: { increment: 1 } },
+      select: { failedLoginAttempts: true },
     });
+    const failed = incremented.failedLoginAttempts;
+    if (failed >= MAX_FAILED_LOGINS) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { lockedUntil: new Date(Date.now() + ACCOUNT_LOCK_MINUTES * 60 * 1000) },
+      });
+    }
     await logAttempt(false, "wrong_password");
     // ADV-28 heuristic alerts — fire-and-forget: recording must never
     // change, delay, or fail the login outcome (the helpers also

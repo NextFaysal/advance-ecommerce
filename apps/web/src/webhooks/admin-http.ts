@@ -50,6 +50,17 @@ export function webhookAdminError(error: unknown): NextResponse {
         { status: 400 },
       );
     }
+    if (error.message.startsWith("ENDPOINT_HAS_DELIVERIES:")) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "ENDPOINT_HAS_DELIVERIES",
+            message: error.message.slice("ENDPOINT_HAS_DELIVERIES:".length).trim(),
+          },
+        },
+        { status: 409 },
+      );
+    }
   }
   return NextResponse.json(
     { error: { code: "INTERNAL", message: "Unexpected error." } },

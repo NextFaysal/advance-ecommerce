@@ -40,7 +40,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   const guard = await requireAdmin("settings.integrations");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
-  const removed = await deleteEndpoint(params.id);
+  let removed: boolean;
+  try {
+    removed = await deleteEndpoint(params.id);
+  } catch (error) {
+    return webhookAdminError(error);
+  }
   if (!removed) return notFound("Webhook endpoint");
   await recordDemoAudit({
     actorId: guard.userId,

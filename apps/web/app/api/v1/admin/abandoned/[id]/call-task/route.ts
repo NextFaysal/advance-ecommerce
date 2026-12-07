@@ -34,7 +34,8 @@ async function requireAdmin(permission: PermissionKey) {
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const auth = await requireAdmin("orders.view");
+  // Creating a call task is a WRITE — orders.edit, not orders.view (audit F6).
+  const auth = await requireAdmin("orders.edit");
   if ("error" in auth) return auth.error;
 
   try {

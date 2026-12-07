@@ -16,10 +16,13 @@ import type { Product } from "@/catalog/types";
 // Asia/Dhaka, reason, filters), and the export itself is written to
 // the AuditLog (action "products.export").
 //
-// Permission mirrors the products LIST (products.view). Cost follows
-// the list route's field rule too: cost_taka is filled only when the
-// caller holds products.edit_cost_price, otherwise the cells stay
-// empty (stripped via stripCostPrice, never faked as 0).
+// Permission: products.export — the dedicated export permission
+// (audit F6; the products LIST stays on products.view, but a bulk
+// CSV extraction of the whole catalog must not ride the read
+// permission). Cost follows the list route's field rule too:
+// cost_taka is filled only when the caller holds
+// products.edit_cost_price, otherwise the cells stay empty
+// (stripped via stripCostPrice, never faked as 0).
 //
 // Filters mirror the list route: ?q=, ?category= (slug), ?status=
 // (specific status, or ALL / omitted = every status, as the admin
@@ -113,8 +116,8 @@ function productRows(product: Product): string[] {
 export async function GET(req: Request) {
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
-  if (!hasPermission(session.permissions, "products.view")) {
-    return apiError("FORBIDDEN", "Missing permission: products.view", 403);
+  if (!hasPermission(session.permissions, "products.export")) {
+    return apiError("FORBIDDEN", "Missing permission: products.export", 403);
   }
 
   const url = new URL(req.url);

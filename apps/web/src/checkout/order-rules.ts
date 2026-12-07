@@ -20,9 +20,19 @@
 //                                               (default 20)
 //
 // Every rule defaults OFF / permissive, so an unconfigured shop checks
-// out exactly as before this module existed. Rule loading FAILS OPEN:
-// a settings read error yields the permissive defaults — a settings
-// outage must never take checkout down with it.
+// out exactly as before this module existed.
+//
+// Rule loading FAILS CLOSED for the protective limits (audit F6): a
+// settings read error must not silently strip the anti-abuse limits
+// (max pending orders, daily limit, cooldown, junk filter) — that
+// turned a transient settings outage into an open door for order
+// spam. On error the loader returns the LAST-KNOWN-GOOD rules when
+// this process has loaded them before, otherwise the RESTRICTIVE
+// fallback (the protective limits ON at their documented default
+// counts below), and logs the failure. The merchant-configured money
+// rules (min order, COD ban lists, advance threshold) are NOT
+// invented on the fallback path — a ban list cannot be fabricated —
+// they stay off until a successful load says otherwise.
 //
 // SCOPE (honest): this wave is plumbing. The advance flag is surfaced
 // in the create response meta (and on the returned order) exactly like
@@ -65,6 +75,24 @@ export const PERMISSIVE_ORDER_RULES: OrderRules = {
   orderCooldownMinutes: 5,
   junkFilterEnabled: false,
 };
+
+/**
+ * The fail-closed fallback (audit F6): the protective anti-abuse
+ * limits ON at their documented default counts (2 pending, 3/day,
+ * 5-minute cooldown — the same fallbacks parseCount/parsePercent use
+ * for missing keys). Used only when a settings load fails AND this
+ * process has no last-known-good rules yet.
+ */
+export const RESTRICTIVE_FALLBACK_ORDER_RULES: OrderRules = {
+  ...PERMISSIVE_ORDER_RULES,
+  maxPendingOrdersEnabled: true,
+  dailyOrderLimitEnabled: true,
+  orderCooldownEnabled: true,
+  junkFilterEnabled: true,
+};
+
+/** Last successfully loaded rules in this process (fail-closed source). */
+let lastKnownOrderRules: OrderRules | null = null;
 
 function parsePoisha(raw: string | null): number {
   if (raw === null) return 0;
@@ -126,7 +154,7 @@ export async function loadOrderRules(): Promise<OrderRules> {
       getSetting("orders.rules.order_cooldown_minutes"),
       getSetting("orders.rules.junk_filter_enabled"),
     ]);
-    return {
+    const rules: OrderRules = {
       minOrderPoisha: parsePoisha(minOrder),
       codDisabledDistricts: parseList(districts),
       codDisabledCategories: parseList(categories),
@@ -140,8 +168,17 @@ export async function loadOrderRules(): Promise<OrderRules> {
       orderCooldownMinutes: parseCount(cooldownMinutes, 5),
       junkFilterEnabled: parseBoolean(junkFilterEnabled),
     };
-  } catch {
-    return PERMISSIVE_ORDER_RULES;
+    lastKnownOrderRules = rules;
+    return rules;
+  } catch (error) {
+    // Fail CLOSED (audit F6): never hand back the permissive set on a
+    // settings failure — last-known-good wins, else the restrictive
+    // fallback keeps the anti-abuse limits in force.
+    console.error(
+      "[order-rules] settings load failed; serving last-known/restrictive rules:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return lastKnownOrderRules ?? RESTRICTIVE_FALLBACK_ORDER_RULES;
   }
 }
 

@@ -18,9 +18,11 @@
  * containing it. It is computed from real Order / OrderItem rows at
  * read time (src/reviews/verified.ts), never from a stored flag, so
  * it stays correct as order statuses change. At submission time the
- * phone is matched to a Customer and, when one exists, the most
- * recent DELIVERED order containing this product is linked
- * (customerId + orderId) as supporting evidence.
+ * link is made ONLY when the submitter proved ownership of the
+ * phone (audit F6): a customer session for that phone, or an OTP
+ * code verified for this submission. A bare self-claimed phone is
+ * stored UNLINKED (customerId/orderId null) and can never carry the
+ * badge — knowing a customer's number is not proof of purchase.
  */
 import { prisma } from "@advance-ecommerce/db";
 import { maskPhone } from "@/checkout/validation";
@@ -128,33 +130,55 @@ function isVerified(
 /* ------------------------------ writes ----------------------------- */
 
 /**
- * Create a PENDING review. Resolves the reviewer from the (already
- * normalized) phone: Customer by phone, then their most recent
- * DELIVERED order containing this product — the only order link
- * that supports a verified-purchase claim (see ./verified.ts).
+ * Proof that the submitter owns the phone on the review (audit F6),
+ * resolved by the route — createReview never trusts the phone in
+ * the body alone:
+ *  - { customerId } — a live customer session whose account phone
+ *    equals the submitted phone; the link is made only to THAT
+ *    customer.
+ *  - { customerId: null } — the phone itself was OTP-verified for
+ *    this submission; the link is made to the customer who owns
+ *    the phone.
+ * No proof (undefined) → the review is created UNLINKED.
+ */
+export interface ReviewLinkProof {
+  customerId: string | null;
+}
+
+/**
+ * Create a PENDING review. When (and only when) a ReviewLinkProof
+ * is supplied, resolves the reviewer from the (already normalized)
+ * phone: Customer by phone, then their most recent DELIVERED order
+ * containing this product — the only order link that supports a
+ * verified-purchase claim (see ./verified.ts).
  */
 export async function createReview(
   productId: string,
   input: CreateReviewInput,
+  proof?: ReviewLinkProof,
 ): Promise<{ id: string; status: ReviewStatus }> {
   let customerId: string | null = null;
   let orderId: string | null = null;
 
-  const customer = await prisma.customer.findFirst({
-    where: { phone: input.phone, deletedAt: null },
-    select: { id: true },
-  });
-  if (customer) {
-    customerId = customer.id;
-    const item = await prisma.orderItem.findFirst({
-      where: {
-        variant: { productId },
-        order: { customerId: customer.id, status: "DELIVERED" },
-      },
-      orderBy: { createdAt: "desc" },
-      select: { orderId: true },
+  if (proof !== undefined) {
+    const customer = await prisma.customer.findFirst({
+      where: { phone: input.phone, deletedAt: null },
+      select: { id: true },
     });
-    if (item) orderId = item.orderId;
+    // Session proof binds the link to the session's own customer —
+    // a session for a DIFFERENT phone's account proves nothing here.
+    if (customer && (proof.customerId === null || proof.customerId === customer.id)) {
+      customerId = customer.id;
+      const item = await prisma.orderItem.findFirst({
+        where: {
+          variant: { productId },
+          order: { customerId: customer.id, status: "DELIVERED" },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { orderId: true },
+      });
+      if (item) orderId = item.orderId;
+    }
   }
 
   const row = await prisma.review.create({

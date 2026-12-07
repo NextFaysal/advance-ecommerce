@@ -118,6 +118,17 @@ export async function updateEndpoint(
 }
 
 export async function deleteEndpoint(id: string): Promise<boolean> {
+  // Audit F6: WebhookDelivery.endpoint is onDelete: Restrict — the
+  // delivery history is audit evidence and must never vanish with
+  // its endpoint. Refuse up front with a typed conflict (the route
+  // maps ENDPOINT_HAS_DELIVERIES to 409) instead of letting the FK
+  // throw; endpoints with no deliveries delete exactly as before.
+  const deliveries = await prisma.webhookDelivery.count({ where: { endpointId: id } });
+  if (deliveries > 0) {
+    throw new Error(
+      `ENDPOINT_HAS_DELIVERIES: endpoint has ${deliveries} recorded deliveries; disable it instead of deleting it.`,
+    );
+  }
   const result = await prisma.webhookEndpoint.deleteMany({ where: { id } });
   return result.count > 0;
 }

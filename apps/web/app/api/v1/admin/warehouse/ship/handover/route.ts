@@ -11,7 +11,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWarehouseAccess, warehouseErrorResponse } from "@/warehouse/guard";
+import { requireWarehouseWriteAccess, warehouseErrorResponse } from "@/warehouse/guard";
 import { recordManualHandover } from "@/warehouse/ship-scan";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const bodySchema = z.object({ shipmentId: z.string().min(1) });
 
 export async function POST(req: Request) {
-  const outcome = await requireWarehouseAccess();
+  const outcome = await requireWarehouseWriteAccess();
   if (!outcome.ok) return outcome.response;
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {

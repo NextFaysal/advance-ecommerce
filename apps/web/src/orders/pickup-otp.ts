@@ -181,16 +181,39 @@ export async function verifyPickupOtp(orderId: string, code: string): Promise<Ve
   if (Date.now() > order.pickupOtpExpiresAt.getTime()) return { ok: false, error: "EXPIRED" };
 
   if (!hashesEqual(hashSessionToken(code), order.pickupOtpCodeHash)) {
-    const attempts = order.pickupOtpAttempts + 1;
-    await prisma.order.update({ where: { id: orderId }, data: { pickupOtpAttempts: attempts } });
+    // Atomic increment (audit F6) — see verifyOrderOtp for the
+    // parallel-guess race this closes.
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: { pickupOtpAttempts: { increment: 1 } },
+      select: { pickupOtpAttempts: true },
+    });
+    const attempts = updated.pickupOtpAttempts;
     if (attempts >= PICKUP_OTP_MAX_ATTEMPTS) return { ok: false, error: "TOO_MANY_ATTEMPTS" };
     return { ok: false, error: "MISMATCH", attemptsLeft: PICKUP_OTP_MAX_ATTEMPTS - attempts };
   }
 
-  await prisma.order.update({
-    where: { id: orderId },
+  // Guarded consume (audit F6): only an unverified row still
+  // carrying THIS hash and still under the cap can be stamped.
+  const consumed = await prisma.order.updateMany({
+    where: {
+      id: orderId,
+      pickupOtpVerifiedAt: null,
+      pickupOtpCodeHash: order.pickupOtpCodeHash,
+      pickupOtpAttempts: { lt: PICKUP_OTP_MAX_ATTEMPTS },
+    },
     data: { pickupOtpVerifiedAt: new Date(), pickupOtpCodeHash: null },
   });
+  if (consumed.count === 0) {
+    const now = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { pickupOtpVerifiedAt: true },
+    });
+    if (now?.pickupOtpVerifiedAt !== null && now?.pickupOtpVerifiedAt !== undefined) {
+      return { ok: false, error: "ALREADY_VERIFIED" };
+    }
+    return { ok: false, error: "TOO_MANY_ATTEMPTS" };
+  }
   return { ok: true };
 }
 
@@ -417,5 +440,11 @@ export async function processPickupOtpSmsJob(
     templateKey: "pickup_otp",
     orderId,
   });
+  // Honesty (audit F6): mirror processOrderOtpSmsJob — a
+  // provider-REPORTED failure throws so BullMQ retries, instead of
+  // being recorded as a success the customer never received.
+  if (result.status === "failed") {
+    throw new Error(`pickup OTP SMS provider-reported failure (messageId ${result.messageId})`);
+  }
   return { status: "succeeded", ref: result.messageId, detail: "pickup OTP SMS via adapter" };
 }

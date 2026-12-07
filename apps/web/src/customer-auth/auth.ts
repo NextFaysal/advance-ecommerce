@@ -249,17 +249,21 @@ export async function authenticateCustomer(input: CustomerLoginInput): Promise<A
     return { status: "failed" };
   }
   if (!verifyPassword(password, customer.passwordHash)) {
-    const failed = customer.failedLoginAttempts + 1;
-    await prisma.customer.update({
+    // Atomic increment (audit F6) — mirrors the staff lockout fix in
+    // src/lib/auth.ts: parallel failed logins can no longer
+    // undercount against a shared snapshot.
+    const incremented = await prisma.customer.update({
       where: { id: customer.id },
-      data: {
-        failedLoginAttempts: failed,
-        lockedUntil:
-          failed >= MAX_FAILED_LOGINS
-            ? new Date(Date.now() + ACCOUNT_LOCK_MINUTES * 60 * 1000)
-            : null,
-      },
+      data: { failedLoginAttempts: { increment: 1 } },
+      select: { failedLoginAttempts: true },
     });
+    const failed = incremented.failedLoginAttempts;
+    if (failed >= MAX_FAILED_LOGINS) {
+      await prisma.customer.update({
+        where: { id: customer.id },
+        data: { lockedUntil: new Date(Date.now() + ACCOUNT_LOCK_MINUTES * 60 * 1000) },
+      });
+    }
     return { status: "failed" };
   }
 

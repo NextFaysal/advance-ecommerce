@@ -86,9 +86,30 @@ export async function POST(req: Request) {
     idempotencyKey,
     secret,
     apply: async () => {
+      // SANDBOX-ONLY GUARD (audit F6): this webhook is the SANDBOX
+      // channel — its secret is a sandbox/test secret (Settings
+      // webhook_secret or the SANDBOX_WEBHOOK_TEST_SECRET env). It
+      // must never mutate a LIVE attempt. Two checks, mirroring the
+      // sandbox checkout route's gates:
+      //  1. the method's Settings mode must still be "sandbox" (an
+      //     admin flipping the method to "live" closes this channel,
+      //     exactly like the simulated checkout page);
+      //  2. the target attempt must be a sandbox attempt — sandbox
+      //     attempt ids are SBX-prefixed by construction
+      //     (integrations/sandbox/deterministic.ts) while live
+      //     attempts carry live ids in the same table, so a
+      //     sandbox-secret-signed payload naming a live attempt id
+      //     is refused here even if the gateway ids line up.
+      const mode = (await getSetting(`payment.${provider}.mode`)) ?? "sandbox";
+      if (mode !== "sandbox") {
+        return { applied: false, reason: "method_not_in_sandbox_mode" };
+      }
       const attempt = await findAttemptById(parsed.data.paymentAttemptId);
       if (!attempt || attempt.method !== provider) {
         return { applied: false, reason: "attempt_not_found" };
+      }
+      if (!attempt.attemptId.startsWith("SBX-")) {
+        return { applied: false, reason: "not_a_sandbox_attempt" };
       }
       if (attempt.gatewayTransactionId !== parsed.data.gatewayTransactionId) {
         return { applied: false, reason: "transaction_mismatch" };

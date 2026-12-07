@@ -18,7 +18,9 @@
  *       nagad:      merchant_id, account_number,
  *                   merchant_private_key, nagad_public_key
  *                   (PEM strings; merchant_private_key is encrypted
- *                   at rest by the settings store's secret rule)
+ *                   at rest by the settings store's secret rule;
+ *                   optional server_ip feeds the adapter's clientIp
+ *                   / X-KM-IP-V4 header)
  *       upay:       merchant_id, merchant_key, merchant_code
  *                   (merchant_key is encrypted at rest via
  *                   EXACT_SECRET_KEYS in src/lib/settings.ts — its
@@ -149,6 +151,10 @@ export async function buildConfiguredPaymentGateway(
   const diagnosis = await diagnosePaymentProvider(reader, method);
   if (!diagnosis.configured) return null;
   const fields = await safeSecrets(reader, method);
+  const optional = (field: string): string | undefined => {
+    const value = fieldValue(fields, field);
+    return value === "" ? undefined : value;
+  };
   if (method === "sslcommerz") {
     return createSslCommerzGateway(
       {
@@ -159,10 +165,6 @@ export async function buildConfiguredPaymentGateway(
     );
   }
   if (method === "upay") {
-    const optional = (field: string): string | undefined => {
-      const value = fieldValue(fields, field);
-      return value === "" ? undefined : value;
-    };
     return createUpayGateway(
       {
         merchantId: fieldValue(fields, "merchant_id"),
@@ -188,7 +190,16 @@ export async function buildConfiguredPaymentGateway(
       merchantPrivateKeyPem: fieldValue(fields, "merchant_private_key"),
       nagadPublicKeyPem: fieldValue(fields, "nagad_public_key"),
     },
-    { mode: diagnosis.mode, ...(opts.nagad ?? {}) },
+    {
+      mode: diagnosis.mode,
+      // X-KM-IP-V4 (audit F6): Nagad IP-whitelists merchants, so the
+      // adapter must not silently default to 127.0.0.1 when the
+      // merchant's server IP is configured — the optional
+      // `server_ip` credential field (same field Upay uses) feeds
+      // clientIp; an explicit caller option still wins.
+      ...(optional("server_ip") !== undefined ? { clientIp: optional("server_ip") } : {}),
+      ...(opts.nagad ?? {}),
+    },
   );
 }
 
