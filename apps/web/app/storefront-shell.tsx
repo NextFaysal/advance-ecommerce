@@ -20,8 +20,6 @@ import type {
   SiteContentConfigured,
   SiteMenuItem,
 } from "@/cms/site-content-types";
-import InstallPrompt from "@/pwa/install-prompt";
-import { ChatBubble } from "@/storefront-shell/ChatBubble";
 import ResellerRefCapture from "@/reseller/RefCapture";
 import AffiliateCapture from "@/loyalty/AffiliateCapture";
 import ReferralCapture from "@/loyalty/ReferralCapture";
@@ -35,6 +33,21 @@ import dynamic from "next/dynamic";
 // trigger/suppression logic stays inside the component, untouched.
 const ExitIntentPopup = dynamic(
   () => import("@/marketing/components/ExitIntentPopup").then((m) => m.ExitIntentPopup),
+  { ssr: false },
+);
+
+// Install prompt + chat bubble, lazy-mounted (perf wave O1): both are
+// fixed-position overlays that render nothing until a browser event
+// (beforeinstallprompt) or a user tap summons them, so — like the
+// exit-intent popup above — their code splits out of the shell's
+// First Load chunk and loads with hydration. All gating logic stays
+// inside the components, untouched. The attribution captures below
+// deliberately stay STATIC imports: they must run eagerly on first
+// paint to capture ?ref= / ?aff= / ?referral= before anything can
+// navigate away.
+const InstallPrompt = dynamic(() => import("@/pwa/install-prompt"), { ssr: false });
+const ChatBubble = dynamic(
+  () => import("@/storefront-shell/ChatBubble").then((m) => m.ChatBubble),
   { ssr: false },
 );
 

@@ -221,7 +221,7 @@ import {
   createOrderRecord,
   findOrderByIdempotencyKey,
   getVariantSnapshots,
-  listOrdersByPhone,
+  listOrdersByPhoneSlim,
   orderRowToEnriched,
 } from "@/orders/repository";
 import { findDeliverySlot, loadDeliverySlots } from "@/checkout/delivery-slots";
@@ -1023,7 +1023,7 @@ async function processCreate(
 
   // The customer's prior orders (real, from the DB) feed both the
   // coupon first-order check and the fraud scorer's history signals.
-  const priorOrders = await listOrdersByPhone(form.phone);
+  const priorOrders = await listOrdersByPhoneSlim(form.phone);
 
   // Coupon: evaluated with the REAL applyCoupon() (see order-enrichment)
   // and applied INSIDE the pricing pipeline at the coupon stage, so the

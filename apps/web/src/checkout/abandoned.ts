@@ -47,7 +47,7 @@ import {
   nextOrderNoTx,
   findOrderByIdempotencyKey,
   getVariantSnapshots,
-  listOrdersByPhone,
+  listOrdersByPhoneSlim,
   orderRowToEnriched,
 } from "../orders/repository";
 import type { Order } from "../orders/types";
@@ -671,7 +671,7 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
 
   // Same fraud scoring + enforcement as the manual route; a block
   // refuses the conversion and the capture stays OPEN.
-  const priorOrders = await listOrdersByPhone(row.customerPhone);
+  const priorOrders = await listOrdersByPhoneSlim(row.customerPhone);
   const now = new Date().toISOString();
   const assessment = scoreFraud(
     await assembleFraudInput({

@@ -42,7 +42,7 @@ import {
   createOrderRecord,
   findOrderByIdempotencyKey,
   getVariantSnapshots,
-  listOrdersByPhone,
+  listOrdersByPhoneSlim,
   orderRowToEnriched,
 } from "@/orders/repository";
 import { publishOrderCreated } from "@/orders/event-bus";
@@ -207,7 +207,7 @@ async function createFallbackOrder(
     taxBps: 0,
   });
 
-  const priorOrders = await listOrdersByPhone(order.customerPhone);
+  const priorOrders = await listOrdersByPhoneSlim(order.customerPhone);
   const assessment = scoreFraud(
     await assembleFraudInput({
       phone: order.customerPhone,

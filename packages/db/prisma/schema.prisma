@@ -1017,6 +1017,9 @@ model Order {
   // Perf (2026-12-06): admin orders list — status filter + sort/paging.
   @@index([status, createdAt])
   @@index([status, updatedAt])
+  // Perf (wave O1): phone-history reads (fraud/coupon prior-order
+  // lookups) filter on customerPhone and sort by createdAt.
+  @@index([customerPhone, createdAt])
 }
 
 // Kitchen tickets (ADV-23 vertical 1, doc 23 wave 56): the restaurant
@@ -1811,6 +1814,9 @@ model PurchaseOrderItem {
   quantityReceived Int          @default(0)
   costPoisha      Int
   @@unique([purchaseOrderId, variantId])
+  // Perf (wave O1): auto-reorder's batched open-PO / last-purchase
+  // lookups filter PO lines by variant across all purchase orders.
+  @@index([variantId])
 }
 
 // ---- BD differentiators (added by integration, Agent 11 remaining wiring) ----

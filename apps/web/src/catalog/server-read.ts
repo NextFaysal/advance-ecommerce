@@ -230,8 +230,15 @@ export async function listAllProducts(pageSizePerStatus = 100): Promise<Product[
   const repo = await tryCatalogRepository();
   if (!repo) return [];
   const byId = new Map<string, Product>();
-  for (const status of ["ACTIVE", "DRAFT", "ARCHIVED"] as const) {
-    const result = await repo.listProducts({ status, page: 1, pageSize: pageSizePerStatus });
+  // Perf (wave O1): the three per-status reads are independent —
+  // fetch them concurrently, then merge in the original status order
+  // so dedupe + the createdAt sort below see identical input.
+  const perStatus = await Promise.all(
+    (["ACTIVE", "DRAFT", "ARCHIVED"] as const).map((status) =>
+      repo.listProducts({ status, page: 1, pageSize: pageSizePerStatus }),
+    ),
+  );
+  for (const result of perStatus) {
     for (const product of result.products) byId.set(product.id, product);
   }
   return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));

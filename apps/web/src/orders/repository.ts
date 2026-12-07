@@ -340,6 +340,130 @@ export async function listOrdersByPhone(phone: string): Promise<Order[]> {
   return rows.map(orderRowToOrder);
 }
 
+/**
+ * Slim phone history (perf wave O1): the same rows, oldest first, but
+ * WITHOUT the unbounded relations the full read drags in (entire
+ * status history + every note + tags). The fraud/coupon callers —
+ * public checkout, manual create, funnel amend, abandoned recovery —
+ * read only ids, status, totals, address, item variant ids and the
+ * coupon usage from prior orders (fraud input assembly, first-order
+ * check, lifetime delivered spend), so they use this read; the
+ * mapped Orders carry EMPTY history/notes/tags arrays, and any
+ * consumer needing those must stay on listOrdersByPhone. Items keep
+ * the admin-list select (the fields the item mapper keeps) and the
+ * coupon usage code still rides along for outcome reconstruction.
+ * Backed by the Order (customerPhone, createdAt) index.
+ */
+const ORDER_PHONE_SLIM_SELECT = {
+  id: true,
+  orderNo: true,
+  customerId: true,
+  source: true,
+  resellerId: true,
+  customerName: true,
+  customerPhone: true,
+  division: true,
+  district: true,
+  upazila: true,
+  union: true,
+  addressLine: true,
+  totalPoisha: true,
+  shippingPoisha: true,
+  discountPoisha: true,
+  paymentMethod: true,
+  paymentStatus: true,
+  status: true,
+  courier: true,
+  trackingId: true,
+  riskScore: true,
+  advanceRequiredPoisha: true,
+  advanceReason: true,
+  advanceSatisfiedAt: true,
+  deliverySlot: true,
+  giftMessage: true,
+  requiresOtp: true,
+  otpVerifiedAt: true,
+  assigneeId: true,
+  createdAt: true,
+  items: {
+    select: {
+      variantId: true,
+      productName: true,
+      sku: true,
+      unitPricePoisha: true,
+      quantity: true,
+    },
+  },
+  couponUsages: { select: { coupon: { select: { code: true } } } },
+} as const;
+
+async function findPhoneRowsSlim(phone: string) {
+  return prisma.order.findMany({
+    where: { customerPhone: phone, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: ORDER_PHONE_SLIM_SELECT,
+  });
+}
+
+type PhoneSlimOrderRow = Awaited<ReturnType<typeof findPhoneRowsSlim>>[number];
+
+/** orderRowToOrder for the slim row: identical for every selected
+ *  field; history/notes/tags are the documented empty arrays. */
+function phoneSlimRowToOrder(row: PhoneSlimOrderRow): Order {
+  const address: BdAddress = {
+    division: row.division,
+    district: row.district,
+    upazila: row.upazila,
+    ...(row.union ? { union: row.union } : {}),
+    addressLine: row.addressLine,
+  };
+  return {
+    id: row.id,
+    orderNo: row.orderNo,
+    customerId: row.customerId,
+    ...(row.source ? { source: row.source } : {}),
+    ...(row.resellerId ? { resellerId: row.resellerId } : {}),
+    customerName: row.customerName,
+    customerPhone: row.customerPhone,
+    address,
+    items: row.items.map((i) => ({
+      variantId: i.variantId,
+      productName: i.productName,
+      sku: i.sku,
+      unitPricePoisha: i.unitPricePoisha,
+      quantity: qtyNumber(i.quantity),
+    })),
+    totalPoisha: row.totalPoisha,
+    shippingPoisha: row.shippingPoisha,
+    discountPoisha: row.discountPoisha,
+    paymentMethod: paymentMethodFromDb(row.paymentMethod),
+    paymentStatus: row.paymentStatus as PaymentStatus,
+    status: row.status as OrderStatus,
+    ...(row.courier ? { courier: row.courier } : {}),
+    ...(row.trackingId ? { trackingId: row.trackingId } : {}),
+    riskScore: row.riskScore,
+    advanceRequiredPoisha: row.advanceRequiredPoisha,
+    advanceReason: row.advanceReason,
+    advanceSatisfiedAt: row.advanceSatisfiedAt ? row.advanceSatisfiedAt.toISOString() : null,
+    ...(row.deliverySlot ? { deliverySlot: row.deliverySlot } : {}),
+    ...(row.giftMessage !== null && row.giftMessage !== undefined
+      ? { giftMessage: row.giftMessage }
+      : {}),
+    requiresOtp: row.requiresOtp,
+    otpVerifiedAt: row.otpVerifiedAt ? row.otpVerifiedAt.toISOString() : null,
+    tags: [],
+    ...(row.assigneeId ? { assignee: row.assigneeId } : {}),
+    history: [],
+    notes: [],
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function listOrdersByPhoneSlim(phone: string): Promise<Order[]> {
+  const rows = await findPhoneRowsSlim(phone);
+  return rows.map(phoneSlimRowToOrder);
+}
+
 export interface OrderListFilters {
   status?: string;
   paymentStatus?: string;
@@ -2174,11 +2298,25 @@ async function aggregatesForCustomers(
       lifetimeValuePoisha: 0,
     });
   }
-  const byStatus = await prisma.order.groupBy({
-    by: ["customerId", "status"],
-    where: { customerId: { in: customerIds }, deletedAt: null },
-    _count: { _all: true },
-  });
+  // Perf (wave O1): the three aggregates are independent reads over
+  // the same id set — run them concurrently instead of sequentially.
+  const [byStatus, deliveredValue, lastOrder] = await Promise.all([
+    prisma.order.groupBy({
+      by: ["customerId", "status"],
+      where: { customerId: { in: customerIds }, deletedAt: null },
+      _count: { _all: true },
+    }),
+    prisma.order.groupBy({
+      by: ["customerId"],
+      where: { customerId: { in: customerIds }, deletedAt: null, status: "DELIVERED" },
+      _sum: { totalPoisha: true },
+    }),
+    prisma.order.groupBy({
+      by: ["customerId"],
+      where: { customerId: { in: customerIds }, deletedAt: null },
+      _max: { createdAt: true },
+    }),
+  ]);
   for (const g of byStatus) {
     const agg = result.get(g.customerId);
     if (!agg) continue;
@@ -2187,20 +2325,10 @@ async function aggregatesForCustomers(
     if (g.status === "CANCELLED") agg.cancelledOrders = g._count._all;
     if (g.status === "RETURNED") agg.returnedOrders = g._count._all;
   }
-  const deliveredValue = await prisma.order.groupBy({
-    by: ["customerId"],
-    where: { customerId: { in: customerIds }, deletedAt: null, status: "DELIVERED" },
-    _sum: { totalPoisha: true },
-  });
   for (const g of deliveredValue) {
     const agg = result.get(g.customerId);
     if (agg) agg.lifetimeValuePoisha = g._sum.totalPoisha ?? 0;
   }
-  const lastOrder = await prisma.order.groupBy({
-    by: ["customerId"],
-    where: { customerId: { in: customerIds }, deletedAt: null },
-    _max: { createdAt: true },
-  });
   for (const g of lastOrder) {
     const agg = result.get(g.customerId);
     if (agg && g._max.createdAt) agg.lastOrderAt = g._max.createdAt.toISOString();

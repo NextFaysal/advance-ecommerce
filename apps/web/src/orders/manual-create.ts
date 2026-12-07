@@ -77,7 +77,7 @@ import {
   createOrderRecord,
   findOrderByIdempotencyKey,
   getVariantSnapshots,
-  listOrdersByPhone,
+  listOrdersByPhoneSlim,
   orderRowToEnriched,
 } from "@/orders/repository";
 import type { Order } from "@/orders/types";
@@ -410,7 +410,7 @@ export async function createManualOrder(
     }
   }
 
-  const priorOrders = await listOrdersByPhone(phone);
+  const priorOrders = await listOrdersByPhoneSlim(phone);
 
   // Shipping (v2): the public-checkout rate for the chosen method, or
   // the staff override when one was set. An absent method defaults to

@@ -10,3 +10,4 @@ dist
 .turbo
 .DS_Store
 *.log
+test-results/

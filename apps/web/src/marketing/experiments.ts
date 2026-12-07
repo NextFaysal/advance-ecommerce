@@ -358,19 +358,27 @@ export interface ExperimentStats {
 
 export async function getExperimentStats(expId: string): Promise<ExperimentStats> {
   const { prisma } = await import("@advance-ecommerce/db");
-  const rows = await prisma.trackingEvent.findMany({
+  // Perf (wave O1): count in the DB with groupBy instead of hauling
+  // every TrackingEvent row into JS. The eventName scheme is
+  // `AB:{expId}:{variantKey}:{exposure|conversion}` (written by the
+  // record* functions above); the same 4-part parse/filter is applied
+  // to the grouped names, so malformed names are skipped exactly as
+  // before and counts are identical (eventId is @unique, so row
+  // counts are the deduped-event counts the VariantStats doc cites).
+  const groups = await prisma.trackingEvent.groupBy({
+    by: ["eventName"],
     where: { eventName: { startsWith: `AB:${expId}:` } },
-    select: { eventName: true },
+    _count: { _all: true },
   });
   const byVariant = new Map<string, { exposures: number; conversions: number }>();
-  for (const row of rows) {
-    const parts = row.eventName.split(":");
+  for (const group of groups) {
+    const parts = group.eventName.split(":");
     if (parts.length !== 4) continue;
     const variantKey = parts[2] as string;
     const kind = parts[3];
     const entry = byVariant.get(variantKey) ?? { exposures: 0, conversions: 0 };
-    if (kind === "exposure") entry.exposures += 1;
-    else if (kind === "conversion") entry.conversions += 1;
+    if (kind === "exposure") entry.exposures += group._count._all;
+    else if (kind === "conversion") entry.conversions += group._count._all;
     byVariant.set(variantKey, entry);
   }
   return {
@@ -408,16 +416,21 @@ export interface ExperimentRevenueStats {
 export async function getExperimentStatsWithRevenue(expId: string): Promise<ExperimentRevenueStats> {
   const base = await getExperimentStats(expId);
   const { prisma } = await import("@advance-ecommerce/db");
-  const rows = await prisma.trackingEvent.findMany({
+  // Perf (wave O1): grouped by (eventName, orderId) instead of an
+  // unbounded findMany — revenue needs the order ids themselves, so
+  // the group key carries orderId and each id is re-expanded _count
+  // times below, preserving the original per-row counting exactly.
+  const groups = await prisma.trackingEvent.groupBy({
+    by: ["eventName", "orderId"],
     where: { eventName: { startsWith: `AB:${expId}:` }, orderId: { not: null } },
-    select: { eventName: true, orderId: true },
+    _count: { _all: true },
   });
   const orderIdsByVariant = new Map<string, string[]>();
-  for (const row of rows) {
-    const parts = row.eventName.split(":");
-    if (parts.length !== 4 || parts[3] !== "conversion" || row.orderId === null) continue;
+  for (const group of groups) {
+    const parts = group.eventName.split(":");
+    if (parts.length !== 4 || parts[3] !== "conversion" || group.orderId === null) continue;
     const list = orderIdsByVariant.get(parts[2] as string) ?? [];
-    list.push(row.orderId);
+    for (let i = 0; i < group._count._all; i += 1) list.push(group.orderId);
     orderIdsByVariant.set(parts[2] as string, list);
   }
   const allOrderIds = [...orderIdsByVariant.values()].flat();

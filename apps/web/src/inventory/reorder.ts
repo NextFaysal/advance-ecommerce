@@ -136,6 +136,16 @@ export async function runAutoReorder(actorId: string): Promise<AutoReorderResult
   }
   const planned: PlannedLine[] = [];
 
+  // Candidate pass: the rule checks that need no DB reads (point +
+  // qty), in the original variant order. Skips that need no reads are
+  // recorded per variant and emitted in the decision pass below, so
+  // result.skipped keeps its original ordering.
+  interface Candidate {
+    variant: (typeof variants)[number];
+    qty: number;
+  }
+  const candidates: Candidate[] = [];
+  const ruleSkips = new Map<string, ReorderSkip>();
   for (const variant of variants) {
     const override = overrides.get(variant.id);
     const point = override?.point ?? defaultPoint;
@@ -145,39 +155,87 @@ export async function runAutoReorder(actorId: string): Promise<AutoReorderResult
 
     const qty = override?.qty ?? defaultQty;
     if (qty === null || qty === undefined || qty <= 0) {
-      result.skipped.push({ variantId: variant.id, sku: variant.sku, reason: "invalid_rule", detail: "No reorder quantity configured." });
+      ruleSkips.set(variant.id, { variantId: variant.id, sku: variant.sku, reason: "invalid_rule", detail: "No reorder quantity configured." });
       continue;
     }
+    candidates.push({ variant, qty });
+  }
+
+  // Batched reads (perf wave O1): the loop used to run TWO findFirst
+  // queries per candidate variant (open-PO dedupe + last purchase).
+  // Both are now single findMany reads over the candidate id set,
+  // grouped in memory. Dedupe semantics unchanged: a variant is
+  // covered when ANY of its open-PO lines still has units outstanding
+  // (the first such line names the PO in the skip detail). Last
+  // purchase = the variant's first line in PO-createdAt-desc order,
+  // exactly what the per-variant findFirst returned.
+  const candidateIds = candidates.map((c) => c.variant.id);
+  const openLinesByVariant = new Map<string, { purchaseOrderId: string; outstanding: number }>();
+  const lastPurchaseByVariant = new Map<string, { costPoisha: number; supplierId: string }>();
+  if (candidateIds.length > 0) {
+    const [openLines, purchaseLines] = await Promise.all([
+      prisma.purchaseOrderItem.findMany({
+        where: {
+          variantId: { in: candidateIds },
+          purchaseOrder: { status: { in: [...OPEN_PO_STATUSES] }, deletedAt: null },
+        },
+        select: { variantId: true, quantityOrdered: true, quantityReceived: true, purchaseOrderId: true },
+      }),
+      prisma.purchaseOrderItem.findMany({
+        where: { variantId: { in: candidateIds }, purchaseOrder: { deletedAt: null } },
+        orderBy: { purchaseOrder: { createdAt: "desc" } },
+        select: { variantId: true, costPoisha: true, purchaseOrder: { select: { supplierId: true } } },
+      }),
+    ]);
+    for (const line of openLines) {
+      if (openLinesByVariant.has(line.variantId)) continue;
+      const outstanding = line.quantityOrdered - line.quantityReceived;
+      if (outstanding > 0) {
+        openLinesByVariant.set(line.variantId, { purchaseOrderId: line.purchaseOrderId, outstanding });
+      }
+    }
+    for (const line of purchaseLines) {
+      if (!lastPurchaseByVariant.has(line.variantId)) {
+        lastPurchaseByVariant.set(line.variantId, {
+          costPoisha: line.costPoisha,
+          supplierId: line.purchaseOrder.supplierId,
+        });
+      }
+    }
+  }
+
+  // Decision pass, still in the original variant order.
+  const candidateById = new Map(candidates.map((c) => [c.variant.id, c]));
+  for (const variant of variants) {
+    const ruleSkip = ruleSkips.get(variant.id);
+    if (ruleSkip) {
+      result.skipped.push(ruleSkip);
+      continue;
+    }
+    const candidate = candidateById.get(variant.id);
+    if (!candidate) continue; // no rule / above point — not considered
+    const { qty } = candidate;
+    const override = overrides.get(variant.id);
 
     // Dedupe: an open PO already covering this variant with units
     // still outstanding means a reorder is already in flight.
-    const openLine = await prisma.purchaseOrderItem.findFirst({
-      where: {
-        variantId: variant.id,
-        purchaseOrder: { status: { in: [...OPEN_PO_STATUSES] }, deletedAt: null },
-      },
-      select: { quantityOrdered: true, quantityReceived: true, purchaseOrderId: true },
-    });
-    if (openLine && openLine.quantityOrdered - openLine.quantityReceived > 0) {
+    const openLine = openLinesByVariant.get(variant.id);
+    if (openLine) {
       result.skipped.push({
         variantId: variant.id,
         sku: variant.sku,
         reason: "open_po_exists",
-        detail: `Open PO ${openLine.purchaseOrderId} still has ${openLine.quantityOrdered - openLine.quantityReceived} units outstanding.`,
+        detail: `Open PO ${openLine.purchaseOrderId} still has ${openLine.outstanding} units outstanding.`,
       });
       continue;
     }
 
     // Purchase history: supplier + cost fallback from the most recent
     // PO line for this variant.
-    const lastPurchase = await prisma.purchaseOrderItem.findFirst({
-      where: { variantId: variant.id, purchaseOrder: { deletedAt: null } },
-      orderBy: { purchaseOrder: { createdAt: "desc" } },
-      select: { costPoisha: true, purchaseOrder: { select: { supplierId: true } } },
-    });
+    const lastPurchase = lastPurchaseByVariant.get(variant.id);
 
     const supplierId =
-      override?.supplierId ?? lastPurchase?.purchaseOrder.supplierId ?? defaultSupplierId;
+      override?.supplierId ?? lastPurchase?.supplierId ?? defaultSupplierId;
     if (!supplierId) {
       result.skipped.push({ variantId: variant.id, sku: variant.sku, reason: "no_supplier", detail: "No override, purchase-history or default supplier." });
       continue;

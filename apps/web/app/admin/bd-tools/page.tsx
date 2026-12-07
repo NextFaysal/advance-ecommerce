@@ -46,24 +46,30 @@ import { deriveDrawerCash } from "@/bd/cash-closing-derive";
 import { listDisputes, listInvoiceRuns, type CourierInvoiceRun } from "@/bd/courier-invoice";
 import { listAttempts } from "@/integrations/sandbox/db-store";
 import nextDynamic from "next/dynamic";
-import { AddressParserPanel } from "./address-parser-panel";
 import type { StoredClosingView } from "./cash-closing-panel";
 import { PanelSkeleton } from "./panel-skeleton";
 
 // Lazy tab panels (admin perf wave, audit B2): this route's page chunk
 // was the heaviest in the admin (109 kB) because all six client panels
-// shipped eagerly. Only the DEFAULT tab (address — Tabs falls back to
-// tabs[0], and this page passes no defaultId) stays a static import:
-// it is what renders on first paint, so it must not flash a loader.
-// The other five client panels load via next/dynamic; Tabs mounts
-// only the active panel, so each panel's chunk now downloads on first
-// switch to its tab, with PanelSkeleton in the panel area while it
-// loads. The courier-reconciliation tab stays an inline server
-// component (below) — it ships no panel JS of its own. No state is
-// shared between panels (each receives its own server-computed props
-// from this page and owns its internal state), so nothing else moves.
+// shipped eagerly. Every client panel now loads via next/dynamic; Tabs
+// mounts only the active panel, so each panel's chunk downloads on
+// first switch to its tab, with PanelSkeleton in the panel area while
+// it loads. The address parser — the DEFAULT tab (Tabs falls back to
+// tabs[0], and this page passes no defaultId) — was the last static
+// import; it joined the dynamic set in perf wave O1 because it pulls
+// the ~630 kB bd-geo dictionary into its chunk, so the page chunk no
+// longer pays for it up front (the default tab shows PanelSkeleton
+// briefly on first paint instead — the accepted trade). The
+// courier-reconciliation tab stays an inline server component
+// (below) — it ships no panel JS of its own. No state is shared
+// between panels (each receives its own server-computed props from
+// this page and owns its internal state), so nothing else moves.
 // (Aliased import: this module already exports the route-segment
 // config `dynamic = "force-dynamic"`.)
+const AddressParserPanel = nextDynamic(
+  () => import("./address-parser-panel").then((m) => m.AddressParserPanel),
+  { loading: () => <PanelSkeleton /> },
+);
 const SmsVerifyPanel = nextDynamic(
   () => import("./sms-verify-panel").then((m) => m.SmsVerifyPanel),
   { loading: () => <PanelSkeleton /> },
