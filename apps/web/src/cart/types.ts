@@ -3,7 +3,8 @@
 // the client price is display-only and is re-validated server-side (see checkout/pricing.ts).
 // Quantities (wave 59) may be fractional for grocery weighted variants
 // only; all quantity math goes through src/lib/quantity (milli-units).
-import { addQty, lineTotalPoisha } from "../lib/quantity";
+import { Money } from "../lib/money";
+import { addQty } from "../lib/quantity";
 
 export type CartItem = {
   variantId: string;
@@ -29,10 +30,15 @@ export type Cart = {
 };
 
 export function cartSubtotalPoisha(cart: Cart): number {
-  return cart.items.reduce(
-    (sum, item) => sum + lineTotalPoisha(item.unitPricePoisha, item.quantity),
-    0,
-  );
+  // Money pilot P1: the sum runs through the Money value object;
+  // timesQuantity IS the line-total rule (see src/lib/money header),
+  // so the result is identical to summing lineTotalPoisha per line.
+  return cart.items
+    .reduce(
+      (sum, item) => sum.add(Money.fromPoisha(item.unitPricePoisha).timesQuantity(item.quantity)),
+      Money.zero(),
+    )
+    .toPoisha();
 }
 
 export function cartItemCount(cart: Cart): number {

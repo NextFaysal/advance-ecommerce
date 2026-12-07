@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Money } from "@/components/ui/money";
 import { useBengaliNumerals } from "@/components/ui/numerals";
 import { computePricing } from "@/checkout/pricing";
+import { Money as MoneyValue } from "@/lib/money";
 import type { PublicProduct } from "@/catalog/types";
 import { getWishlistIds, toggleWishlistId } from "@/catalog/wishlist";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -114,7 +115,10 @@ export default function CartPageClient({
 
   const subtotalPoisha = cart ? cartSubtotalPoisha(cart) : 0;
   const itemDiscountPoisha = cartItemDiscountPoisha(lines);
-  const afterItemDiscountPoisha = Math.max(0, subtotalPoisha - itemDiscountPoisha);
+  const afterItemDiscountPoisha = MoneyValue.fromPoisha(subtotalPoisha)
+    .subtract(MoneyValue.fromPoisha(itemDiscountPoisha))
+    .max(MoneyValue.zero())
+    .toPoisha();
 
   // No coupon discount in the preview: the stored code (if any) is
   // evaluated server-side at order create against the real DB coupons

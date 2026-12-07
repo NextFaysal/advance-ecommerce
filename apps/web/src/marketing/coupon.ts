@@ -1,6 +1,7 @@
 // Coupon rule types — Agent 5, Step 25 (types + validation only).
 // Money is integer poisha. Discount must never exceed the amount it applies to.
 import { z } from "zod";
+import { Money } from "../lib/money";
 
 export type CouponType = "percent" | "fixed" | "free_shipping" | "first_order";
 
@@ -37,13 +38,18 @@ export function calculateDiscount(
   subtotalPoisha: number,
 ): number {
   if (subtotalPoisha <= 0) return 0;
+  // Money pilot P1: the caps are Money.min; the percent stage keeps
+  // its legacy FLOOR rounding via percent(..., "floor") — the coupon
+  // stage has always floored, unlike the half-up tax stage.
+  const subtotal = Money.fromPoisha(subtotalPoisha);
   if (coupon.type === "percent") {
-    const raw = Math.floor((subtotalPoisha * (coupon.valuePercent ?? 0)) / 100);
-    const capped = coupon.maxDiscountPoisha !== null ? Math.min(raw, coupon.maxDiscountPoisha) : raw;
-    return Math.min(capped, subtotalPoisha);
+    const raw = subtotal.percent(coupon.valuePercent ?? 0, "floor");
+    const capped =
+      coupon.maxDiscountPoisha !== null ? raw.min(Money.fromPoisha(coupon.maxDiscountPoisha)) : raw;
+    return capped.min(subtotal).toPoisha();
   }
   if (coupon.type === "fixed") {
-    return Math.min(coupon.valuePoisha ?? 0, subtotalPoisha);
+    return Money.fromPoisha(coupon.valuePoisha ?? 0).min(subtotal).toPoisha();
   }
   return 0; // free_shipping / first_order are handled by the shipping/first-order rules in Step 25
 }

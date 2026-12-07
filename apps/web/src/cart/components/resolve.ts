@@ -17,7 +17,7 @@
 // snapshots; checkout re-validates server-side (see checkout/pricing.ts).
 
 import type { PublicProduct, PublicVariant } from "@/catalog/types";
-import { lineTotalPoisha } from "@/lib/quantity";
+import { Money } from "@/lib/money";
 import { CART_STRINGS } from "../strings";
 import type { Cart, CartItem } from "../types";
 
@@ -68,10 +68,14 @@ export function resolveCartLines(cart: Cart, catalog: readonly PublicProduct[]):
 
 /** Per-unit item discounts summed over the cart, in poisha (line-level rounding rule). */
 export function cartItemDiscountPoisha(lines: ResolvedCartLine[]): number {
-  return lines.reduce(
-    (sum, line) => sum + lineTotalPoisha(line.discountPoishaPerUnit, line.item.quantity),
-    0,
-  );
+  // Money pilot P1: same line-total rule via Money.timesQuantity.
+  return lines
+    .reduce(
+      (sum, line) =>
+        sum.add(Money.fromPoisha(line.discountPoishaPerUnit).timesQuantity(line.item.quantity)),
+      Money.zero(),
+    )
+    .toPoisha();
 }
 
 // Shipping zones — charges match the seeded ShippingZone/ShippingRate rows.

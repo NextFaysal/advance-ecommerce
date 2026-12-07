@@ -1,12 +1,18 @@
 // Pricing pipeline — single source of truth for totals, integer poisha only.
 // Pipeline (platform spec): subtotal -> item discounts -> coupon/campaign ->
 // shipping -> COD fee -> tax/VAT -> grand total.
+// The arithmetic runs through the Money value object (src/lib/money,
+// OOP pilot P1): amounts are wrapped at entry and unwrapped into the
+// plain-number breakdown at exit, so every caller's shape is unchanged
+// and the stage clamps below read as the value object's min/max rules.
 // SERVER-SIDE RE-VALIDATION (mandatory, not yet wired to an API route):
 //   1. Re-fetch every variant price + stock from the DB; never trust client prices.
 //   2. Re-apply coupon rules (expiry, min cart, product/category scope, usage limit).
 //   3. Re-compute shipping by zone/weight and COD fee by payment method.
 //   4. If any client total differs, reject with the server total, do not silently adjust.
 //   5. Create the order inside one DB transaction (see orders/SCHEMA-ADDITIONS.md).
+
+import { Money } from "../lib/money";
 
 export type PricingInput = {
   /** Item subtotal in poisha, after per-item discounts. */
@@ -75,44 +81,46 @@ export type PricingBreakdown = {
 };
 
 export function computePricing(input: PricingInput): PricingBreakdown {
-  const tierDiscountPoisha = Math.min(
-    Math.max(0, input.itemsSubtotalPoisha - input.couponDiscountPoisha),
-    Math.max(0, input.tierDiscountPoisha ?? 0),
-  );
-  const taxable = Math.max(
-    0,
-    input.itemsSubtotalPoisha - input.couponDiscountPoisha - tierDiscountPoisha,
-  );
-  // Integer-only tax: basis points keep this exact without floats.
-  const taxPoisha = Math.round((taxable * input.taxBps) / 10000);
-  const preGiftCardTotalPoisha =
-    taxable + input.shippingPoisha + input.codFeePoisha + taxPoisha;
-  const giftCardAppliedPoisha = Math.min(
-    preGiftCardTotalPoisha,
-    Math.max(0, input.giftCardAppliedPoisha ?? 0),
+  const zero = Money.zero();
+  const subtotal = Money.fromPoisha(input.itemsSubtotalPoisha);
+  const couponDiscount = Money.fromPoisha(input.couponDiscountPoisha);
+  // Tier discount clamps to the post-coupon remainder and never below 0.
+  const tierDiscount = subtotal
+    .subtract(couponDiscount)
+    .max(zero)
+    .min(Money.fromPoisha(Math.max(0, input.tierDiscountPoisha ?? 0)));
+  const taxable = subtotal.subtract(couponDiscount).subtract(tierDiscount).max(zero);
+  // Integer-only tax: basis points keep this exact without floats
+  // (percentBps half-up is the legacy Math.round(x * bps / 10000)).
+  const tax = taxable.percentBps(input.taxBps);
+  const preGiftCardTotal = taxable
+    .add(Money.fromPoisha(input.shippingPoisha))
+    .add(Money.fromPoisha(input.codFeePoisha))
+    .add(tax);
+  const giftCardApplied = preGiftCardTotal.min(
+    Money.fromPoisha(Math.max(0, input.giftCardAppliedPoisha ?? 0)),
   );
   // ADV-23 rental deposit: added after the gift-card stage (the
   // gift-card cap above is computed WITHOUT it, so store credit can
   // never absorb the refundable deposit) and included in the grand
   // total the customer actually pays.
-  const rentalDepositPoisha = Math.max(0, input.rentalDepositPoisha ?? 0);
+  const rentalDeposit = Money.fromPoisha(Math.max(0, input.rentalDepositPoisha ?? 0));
   // ADV-23 vertical 5 print fee: same stage as the deposit (after
   // the gift-card cap, which is computed without it) and included
   // in the grand total the customer actually pays.
-  const printFeePoisha = Math.max(0, input.printFeePoisha ?? 0);
-  const grandTotalPoisha =
-    preGiftCardTotalPoisha - giftCardAppliedPoisha + rentalDepositPoisha + printFeePoisha;
+  const printFee = Money.fromPoisha(Math.max(0, input.printFeePoisha ?? 0));
+  const grandTotal = preGiftCardTotal.subtract(giftCardApplied).add(rentalDeposit).add(printFee);
   return {
-    subtotalPoisha: input.itemsSubtotalPoisha,
-    couponDiscountPoisha: input.couponDiscountPoisha,
-    tierDiscountPoisha,
+    subtotalPoisha: subtotal.toPoisha(),
+    couponDiscountPoisha: couponDiscount.toPoisha(),
+    tierDiscountPoisha: tierDiscount.toPoisha(),
     shippingPoisha: input.shippingPoisha,
     codFeePoisha: input.codFeePoisha,
-    taxPoisha,
-    giftCardAppliedPoisha,
-    rentalDepositPoisha,
-    printFeePoisha,
-    grandTotalPoisha,
+    taxPoisha: tax.toPoisha(),
+    giftCardAppliedPoisha: giftCardApplied.toPoisha(),
+    rentalDepositPoisha: rentalDeposit.toPoisha(),
+    printFeePoisha: printFee.toPoisha(),
+    grandTotalPoisha: grandTotal.toPoisha(),
   };
 }
 
