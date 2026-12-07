@@ -11,6 +11,46 @@
 //   3. Re-compute shipping by zone/weight and COD fee by payment method.
 //   4. If any client total differs, reject with the server total, do not silently adjust.
 //   5. Create the order inside one DB transaction (see orders/SCHEMA-ADDITIONS.md).
+//
+// DISCOUNT COMPOSITION MAP (OOP pilot P3 survey, 2026-12-07):
+// This function COMPOSES pre-computed amounts; it does not evaluate
+// any discount mechanism. Each mechanism lives in its own module and
+// reaches this pipeline as a scalar (or never reaches it at all):
+//   coupon      — evaluated by evaluateOrderCoupon (checkout/
+//                 order-enrichment) -> applyCoupon -> calculateDiscount
+//                 (marketing/service, marketing/coupon): eligibility,
+//                 percent(floor)/fixed caps, free-shipping zeroes the
+//                 shipping input instead of discounting merchandise.
+//   tier        — tierDiscountForBasePoisha (marketing/membership-
+//                 tiers) on the POST-coupon base, computed only by
+//                 the public orders route; here it is merely clamped
+//                 to the post-coupon remainder.
+//   subscription— manual-create only: bps off the FULL subtotal,
+//                 folded into couponDiscountPoisha by that caller
+//                 (different base semantics from the tier — pre-folded
+//                 on purpose, not a pipeline stage).
+//   gift card   — a stored-value TENDER (post-tax stage below), not
+//                 a discount; never reduces the taxable base.
+//   flash sale  — display only: getLiveFlashSale prices storefront
+//                 sections; the charged unit price is always the
+//                 variant's pricePoisha (orders/repository snapshots).
+//   bundle      — no discount math: a bundle variant's own
+//                 pricePoisha is its price; components set stock only.
+//   compareAt   — display strike-through; the cart page preview
+//                 derives a per-unit difference from it client-side,
+//                 but the server order path never sees it.
+//   funnel bump — offerDiscountPoisha (funnels/offer) reduces the
+//                 bump line's unit price before the subtotal exists.
+// P3 decision: NO DiscountStrategy layer here. The mechanisms do not
+// share inputs (DB snapshot + history, lifetime spend + settings,
+// staff bps, step config) and two callers are client components that
+// need this function pure and synchronous — a strategy interface
+// would either re-wrap caller-computed scalars (ceremony) or drag
+// DB/settings access into the pipeline. Revisit only if a third
+// order-level discount mechanism ever needs to stack with coupon+tier.
+// WARNING: src/catalog/pricing.ts (calculatePricing) is a DEAD
+// parallel pipeline with different tax semantics (tax after shipping,
+// percent not bps) — zero importers; do not wire it up.
 
 import { Money } from "../lib/money";
 

@@ -1,5 +1,4 @@
 export * from "./types";
-export * from "./pricing";
 export * from "./service";
 export * from "./media";
 export * from "./import";
