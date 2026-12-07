@@ -29,14 +29,24 @@
  * Manager; Order Processor / Support / Inventory do NOT hold it,
  * which is exactly the requester/approver split the workflow wants.
  * Decisions are audited (orders.approval_decide) by the decide route.
+ * F2a: the split is also enforced in decideApproval itself — the
+ * requester can never decide their own request, even if their role
+ * holds orders.edit (refused with code SELF_APPROVAL_FORBIDDEN).
  *
  * PERSISTENCE: approval records live in ONE zod-validated JSON
  * document in the Setting table (key `orders.approvals`) — the
  * established JSON-doc pattern (warehouse.pick_lists,
  * marketing.* docs). No new table, no migration. Records are looked
- * up by orderId (+ refundId for refunds). Read-modify-write on a
- * single doc is the accepted v1 limitation of that pattern (one
- * approval queue, low write volume; last write wins per doc).
+ * up by orderId (+ refundId for refunds). F2a: writes are
+ * optimistic-versioned — the doc carries a `revision` counter and
+ * every mutation writes conditionally on the stored raw value still
+ * matching what was read (compare-and-swap on the Setting row); a
+ * lost race re-reads and retries the operation once, then surfaces
+ * APPROVAL_DOC_CONFLICT instead of silently losing a record. A
+ * stored doc that fails to parse is NEVER overwritten as empty:
+ * writes refuse with APPROVAL_DOC_CORRUPT and the corrupt value is
+ * preserved for recovery (reads stay fail-soft and show an empty
+ * queue, exactly as before).
  *
  * HONESTY RULES (do not weaken):
  *  - Disabled = fail-open: with orders.approvals.enabled off, no
@@ -124,15 +134,62 @@ export type ApprovalRecord = z.infer<typeof approvalRecordSchema>;
 
 const approvalsDocSchema = z.object({
   version: z.literal(1).default(1),
+  /** Optimistic-concurrency counter (F2a): bumped on every landed
+   *  mutation. Docs stored before F2a have no revision and parse
+   *  as 0. */
+  revision: z.number().int().nonnegative().default(0),
   records: z.array(approvalRecordSchema).default([]),
 });
 export type ApprovalsDoc = z.infer<typeof approvalsDocSchema>;
 
-const EMPTY_DOC: ApprovalsDoc = { version: 1, records: [] };
+/** A FRESH empty doc on every call. The pre-F2a code returned a
+ *  shallow spread of a module-level EMPTY_DOC, whose `records` array
+ *  was shared by reference — a push into one "empty" doc leaked the
+ *  record into every later empty read in the process. */
+function emptyApprovalsDoc(): ApprovalsDoc {
+  return { version: 1, revision: 0, records: [] };
+}
+
+/** A mutation lost the compare-and-swap race twice (initial attempt
+ *  + the one retry). Carries a stable code for API mapping. */
+export class ApprovalDocConflictError extends Error {
+  readonly code = "APPROVAL_DOC_CONFLICT" as const;
+  constructor() {
+    super(
+      "The approval queue changed concurrently and the operation could not be applied — please retry. / অনুমোদনের তালিকা একই সময়ে বদলে গেছে — আবার চেষ্টা করুন।",
+    );
+    this.name = "ApprovalDocConflictError";
+  }
+}
+
+/** The stored approvals doc exists but cannot be parsed. Writes
+ *  refuse (the corrupt value is preserved for recovery) instead of
+ *  silently overwriting the whole history as an empty doc. */
+export class ApprovalDocCorruptError extends Error {
+  readonly code = "APPROVAL_DOC_CORRUPT" as const;
+  constructor() {
+    super(
+      "The stored approval records are unreadable (corrupt) — the operation was refused and nothing was overwritten. Restore or repair the orders.approvals setting before deciding/recording approvals. / সংরক্ষিত অনুমোদনের রেকর্ড পড়া যাচ্ছে না — কিছুই মুছে ফেলা হয়নি; আগে orders.approvals সেটিংটি ঠিক করুন।",
+    );
+    this.name = "ApprovalDocCorruptError";
+  }
+}
 
 export interface ApprovalDocStore {
   read(): Promise<string | null>;
   write(value: string, actorId: string | null): Promise<void>;
+  /**
+   * Compare-and-swap write (F2a): lands ONLY if the stored raw value
+   * still equals `expectedRaw` (null = no doc stored yet). Returns
+   * whether the write landed. Optional so lightweight custom stores
+   * keep working — mutateApprovalsDoc falls back to the plain write
+   * (the pre-F2a last-write-wins behaviour) when it is absent.
+   */
+  writeIfCurrent?(
+    value: string,
+    actorId: string | null,
+    expectedRaw: string | null,
+  ): Promise<boolean>;
 }
 
 export function prismaApprovalDocStore(): ApprovalDocStore {
@@ -156,30 +213,113 @@ export function prismaApprovalDocStore(): ApprovalDocStore {
         update: { value, valueEncrypted: false, updatedById: actorId },
       });
     },
+    async writeIfCurrent(value, actorId, expectedRaw) {
+      if (expectedRaw === null) {
+        // Nothing was stored at read time: create only if the row is
+        // still absent (a concurrent creator loses on the unique key
+        // or is seen by the existence check).
+        const existing = await prisma.setting.findUnique({
+          where: { key: APPROVALS_DOC_KEY },
+          select: { key: true },
+        });
+        if (existing) return false;
+        try {
+          await prisma.setting.create({
+            data: {
+              key: APPROVALS_DOC_KEY,
+              value,
+              valueEncrypted: false,
+              isPublic: false,
+              category: "general",
+              description: "Approval workflow records (JSON, ADV-27)",
+              updatedById: actorId,
+            },
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      // Guarded on the FULL stored raw value: any concurrent write
+      // (even one producing an equal revision by accident) changes
+      // the raw string and makes this match zero rows.
+      const res = await prisma.setting.updateMany({
+        where: { key: APPROVALS_DOC_KEY, value: expectedRaw },
+        data: { value, valueEncrypted: false, updatedById: actorId },
+      });
+      return res.count === 1;
+    },
   };
+}
+
+interface LoadedApprovalsDoc {
+  doc: ApprovalsDoc;
+  /** The raw stored string this doc was parsed from (null = none). */
+  raw: string | null;
+  /** A stored value exists but does not parse/validate. The doc is
+   *  an empty stand-in for READS; writes must refuse (see
+   *  mutateApprovalsDoc). */
+  corrupt: boolean;
+}
+
+async function loadApprovalsDoc(store: ApprovalDocStore): Promise<LoadedApprovalsDoc> {
+  const raw = await store.read();
+  if (raw === null || raw.trim() === "") return { doc: emptyApprovalsDoc(), raw, corrupt: false };
+  try {
+    const parsed = approvalsDocSchema.safeParse(JSON.parse(raw));
+    if (parsed.success) return { doc: parsed.data, raw, corrupt: false };
+  } catch {
+    // fall through to corrupt
+  }
+  return { doc: emptyApprovalsDoc(), raw, corrupt: true };
 }
 
 export async function readApprovalsDoc(store: ApprovalDocStore = prismaApprovalDocStore()): Promise<ApprovalsDoc> {
-  const raw = await store.read();
-  if (raw === null || raw.trim() === "") return { ...EMPTY_DOC };
-  try {
-    const parsed = approvalsDocSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : { ...EMPTY_DOC };
-  } catch {
-    return { ...EMPTY_DOC };
-  }
+  return (await loadApprovalsDoc(store)).doc;
 }
 
-async function writeApprovalsDoc(
-  doc: ApprovalsDoc,
-  actorId: string | null,
+/**
+ * The one mutation path (F2a). Loads the doc, runs `mutate` against
+ * it, and — when the mutation changed something — persists with the
+ * revision bumped, conditional on the stored raw value still being
+ * the one that was read. A lost race re-reads and re-runs `mutate`
+ * ONCE against the fresh doc (so idempotency / already-decided
+ * outcomes are re-derived, never blindly replayed); a second loss
+ * throws ApprovalDocConflictError. A corrupt stored doc throws
+ * ApprovalDocCorruptError before `mutate` runs — the corrupt value
+ * is never overwritten.
+ */
+async function mutateApprovalsDoc<T>(
   store: ApprovalDocStore,
-): Promise<void> {
-  const trimmed: ApprovalsDoc = {
-    version: 1,
-    records: [...doc.records].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).slice(-MAX_RECORDS),
-  };
-  await store.write(JSON.stringify(trimmed), actorId);
+  actorId: string | null,
+  mutate: (doc: ApprovalsDoc) => { changed: boolean; value: T },
+): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const loaded = await loadApprovalsDoc(store);
+    if (loaded.corrupt) throw new ApprovalDocCorruptError();
+    const outcome = mutate(loaded.doc);
+    if (!outcome.changed) return outcome.value;
+    const next: ApprovalsDoc = {
+      version: 1,
+      revision: loaded.doc.revision + 1,
+      records: [...loaded.doc.records]
+        .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+        .slice(-MAX_RECORDS),
+    };
+    const serialized = JSON.stringify(next);
+    if (store.writeIfCurrent) {
+      const landed = await store.writeIfCurrent(serialized, actorId, loaded.raw);
+      if (!landed) {
+        if (attempt === 0) continue;
+        throw new ApprovalDocConflictError();
+      }
+    } else {
+      await store.write(serialized, actorId);
+    }
+    return outcome.value;
+  }
+  // Unreachable (the loop returns or throws), kept for the compiler.
+  throw new ApprovalDocConflictError();
 }
 
 /* ------------------------------------------------------------------ */
@@ -246,42 +386,55 @@ export async function recordApprovalRequest(
   input: RecordRequestInput,
   store: ApprovalDocStore = prismaApprovalDocStore(),
 ): Promise<{ record: ApprovalRecord; created: boolean }> {
-  const doc = await readApprovalsDoc(store);
   const refundId = input.refundId ?? null;
-  const latest = latestApproval(doc, input.kind, input.orderId, refundId);
-  if (latest) {
-    if (latest.status === "PENDING") return { record: latest, created: false };
-    if (
-      latest.status === "APPROVED" &&
-      (input.kind === "refund" ||
-        coversDiscount(latest, input.subtotalPoisha ?? -1, input.discountPoisha ?? -1))
-    ) {
-      return { record: latest, created: false };
-    }
-    // Latest is REJECTED (or an APPROVED discount record whose
-    // snapshot no longer matches): fall through and open a new one.
-  }
-  const record: ApprovalRecord = {
-    id: randomUUID(),
-    kind: input.kind,
-    orderId: input.orderId,
-    refundId,
-    discountPoisha: input.discountPoisha ?? null,
-    subtotalPoisha: input.subtotalPoisha ?? null,
-    discountBps: input.discountBps ?? null,
-    thresholdBps: input.thresholdBps ?? null,
-    amountPoisha: input.amountPoisha ?? null,
-    thresholdPoisha: input.thresholdPoisha ?? null,
-    status: "PENDING",
-    requestedById: input.requestedById,
-    requestedAt: new Date().toISOString(),
-    decidedById: null,
-    decidedAt: null,
-    decisionReason: null,
-  };
-  doc.records.push(record);
-  await writeApprovalsDoc(doc, input.requestedById, store);
-  return { record, created: true };
+  // F2a: the idempotency check and the push run inside
+  // mutateApprovalsDoc, so a CAS retry re-derives both against the
+  // fresh doc (a racing identical request resolves to the SAME
+  // record instead of a duplicate). Throws ApprovalDocCorruptError
+  // on a corrupt stored doc, ApprovalDocConflictError after a lost
+  // retry — callers that must never throw (noteRefundCreated)
+  // already catch.
+  return mutateApprovalsDoc<{ record: ApprovalRecord; created: boolean }>(
+    store,
+    input.requestedById,
+    (doc) => {
+      const latest = latestApproval(doc, input.kind, input.orderId, refundId);
+      if (latest) {
+        if (latest.status === "PENDING") {
+          return { changed: false, value: { record: latest, created: false } };
+        }
+        if (
+          latest.status === "APPROVED" &&
+          (input.kind === "refund" ||
+            coversDiscount(latest, input.subtotalPoisha ?? -1, input.discountPoisha ?? -1))
+        ) {
+          return { changed: false, value: { record: latest, created: false } };
+        }
+        // Latest is REJECTED (or an APPROVED discount record whose
+        // snapshot no longer matches): fall through and open a new one.
+      }
+      const record: ApprovalRecord = {
+        id: randomUUID(),
+        kind: input.kind,
+        orderId: input.orderId,
+        refundId,
+        discountPoisha: input.discountPoisha ?? null,
+        subtotalPoisha: input.subtotalPoisha ?? null,
+        discountBps: input.discountBps ?? null,
+        thresholdBps: input.thresholdBps ?? null,
+        amountPoisha: input.amountPoisha ?? null,
+        thresholdPoisha: input.thresholdPoisha ?? null,
+        status: "PENDING",
+        requestedById: input.requestedById,
+        requestedAt: new Date().toISOString(),
+        decidedById: null,
+        decidedAt: null,
+        decisionReason: null,
+      };
+      doc.records.push(record);
+      return { changed: true, value: { record, created: true } };
+    },
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -447,6 +600,11 @@ export type DecideApprovalResult =
   | { ok: true; record: ApprovalRecord }
   | { ok: false; code: string; message: string };
 
+/** Refusal code when the requester tries to decide their own
+ *  request (F2a) — the requester/approver split, enforced here and
+ *  not only by the permission catalogue. */
+export const SELF_APPROVAL_CODE = "SELF_APPROVAL_FORBIDDEN";
+
 export async function decideApproval(
   id: string,
   decision: "APPROVED" | "REJECTED",
@@ -462,24 +620,58 @@ export async function decideApproval(
       message: "Reject করতে কারণ আবশ্যক। / A reason is required to reject an approval request.",
     };
   }
-  const doc = await readApprovalsDoc(store);
-  const record = doc.records.find((r) => r.id === id);
-  if (!record) {
-    return { ok: false, code: "NOT_FOUND", message: "Approval request not found. / অনুরোধটি পাওয়া যায়নি।" };
+  try {
+    return await mutateApprovalsDoc<DecideApprovalResult>(store, actor.id, (doc) => {
+      const record = doc.records.find((r) => r.id === id);
+      if (!record) {
+        return {
+          changed: false,
+          value: {
+            ok: false,
+            code: "NOT_FOUND",
+            message: "Approval request not found. / অনুরোধটি পাওয়া যায়নি।",
+          },
+        };
+      }
+      if (record.status !== "PENDING") {
+        return {
+          changed: false,
+          value: {
+            ok: false,
+            code: "ALREADY_DECIDED",
+            message: `This request was already ${record.status.toLowerCase()}. / এই অনুরোধের সিদ্ধান্ত আগেই নেওয়া হয়েছে।`,
+          },
+        };
+      }
+      // F2a: the requester can NEVER decide their own request — the
+      // split the workflow exists for, enforced in the service (the
+      // route's orders.edit gate alone let an Owner/Manager who
+      // triggered the block approve it themselves). Requests recorded
+      // with requestedById null (system flows) have no requester to
+      // conflict with.
+      if (record.requestedById !== null && record.requestedById === actor.id) {
+        return {
+          changed: false,
+          value: {
+            ok: false,
+            code: SELF_APPROVAL_CODE,
+            message:
+              "নিজের তোলা অনুরোধ নিজে অনুমোদন/বাতিল করা যাবে না — অন্য একজন ম্যানেজারকে সিদ্ধান্ত দিতে হবে। / You cannot decide your own approval request — another manager must decide it.",
+          },
+        };
+      }
+      record.status = decision;
+      record.decidedById = actor.id;
+      record.decidedAt = new Date().toISOString();
+      record.decisionReason = trimmedReason;
+      return { changed: true, value: { ok: true, record } };
+    });
+  } catch (err) {
+    if (err instanceof ApprovalDocConflictError || err instanceof ApprovalDocCorruptError) {
+      return { ok: false, code: err.code, message: err.message };
+    }
+    throw err;
   }
-  if (record.status !== "PENDING") {
-    return {
-      ok: false,
-      code: "ALREADY_DECIDED",
-      message: `This request was already ${record.status.toLowerCase()}. / এই অনুরোধের সিদ্ধান্ত আগেই নেওয়া হয়েছে।`,
-    };
-  }
-  record.status = decision;
-  record.decidedById = actor.id;
-  record.decidedAt = new Date().toISOString();
-  record.decisionReason = trimmedReason;
-  await writeApprovalsDoc(doc, actor.id, store);
-  return { ok: true, record };
 }
 
 /* ------------------------------------------------------------------ */

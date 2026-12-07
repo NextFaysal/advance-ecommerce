@@ -347,9 +347,14 @@ async function auditReturn(
   });
 }
 
-/** Σ already-returned quantity per orderItemId for an order. */
-async function returnedQuantities(orderId: string): Promise<Map<string, number>> {
-  const rows = await prisma.returnItem.findMany({
+/** Σ already-returned quantity per orderItemId for an order. The db
+ *  parameter lets createReturn re-run the check INSIDE its create
+ *  transaction (F2a) against the transaction's snapshot. */
+async function returnedQuantities(
+  orderId: string,
+  db: Pick<typeof prisma, "returnItem"> = prisma,
+): Promise<Map<string, number>> {
+  const rows = await db.returnItem.findMany({
     where: {
       return: { orderId, deletedAt: null, status: { in: [...RETURNED_COUNT_STATUSES] } },
     },
@@ -517,6 +522,46 @@ export async function createReturn(input: CreateReturnInput): Promise<{ returnId
     "Return requested / রিটার্নের অনুরোধ করা হয়েছে";
 
   const created = await prisma.$transaction(async (tx) => {
+    // F2a: the DUPLICATE_OPEN_RETURN / QUANTITY_EXCEEDED checks above
+    // ran on a pre-transaction snapshot — two concurrent creates for
+    // the same line could both pass them. Re-run BOTH checks inside
+    // the create transaction, before any row is written; a violation
+    // found here throws and rolls the whole create back.
+    const openInTx = await tx.returnItem.findMany({
+      where: {
+        orderItemId: { in: [...merged.keys()] },
+        return: { orderId: order.id, deletedAt: null, status: { in: [...OPEN_STATUSES] } },
+      },
+      select: { orderItemId: true },
+    });
+    if (openInTx.length > 0) {
+      throw new ReturnServiceError(
+        "DUPLICATE_OPEN_RETURN",
+        "One of these items is already on an open return — finish or reject that return first. / এই পণ্যের একটি রিটার্ন ইতিমধ্যে চলমান আছে — আগে সেটি শেষ করুন বা বাতিল করুন।",
+      );
+    }
+    const txItems = await tx.orderItem.findMany({
+      where: { orderId: order.id },
+      select: { id: true, productName: true, sku: true, quantity: true },
+    });
+    const txById = new Map(txItems.map((i) => [i.id, i]));
+    const returnedInTx = await returnedQuantities(order.id, tx);
+    for (const [orderItemId, line] of merged) {
+      const item = txById.get(orderItemId);
+      if (!item) {
+        throw new ReturnServiceError(
+          "LINE_NOT_IN_ORDER",
+          `Order item ${orderItemId} does not belong to order ${order.orderNo}. / আইটেমটি এই অর্ডারের নয়।`,
+        );
+      }
+      const remaining = subQty(item.quantity, returnedInTx.get(orderItemId) ?? 0);
+      if (cmpQty(line.quantity, remaining) > 0) {
+        throw new ReturnServiceError(
+          "QUANTITY_EXCEEDED",
+          `Cannot return ${qtyToString(line.quantity)} × ${item.productName} (${item.sku}): only ${qtyToString(remaining)} of ${qtyToString(item.quantity)} ordered remain returnable. / ${item.productName}: অর্ডার করা ${qtyToString(item.quantity)}টির মধ্যে আর মাত্র ${qtyToString(remaining)}টি ফেরতযোগ্য আছে।`,
+        );
+      }
+    }
     const row = await tx.return.create({
       data: {
         orderId: order.id,
@@ -716,7 +761,22 @@ export async function approveReturn(
   return asResult(async () => {
     const row = await loadForTransition(returnId);
     expectStatus(row, ["REQUESTED"], "APPROVED");
-    await prisma.return.update({ where: { id: returnId }, data: { status: "APPROVED" } });
+    // F2a: guarded flip (the receive/complete discipline) — a racing
+    // approve/reject pair both read REQUESTED, but only the first
+    // flip lands; the loser re-reads and fails expectStatus instead
+    // of writing its own note + audit as a second success.
+    const flipped = await prisma.return.updateMany({
+      where: { id: returnId, status: "REQUESTED" },
+      data: { status: "APPROVED" },
+    });
+    if (flipped.count !== 1) {
+      const fresh = await loadForTransition(returnId);
+      expectStatus(fresh, ["REQUESTED"], "APPROVED");
+      throw new ReturnServiceError(
+        "INVALID_TRANSITION",
+        "This return changed status concurrently — refresh and try again. / এই রিটার্নের অবস্থা একই সময়ে বদলে গেছে — রিফ্রেশ করে আবার চেষ্টা করুন।",
+      );
+    }
     await addOrderNote(
       row.orderId,
       actor.id,
@@ -739,10 +799,19 @@ export async function rejectReturn(
     }
     const row = await loadForTransition(returnId);
     expectStatus(row, ["REQUESTED"], "REJECTED");
-    await prisma.return.update({
-      where: { id: returnId },
+    // F2a: guarded flip — see approveReturn.
+    const flipped = await prisma.return.updateMany({
+      where: { id: returnId, status: "REQUESTED" },
       data: { status: "REJECTED", decisionReason: trimmed },
     });
+    if (flipped.count !== 1) {
+      const fresh = await loadForTransition(returnId);
+      expectStatus(fresh, ["REQUESTED"], "REJECTED");
+      throw new ReturnServiceError(
+        "INVALID_TRANSITION",
+        "This return changed status concurrently — refresh and try again. / এই রিটার্নের অবস্থা একই সময়ে বদলে গেছে — রিফ্রেশ করে আবার চেষ্টা করুন।",
+      );
+    }
     await addOrderNote(
       row.orderId,
       actor.id,
@@ -1101,10 +1170,22 @@ export async function closeReturn(
       );
     }
     const trimmed = reason?.trim() ?? "";
-    await prisma.return.update({
-      where: { id: returnId },
+    // F2a: guarded flip — see approveReturn. A racing complete/close
+    // pair both read RECEIVED; only the winner's flip lands, the
+    // loser fails expectStatus on a fresh read (no note, no audit,
+    // no RETURNED walk for a close that never happened).
+    const flipped = await prisma.return.updateMany({
+      where: { id: returnId, status: "RECEIVED" },
       data: { status: "CLOSED", decisionReason: trimmed || row.decisionReason },
     });
+    if (flipped.count !== 1) {
+      const fresh = await loadForTransition(returnId);
+      expectStatus(fresh, ["RECEIVED"], "CLOSED");
+      throw new ReturnServiceError(
+        "INVALID_TRANSITION",
+        "This return changed status concurrently — refresh and try again. / এই রিটার্নের অবস্থা একই সময়ে বদলে গেছে — রিফ্রেশ করে আবার চেষ্টা করুন।",
+      );
+    }
     await addOrderNote(
       row.orderId,
       actor.id,

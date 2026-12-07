@@ -54,6 +54,21 @@
  * source is NOT cancelled and the target is NOT edited (the edit is
  * one transaction, so a failed attempt leaves no partial lines).
  *
+ * CONCURRENCY (F2a): preflight is a pure read, so two staff merging
+ * the same source into different targets could both pass it and both
+ * edit their targets before either cancel landed. mergeOrders
+ * therefore CLAIMS the source before touching the target: a guarded
+ * updateMany takes the source's operational hold (heldAt, the wave-24
+ * management field) under mergeable status + heldAt NULL, stamped
+ * with a unique claim token in heldReason. Only the claim winner
+ * proceeds; a loser (or a source a staff member already put on hold)
+ * aborts with MERGE_REFUSED before any target write. The claim is
+ * released on every exit — on success after the source cancel lands,
+ * on failure before returning — always guarded by the token, so a
+ * hold a staff member set in the meantime is never cleared by a
+ * merge. A process dying mid-merge leaves the source visibly held
+ * with a "merge-claim:…" reason, clearable from the management UI.
+ *
  * Money semantics inherited from the edit machinery, stated plainly:
  * source lines that match a target line's variant merge into that
  * line at the TARGET line's unit price; new variants are priced at
@@ -63,6 +78,7 @@
  * any) is re-evaluated by the edit and may drop.
  */
 
+import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { editOrderItems, type OrderEditActor, type OrderEditOutcome } from "./edit";
 import { applyOrderTransition, releaseOrderStockReservations } from "./repository";
@@ -305,6 +321,38 @@ export async function mergeOrders(
   const source = preflight.source;
   const target = preflight.target;
 
+  // F2a CLAIM (see header): take the source's operational hold
+  // atomically — mergeable status and no existing hold — before the
+  // target is touched. The status funnel never consults heldAt, so
+  // the claim blocks only other merges (and flags the source in the
+  // management UI), never this merge's own edit/cancel steps.
+  const claimReason = `merge-claim:${randomUUID()}`;
+  const claimed = await prisma.order.updateMany({
+    where: {
+      id: source.id,
+      deletedAt: null,
+      heldAt: null,
+      status: { in: [...MERGEABLE_ORDER_STATUSES] },
+    },
+    data: { heldAt: new Date(), heldReason: claimReason },
+  });
+  if (claimed.count !== 1) {
+    return {
+      ok: false,
+      code: "MERGE_REFUSED",
+      error:
+        "সোর্স অর্ডারটি এখন হোল্ডে আছে অথবা অন্য একটি মার্জ ইতিমধ্যে চলমান — টার্গেট অর্ডারে কিছুই বদলায়নি, কিছুক্ষণ পরে আবার চেষ্টা করুন / The source order is on hold or another merge is already in progress for it — the target was not touched; try again shortly.",
+    };
+  }
+  const releaseClaim = async (): Promise<void> => {
+    await prisma.order
+      .updateMany({
+        where: { id: source.id, heldReason: claimReason },
+        data: { heldAt: null, heldReason: null },
+      })
+      .catch(() => undefined);
+  };
+
   // Aggregate the source's lines by variant — the edit machinery
   // merges same-variant adds into the target's existing line (at the
   // target line's price) and prices new variants at current catalog.
@@ -313,6 +361,7 @@ export async function mergeOrders(
     select: { variantId: true, quantity: true },
   });
   if (sourceItems.length === 0) {
+    await releaseClaim();
     return {
       ok: false,
       code: "MERGE_REFUSED",
@@ -357,6 +406,7 @@ export async function mergeOrders(
         `অর্ডার মার্জের চেষ্টা ব্যর্থ হয়েছে (${target.orderNo}-তে মার্জ হয়নি): ${edit.error} এই চেষ্টায় এই অর্ডারের স্টক রিজার্ভ ছেড়ে দেওয়া হয়েছিল — অর্ডারটি বাতিল হয়নি, মার্জ আবার চালালে মিলে যাবে। / A merge into ${target.orderNo} was attempted and failed; this order's stock reservations were released during the attempt. The order was NOT cancelled — re-running the merge will reconcile.`,
       ).catch(() => undefined);
     }
+    await releaseClaim();
     return {
       ok: false,
       code: "EDIT_FAILED",
@@ -371,6 +421,7 @@ export async function mergeOrders(
   const cancelReason = `অর্ডার মার্জ: ${target.orderNo}`;
   const transition = await applyOrderTransition(source.id, "CANCELLED", actor.id, cancelReason);
   if (transition.kind !== "ok") {
+    await releaseClaim();
     return {
       ok: false,
       code: "CANCEL_FAILED",
@@ -379,6 +430,9 @@ export async function mergeOrders(
     };
   }
 
+  // The merge is complete: release the claim so the cancelled source
+  // does not sit in the management UI as a held order.
+  await releaseClaim();
   await addTimelineNote(
     target.id,
     actor.id,

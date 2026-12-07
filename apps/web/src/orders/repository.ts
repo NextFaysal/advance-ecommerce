@@ -92,7 +92,12 @@ import { redeemGiftCardInTx } from "../marketing/gift-cards";
 import { pickReferralCodeInTx } from "../loyalty/referral-code";
 import { bindReferralInTx } from "../loyalty/referral-binding";
 import { postOrderPaidErp } from "../erp/auto-posting";
-import { assertTransition, transitionOrder, type TransitionResult } from "./state-machine";
+import {
+  assertTransition,
+  InvalidOrderTransitionError,
+  transitionOrder,
+  type TransitionResult,
+} from "./state-machine";
 import type {
   Customer,
   Order,
@@ -1806,18 +1811,42 @@ export async function applyOrderTransition(
   const result: TransitionResult = transitionOrder(order, to, changedBy, reason);
   if (!result.ok) return { kind: "invalid", error: result.error };
   const changedById = await resolveUserId(changedBy);
-  await prisma.$transaction(async (tx) => {
-    await tx.order.update({ where: { id: row.id }, data: { status: to } });
-    await tx.orderStatusHistory.create({
-      data: {
-        orderId: row.id,
-        from: order.status,
-        to,
-        changedById,
-        reason: reason ?? null,
-      },
+  // F2a race guard: the state-machine decision above was made against
+  // the status read at the top of this funnel, which a concurrent
+  // transition may have moved since. The persisting write therefore
+  // carries that read status as a predicate (guarded updateMany): if
+  // another transition committed first, the flip matches zero rows,
+  // the transaction rolls back (no history row), the typed
+  // InvalidOrderTransitionError surfaces as { kind: "invalid" } — the
+  // same contract a state-machine rejection produces — and NONE of
+  // the post-commit seams below (delivered fan-out, pickup-OTP issue,
+  // stock release / reversal hooks, automation / webhook / email /
+  // push) run for the losing write.
+  try {
+    await prisma.$transaction(async (tx) => {
+      const flipped = await tx.order.updateMany({
+        where: { id: row.id, status: row.status },
+        data: { status: to },
+      });
+      if (flipped.count !== 1) {
+        throw new InvalidOrderTransitionError(row.status as OrderStatus, to);
+      }
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: row.id,
+          from: order.status,
+          to,
+          changedById,
+          reason: reason ?? null,
+        },
+      });
     });
-  });
+  } catch (err) {
+    if (err instanceof InvalidOrderTransitionError) {
+      return { kind: "invalid", error: err.message };
+    }
+    throw err;
+  }
   // Advance override (wave 21): the override is part of the order's
   // permanent timeline — actor + reason on a note, written only after
   // the confirm committed (a failed transition records no override).
@@ -1942,16 +1971,32 @@ export async function saveOrder(order: Order): Promise<void> {
     assertTransition(row.status as OrderStatus, order.status);
   }
   await prisma.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: order.id },
-      data: {
-        status: order.status,
-        courier: order.courier ?? null,
-        trackingId: order.trackingId ?? null,
-        paymentStatus: order.paymentStatus,
-        riskScore: order.riskScore,
-      },
-    });
+    const data = {
+      status: order.status,
+      courier: order.courier ?? null,
+      trackingId: order.trackingId ?? null,
+      paymentStatus: order.paymentStatus,
+      riskScore: order.riskScore,
+    };
+    if (row.status !== order.status) {
+      // F2a race guard (same discipline as applyOrderTransition): a
+      // status-moving save carries the stored status read above as a
+      // predicate. If a concurrent transition committed first, the
+      // flip matches zero rows and the whole save rolls back with
+      // the typed InvalidOrderTransitionError — no history rows, no
+      // tag writes, and none of the post-commit seams below run for
+      // the losing write. A same-status save is not a transition and
+      // keeps the plain update.
+      const flipped = await tx.order.updateMany({
+        where: { id: order.id, status: row.status },
+        data,
+      });
+      if (flipped.count !== 1) {
+        throw new InvalidOrderTransitionError(row.status as OrderStatus, order.status);
+      }
+    } else {
+      await tx.order.update({ where: { id: order.id }, data });
+    }
     const newEntries = order.history.slice(row.history.length);
     for (const entry of newEntries) {
       await tx.orderStatusHistory.create({

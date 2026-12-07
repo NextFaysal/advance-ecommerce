@@ -57,12 +57,20 @@
  * a FRAUD_BLOCKED result fails the exchange with that code, exactly
  * as it would fail a phone order.
  *
- * DOUBLE-EXCHANGE GUARD: createManualOrder gets a DETERMINISTIC
- * idempotency key derived from the return id (a replay returns the
- * stored replacement instead of a second order), the credit Payment
- * is anchored by its unique gatewayTransactionId, and an OrderNote
- * marker "exchange-return:<returnId>" on the ORIGINAL order is
- * checked before anything is created and written after success.
+ * DOUBLE-EXCHANGE GUARD: the return row itself is CLAIMED
+ * atomically before anything is created (F2a): a guarded updateMany
+ * flips it to EXCHANGED under the status this call read, so two
+ * concurrent executions cannot both pass — the loser gets
+ * ALREADY_EXCHANGED and creates nothing. A clean refusal from the
+ * create funnel releases the claim (the flip reverts to the read
+ * status), mirroring completeReturn's flip-revert discipline in
+ * returns.ts. Behind the claim, the older anchors still apply:
+ * createManualOrder gets a DETERMINISTIC idempotency key derived
+ * from the return id (a replay returns the stored replacement
+ * instead of a second order), the credit Payment is anchored by its
+ * unique gatewayTransactionId, and an OrderNote marker
+ * "exchange-return:<returnId>" on the ORIGINAL order is checked
+ * before anything is created and written after success.
  * The replacement order id is recorded: in that marker note (with
  * the replacement orderNo), in the replacement's own create note
  * (internalNote names the original order + return id), in this
@@ -229,9 +237,44 @@ export async function executeExchange(
 
   const difference = replacementGoods - returnedGoods;
 
+  // F2a CLAIM: atomically flip the return to EXCHANGED under the
+  // status read above, BEFORE the replacement order or any credit
+  // exists. The marker-note check further up is a fast path only —
+  // it is check-then-act, so two concurrent executions could both
+  // pass it; this guarded flip is the real lock, and exactly one of
+  // them lands. (EXCHANGED is a real ReturnStatus value in the
+  // schema — the legacy terminal state — so the flip also IS the
+  // lifecycle move the old end-of-flow write used to make, now done
+  // through the same guarded-updateMany discipline as the RMA core
+  // in returns.ts instead of an unconditional structural-cast
+  // update.)
+  const claim = await prisma.return.updateMany({
+    where: { id: returnId, status: ret.status },
+    data: { status: "EXCHANGED" },
+  });
+  if (claim.count !== 1) {
+    return fail(
+      "ALREADY_EXCHANGED",
+      "This return has already been exchanged. / এই রিটার্নের বদলি ইতিমধ্যে সম্পন্ন হয়েছে।",
+    );
+  }
+  // Release the claim (guarded by the EXCHANGED status this call set)
+  // when the create funnel refuses cleanly, so staff can fix the
+  // blocker and retry — completeReturn's flip-revert discipline.
+  const releaseClaim = async (): Promise<void> => {
+    await prisma.return
+      .updateMany({
+        where: { id: returnId, status: "EXCHANGED" },
+        data: { status: ret.status },
+      })
+      .catch(() => undefined);
+  };
+
   // Create the replacement order (full catalog value, free shipping —
   // see the header for why the total must equal replacementGoods).
-  const created = await createManualOrder(
+  let created: Awaited<ReturnType<typeof createManualOrder>>;
+  try {
+    created = await createManualOrder(
     {
       phone: original.customerPhone,
       customerName: original.customerName,
@@ -252,8 +295,17 @@ export async function executeExchange(
       idempotencyKey: exchangeIdempotencyKey(returnId),
     },
     actor,
-  );
+    );
+  } catch (err) {
+    // The create funnel threw (not a clean refusal): release the
+    // claim so a retry can proceed — the deterministic idempotency
+    // key makes the retry return the same replacement if the order
+    // did land — then let the failure surface honestly.
+    await releaseClaim();
+    throw err;
+  }
   if (!created.ok) {
+    await releaseClaim();
     return fail(
       "CREATE_FAILED",
       `Replacement order could not be created (${created.code}): ${created.message}`,
@@ -326,20 +378,11 @@ export async function executeExchange(
     }${refundError !== null ? ` সতর্কতা: অতিরিক্ত অর্থের রিফান্ড তৈরি করা যায়নি (${refundError}) — ম্যানুয়ালি দেখুন। / WARNING: the excess refund could not be recorded (${refundError}) — handle manually.` : ""}`,
   );
 
-  // Legacy-enum installs carry an EXCHANGED terminal state; under the
-  // O7 lifecycle the return's status belongs to the RMA core, so a
-  // rejected update here is expected there and simply skipped. The
-  // call goes through a structural cast so this file compiles against
-  // either generation of the ReturnStatus enum.
-  try {
-    const updateReturn = prisma.return.update as unknown as (
-      args: unknown,
-    ) => Promise<unknown>;
-    await updateReturn({ where: { id: returnId }, data: { status: "EXCHANGED" } });
-  } catch {
-    // Status vocabulary without EXCHANGED (O7 lifecycle) — the
-    // marker note + audit row above are the durable exchange record.
-  }
+  // The return's status already reads EXCHANGED — the F2a claim flip
+  // above made that move atomically before anything was created, so
+  // there is no end-of-flow status write left (the old unconditional
+  // structural-cast update, whose catch swallowed genuine DB
+  // failures along with the expected enum rejections, is gone).
 
   await writeAudit({
     actorId: actor.id,
