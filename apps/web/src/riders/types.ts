@@ -89,6 +89,15 @@ export interface RiderDelivery {
   completedAt?: string;
   failureReason?: string;
   proof?: DeliveryProof;
+  /**
+   * Audit F5: SHA-256 hash of the delivery OTP issued to the customer
+   * at assignment (RiderDelivery.expectedProofOtpHash). Hash only —
+   * the plain code is returned once in the assignment response for
+   * staff to relay and is never stored. When set, a DELIVERED
+   * transition carrying an OTP proof must verify against this hash.
+   * Absent on deliveries assigned before the F5 wave.
+   */
+  expectedOtpHash?: string;
 }
 
 export const assignDeliverySchema = z.object({

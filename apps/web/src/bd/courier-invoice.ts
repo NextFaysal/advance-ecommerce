@@ -51,14 +51,19 @@
  * bottom of this file) — run headers, disputes and adjustments persist
  * in courier_invoice_runs / courier_disputes / dispute_adjustments.
  *
- * SCHEMA DRIFT (reported, worked around — schema NOT changed):
+ * SCHEMA DRIFT (reported, worked around):
  *  - The schema has no table for a run's reconciled ROWS (nor for the
- *    invalid-row detail / error-report CSV / imported tracking-id set):
- *    run headers persist; row detail lives in a process-local cache and
- *    is re-derivable only by re-import. Dispute history entries,
- *    dispute createdBy, and adjustment note/recordedBy/shipmentId have
- *    no columns either — they survive in the same cache in-process and
- *    read back reduced after a restart.
+ *    invalid-row detail / error-report CSV): run headers persist; row
+ *    detail lives in a process-local cache and is re-derivable only by
+ *    re-import. Dispute history entries, dispute createdBy, and
+ *    adjustment note/recordedBy/shipmentId have no columns either —
+ *    they survive in the same cache in-process and read back reduced
+ *    after a restart.
+ *  - Since Wave F5 the run header DOES persist the real expected /
+ *    invoiced totals and the imported tracking-id set (migration
+ *    20261207_courier_run_totals_tracking), so duplicate-import
+ *    protection and post-restart run totals are DB-backed. Runs from
+ *    before that migration have no persisted tracking ids or totals.
  *  - CourierDispute.expectedPoisha / invoicedPoisha are NOT NULL: a
  *    missing side (missing_in_invoice / extra_in_invoice) is stored as
  *    0 — semantically "nothing invoiced / nothing expected".
@@ -160,7 +165,7 @@ export interface CourierInvoiceImport {
 export function parseCourierInvoiceCsv(
   csvText: string,
   alreadyImported: ReadonlySet<string>,
-  expectedByTracking: ReadonlyMap<string, ExpectedShipment>,
+  expectedByTracking: ReadonlyMap<string, ExpectedShipment | readonly ExpectedShipment[]>,
 ): CourierInvoiceImport {
   const { headers, rows } = parseCsv(csvText);
   const missing = REQUIRED_HEADERS.filter((h) => !headers.includes(h));
@@ -256,9 +261,22 @@ export function parseCourierInvoiceCsv(
       return;
     }
     validRows.push(parsed.data);
-    const expected = expectedByTracking.get(trackingId);
-    if (expected && expected.orderId !== orderId) {
-      orderIdMismatches.push({ row: rowNo, trackingId, invoiceOrderId: orderId, expectedOrderId: expected.orderId });
+    // A trackingId may be shared by several shipments (collision — see
+    // runCourierInvoiceImport); the cross-check passes when ANY shipment
+    // carrying this trackingId has the invoice's orderId.
+    const entry = expectedByTracking.get(trackingId);
+    const candidates: readonly ExpectedShipment[] = entry
+      ? Array.isArray(entry)
+        ? entry
+        : [entry as ExpectedShipment]
+      : [];
+    if (candidates.length > 0 && !candidates.some((c) => c.orderId === orderId)) {
+      orderIdMismatches.push({
+        row: rowNo,
+        trackingId,
+        invoiceOrderId: orderId,
+        expectedOrderId: (candidates[0] as ExpectedShipment).orderId,
+      });
     }
   });
 
@@ -353,6 +371,8 @@ export interface CourierInvoiceRun {
   skippedShipments: number;
   /** trackingIds of the valid rows in this run (feeds duplicate detection on later imports). */
   importedTrackingIds: string[];
+  /** trackingIds shared by more than one expected shipment in this run — collisions are reported, never silently resolved by dropping a shipment. */
+  trackingIdCollisions: string[];
   rows: RunRow[];
   summary: CourierReconciliation["summary"];
   /** Always this literal for the current implementation. */
@@ -377,15 +397,33 @@ export function runCourierInvoiceImport(input: {
 }): CourierInvoiceRun {
   const now = input.now ?? new Date();
   const runId = `cir-${now.getTime().toString(36)}-${++runSeq}`;
-  const expectedByTracking = new Map<string, ExpectedShipment>();
+  // Expectations are keyed by trackingId as a LIST: two shipments can
+  // share one trackingId, and a single-value map silently dropped all
+  // but the last — the dropped shipment was then falsely reported
+  // missing_in_invoice and could never be reconciled. Collisions are
+  // surfaced on the run (trackingIdCollisions), and each invoice row is
+  // resolved to a distinct shipment: the candidate whose orderId matches
+  // the invoice row wins, otherwise the first not-yet-consumed candidate.
+  const expectedByTracking = new Map<string, ExpectedShipment[]>();
   for (const e of input.expected) {
-    if (e.trackingId) expectedByTracking.set(e.trackingId, e);
+    if (!e.trackingId) continue;
+    const list = expectedByTracking.get(e.trackingId);
+    if (list) list.push(e);
+    else expectedByTracking.set(e.trackingId, [e]);
   }
+  const trackingIdCollisions = [...expectedByTracking.entries()]
+    .filter(([, list]) => list.length > 1)
+    .map(([trackingId]) => trackingId);
 
   const parsed = parseCourierInvoiceCsv(input.csvText, input.alreadyImported, expectedByTracking);
 
+  const consumedShipmentIds = new Set<string>();
   const invoiceRows: CourierInvoiceRow[] = parsed.validRows.map((row) => {
-    const expected = expectedByTracking.get(row.trackingId);
+    const candidates = expectedByTracking.get(row.trackingId) ?? [];
+    const expected =
+      candidates.find((c) => !consumedShipmentIds.has(c.shipmentId) && c.orderId === row.orderId) ??
+      candidates.find((c) => !consumedShipmentIds.has(c.shipmentId));
+    if (expected) consumedShipmentIds.add(expected.shipmentId);
     return {
       shipmentId: expected?.shipmentId ?? `unknown:${row.trackingId}`,
       trackingId: row.trackingId,
@@ -408,6 +446,7 @@ export function runCourierInvoiceImport(input: {
     orderIdMismatches: parsed.orderIdMismatches,
     skippedShipments: input.skippedShipments ?? 0,
     importedTrackingIds: parsed.validRows.map((r) => r.trackingId),
+    trackingIdCollisions,
     rows: reconciliation.rows.map((r) => ({ ...r, rowId: `${runId}:${r.shipmentId}` })),
     summary: reconciliation.summary,
     persistence: "database",
@@ -603,7 +642,7 @@ import { prisma } from "@advance-ecommerce/db";
 const runDetailCache = new Map<string, CourierInvoiceRun>();
 const disputeDetailCache = new Map<string, CourierDispute>();
 const adjustmentDetailCache = new Map<string, DisputeAdjustment>();
-/** `${courierKey}:${trackingId}` imported in any earlier run (process-local; drift-noted). */
+/** `${courierKey}:${trackingId}` imported in any earlier run — in-process cache ONLY; the DB is the source of truth (see importedTrackingIdsFor). */
 const importedTrackingIdSet = new Set<string>();
 
 export async function importedTrackingIdsFor(courierKey: string): Promise<Set<string>> {
@@ -611,6 +650,22 @@ export async function importedTrackingIdsFor(courierKey: string): Promise<Set<st
   for (const key of importedTrackingIdSet) {
     const prefix = `${courierKey}:`;
     if (key.startsWith(prefix)) out.add(key.slice(prefix.length));
+  }
+  // Rebuild from the persisted runs so duplicate-import protection
+  // survives a restart (previously the set was process-local only, and
+  // the same invoice CSV re-imported cleanly after a restart, letting
+  // its COD be reconciled/paid twice). Runs recorded before the
+  // importedTrackingIds column existed contribute nothing here — their
+  // tracking ids were never persisted anywhere.
+  const runs = await prisma.courierInvoiceRun.findMany({
+    where: { courierKey },
+    select: { importedTrackingIds: true },
+  });
+  for (const run of runs) {
+    for (const trackingId of run.importedTrackingIds) {
+      out.add(trackingId);
+      importedTrackingIdSet.add(`${courierKey}:${trackingId}`);
+    }
   }
   return out;
 }
@@ -628,6 +683,9 @@ export async function recordRun(run: CourierInvoiceRun): Promise<void> {
       rowsValid: run.validRowCount,
       matchedTotalPoisha: run.summary.matchedTotalPoisha,
       disputedTotalPoisha: run.summary.disputedTotalPoisha,
+      expectedTotalPoisha: run.summary.expectedTotalPoisha,
+      invoicedTotalPoisha: run.summary.invoicedTotalPoisha,
+      importedTrackingIds: run.importedTrackingIds,
     },
   });
 }
@@ -639,10 +697,18 @@ interface InvoiceRunRowShape {
   rowsValid: number;
   matchedTotalPoisha: number;
   disputedTotalPoisha: number;
+  expectedTotalPoisha: number;
+  invoicedTotalPoisha: number;
+  importedTrackingIds: string[];
   createdAt: Date;
 }
 
 function runHeaderToRun(row: InvoiceRunRowShape): CourierInvoiceRun {
+  // Totals come from the figures recorded at import time. Runs recorded
+  // before those columns existed have 0 stored and fall back to the old
+  // matched+disputed approximation (their real totals were never
+  // persisted and cannot be recovered).
+  const legacyTotal = row.matchedTotalPoisha + row.disputedTotalPoisha;
   return {
     runId: row.id,
     courierKey: row.courierKey,
@@ -653,17 +719,20 @@ function runHeaderToRun(row: InvoiceRunRowShape): CourierInvoiceRun {
     errorReportCsv: "",
     orderIdMismatches: [],
     skippedShipments: 0,
-    importedTrackingIds: [],
+    importedTrackingIds: row.importedTrackingIds,
+    trackingIdCollisions: [],
     rows: [],
     summary: {
-      expectedTotalPoisha: row.matchedTotalPoisha + row.disputedTotalPoisha,
-      invoicedTotalPoisha: row.matchedTotalPoisha + row.disputedTotalPoisha,
+      expectedTotalPoisha: row.expectedTotalPoisha !== 0 ? row.expectedTotalPoisha : legacyTotal,
+      invoicedTotalPoisha: row.invoicedTotalPoisha !== 0 ? row.invoicedTotalPoisha : legacyTotal,
       matchedTotalPoisha: row.matchedTotalPoisha,
       disputedTotalPoisha: row.disputedTotalPoisha,
       matchedCount: 0,
       disputedCount: 0,
       missingCount: 0,
       extraCount: 0,
+      duplicateExpectedRows: 0,
+      duplicateInvoiceRows: 0,
     },
     persistence: "database",
   };

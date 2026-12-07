@@ -107,15 +107,75 @@ export interface SmsMatchCandidateOrder {
 export function candidateFromOrder(order: Order): SmsMatchCandidateOrder {
   const manualMethod = order.paymentMethod === "bkash" || order.paymentMethod === "nagad";
   const moneyOwed = order.paymentStatus === "UNPAID" || order.paymentStatus === "PARTIAL";
+  // Expected amount = the amount the customer was actually asked to
+  // pay NEXT (audit F5-7) — never unconditionally the order total, or
+  // a legitimate advance / part payment could never match:
+  //  - Unsatisfied advance requirement: the remaining advance,
+  //    max(0, advanceRequiredPoisha − alreadyPaid) — the single most
+  //    specific expectation (this is what the advance payment link /
+  //    staff ask for first). An order that could also match its full
+  //    outstanding due is deliberately NOT given two expectations:
+  //    the matcher compares one exact amount per candidate, and the
+  //    advance is the payment actually solicited next; a full-due SMS
+  //    for such an order stays a staff decision via manual review.
+  //  - Otherwise: the outstanding due, total − alreadyPaid.
+  // alreadyPaid is order.paidPoisha (gross derivation: Σ
+  // Payment.paidPoisha + Σ APPROVED manual Trx, paymentId: null —
+  // see orders/types.ts); loaders that don't aggregate payments leave
+  // it absent, which reads as 0 (correct for UNPAID orders, the bulk
+  // of candidates).
+  const alreadyPaidPoisha = Math.max(0, order.paidPoisha ?? 0);
+  const advanceRequiredPoisha = order.advanceRequiredPoisha ?? 0;
+  const advanceUnsatisfied = advanceRequiredPoisha > 0 && !order.advanceSatisfiedAt;
+  const expectedAmountPoisha = advanceUnsatisfied
+    ? Math.max(0, advanceRequiredPoisha - alreadyPaidPoisha)
+    : Math.max(0, order.totalPoisha - alreadyPaidPoisha);
   return {
     orderId: order.id,
     orderNo: order.orderNo,
-    expectedAmountPoisha: order.totalPoisha,
+    expectedAmountPoisha,
     customerPhone: order.customerPhone,
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
     awaitsManualPayment: manualMethod && moneyOwed,
   };
+}
+
+/**
+ * candidateFromOrder for a batch of orders, with each order's
+ * already-paid amount aggregated first (audit F5-7) — the loader the
+ * sms-ingest route uses, since listOrders' Order rows carry no paid
+ * figure. Paid derivation follows the codebase's gross definition
+ * (markOrderPayment in src/orders/repository.ts, getOrderAdvanceView
+ * in src/orders/advance.ts): Σ Payment.paidPoisha (non-deleted rows)
+ * + Σ APPROVED ManualTrxSubmission.amountPoisha with paymentId: null
+ * (payment-linked/Rocket submissions carry their money on the
+ * Payment, so counting them here would double-count). Two groupBy
+ * aggregates cover the whole batch — no per-order queries.
+ */
+export async function candidatesFromOrders(orders: readonly Order[]): Promise<SmsMatchCandidateOrder[]> {
+  if (orders.length === 0) return [];
+  const orderIds = orders.map((o) => o.id);
+  const [paymentGroups, manualGroups] = await Promise.all([
+    prisma.payment.groupBy({
+      by: ["orderId"],
+      where: { orderId: { in: orderIds }, deletedAt: null },
+      _sum: { paidPoisha: true },
+    }),
+    prisma.manualTrxSubmission.groupBy({
+      by: ["orderId"],
+      where: { orderId: { in: orderIds }, status: "APPROVED", paymentId: null },
+      _sum: { amountPoisha: true },
+    }),
+  ]);
+  const paidByOrder = new Map<string, number>();
+  for (const g of paymentGroups) {
+    paidByOrder.set(g.orderId, (paidByOrder.get(g.orderId) ?? 0) + (g._sum.paidPoisha ?? 0));
+  }
+  for (const g of manualGroups) {
+    paidByOrder.set(g.orderId, (paidByOrder.get(g.orderId) ?? 0) + (g._sum.amountPoisha ?? 0));
+  }
+  return orders.map((order) => candidateFromOrder({ ...order, paidPoisha: paidByOrder.get(order.id) ?? 0 }));
 }
 
 export interface SmsCandidateView {

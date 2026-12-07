@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateDeviceToken, type SmsDeviceAuth } from "@/bd/devices";
 import { dbTrxRegistry } from "@/bd/sms-trx-registry-db";
 import {
-  candidateFromOrder,
+  candidatesFromOrders,
   ingestSms,
   ingestSmsItemSchema,
   ingestSmsRequestSchema,
@@ -105,7 +105,10 @@ export async function POST(req: Request) {
   const { rows: orders } = await listOrders({ page: 1, pageSize: 200 });
   const deps = {
     store: smsIngestionStore,
-    orders: orders.map(candidateFromOrder),
+    // Audit F5-7: candidates carry each order's already-paid amount
+    // (aggregated in candidatesFromOrders), so an advance / part
+    // payment SMS can match the amount actually asked for next.
+    orders: await candidatesFromOrders(orders),
     verifiedRegistry: dbTrxRegistry,
   };
 

@@ -84,6 +84,8 @@ async function creditLoyalty(order: {
 async function creditReseller(order: {
   id: string;
   totalPoisha: number;
+  subtotalPoisha: number;
+  discountPoisha: number;
   resellerId: string;
   items: { variantId: string; unitPricePoisha: number; quantity: number }[];
 }): Promise<void> {
@@ -97,26 +99,36 @@ async function creditReseller(order: {
   const tierConfig = await loadTierConfig();
   const tierState = await getResellerTierState(order.resellerId, tierConfig);
   if (!tierState) return;
-  const commissionPoisha = commissionForAmountPoisha(order.totalPoisha, tierState.rateBps);
-  // Margin: only for items the reseller has a price entry for.
+  // Commission base is MERCHANDISE revenue only (audit F5-4):
+  // subtotal − discount. totalPoisha also carries shipping, COD fee
+  // and tax — money that is not merchandise revenue, so a reseller
+  // must not earn commission on it. Clamped at >= 0.
+  const merchandisePoisha = Math.max(0, order.subtotalPoisha - order.discountPoisha);
+  const commissionPoisha = commissionForAmountPoisha(merchandisePoisha, tierState.rateBps);
+  // Margin: only for items the reseller has a price entry for (the
+  // entry remains the eligibility gate), but the margin itself is
+  // the markup ACTUALLY CHARGED on the order line — no checkout/order
+  // path ever charges the entry's resellerPricePoisha, so crediting
+  // (resellerPrice − base) paid out a phantom markup (audit F5-4).
+  // Per line: max(0, chargedUnitPrice − basePrice) × quantity, where
   // basePricePoisha resolves exactly like reseller/store's
-  // listPriceEntries: variant cost, falling back to the catalog price.
+  // listPriceEntries: variant cost, falling back to catalog price.
   const priceRows = await prisma.resellerPriceEntry.findMany({
     where: { resellerId: order.resellerId, variantId: { in: order.items.map((i) => i.variantId).filter((v): v is string => typeof v === "string") } },
   });
   let marginPoisha = 0;
   if (priceRows.length > 0) {
-    const priceByVariant = new Map(priceRows.filter((r) => r.variantId !== null).map((r) => [r.variantId as string, r.pricePoisha]));
+    const pricedVariantIds = new Set(priceRows.filter((r) => r.variantId !== null).map((r) => r.variantId as string));
     const variants = await prisma.productVariant.findMany({
-      where: { id: { in: [...priceByVariant.keys()] } },
+      where: { id: { in: [...pricedVariantIds] } },
       select: { id: true, costPoisha: true, pricePoisha: true },
     });
     const baseByVariant = new Map(variants.map((v) => [v.id, v.costPoisha ?? v.pricePoisha]));
     for (const item of order.items) {
-      const resellerPrice = priceByVariant.get(item.variantId);
+      if (!pricedVariantIds.has(item.variantId)) continue;
       const base = baseByVariant.get(item.variantId);
-      if (resellerPrice === undefined || base === undefined) continue;
-      marginPoisha += lineTotalPoisha(Math.max(0, resellerPrice - base), item.quantity);
+      if (base === undefined) continue;
+      marginPoisha += lineTotalPoisha(Math.max(0, item.unitPricePoisha - base), item.quantity);
     }
   }
   await creditDeliveredOrderDb({
@@ -247,6 +259,8 @@ export async function runDeliveredOrderHooks(orderId: string): Promise<void> {
         id: true,
         customerId: true,
         totalPoisha: true,
+        subtotalPoisha: true,
+        discountPoisha: true,
         resellerId: true,
         affiliatePartnerId: true,
         status: true,

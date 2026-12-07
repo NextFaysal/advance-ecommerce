@@ -39,6 +39,31 @@ export class RiderPhoneTakenError extends Error {
   }
 }
 
+/**
+ * Live (non-terminal) delivery statuses — audit F5. RiderDelivery's
+ * terminal states are DELIVERED and FAILED (there is no CANCELLED in
+ * the RiderDeliveryStatus enum); an order may have at most ONE live
+ * delivery, otherwise each DELIVERED duplicate would earn its own
+ * payout and fire its own COD order sync.
+ */
+export const LIVE_DELIVERY_STATUSES: readonly RiderDelivery["status"][] = ["ASSIGNED", "PICKED_UP"];
+
+/** Thrown by addDelivery when the target order does not exist (audit F5). */
+export class RiderOrderNotFoundError extends Error {
+  constructor(orderId: string) {
+    super(`Order ${orderId} does not exist.`);
+    this.name = "RiderOrderNotFoundError";
+  }
+}
+
+/** Thrown by addDelivery when the order already has a live delivery (audit F5). */
+export class RiderDuplicateLiveDeliveryError extends Error {
+  constructor(orderId: string, existingDeliveryId: string) {
+    super(`Order ${orderId} already has a live rider delivery (${existingDeliveryId}).`);
+    this.name = "RiderDuplicateLiveDeliveryError";
+  }
+}
+
 const SAMPLE_RIDERS: Rider[] = [
   {
     id: "rider_demo_1", name: "SAMPLE Rider One", phone: "+8801711000001",
@@ -94,7 +119,16 @@ export class InMemoryRiderStore implements RiderStore {
   async getDelivery(id: string): Promise<RiderDelivery | undefined> {
     return this.deliveries.find((d) => d.id === id);
   }
-  async addDelivery(d: RiderDelivery): Promise<RiderDelivery> { this.deliveries.push(d); return d; }
+  async addDelivery(d: RiderDelivery): Promise<RiderDelivery> {
+    // Same duplicate-live guard as the Prisma store (audit F5); order
+    // existence cannot be checked here (no order table in memory).
+    const live = this.deliveries.find(
+      (x) => x.orderId === d.orderId && LIVE_DELIVERY_STATUSES.includes(x.status),
+    );
+    if (live) throw new RiderDuplicateLiveDeliveryError(d.orderId, live.id);
+    this.deliveries.push(d);
+    return d;
+  }
   async replaceDelivery(d: RiderDelivery): Promise<void> {
     this.deliveries = this.deliveries.map((x) => (x.id === d.id ? d : x));
   }

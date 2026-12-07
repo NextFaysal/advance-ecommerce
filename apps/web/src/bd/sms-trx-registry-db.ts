@@ -27,6 +27,11 @@
  * sms-autoverify.ts, seeding a one-shot InMemoryTrxRegistry with the
  * persisted claim so the matcher's duplicate logic executes exactly
  * as before, then persists a fresh claim atomically on a match.
+ *
+ * Audit F5-7: a claim already held by the SAME order is an idempotent
+ * replay (not a duplicate), and a caller can pass `afterClaim` work
+ * whose failure releases the fresh claim — a TrxID is no longer
+ * burned forever when the caller fails after claiming.
  */
 import { prisma } from "@advance-ecommerce/db";
 import {
@@ -74,6 +79,21 @@ export class DbTrxRegistry {
       throw e;
     }
   }
+
+  /**
+   * Release a claim — ONLY the claim held by `orderId` (audit F5-7).
+   * Scoped by orderId so one order can never free another order's
+   * TrxID. Returns true when a row was deleted. This is the
+   * release-on-failure path: a caller whose post-claim work (e.g. a
+   * payment update) failed releases the claim so the same TrxID can
+   * be verified again instead of being burned forever.
+   */
+  async release(provider: MerchantProvider, trxId: string, orderId: string): Promise<boolean> {
+    const res = await prisma.smsTrxClaim.deleteMany({
+      where: { method: provider, trxId: normalizeTrxId(trxId), orderId },
+    });
+    return res.count > 0;
+  }
 }
 
 /** Shared DB-backed registry for the admin BD routes. */
@@ -89,33 +109,82 @@ export const dbTrxRegistry = new DbTrxRegistry();
  * and the result is honestly re-reported as a duplicate of the
  * winning order instead of a verification.
  */
+export interface AutoVerifySmsDbOptions {
+  /**
+   * Post-claim work the caller must complete for the verification to
+   * stand (e.g. its payment update). Run only when THIS call created
+   * a fresh claim; if it throws, the fresh claim is RELEASED
+   * (DbTrxRegistry.release, scoped to this order) and the error is
+   * rethrown — so a failed caller never burns the TrxID forever
+   * (audit F5-7). Not run on a same-order replay (below), where the
+   * claim predates this call and is not this call's to release.
+   *
+   * Why release/re-claim instead of threading a transaction client
+   * through: the sole caller (POST /api/v1/admin/bd/sms-verify) has
+   * NO transaction and no payment update of its own — it returns the
+   * verification result and the payment is confirmed later through
+   * the separate manual-TrxID flow. There is no caller transaction
+   * to move the claim into without inventing one.
+   */
+  afterClaim?: () => Promise<void>;
+}
+
 export async function autoVerifySmsDb(
   rawSms: string,
   expected: ExpectedOrderPayment,
   hint?: MerchantProvider,
+  opts?: AutoVerifySmsDbOptions,
 ): Promise<{ parse: ParseMerchantSmsResult; match: SmsMatchResult | null }> {
   const parse = parseMerchantSms(rawSms, hint);
   if (!parse.ok) return { parse, match: null };
 
-  const registry = new InMemoryTrxRegistry();
   const existing = await dbTrxRegistry.lookup(parse.sms.provider, parse.sms.trxId);
-  if (existing !== null) registry.register(parse.sms.provider, parse.sms.trxId, existing);
+  // Same-order re-claim (audit F5-7): a claim already held BY THIS
+  // ORDER is an idempotent replay, not a duplicate — e.g. a prior
+  // verification succeeded in claiming but the caller's follow-up
+  // failed, and staff retry the same SMS for the same order. The
+  // matcher runs against an EMPTY registry so amount / provider /
+  // phone are still checked on their merits; a claim held by a
+  // DIFFERENT order stays a duplicate, exactly as before.
+  const sameOrderClaim = existing !== null && existing === expected.orderId;
+  const registry = new InMemoryTrxRegistry();
+  if (existing !== null && !sameOrderClaim) {
+    registry.register(parse.sms.provider, parse.sms.trxId, existing);
+  }
 
   const match = matchSmsToOrder(parse.sms, expected, registry);
   if (!match.matched) return { parse, match };
+  // Replay of this order's own claim: already persisted, nothing to
+  // claim (and afterClaim is not re-run — see its doc above).
+  if (sameOrderClaim) return { parse, match };
 
   const claimed = await dbTrxRegistry.claim(parse.sms.provider, parse.sms.trxId, expected.orderId);
-  if (claimed) return { parse, match };
+  if (!claimed) {
+    const winner = await dbTrxRegistry.lookup(parse.sms.provider, parse.sms.trxId);
+    // Concurrent same-order claim won the race: that is this order's
+    // own verification landing first, not a duplicate.
+    if (winner !== null && winner === expected.orderId) return { parse, match };
+    return {
+      parse,
+      match: {
+        matched: false,
+        orderId: null,
+        reasons: [`duplicate_trxid_already_verified_for_order:${winner ?? "unknown"}`],
+        duplicate: true,
+        duplicateOfOrderId: winner,
+      },
+    };
+  }
 
-  const winner = await dbTrxRegistry.lookup(parse.sms.provider, parse.sms.trxId);
-  return {
-    parse,
-    match: {
-      matched: false,
-      orderId: null,
-      reasons: [`duplicate_trxid_already_verified_for_order:${winner ?? "unknown"}`],
-      duplicate: true,
-      duplicateOfOrderId: winner,
-    },
-  };
+  if (opts?.afterClaim) {
+    try {
+      await opts.afterClaim();
+    } catch (err) {
+      // Release-on-failure: free the fresh claim so the TrxID can be
+      // verified again (for this same order) once the caller recovers.
+      await dbTrxRegistry.release(parse.sms.provider, parse.sms.trxId, expected.orderId);
+      throw err;
+    }
+  }
+  return { parse, match };
 }

@@ -61,7 +61,17 @@ export function withComparisonWindow(range: DateRange): DateRange {
   return { from: previousRange(range).from, to: range.to };
 }
 
-const REFUND_EXCLUDED_STATUSES = new Set(["REJECTED", "FAILED", "CANCELLED"]);
+// Audit F6b: refundPoisha counts only money that has actually left
+// the shop. This mirrors the canonical split in src/orders/refunds.ts
+// (sentPoisha = status ∈ {SENT, CONFIRMED, COMPLETED}; COMPLETED is
+// the legacy gateway-written status) — everything else is excluded:
+// REJECTED / FAILED / CANCELLED never moved money, and PENDING is
+// "recorded, not yet sent", so it must not reduce net revenue before
+// the payout happens. dashboard.ts and service.ts consume refundPoisha
+// from these rows (neither queries Refund itself), so this one set
+// aligns every SalesRow consumer. Pending refunds stay visible in the
+// refund workbench (refunds.ts pendingPoisha), just not in revenue.
+const REFUND_EXCLUDED_STATUSES = new Set(["REJECTED", "FAILED", "CANCELLED", "PENDING"]);
 
 /** Sales rows for every order created within the Dhaka dates [from, to]. */
 export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {

@@ -12,13 +12,16 @@
  * Expenses and supplier payments are just typed entry builders on top
  * of the same rule — they cannot bypass balancing or the period lock.
  */
-import type {
-  AccountBalance,
-  AccountingPeriod,
-  ExpenseInput,
-  JournalEntry,
-  JournalEntryInput,
-  SupplierPaymentInput,
+import {
+  expenseInputSchema,
+  supplierPaymentInputSchema,
+  type AccountBalance,
+  type AccountingPeriod,
+  type ExpenseInput,
+  type JournalEntry,
+  type JournalEntryInput,
+  type JournalLine,
+  type SupplierPaymentInput,
 } from "./types";
 
 export class UnbalancedEntryError extends Error {
@@ -50,15 +53,28 @@ function nextEntryId(): string {
   return `je-demo-${entrySeq}`;
 }
 
-export function buildJournalEntry(input: JournalEntryInput, now: Date): JournalEntry {
-  if (input.lines.length < 2) {
-    throw new UnbalancedEntryError("A journal entry needs at least two lines.");
-  }
+/**
+ * Per-line + totals validation shared by buildJournalEntry and the
+ * Prisma store's appendEntry (db-store.ts), so an entry that skipped
+ * the builders is held to exactly the same rules at the DB seam:
+ * integer poisha, NO negative amounts (a pair of negative lines used
+ * to balance each other and slip through), every line one-sided
+ * (debit XOR credit), and a strictly positive entry total.
+ * Returns the { totalDebit, totalCredit } sums for the caller's
+ * balance check.
+ */
+export function validateJournalLines(lines: JournalLine[]): {
+  totalDebit: number;
+  totalCredit: number;
+} {
   let totalDebit = 0;
   let totalCredit = 0;
-  for (const line of input.lines) {
+  for (const line of lines) {
     if (!Number.isInteger(line.debitPoisha) || !Number.isInteger(line.creditPoisha)) {
       throw new UnbalancedEntryError("Journal amounts must be integer poisha.");
+    }
+    if (line.debitPoisha < 0 || line.creditPoisha < 0) {
+      throw new UnbalancedEntryError("Journal amounts cannot be negative.");
     }
     if (line.debitPoisha > 0 && line.creditPoisha > 0) {
       throw new UnbalancedEntryError("A journal line cannot have both a debit and a credit.");
@@ -69,6 +85,17 @@ export function buildJournalEntry(input: JournalEntryInput, now: Date): JournalE
     totalDebit += line.debitPoisha;
     totalCredit += line.creditPoisha;
   }
+  if (totalDebit <= 0 || totalCredit <= 0) {
+    throw new UnbalancedEntryError("A journal entry must have a positive total.");
+  }
+  return { totalDebit, totalCredit };
+}
+
+export function buildJournalEntry(input: JournalEntryInput, now: Date): JournalEntry {
+  if (input.lines.length < 2) {
+    throw new UnbalancedEntryError("A journal entry needs at least two lines.");
+  }
+  const { totalDebit, totalCredit } = validateJournalLines(input.lines);
   if (totalDebit !== totalCredit) {
     throw new UnbalancedEntryError(
       `Unbalanced entry: debits ${totalDebit} poisha ≠ credits ${totalCredit} poisha.`,
@@ -119,7 +146,11 @@ export function buildReversalEntry(original: JournalEntry, date: string, now: Da
 }
 
 /** Expense: Dr expense (+ Dr VAT input when vatPoisha > 0), Cr paid-from. */
-export function buildExpenseEntry(expense: ExpenseInput, now: Date): JournalEntry {
+export function buildExpenseEntry(rawExpense: ExpenseInput, now: Date): JournalEntry {
+  // Actually run the zod schema (it never ran before): a negative or
+  // zero amount, a malformed account code or an over-long description
+  // is rejected here instead of reaching the journal.
+  const expense = expenseInputSchema.parse(rawExpense);
   const lines = [
     { accountCode: expense.expenseAccountCode, debitPoisha: expense.amountPoisha, creditPoisha: 0 },
     ...(expense.vatPoisha > 0
@@ -138,7 +169,10 @@ export function buildExpenseEntry(expense: ExpenseInput, now: Date): JournalEntr
 }
 
 /** Supplier payment: Dr accounts payable, Cr paid-from. */
-export function buildSupplierPaymentEntry(payment: SupplierPaymentInput, now: Date): JournalEntry {
+export function buildSupplierPaymentEntry(rawPayment: SupplierPaymentInput, now: Date): JournalEntry {
+  // Same discipline as buildExpenseEntry: parse through the zod
+  // schema first (positive integer amount, well-formed codes).
+  const payment = supplierPaymentInputSchema.parse(rawPayment);
   return buildJournalEntry(
     {
       date: payment.date,

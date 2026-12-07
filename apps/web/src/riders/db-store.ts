@@ -5,9 +5,13 @@
  * directly; src/riders/store.ts stays Prisma-free for client safety.
  *
  * OTP DISCIPLINE (unchanged): only the SHA-256 hash of a delivery OTP
- * is ever written (proofOtpHash). Plain codes exist only inside the
- * transition request that hashes them (src/riders/proof.ts) — this
- * store never sees one.
+ * is ever written (proofOtpHash = the proof as submitted at
+ * completion; expectedProofOtpHash = the hash of the code ISSUED to
+ * the customer at assignment, audit F5 — the DELIVERED transition
+ * verifies the submission against it). Plain codes exist only inside
+ * the transition request that hashes them (src/riders/proof.ts) and
+ * the one assignment response that returns the issued code to staff —
+ * this store never sees one.
  *
  * SCHEMA DRIFT (reported, worked around — schema.prisma NOT changed):
  *  - Rider.vehicleReg has NO column: echoes on write, absent on read.
@@ -26,7 +30,14 @@
  *  - Soft delete (deletedAt) is respected on rider reads.
  */
 import { prisma } from "@advance-ecommerce/db";
-import { DEMO_RIDER_ZONES, RiderPhoneTakenError, type RiderStore } from "./store";
+import {
+  DEMO_RIDER_ZONES,
+  LIVE_DELIVERY_STATUSES,
+  RiderDuplicateLiveDeliveryError,
+  RiderOrderNotFoundError,
+  RiderPhoneTakenError,
+  type RiderStore,
+} from "./store";
 import type { DeliveryProof, Rider, RiderDelivery, RiderZone, VehicleType } from "./types";
 
 type RiderRow = Awaited<ReturnType<typeof prisma.rider.findMany>>[number];
@@ -76,6 +87,7 @@ function rowToDelivery(row: DeliveryRow, zoneId: string): RiderDelivery {
     completedAt: row.deliveredAt?.toISOString(),
     failureReason: row.failureReason ?? undefined,
     proof,
+    expectedOtpHash: row.expectedProofOtpHash ?? undefined,
   };
 }
 
@@ -89,6 +101,7 @@ function deliveryWriteData(d: RiderDelivery) {
     codHandedOverPoisha: d.codHandedOverPoisha ?? 0,
     proofType: d.proof?.kind ?? null,
     proofOtpHash: d.proof?.kind === "OTP" ? (d.proof.otpHash ?? null) : null,
+    expectedProofOtpHash: d.expectedOtpHash ?? null,
     proofRef:
       d.proof?.kind === "SIGNATURE"
         ? (d.proof.signatureRef ?? null)
@@ -175,13 +188,32 @@ export class PrismaRiderStore implements RiderStore {
   }
 
   async addDelivery(d: RiderDelivery): Promise<RiderDelivery> {
-    const row = await prisma.riderDelivery.create({
-      data: {
-        ...(d.id ? { id: d.id } : {}),
-        ...deliveryWriteData(d),
-        assignedAt: d.assignedAt ? new Date(d.assignedAt) : undefined,
-      },
-      include: { rider: { select: { zone: true } } },
+    // Audit F5: one LIVE delivery per order, enforced atomically. The
+    // Order row is locked FOR UPDATE inside the transaction (the
+    // codebase idiom — cf. src/orders/refunds.ts), which serializes
+    // concurrent assigns for the same order: the loser re-reads after
+    // the winner commits and sees the live delivery. Prisma cannot
+    // express a partial unique index, and a blanket @@unique on
+    // orderId would forbid legitimate re-delivery after a terminal
+    // (DELIVERED / FAILED) outcome — so the guard lives here instead.
+    // Throws RiderOrderNotFoundError / RiderDuplicateLiveDeliveryError.
+    const row = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Order" WHERE "id" = ${d.orderId} FOR UPDATE`;
+      if (locked.length === 0) throw new RiderOrderNotFoundError(d.orderId);
+      const live = await tx.riderDelivery.findFirst({
+        where: { orderId: d.orderId, status: { in: [...LIVE_DELIVERY_STATUSES] } },
+        select: { id: true },
+      });
+      if (live) throw new RiderDuplicateLiveDeliveryError(d.orderId, live.id);
+      return tx.riderDelivery.create({
+        data: {
+          ...(d.id ? { id: d.id } : {}),
+          ...deliveryWriteData(d),
+          assignedAt: d.assignedAt ? new Date(d.assignedAt) : undefined,
+        },
+        include: { rider: { select: { zone: true } } },
+      });
     });
     return { ...rowToDelivery(row, row.rider.zone), zoneId: d.zoneId };
   }

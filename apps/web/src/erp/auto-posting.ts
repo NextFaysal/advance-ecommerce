@@ -16,7 +16,9 @@
  *       is a receivable, NOT cash):
  *         Dr 1100 Accounts receivable (courier) = order total, Cr same
  *         split. The later remittance settlement (Dr Cash / Cr 1100)
- *         is the wave-26 remittance batch's close — NOT posted here.
+ *         is posted by postRemittanceSettlementErp below, called from
+ *         the wave-26 remittance ledger (src/orders/remittance.ts)
+ *         when a batch's cash is received.
  *   refund CONFIRMED (refund workbench terminal state):
  *         Dr 4000 Sales (contra) + Dr 2100 VAT (pro-rata share of the
  *         order's recorded VAT) / Cr payout asset (by payout channel).
@@ -193,20 +195,57 @@ export async function postOrderPaidErp(orderId: string): Promise<AutoPostResult>
     if (!order) return skipped("order_not_found");
     if (order.totalPoisha <= 0) return skipped("zero_total");
 
-    // Courier COD? The courier sync records its collection with the
-    // `courier-cod:<provider>:<eventId>` OrderNote marker (the only
-    // provider-attribution evidence — see orders/remittance).
-    const marker = await prisma.orderNote.findFirst({
-      where: { orderId, text: { startsWith: "courier-cod:" } },
-      select: { text: true },
-    });
+    // Courier COD? CHOSEN SIGNAL (wave F5, item 3a): a third-party
+    // courier holds the cash iff, AT POSTING TIME, the order already
+    // carries (a) a COD Payment with status PAID, paidPoisha > 0 and
+    // gatewayTransactionId NULL, AND (b) a Shipment booked with a
+    // third-party provider. Why this works: this function runs from
+    // markOrderPayment, which recordCourierCodCollection
+    // (src/courier/order-sync.ts) calls AFTER creating exactly such a
+    // Payment row but BEFORE writing its `[courier-cod:…]` OrderNote —
+    // so the old startsWith "courier-cod:" note query could never
+    // match at posting time (and the real note is a Bengali sentence
+    // with the marker embedded at the END, never a prefix). The
+    // Shipment half excludes own-rider collections: riders use the
+    // same helper with provider "rider" and book no third-party
+    // Shipment, and their cash is genuinely in a staff member's hand,
+    // so Dr 1000 Cash stays correct for them. The marker note is kept
+    // as a FALLBACK signal (contains "[courier-cod:", provider ≠
+    // "rider") for any path where a note already exists at posting.
+    let courierProvider: string | null = null;
+    const [codPayment, shipment] = await Promise.all([
+      prisma.payment.findFirst({
+        where: {
+          orderId,
+          method: "COD",
+          status: "PAID",
+          paidPoisha: { gt: 0 },
+          gatewayTransactionId: null,
+          deletedAt: null,
+        },
+        select: { id: true },
+      }),
+      prisma.shipment.findFirst({
+        where: { orderId, deletedAt: null, provider: { not: "rider" } },
+        select: { provider: true },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    if (codPayment && shipment) courierProvider = shipment.provider;
+    if (!courierProvider) {
+      const markerNote = await prisma.orderNote.findFirst({
+        where: { orderId, text: { contains: "[courier-cod:" } },
+        select: { text: true },
+      });
+      const markerMatch = markerNote ? /\[courier-cod:([^:\]]+)/.exec(markerNote.text) : null;
+      if (markerMatch && markerMatch[1] !== "rider") courierProvider = markerMatch[1];
+    }
     const credits = revenueCreditLines(order);
-    if (marker) {
-      const provider = marker.text.split(":")[1] ?? "courier";
+    if (courierProvider) {
       return await appendOnce({
         sourceKind: "order_paid",
         sourceId: orderId,
-        description: `Auto-posting: order ${order.orderNo} — COD collected by courier (${provider}); cash held by courier`,
+        description: `Auto-posting: order ${order.orderNo} — COD collected by courier (${courierProvider}); cash held by courier`,
         lines: [
           { accountCode: "1100", debitPoisha: order.totalPoisha, creditPoisha: 0 },
           ...credits,
@@ -221,6 +260,67 @@ export async function postOrderPaidErp(orderId: string): Promise<AutoPostResult>
         { accountCode: assetAccountForMethod(order.paymentMethod), debitPoisha: order.totalPoisha, creditPoisha: 0 },
         ...credits,
       ],
+    });
+  } catch (err) {
+    if (err instanceof PeriodLockedError) return skipped("period_locked");
+    return skipped(err instanceof Error ? err.message : "unknown_error");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Remittance settlement (wave F5, item 3b)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Post a COD remittance settlement: the courier sends back the cash
+ * it collected (Dr 1100 at order-paid time), so settle the courier
+ * receivable — Dr 1000 Cash for the amount ACTUALLY received, Dr 5100
+ * Delivery / courier expense for the courier fee the batch recorded
+ * (the chart's existing courier-fee account), Cr 1100 for
+ * received + fee. Any variance (expected − received − fee) is NOT
+ * journaled: it stays in 1100 until staff resolve it, matching the
+ * remittance ledger's "discrepancy is written down, never silently
+ * absorbed" rule.
+ *
+ * Called from src/orders/remittance.ts receiveRemittance (the point
+ * where cash is actually settled) and again from closeRemittance as
+ * an idempotent heal (e.g. ERP was off at receive time). Exactly-once
+ * via appendOnce + @@unique([sourceKind, sourceId]) with
+ * sourceKind "remittance_settlement", sourceId = batch id — the
+ * second call returns already_posted. Never throws, like every
+ * poster in this module.
+ */
+export async function postRemittanceSettlementErp(input: {
+  batchId: string;
+  provider: string;
+  receivedPoisha: number;
+  feePoisha: number;
+}): Promise<AutoPostResult> {
+  try {
+    if (!isFeatureEnabled(ERP_AUTO_POST_FLAG)) return skipped("flag_off");
+    if (
+      !Number.isInteger(input.receivedPoisha) ||
+      input.receivedPoisha < 0 ||
+      !Number.isInteger(input.feePoisha) ||
+      input.feePoisha < 0
+    ) {
+      return skipped("invalid_amount");
+    }
+    const settledPoisha = input.receivedPoisha + input.feePoisha;
+    if (settledPoisha <= 0) return skipped("zero_amount");
+    const lines: JournalLine[] = [];
+    if (input.receivedPoisha > 0) {
+      lines.push({ accountCode: "1000", debitPoisha: input.receivedPoisha, creditPoisha: 0 });
+    }
+    if (input.feePoisha > 0) {
+      lines.push({ accountCode: "5100", debitPoisha: input.feePoisha, creditPoisha: 0 });
+    }
+    lines.push({ accountCode: "1100", debitPoisha: 0, creditPoisha: settledPoisha });
+    return await appendOnce({
+      sourceKind: "remittance_settlement",
+      sourceId: input.batchId,
+      description: `Auto-posting: COD remittance settled by courier (${input.provider}) — cash received, courier receivable cleared`,
+      lines,
     });
   } catch (err) {
     if (err instanceof PeriodLockedError) return skipped("period_locked");

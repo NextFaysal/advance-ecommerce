@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRiderAdmin, riderGuardError } from "@/riders/guard";
 import { applyDeliveryTransition } from "@/riders/assignment";
-import { hashDeliveryOtp } from "@/riders/proof";
+import { deliveryOtpHashMatches, hashDeliveryOtp, verifyDeliveryOtp } from "@/riders/proof";
 import { codHandoverLine, recordCodHandover } from "@/riders/service";
 import { riderStore } from "@/riders/db-store";
 import { syncRiderDeliveryToOrder } from "@/riders/order-sync";
@@ -13,7 +13,12 @@ import { deliveryTransitionSchema, type DeliveryProof } from "@/riders/types";
 // PATCH: state flow ASSIGNED -> PICKED_UP -> DELIVERED / FAILED via the
 // pure state machine. DELIVERED requires a proof: an OTP (plain code in
 // this request is hashed immediately and never stored/logged, or a
-// pre-computed otpHash), a signature ref, or a photo ref. Recording a
+// pre-computed otpHash), a signature ref, or a photo ref. Audit F5: when
+// the delivery carries an expected OTP hash (issued at assignment), an
+// OTP proof must VERIFY against it — 422 OTP_MISMATCH otherwise; the
+// submitted hash is still what gets stored as the completion proof.
+// Deliveries assigned before F5 carry no expected hash and keep the
+// legacy store-what-was-submitted behaviour. Recording a
 // handover (handedOverPoisha) is a separate explicit action on a
 // DELIVERED delivery and flags any shortage instead of adjusting it away.
 
@@ -86,6 +91,22 @@ export async function PATCH(req: Request) {
         { error: { code: "PROOF_REQUIRED", message: "DELIVERED requires an OTP code/hash, signatureRef, or photoRef." } },
         { status: 400 },
       );
+    }
+    // Audit F5 verification gate: an OTP proof on a delivery that was
+    // issued an expected OTP at assignment must match that hash —
+    // plain codes verify via verifyDeliveryOtp, pre-hashed submissions
+    // via constant-time hash equality. Mismatch rejects the whole
+    // transition (no state change, no COD sync).
+    if (proof.kind === "OTP" && delivery.expectedOtpHash) {
+      const verified = parsed.data.otpCode
+        ? verifyDeliveryOtp(parsed.data.otpCode, delivery.expectedOtpHash)
+        : deliveryOtpHashMatches(proof.otpHash ?? "", delivery.expectedOtpHash);
+      if (!verified) {
+        return NextResponse.json(
+          { error: { code: "OTP_MISMATCH", message: "The delivery OTP does not match the code issued for this delivery." } },
+          { status: 422 },
+        );
+      }
     }
   }
   try {

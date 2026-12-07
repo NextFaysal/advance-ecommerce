@@ -91,6 +91,9 @@ export interface ReconciliationSummary {
   disputedCount: number;
   missingCount: number;
   extraCount: number;
+  /** Input rows dropped because an earlier row already used the same shipmentId (first row wins). */
+  duplicateExpectedRows: number;
+  duplicateInvoiceRows: number;
 }
 
 export interface CourierReconciliation {
@@ -151,11 +154,37 @@ export function reconcileCourierInvoice(
   expectedRaw: readonly unknown[],
   invoiceRaw: readonly unknown[],
 ): CourierReconciliation {
-  const expected = expectedRaw.map((r) => expectedShipmentSchema.parse(r));
-  const invoice = invoiceRaw.map((r) => courierInvoiceRowSchema.parse(r));
+  const parsedExpected = expectedRaw.map((r) => expectedShipmentSchema.parse(r));
+  const parsedInvoice = invoiceRaw.map((r) => courierInvoiceRowSchema.parse(r));
 
+  // Dedupe BOTH sides by shipmentId BEFORE reconciling (first row wins).
+  // Without this, a duplicate invoice row was silently overwritten in the
+  // map below yet still counted in invoicedTotalPoisha, and a duplicate
+  // expected row reconciled twice against the same invoice row, counting
+  // its money twice in matchedTotalPoisha. Duplicates are surfaced in the
+  // summary, never silently dropped.
+  const expected: ExpectedShipment[] = [];
+  const seenExpectedIds = new Set<string>();
+  let duplicateExpectedRows = 0;
+  for (const s of parsedExpected) {
+    if (seenExpectedIds.has(s.shipmentId)) {
+      duplicateExpectedRows++;
+      continue;
+    }
+    seenExpectedIds.add(s.shipmentId);
+    expected.push(s);
+  }
+  const invoice: CourierInvoiceRow[] = [];
   const invoiceById = new Map<string, CourierInvoiceRow>();
-  for (const row of invoice) invoiceById.set(row.shipmentId, row);
+  let duplicateInvoiceRows = 0;
+  for (const row of parsedInvoice) {
+    if (invoiceById.has(row.shipmentId)) {
+      duplicateInvoiceRows++;
+      continue;
+    }
+    invoiceById.set(row.shipmentId, row);
+    invoice.push(row);
+  }
   const expectedIds = new Set(expected.map((s) => s.shipmentId));
 
   const rows: ReconciledRow[] = [];
@@ -206,17 +235,33 @@ export function reconcileCourierInvoice(
     }
   }
 
+  // Totals are built FROM the final reconciled rows, so they always equal
+  // the sum of the rows an operator sees (every deduped expected row
+  // contributes its expectedPayable exactly once — as a pair or as
+  // missing_in_invoice — and every deduped invoice row contributes its
+  // invoicedPayable exactly once — as a pair or as extra_in_invoice).
+  const expectedTotalPoisha = rows.reduce((s, r) => s + (r.expectedPayablePoisha ?? 0), 0);
+  const invoicedTotalPoisha = rows.reduce((s, r) => s + (r.invoicedPayablePoisha ?? 0), 0);
+  if (
+    expectedTotalPoisha !== expected.reduce((s, e) => s + expectedPayable(e), 0) ||
+    invoicedTotalPoisha !== invoice.reduce((s, r) => s + invoicedPayable(r), 0)
+  ) {
+    throw new Error("reconcileCourierInvoice: summary totals diverged from reconciled rows");
+  }
+
   return {
     rows,
     summary: {
-      expectedTotalPoisha: expected.reduce((s, e) => s + expectedPayable(e), 0),
-      invoicedTotalPoisha: invoice.reduce((s, r) => s + invoicedPayable(r), 0),
+      expectedTotalPoisha,
+      invoicedTotalPoisha,
       matchedTotalPoisha,
       disputedTotalPoisha,
       matchedCount: rows.filter((r) => r.status === "matched").length,
       disputedCount: rows.filter((r) => r.disputed).length,
       missingCount: rows.filter((r) => r.status === "missing_in_invoice").length,
       extraCount: rows.filter((r) => r.status === "extra_in_invoice").length,
+      duplicateExpectedRows,
+      duplicateInvoiceRows,
     },
   };
 }

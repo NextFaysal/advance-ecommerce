@@ -219,7 +219,13 @@ export function buildReport(
   const { dataset, range, filters } = definition;
   const filtered = salesRows.filter((r) => {
     if (r.date < range.from || r.date > range.to) return false;
-    if (filters.status !== undefined && r.status !== filters.status) return false;
+    // Audit F6a: same default as aggregateSales (service.ts) and the
+    // dashboard — CANCELLED orders are NOT sales and are excluded
+    // unless the report definition explicitly filters by status, in
+    // which case the user's filter wins (including status=CANCELLED).
+    if (filters.status !== undefined) {
+      if (r.status !== filters.status) return false;
+    } else if (r.status === "CANCELLED") return false;
     if (filters.district !== undefined && r.district !== filters.district) return false;
     if (filters.courier !== undefined && (r.courier ?? "") !== filters.courier) return false;
     return true;

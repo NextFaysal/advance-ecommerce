@@ -2068,6 +2068,12 @@ model RiderDelivery {
   proofType        String?
   proofOtpHash     String?
   proofRef         String?
+  // Audit F5 (2026-12-07): SHA-256 hash of the delivery OTP issued to
+  // the customer at assignment time. The DELIVERED transition verifies
+  // the submitted code against THIS hash (src/riders/proof.ts);
+  // proofOtpHash above remains the hash of the proof as submitted at
+  // completion. Hash-only: the plain code is never persisted.
+  expectedProofOtpHash String?
   failureReason    String?
   assignedAt       DateTime            @default(now())
   pickedUpAt       DateTime?
@@ -2364,6 +2370,9 @@ model CourierInvoiceRun {
   rowsValid     Int
   matchedTotalPoisha Int @default(0)
   disputedTotalPoisha Int @default(0)
+  expectedTotalPoisha Int @default(0)
+  invoicedTotalPoisha Int @default(0)
+  importedTrackingIds String[] @default([])
   createdAt     DateTime @default(now())
   disputes      CourierDispute[]
   @@index([courierKey, createdAt])

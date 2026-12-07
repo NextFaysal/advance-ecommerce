@@ -50,6 +50,7 @@
  */
 import { prisma } from "@advance-ecommerce/db";
 import { maskPhone } from "@advance-ecommerce/validators";
+import { postRemittanceSettlementErp } from "@/erp/auto-posting";
 import { writeAudit } from "@/lib/audit";
 
 export type RemittanceErrorCode =
@@ -493,6 +494,18 @@ export async function receiveRemittance(
         variancePoisha,
       },
     });
+    // ERP settlement journal (wave F5, item 3b): receiving is the
+    // point where the courier's cash actually settles, so post
+    // Dr 1000 Cash (+ Dr 5100 courier fee) / Cr 1100 courier
+    // receivable for the received amount. The poster never throws
+    // and no-ops when the ERP module is off, so it can never break
+    // the remittance flow; exactly-once is keyed on the batch id.
+    await postRemittanceSettlementErp({
+      batchId: batch.id,
+      provider: batch.provider,
+      receivedPoisha: input.receivedPoisha,
+      feePoisha: input.feePoisha,
+    });
     const fresh = await prisma.remittanceBatch.findUniqueOrThrow({ where: { id: batch.id } });
     return toBatchView(fresh, batch._count.items);
   });
@@ -550,6 +563,16 @@ export async function closeRemittance(
       entityId: batch.id,
       beforeJson: { status: batch.status, variancePoisha: batch.variancePoisha },
       afterJson: { status: "CLOSED", variancePoisha: batch.variancePoisha, note },
+    });
+    // Idempotent heal of the receive-time settlement journal (same
+    // sourceKind/sourceId, so appendOnce returns already_posted when
+    // receiveRemittance already posted it — e.g. it posts here only
+    // if ERP was off at receive time and on by close). Never throws.
+    await postRemittanceSettlementErp({
+      batchId: batch.id,
+      provider: batch.provider,
+      receivedPoisha: batch.receivedPoisha ?? 0,
+      feePoisha: batch.feePoisha ?? 0,
     });
     const fresh = await prisma.remittanceBatch.findUniqueOrThrow({ where: { id: batch.id } });
     return toBatchView(fresh, batch._count.items);

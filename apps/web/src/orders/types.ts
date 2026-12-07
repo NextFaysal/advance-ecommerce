@@ -93,7 +93,16 @@ export type Order = {
    *  net line when a payload predates them. Optional because client
    *  fixtures predate them. */
   shippingPoisha?: number;
+  subtotalPoisha?: number;
   discountPoisha?: number;
+  /** Cumulative paid money (audit F5-7): Σ Payment.paidPoisha +
+   *  Σ APPROVED manual-Trx amounts (paymentId: null) — the same gross
+   *  derivation markOrderPayment / getOrderAdvanceView use. NOT a
+   *  persisted column and NOT populated by the repository mapper;
+   *  only loaders that explicitly aggregate payments (e.g. the SMS
+   *  candidate loader in src/bd/sms-ingestion.ts) set it. Absent =
+   *  unknown, treated as 0 by consumers that need a figure. */
+  paidPoisha?: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   status: OrderStatus;

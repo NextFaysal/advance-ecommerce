@@ -29,7 +29,7 @@
  */
 import { prisma } from "@advance-ecommerce/db";
 import { DEFAULT_CHART_OF_ACCOUNTS } from "./accounts";
-import { PeriodLockedError, UnbalancedEntryError, periodOf } from "./ledger";
+import { PeriodLockedError, UnbalancedEntryError, periodOf, validateJournalLines } from "./ledger";
 import { UnknownAccountError, type ErpStore } from "./store";
 import type { Account, AccountingPeriod, JournalEntry, VatRow } from "./types";
 
@@ -109,16 +109,16 @@ export class PrismaErpStore implements ErpStore {
   }
 
   async appendEntry(entry: JournalEntry): Promise<JournalEntry> {
-    const totalDebit = entry.lines.reduce((s, l) => s + l.debitPoisha, 0);
-    const totalCredit = entry.lines.reduce((s, l) => s + l.creditPoisha, 0);
+    // Same line validation as buildJournalEntry (integer, non-negative,
+    // one-sided lines, positive totals) — not just the balance check,
+    // so a balanced pair of NEGATIVE lines can no longer land here.
+    const { totalDebit, totalCredit } = validateJournalLines(entry.lines);
     if (totalDebit !== totalCredit) {
       throw new UnbalancedEntryError(
         `Unbalanced entry: debits ${totalDebit} poisha ≠ credits ${totalCredit} poisha.`,
       );
     }
     const periodCode = periodOf(entry.date);
-    const period = await prisma.erpPeriod.findUnique({ where: { code: periodCode } });
-    if (period?.lockedAt) throw new PeriodLockedError(periodCode);
 
     await this.ensureAccounts();
     const codes = [...new Set(entry.lines.map((l) => l.accountCode))];
@@ -129,6 +129,12 @@ export class PrismaErpStore implements ErpStore {
     }
 
     const row = await prisma.$transaction(async (tx) => {
+      // Period-lock check INSIDE the transaction (it used to run
+      // before it — TOCTOU: a period locked between the check and the
+      // create still accepted the entry). Throwing here rolls the
+      // whole append back.
+      const period = await tx.erpPeriod.findUnique({ where: { code: periodCode } });
+      if (period?.lockedAt) throw new PeriodLockedError(periodCode);
       const created = await tx.erpJournalEntry.create({
         data: {
           entryDate: new Date(entry.date),
