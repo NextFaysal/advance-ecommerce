@@ -30,6 +30,21 @@ export function marketingMechanicsEnabled(): boolean {
 export interface MarketingDocStore {
   read(key: string): Promise<string | null>;
   write(key: string, value: string, actorId: string): Promise<void>;
+  /**
+   * Optional compare-and-swap (audit F3b, the approvals-doc idiom):
+   * writes `value` ONLY when the stored raw value still equals
+   * `expectedRaw` (null = the row must be absent); resolves true
+   * when the write landed. Broadcast send uses it to claim a
+   * campaign atomically across processes. Stores without it cannot
+   * claim atomically — callers fall back to a plain write (safe only
+   * for single-process seams) and must say so.
+   */
+  writeIfCurrent?(
+    key: string,
+    expectedRaw: string | null,
+    value: string,
+    actorId: string,
+  ): Promise<boolean>;
 }
 
 /** Production store (prisma imported lazily, the saved-reports /
@@ -38,13 +53,9 @@ export interface MarketingDocStore {
 export function prismaMarketingDocStore(): MarketingDocStore {
   return {
     async read(key) {
-      try {
-        const { prisma } = await import("@advance-ecommerce/db");
-        const row = await prisma.setting.findUnique({ where: { key } });
-        return row?.value ?? null;
-      } catch {
-        return null;
-      }
+      const { prisma } = await import("@advance-ecommerce/db");
+      const row = await prisma.setting.findUnique({ where: { key } });
+      return row?.value ?? null;
     },
     async write(key, value, actorId) {
       const { prisma } = await import("@advance-ecommerce/db");
@@ -61,6 +72,37 @@ export function prismaMarketingDocStore(): MarketingDocStore {
         },
         update: { value, valueEncrypted: false, updatedById: actorId },
       });
+    },
+    async writeIfCurrent(key, expectedRaw, value, actorId) {
+      const { prisma } = await import("@advance-ecommerce/db");
+      if (expectedRaw === null) {
+        // Row must be absent: a create that loses the race hits the
+        // key's unique constraint (P2002) and reports false.
+        try {
+          await prisma.setting.create({
+            data: {
+              key,
+              value,
+              valueEncrypted: false,
+              isPublic: false,
+              category: "general",
+              description: "Marketing mechanics document (JSON, ADV-18B)",
+              updatedById: actorId,
+            },
+          });
+          return true;
+        } catch (e) {
+          if (typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "P2002") {
+            return false;
+          }
+          throw e;
+        }
+      }
+      const res = await prisma.setting.updateMany({
+        where: { key, value: expectedRaw },
+        data: { value, valueEncrypted: false, updatedById: actorId },
+      });
+      return res.count === 1;
     },
   };
 }

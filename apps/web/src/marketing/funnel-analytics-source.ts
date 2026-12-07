@@ -30,7 +30,10 @@
  * meaningful; the bump attach count below reads it directly).
  *
  * Honest limits, by construction:
- *   - Soft-deleted orders (deletedAt set) are excluded.
+ *   - Soft-deleted orders (deletedAt set) are excluded, and so are
+ *     dead-status orders (CANCELLED / FAILED / REFUNDED /
+ *     INCOMPLETE — audit F3b) in both the attributed list and the
+ *     bump attach counts.
  *   - A held COMPANION order created by the fallback accept path
  *     carries no `[funnel]` attribution note, so its total is NOT
  *     folded into funnel revenue — revenue stays exactly "the
@@ -59,6 +62,10 @@ import {
 const ACCEPT_MARKER_PREFIX = "[funnel-accept:";
 const ACCEPT_MARKER_RE = /\[funnel-accept:([^\]]+)\]/g;
 
+/** Audit F3b: dead orders never count as funnel orders/revenue —
+ *  the same status hygiene the experiments module applies. */
+const NON_FUNNEL_ORDER_STATUSES = ["CANCELLED", "FAILED", "REFUNDED", "INCOMPLETE"] as const;
+
 async function listSteps(funnelId: string): Promise<FunnelStepDescriptor[]> {
   const funnel = await funnelStore.get(funnelId);
   if (!funnel) return [];
@@ -81,8 +88,13 @@ async function listAttributedOrders(funnelId: string): Promise<FunnelAttributedO
   if (stepByOrder.size === 0) return [];
 
   // 2) The orders themselves — revenue is the row's own total.
+  // Soft-deleted and dead-status orders are excluded (audit F3b).
   const orders = await prisma.order.findMany({
-    where: { id: { in: [...stepByOrder.keys()] }, deletedAt: null },
+    where: {
+      id: { in: [...stepByOrder.keys()] },
+      deletedAt: null,
+      status: { notIn: [...NON_FUNNEL_ORDER_STATUSES] },
+    },
     select: { id: true, totalPoisha: true },
   });
   if (orders.length === 0) return [];
@@ -151,5 +163,25 @@ export async function loadFunnelBumpOrderCounts(funnelId: string): Promise<Map<s
       ordersByStep.set(record.stepId, set);
     }
   }
-  return new Map([...ordersByStep.entries()].map(([stepId, orderIds]) => [stepId, orderIds.size]));
+  // Audit F3b: count only orders that still count — soft-deleted
+  // and dead-status orders are dropped (previously the numerator
+  // came from note markers alone, with no Order lookup at all, so
+  // cancelled orders inflated the attach rate past 100%).
+  const allOrderIds = [...new Set([...ordersByStep.values()].flatMap((s) => [...s]))];
+  if (allOrderIds.length === 0) return new Map();
+  const worthy = await prisma.order.findMany({
+    where: {
+      id: { in: allOrderIds },
+      deletedAt: null,
+      status: { notIn: [...NON_FUNNEL_ORDER_STATUSES] },
+    },
+    select: { id: true },
+  });
+  const worthyIds = new Set(worthy.map((o) => o.id));
+  return new Map(
+    [...ordersByStep.entries()].map(([stepId, orderIds]) => [
+      stepId,
+      [...orderIds].filter((id) => worthyIds.has(id)).length,
+    ]),
+  );
 }

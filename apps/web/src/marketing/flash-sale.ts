@@ -96,12 +96,25 @@ export interface LiveFlashSale {
 export type FlashSaleStatus = "live" | "upcoming" | "ended" | "inactive";
 
 /** Lifecycle status at an instant. Inactive wins over the time window:
- *  a switched-off sale is never "live", even inside its window. */
+ *  a switched-off sale is never "live", even inside its window.
+ *  Audit F3b: the window compares PARSED instants — lexicographic
+ *  string comparison (the previous implementation) mis-orders any
+ *  timestamp that is not canonical UTC (e.g. a +06:00 offset form
+ *  sorts after "Z" forms of the same instant). Unparseable values
+ *  fall back to the legacy string comparison rather than guessing. */
 export function flashSaleStatus(
   sale: Pick<FlashSaleRecord, "isActive" | "startsAt" | "endsAt">,
   nowIso: string,
 ): FlashSaleStatus {
   if (!sale.isActive) return "inactive";
+  const nowMs = Date.parse(nowIso);
+  const startMs = Date.parse(sale.startsAt);
+  const endMs = Date.parse(sale.endsAt);
+  if (!Number.isNaN(nowMs) && !Number.isNaN(startMs) && !Number.isNaN(endMs)) {
+    if (nowMs < startMs) return "upcoming";
+    if (nowMs > endMs) return "ended";
+    return "live";
+  }
   if (nowIso < sale.startsAt) return "upcoming";
   if (nowIso > sale.endsAt) return "ended";
   return "live";

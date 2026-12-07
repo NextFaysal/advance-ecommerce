@@ -4,11 +4,15 @@
  * Cohorts (kept deliberately simple so every number can be hand-checked):
  * - TASKS: CallTask rows whose createdAt falls in the range.
  * - LOGS:  CallLogEntry rows whose createdAt falls in the range. One log
- *   row = one call attempt — EXCEPT C4 automation rows (outcome AUTO_*,
- *   agentId null), which share the table but are not call attempts: they
- *   are excluded from the attempt/contact aggregates below, and a task's
- *   final outcome ignores them (an AUTO_SMS_SENT landing after the human
- *   outcome must not become the task's "final outcome").
+ *   row = one call attempt — EXCEPT the non-human rows that share the
+ *   table: C4 automation rows (outcome AUTO_*, agentId null) and C2
+ *   supervisor action rows (REASSIGNED / RELEASED / FORCE_CLOSED,
+ *   agentId = the acting supervisor). Only rows whose outcome is a
+ *   human CALL_OUTCOMES value count as attempts (audit F3b — the same
+ *   filter agentPerformance applies), and a task's final outcome
+ *   ignores non-human rows (an AUTO_SMS_SENT or a FORCE_CLOSED
+ *   landing after the human outcome must not become the task's
+ *   "final outcome").
  * A task's FINAL outcome is its latest (non-automation) log outcome over
  * ALL time (not just the range) — a task created on day 29 and confirmed
  * on day 31 is still a confirmed task. Completion = task status DONE.
@@ -42,6 +46,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { daysAgoInDhaka, dhakaRangeUtc, todayInDhaka } from "../reports/db-rows";
 import type { DateRange } from "../reports/types";
 import { agentPerformance } from "./queue";
+import { CALL_OUTCOMES } from "./types";
 import type {
   AgentPerformance,
   CallLogEntry,
@@ -61,12 +66,17 @@ const SOURCES: readonly CallQueueSource[] = [
 const TERMINAL_FREE_OUTCOMES: ReadonlySet<CallOutcome> = new Set(["NO_ANSWER", "WRONG_NUMBER"]);
 
 /**
- * C4 automation rows (AUTO_SMS_SCHEDULED / AUTO_SMS_SENT / AUTO_SMS_SKIPPED)
- * share CallLogEntry but are not human call attempts — excluded wherever
- * this module counts attempts (headline, by-source, by-hour, final
- * outcome). Prefix match so future AUTO_* kinds are covered too.
+ * Only HUMAN call outcomes count as attempts (audit F3b) — the same
+ * filter queue.ts agentPerformance applies. Two non-human row kinds
+ * share CallLogEntry and are excluded wherever this module counts
+ * attempts (headline, by-source, by-hour, final outcome, per-agent):
+ * C4 automation rows (AUTO_SMS_*) and C2 supervisor action rows
+ * (REASSIGNED / RELEASED / FORCE_CLOSED, whose agentId is the acting
+ * SUPERVISOR — counting them as attempts inflated the attempt and
+ * contacted totals and credited supervisors with call activity).
  */
-const isAutoOutcome = (outcome: string): boolean => outcome.startsWith("AUTO_");
+const isHumanOutcome = (outcome: string): boolean =>
+  (CALL_OUTCOMES as readonly string[]).includes(outcome);
 
 /** Floored basis points, 0 on an empty denominator (never NaN). */
 function bps(numerator: number, denominator: number): number {
@@ -192,8 +202,9 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
     for (const t of foreign) taskById.set(t.id, t);
   }
 
-  // Final outcome per task in the TASKS cohort: latest NON-AUTO log
-  // over all time (automation rows are never a task's final outcome).
+  // Final outcome per task in the TASKS cohort: latest HUMAN log
+  // over all time (automation and supervisor rows are never a
+  // task's final outcome — audit F3b).
   // O2 (2026-12-07): instead of loading EVERY log row of every
   // cohort task and keeping the first per task, take each task's
   // MAX(createdAt) over non-auto rows via groupBy (served by the
@@ -211,7 +222,7 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
   if (cohortIds.length > 0) {
     const maxima = await prisma.callLogEntry.groupBy({
       by: ["taskId"],
-      where: { taskId: { in: cohortIds }, outcome: { not: { startsWith: "AUTO_" } } },
+      where: { taskId: { in: cohortIds }, outcome: { in: [...CALL_OUTCOMES] } },
       _max: { createdAt: true },
     });
     const maxByTask = new Map<string, number>();
@@ -224,7 +235,7 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
         where: {
           taskId: { in: cohortIds },
           createdAt: { in: maxDates },
-          outcome: { not: { startsWith: "AUTO_" } },
+          outcome: { in: [...CALL_OUTCOMES] },
         },
         select: { taskId: true, outcome: true, createdAt: true },
       });
@@ -258,9 +269,10 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
   const callbacksKept = callbackLogs.filter((l) => isKept(l.taskId, l.createdAt)).length;
 
   // ---- headline metrics -------------------------------------------------
-  // Attempts/contact are counted over call-attempt rows only — C4
-  // automation rows (AUTO_*) are not call attempts.
-  const attemptLogs = logRows.filter((l) => !isAutoOutcome(l.outcome));
+  // Attempts/contact are counted over HUMAN call-attempt rows only —
+  // C4 automation rows (AUTO_*) and C2 supervisor rows (REASSIGNED /
+  // RELEASED / FORCE_CLOSED) are not call attempts (audit F3b).
+  const attemptLogs = logRows.filter((l) => isHumanOutcome(l.outcome));
   const attempts = attemptLogs.length;
   const contactedAttempts = attemptLogs.filter(
     (l) => !TERMINAL_FREE_OUTCOMES.has(l.outcome as CallOutcome),
@@ -313,7 +325,18 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
     durationSeconds: l.durationSeconds ?? undefined,
     calledAt: l.createdAt.toISOString(),
   }));
-  const agentIds = [...new Set(logsAsEntries.map((l) => l.agentId).filter((a) => a !== ""))];
+  // Per-agent rows exist only for agents with HUMAN outcomes —
+  // deriving ids from every log row would also mint zero-call rows
+  // for supervisors whose only rows are C2 action rows (audit F3b).
+  // agentPerformance itself already counts CALL_OUTCOMES rows only.
+  const agentIds = [
+    ...new Set(
+      logsAsEntries
+        .filter((l) => isHumanOutcome(l.outcome))
+        .map((l) => l.agentId)
+        .filter((a) => a !== ""),
+    ),
+  ];
   const users = agentIds.length
     ? await prisma.user.findMany({
         where: { id: { in: agentIds } },

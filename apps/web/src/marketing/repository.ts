@@ -105,9 +105,14 @@ async function loadUsageAggregates(couponIds: string[]): Promise<Map<string, Cou
       couponId: true,
       customerId: true,
       customer: { select: { phone: true } },
+      // Audit F3b: a usage whose order was cancelled (or soft-
+      // deleted) must not consume the coupon's limits — the order
+      // never completed, so its usage row is history, not a spend.
+      order: { select: { status: true, deletedAt: true } },
     },
   });
   for (const u of usages) {
+    if (u.order.deletedAt !== null || u.order.status === "CANCELLED") continue;
     let agg = out.get(u.couponId);
     if (!agg) {
       agg = { count: 0, byUser: {} };
@@ -140,6 +145,7 @@ export function couponRowToRecord(
     endsAt: row.endsAt?.toISOString() ?? null,
     stackable: row.stackable,
     isActive: row.isActive,
+    customerGroup: row.customerGroup,
     usedCount: agg.count,
     usedByUser: agg.byUser,
   };
@@ -178,6 +184,7 @@ export async function createCouponDb(input: CouponInput): Promise<CouponRecord> 
       endsAt: input.endsAt ? new Date(input.endsAt) : null,
       stackable: input.stackable,
       isActive: input.isActive,
+      customerGroup: input.customerGroup,
     },
   });
   const record = couponRowToRecord(row);
@@ -494,7 +501,12 @@ export async function createFlashSaleDb(input: FlashSaleInput): Promise<FlashSal
 }
 
 /** Full replace: fields + the whole item set, in one transaction.
- *  Returns null when the sale does not exist (or is soft-deleted). */
+ *  Returns null when the sale does not exist (or is soft-deleted).
+ *  Audit F3b: a surviving item (same variantId) keeps its soldCount
+ *  across the replace — resetting it to 0 would resurrect already-
+ *  sold flash stock and let the sale oversell its cap. Only
+ *  genuinely new items start at 0; soldCount still never comes from
+ *  the input payload (the order path owns increments). */
 export async function updateFlashSaleDb(
   id: string,
   input: FlashSaleInput,
@@ -505,6 +517,11 @@ export async function updateFlashSaleDb(
   });
   if (!existing) return null;
   const items = await resolveFlashSaleItems(input.items);
+  const priorItems = await prisma.flashSaleItem.findMany({
+    where: { flashSaleId: id },
+    select: { variantId: true, soldCount: true },
+  });
+  const soldByVariant = new Map(priorItems.map((i) => [i.variantId, i.soldCount]));
   await prisma.$transaction([
     prisma.flashSale.update({
       where: { id },
@@ -517,7 +534,11 @@ export async function updateFlashSaleDb(
     }),
     prisma.flashSaleItem.deleteMany({ where: { flashSaleId: id } }),
     prisma.flashSaleItem.createMany({
-      data: items.map((item) => ({ flashSaleId: id, ...item })),
+      data: items.map((item) => ({
+        flashSaleId: id,
+        ...item,
+        soldCount: soldByVariant.get(item.variantId) ?? 0,
+      })),
     }),
   ]);
   return loadFlashSaleById(id);

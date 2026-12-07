@@ -139,10 +139,14 @@ export function deriveMembershipTier(
 }
 
 /** Tier merchandise discount for a post-coupon merchandise base:
- *  floor(base * bps / 10000), rounded DOWN once (reseller convention). */
+ *  floor(base * bps / 10000), rounded DOWN once (reseller convention).
+ *  Audit F3b: the result is clamped to the base — a tier object
+ *  constructed outside parseMembershipTierConfig (which range-checks
+ *  discountBps) could otherwise carry bps > 10000 and discount MORE
+ *  than the merchandise base it applies to. */
 export function tierDiscountForBasePoisha(basePoisha: number, tier: MembershipTier): number {
   if (basePoisha <= 0 || tier.discountBps <= 0) return 0;
-  return Math.floor((basePoisha * tier.discountBps) / 10_000);
+  return Math.min(basePoisha, Math.floor((basePoisha * tier.discountBps) / 10_000));
 }
 
 /** Lifetime spend from order rows: DELIVERED orders only, as

@@ -20,6 +20,15 @@ export const couponSchema = z.object({
   endsAt: z.string().nullable(),
   stackable: z.boolean(),
   isActive: z.boolean(),
+  /** Customer-group restriction (schema column, previously carried
+   *  but never enforced). The binding form is `customer:<phone>` —
+   *  see CUSTOMER_BOUND_GROUP_PREFIX in ./service: applyCoupon then
+   *  honours the coupon ONLY for that customer identity (the coupon
+   *  system's per-user key is the normalized phone on every
+   *  evaluation path). Any other value stays an unenforced label,
+   *  exactly as before. Optional-with-default so every existing
+   *  CouponInput construction stays valid. */
+  customerGroup: z.string().nullable().default(null),
 });
 
 export type CouponInput = z.infer<typeof couponSchema>;
@@ -49,7 +58,13 @@ export function calculateDiscount(
     return capped.min(subtotal).toPoisha();
   }
   if (coupon.type === "fixed") {
-    return Money.fromPoisha(coupon.valuePoisha ?? 0).min(subtotal).toPoisha();
+    // Audit F3b: the fixed branch honours maxDiscountPoisha too —
+    // previously only the percent branch did, so a fixed coupon
+    // with a configured cap silently discounted past it.
+    const raw = Money.fromPoisha(coupon.valuePoisha ?? 0).min(subtotal);
+    const capped =
+      coupon.maxDiscountPoisha !== null ? raw.min(Money.fromPoisha(coupon.maxDiscountPoisha)) : raw;
+    return capped.toPoisha();
   }
   return 0; // free_shipping / first_order are handled by the shipping/first-order rules in Step 25
 }

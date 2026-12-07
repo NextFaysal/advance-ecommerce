@@ -724,14 +724,18 @@ function BroadcastSection() {
               <span className="tnum text-xs text-text-subtle">
                 অডিয়েন্স {campaign.audienceCount} · চেষ্টা {campaign.attemptedCount}
               </span>
-              {campaign.status === "DRAFT" || campaign.status === "NOT_SENT" || campaign.status === "FAILED" ? (
+              {campaign.status === "DRAFT" || campaign.status === "NOT_SENT" || campaign.status === "FAILED" || campaign.status === "PARTIALLY_SENT" ? (
                 <button
                   type="button"
                   disabled={sendingId !== null}
                   className="ml-auto rounded-xl bg-emerald-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
                   onClick={() => void send(campaign.id)}
                 >
-                  {sendingId === campaign.id ? "পাঠানো হচ্ছে…" : "পাঠান"}
+                  {sendingId === campaign.id
+                    ? "পাঠানো হচ্ছে…"
+                    : campaign.status === "PARTIALLY_SENT"
+                      ? "বাকিদের পাঠান"
+                      : "পাঠান"}
                 </button>
               ) : null}
             </div>

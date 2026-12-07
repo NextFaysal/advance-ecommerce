@@ -42,12 +42,26 @@
  * applyOrderTransition (the state machine stays the single authority).
  * The call outcome is persisted FIRST — the call happened regardless —
  * and the order effect is reported back as `orderEffect`, never hidden.
+ *
+ * RESCUE EXCEPTION (audit F3b): on a FAILED_DELIVERY task the linked
+ * order sits in FAILED / RETURNING / RETURNED, from which neither
+ * CONFIRMED nor CANCELLED is a legal transition — the old shape still
+ * closed the task DONE with orderEffect.applied = false, i.e. the
+ * board claimed a completed rescue that never touched the order.
+ * Now the legality is checked against the state machine FIRST: an
+ * illegal effect is not attempted, the order is left untouched, the
+ * task is RE-QUEUED (unassigned) for supervisor review, and a
+ * timeline row (outcome ORDER_EFFECT_UNAPPLIED — a non-human row in
+ * the C2 supervisor-row pattern, never counted as a call attempt)
+ * records exactly what the customer said and why nothing was applied.
  */
 import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { maskPhone, normalizeBdPhone } from "../checkout/validation";
 import { riskLevel, type RiskLevel } from "../orders/customer";
 import { applyOrderTransition } from "../orders/repository";
+import { canTransition } from "../orders/state-machine";
+import type { OrderStatus } from "../orders/types";
 import { qtyNumber } from "../lib/quantity";
 import {
   checkOutcomeAccess,
@@ -317,6 +331,15 @@ export interface OrderEffect {
   error?: string;
 }
 
+/**
+ * Timeline outcome for the audit-F3b rescue exception: the customer's
+ * CONFIRMED/CANCELLED outcome could not legally be applied to the
+ * linked order. A free-String row in the C2 supervisor-row pattern —
+ * deliberately NOT in CALL_OUTCOMES, so reports and agentPerformance
+ * never count it as a call attempt.
+ */
+export const ORDER_EFFECT_UNAPPLIED_OUTCOME = "ORDER_EFFECT_UNAPPLIED";
+
 export type RecordOutcomeDbResult =
   | { ok: true; task: DbCallTask; log: CallLogEntry; orderEffect: OrderEffect }
   | {
@@ -397,32 +420,76 @@ export async function recordOutcomeDb(
   // is already persisted — a failed/invalid order transition is reported
   // in orderEffect, never silently swallowed and never fatal here.
   let orderEffect: OrderEffect = { attempted: false, applied: false };
+  let finalTask = result.task;
   const orderId = result.task.orderId;
   if (orderId && (input.outcome === "CONFIRMED" || input.outcome === "CANCELLED")) {
     const to = input.outcome;
     orderEffect = { attempted: true, applied: false, to };
-    try {
-      const transition = await applyOrderTransition(orderId, to, meta.agentId, `Call-center outcome: ${to}`);
-      if (transition.kind === "ok") {
-        orderEffect = { attempted: true, applied: true, to };
-      } else if (transition.kind === "not_found") {
-        orderEffect = { attempted: true, applied: false, to, error: "Linked order not found." };
-      } else {
-        orderEffect = { attempted: true, applied: false, to, error: transition.error };
+    // Audit F3b (see header): on a FAILED_DELIVERY rescue task the
+    // CONFIRMED/CANCELLED effect is usually ILLEGAL from the order's
+    // failed-delivery state. Check legality first; an illegal effect
+    // is not attempted — the task is re-queued for a supervisor with
+    // a timeline note instead of closing DONE over a failed effect.
+    let unapplied = false;
+    if (task.source === "FAILED_DELIVERY") {
+      const orderRow = await prisma.order.findUnique({
+        where: { id: orderId },
+        select: { status: true },
+      });
+      if (orderRow !== null && !canTransition(orderRow.status as OrderStatus, to)) {
+        unapplied = true;
+        orderEffect = {
+          attempted: true,
+          applied: false,
+          to,
+          error:
+            `Order is ${orderRow.status} — ${to} is not a legal transition from a ` +
+            `failed-delivery state, so the order was left untouched and the task ` +
+            `was re-queued for supervisor review.`,
+        };
+        await prisma.callTask.update({
+          where: { id: taskId },
+          data: { status: "QUEUED", assignedToId: null, assignedAt: null },
+        });
+        await prisma.callLogEntry.create({
+          data: {
+            id: randomUUID(),
+            taskId,
+            agentId: meta.agentId,
+            outcome: ORDER_EFFECT_UNAPPLIED_OUTCOME,
+            note:
+              `Customer outcome ${to} could NOT be applied: linked order is ${orderRow.status} ` +
+              `(no legal ${to} transition from a failed-delivery state). Order left untouched; ` +
+              `task re-queued unassigned for supervisor review.`,
+          },
+        });
+        finalTask = { ...result.task, status: "QUEUED", assignedAgentId: null };
       }
-    } catch (err) {
-      orderEffect = {
-        attempted: true,
-        applied: false,
-        to,
-        error: err instanceof Error ? err.message : "Order transition failed.",
-      };
+    }
+    if (!unapplied) {
+      try {
+        const transition = await applyOrderTransition(orderId, to, meta.agentId, `Call-center outcome: ${to}`);
+        if (transition.kind === "ok") {
+          orderEffect = { attempted: true, applied: true, to };
+        } else if (transition.kind === "not_found") {
+          orderEffect = { attempted: true, applied: false, to, error: "Linked order not found." };
+        } else {
+          orderEffect = { attempted: true, applied: false, to, error: transition.error };
+        }
+      } catch (err) {
+        orderEffect = {
+          attempted: true,
+          applied: false,
+          to,
+          error: err instanceof Error ? err.message : "Order transition failed.",
+        };
+      }
     }
   }
 
   return {
     ok: true,
-    task: { ...result.task, phoneResolved: task.phoneResolved },
+    task: { ...finalTask, phoneResolved: task.phoneResolved },
     log: result.log,
     orderEffect,
   };

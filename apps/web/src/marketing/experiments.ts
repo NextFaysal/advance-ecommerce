@@ -154,6 +154,56 @@ function conversionEventId(expId: string, orderId: string): string {
   return `abconv-${createHash("sha256").update(`${expId}:${orderId}`).digest("hex").slice(0, 32)}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Conversion hygiene (audit F3b)                                      */
+/* ------------------------------------------------------------------ */
+
+/** Order statuses that must never count as a conversion: the order
+ *  did not (or will not) complete as a sale. Everything else
+ *  (PENDING … DELIVERED, the return pipeline, EXCHANGED) counts. */
+const NON_CONVERSION_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  "CANCELLED",
+  "FAILED",
+  "REFUNDED",
+  "INCOMPLETE",
+]);
+
+/** Load an order only when it may carry a conversion: it must
+ *  exist, not be soft-deleted, and not sit in a dead status. */
+async function loadConversionWorthyOrder(
+  orderId: string,
+): Promise<{ id: string } | null> {
+  const { prisma } = await import("@advance-ecommerce/db");
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, status: true, deletedAt: true },
+  });
+  if (order === null || order.deletedAt !== null) return null;
+  if (NON_CONVERSION_ORDER_STATUSES.has(order.status)) return null;
+  return { id: order.id };
+}
+
+/** The variant a visitor was actually EXPOSED to in an experiment,
+ *  read back from their deduped exposure row — or null when no
+ *  exposure was ever recorded for them. A conversion counts only
+ *  against a real exposure (audit F3b): assignment alone is not
+ *  exposure (the visitor may never have seen the variant), and the
+ *  conversion is credited to the EXPOSED variant, which can differ
+ *  from today's assignment if weights changed mid-run. */
+async function findExposedVariantKey(expId: string, visitorId: string): Promise<string | null> {
+  const { prisma } = await import("@advance-ecommerce/db");
+  const row = await prisma.trackingEvent.findUnique({
+    where: { eventId: exposureEventId(expId, visitorId) },
+    select: { eventName: true },
+  });
+  if (row === null) return null;
+  const parts = row.eventName.split(":");
+  if (parts.length !== 4 || parts[0] !== "AB" || parts[1] !== expId || parts[3] !== "exposure") {
+    return null;
+  }
+  return parts[2] as string;
+}
+
 /** Record one exposure (deduped by the unique eventId — a returning
  *  visitor never inflates the count). Failure-isolated. */
 export async function recordExposure(expId: string, variantKey: string, visitorId: string, now: Date = new Date()): Promise<void> {
@@ -199,10 +249,12 @@ export async function resolveHeroForVisitor(
   return { experiment, variant, hero: variant.hero ?? null };
 }
 
-/** Record conversions for a REAL order: the order must exist, then
- *  every running hero experiment the visitor is assigned to gets one
- *  conversion row for its variant. Returns the experiments recorded
- *  (empty when the visitor is unknown or the order doesn't exist). */
+/** Record conversions for a REAL order: the order must exist, be
+ *  conversion-worthy (not cancelled/failed/refunded/incomplete or
+ *  soft-deleted — audit F3b), and the visitor must have a recorded
+ *  EXPOSURE in the experiment; the conversion is credited to the
+ *  exposed variant. Returns the experiments recorded (empty when
+ *  the visitor is unknown, unexposed, or the order doesn't qualify). */
 export async function recordConversionForOrder(
   visitorId: string | null,
   orderId: string,
@@ -211,24 +263,24 @@ export async function recordConversionForOrder(
 ): Promise<Array<{ expId: string; variantKey: string }>> {
   if (visitorId === null || visitorId === "" || orderId === "") return [];
   const { prisma } = await import("@advance-ecommerce/db");
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true } });
+  const order = await loadConversionWorthyOrder(orderId);
   if (order === null) return [];
   const doc = await loadExperimentsDoc(store);
   const recorded: Array<{ expId: string; variantKey: string }> = [];
   for (const experiment of doc.experiments) {
     if (experiment.status !== "running" || experiment.target !== "hero") continue;
-    const variant = assignVariant(experiment, visitorId);
-    if (variant === null) continue;
+    const exposedVariantKey = await findExposedVariantKey(experiment.id, visitorId);
+    if (exposedVariantKey === null) continue;
     try {
       await prisma.trackingEvent.create({
         data: {
           eventId: conversionEventId(experiment.id, orderId),
-          eventName: `AB:${experiment.id}:${variant.key}:conversion`,
+          eventName: `AB:${experiment.id}:${exposedVariantKey}:conversion`,
           orderId,
           occurredAt: now,
         },
       });
-      recorded.push({ expId: experiment.id, variantKey: variant.key });
+      recorded.push({ expId: experiment.id, variantKey: exposedVariantKey });
     } catch {
       // already recorded for this order — one conversion per order
     }
@@ -298,9 +350,10 @@ export async function resolveFunnelStepForVisitor(
 }
 
 /** Record conversions for a REAL funnel order (mirrors
- *  recordConversionForOrder): the order must exist, then every
- *  running experiment on this funnel gets one conversion row for
- *  the visitor's assigned variant — same AB: encoding, same
+ *  recordConversionForOrder, with the same audit-F3b hygiene): the
+ *  order must exist and be conversion-worthy, and the visitor must
+ *  have a recorded exposure in the experiment — the conversion is
+ *  credited to the exposed variant. Same AB: encoding, same
  *  deterministic eventId, so a replayed call dedupes. Returns the
  *  experiments recorded. */
 export async function recordFunnelConversionForOrder(
@@ -312,23 +365,23 @@ export async function recordFunnelConversionForOrder(
 ): Promise<Array<{ expId: string; variantKey: string }>> {
   if (visitorId === null || visitorId === "" || orderId === "" || funnelId === "") return [];
   const { prisma } = await import("@advance-ecommerce/db");
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true } });
+  const order = await loadConversionWorthyOrder(orderId);
   if (order === null) return [];
   const experiments = await getRunningFunnelExperiments(funnelId, store);
   const recorded: Array<{ expId: string; variantKey: string }> = [];
   for (const experiment of experiments) {
-    const variant = assignVariant(experiment, visitorId);
-    if (variant === null) continue;
+    const exposedVariantKey = await findExposedVariantKey(experiment.id, visitorId);
+    if (exposedVariantKey === null) continue;
     try {
       await prisma.trackingEvent.create({
         data: {
           eventId: conversionEventId(experiment.id, orderId),
-          eventName: `AB:${experiment.id}:${variant.key}:conversion`,
+          eventName: `AB:${experiment.id}:${exposedVariantKey}:conversion`,
           orderId,
           occurredAt: now,
         },
       });
-      recorded.push({ expId: experiment.id, variantKey: variant.key });
+      recorded.push({ expId: experiment.id, variantKey: exposedVariantKey });
     } catch {
       // already recorded for this order — one conversion per order
     }
@@ -411,8 +464,14 @@ export interface ExperimentRevenueStats {
 /** getExperimentStats + revenue (doc 34 §3.8: the funnel A/B winner
  *  metric shown is conversion rate AND revenue per visitor — both
  *  raw descriptive numbers). Conversion events carry their orderId;
- *  revenue joins those ids to the orders' totals. Additive: the
- *  counts above are computed by the original function, untouched. */
+ *  revenue joins those ids to the orders' totals.
+ *  Audit F3b: BOTH the revenue and the conversion counts in THIS
+ *  view are restricted to conversion-worthy orders (not CANCELLED /
+ *  FAILED / REFUNDED / INCOMPLETE, not soft-deleted) — a cancelled
+ *  order's conversion row, whenever it was recorded, contributes
+ *  neither money nor a conversion here. (The plain getExperimentStats
+ *  above stays a raw event count; the record functions now refuse
+ *  dead orders up front, so the two views converge for new data.) */
 export async function getExperimentStatsWithRevenue(expId: string): Promise<ExperimentRevenueStats> {
   const base = await getExperimentStats(expId);
   const { prisma } = await import("@advance-ecommerce/db");
@@ -438,19 +497,28 @@ export async function getExperimentStatsWithRevenue(expId: string): Promise<Expe
   if (allOrderIds.length > 0) {
     const orders = await prisma.order.findMany({
       where: { id: { in: allOrderIds } },
-      select: { id: true, totalPoisha: true },
+      select: { id: true, totalPoisha: true, status: true, deletedAt: true },
     });
-    for (const order of orders) totals.set(order.id, order.totalPoisha);
+    for (const order of orders) {
+      if (order.deletedAt !== null) continue;
+      if (NON_CONVERSION_ORDER_STATUSES.has(order.status)) continue;
+      totals.set(order.id, order.totalPoisha);
+    }
   }
   return {
     expId,
     variants: base.variants.map((v) => {
-      const revenuePoisha = (orderIdsByVariant.get(v.variantKey) ?? []).reduce(
-        (sum, id) => sum + (totals.get(id) ?? 0),
-        0,
+      // Distinct worthy orders for this variant: each contributes
+      // its total once and counts as exactly one conversion.
+      const worthyIds = new Set(
+        (orderIdsByVariant.get(v.variantKey) ?? []).filter((id) => totals.has(id)),
       );
+      const revenuePoisha = [...worthyIds].reduce((sum, id) => sum + (totals.get(id) ?? 0), 0);
+      const conversions = worthyIds.size;
       return {
         ...v,
+        conversions,
+        conversionPercent: v.exposures > 0 ? Math.round((conversions / v.exposures) * 10000) / 100 : null,
         revenuePoisha,
         revenuePerVisitorPoisha: v.exposures > 0 ? Math.round(revenuePoisha / v.exposures) : null,
       };

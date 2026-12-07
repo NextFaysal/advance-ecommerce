@@ -19,9 +19,27 @@
  * unredeemable.
  *
  * Coupon shape: PERCENT at loyalty.birthday.discount_bps (default
- * 1000 bps = 10%), usageLimit 1 + perUserLimit 1 (one use, by this
- * customer only — per-user enforcement is the checkout coupon path's
- * own rule), valid from issue until 30 days after the birthday.
+ * 1000 bps = 10%), usageLimit 1 + perUserLimit 1, valid from issue
+ * until 30 days after the birthday.
+ *
+ * CUSTOMER BINDING (audit F3b): the code is predictable
+ * (BDAY-<customerId>-<year>), so the coupon ALSO carries the
+ * coupon system's customer binding — customerGroup =
+ * `customer:<phone>` (see CUSTOMER_BOUND_GROUP_PREFIX in
+ * src/marketing/service.ts) — and applyCoupon honours the coupon
+ * only for that customer's phone identity, on every evaluation
+ * path. Guessing a customer id no longer lets anyone else redeem
+ * the coupon first; the intended customer checks out with their
+ * own number, which is the identity the coupon system keys on.
+ *
+ * BPS -> PERCENT (audit F3b): Coupon.valuePercent is a WHOLE
+ * percent (schema Int, 1–100) and calculateDiscount has no bps
+ * mode, so a bps value that is not a whole percent cannot be
+ * represented exactly. The conversion FLOORS (1050 bps -> 10%):
+ * the shop never gives MORE than the configured discount (the
+ * previous nearest-rounding silently re-priced 10.5% as 11%).
+ * Configure discount_bps in whole-percent multiples of 100 for an
+ * exact value; any sub-percent remainder is dropped, never added.
  *
  * Gated by module.marketing_mechanics like the rest of ADV-18: with
  * the flag OFF the run reports flag_off and issues nothing. Eligible
@@ -32,6 +50,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { getSetting } from "@/lib/settings";
+import { customerBoundGroup } from "./service";
 
 export const BIRTHDAY_FLAG = "module.marketing_mechanics";
 export const BIRTHDAY_WINDOW_SETTING = "loyalty.birthday.window_days";
@@ -97,10 +116,11 @@ export async function runBirthdayOffers(
   ]);
   const windowDays = clampInt(windowRaw, DEFAULT_WINDOW_DAYS, 0, 30);
   const discountBps = clampInt(bpsRaw, DEFAULT_DISCOUNT_BPS, 100, 10_000);
-  // Coupon.valuePercent is a whole percent (1–100); bps that do not
-  // divide evenly round to the nearest percent (documented in the
-  // settings registration) — the default 1000 bps is exactly 10%.
-  const valuePercent = Math.min(100, Math.max(1, Math.round(discountBps / 100)));
+  // Coupon.valuePercent is a whole percent (1–100) with no bps mode
+  // in calculateDiscount, so the configured bps is FLOORED to the
+  // whole percent (see header): 1050 bps issues a 10% coupon, never
+  // an 11% one. The default 1000 bps is exactly 10%.
+  const valuePercent = Math.min(100, Math.max(1, Math.floor(discountBps / 100)));
 
   const today = dhakaDateParts(now);
   const windowStartUtc = Date.UTC(today.year, today.month - 1, today.day);
@@ -108,7 +128,7 @@ export async function runBirthdayOffers(
 
   const customers = await prisma.customer.findMany({
     where: { birthDate: { not: null }, blocked: false, deletedAt: null },
-    select: { id: true, birthDate: true },
+    select: { id: true, birthDate: true, phone: true },
   });
 
   const issued: BirthdayIssuedCoupon[] = [];
@@ -156,7 +176,9 @@ export async function runBirthdayOffers(
           perUserLimit: 1,
           productIds: [],
           categoryIds: [],
-          customerGroup: null,
+          // Bound to this customer (audit F3b): applyCoupon honours
+          // the coupon only for this phone identity.
+          customerGroup: customerBoundGroup(customer.phone),
           stackable: false,
           isActive: true,
           startsAt: now,

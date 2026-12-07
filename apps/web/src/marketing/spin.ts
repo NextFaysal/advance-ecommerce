@@ -23,9 +23,18 @@
  * Spin RECORDS: there is no spin table (no migration in this slice).
  * Each spin writes (a) a TrackingEvent row (eventName "SpinWheel",
  * eventId = spinId — durable, aggregate-only) and (b) best-effort, a
- * Redis audit list entry (ephemeral, labelled as such in admin). The
- * daily limit counter is Redis-first with a process-memory fallback;
- * the backend that answered is reported in the API meta, never hidden.
+ * Redis audit list entry (ephemeral, labelled as such in admin).
+ *
+ * Daily limit (audit F3b): the limit is claimed ATOMICALLY with a
+ * Redis INCR *before* the draw — the post-increment count decides,
+ * so concurrent spins can never all pass a check-then-act read and
+ * all award. There is deliberately NO process-memory fallback any
+ * more: a per-process counter silently resets the limit on every
+ * restart / second instance, so when Redis is unavailable the spin
+ * FAILS CLOSED (COUNTER_UNAVAILABLE) instead of handing out prizes
+ * against an unshared counter. The claim is consumed even when the
+ * award step then fails — a burned spin is the safe direction (the
+ * customer can be comped by staff; an over-award cannot be undone).
  */
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
@@ -184,52 +193,38 @@ export function pickSegment<T extends { weightBps: number }>(segments: readonly 
 }
 
 /* ------------------------------------------------------------------ */
-/* Daily limit counter (Redis-first, memory fallback — labelled)       */
+/* Daily limit counter — Redis INCR claim, fail-closed (audit F3b)     */
 /* ------------------------------------------------------------------ */
 
+/** Kept for API compatibility: performSpin now only ever reports
+ *  "redis" — without Redis there is no spin (see claimSpin). */
 export type SpinCounterBackend = "redis" | "memory";
-
-const memoryCounts = new Map<string, { count: number; day: string }>();
 
 function secondsLeftInDhakaDay(now: Date): number {
   const { endUtc } = dhakaDayRangeUtc(dhakaYmdOf(now));
   return Math.max(60, Math.ceil((endUtc.getTime() - now.getTime()) / 1000));
 }
 
-async function readSpinCount(identityKey: string, now: Date): Promise<{ count: number; backend: SpinCounterBackend }> {
+/**
+ * Atomically claim one spin slot for the identity's Dhaka day: a
+ * single Redis INCR, whose result IS the decision (no separate read,
+ * so no check-then-act window). Returns the post-increment count, or
+ * null when no durable counter is available (Redis unset / down) —
+ * the caller fails closed on null rather than falling back to a
+ * per-process counter that would reset the limit per instance.
+ */
+async function claimSpin(identityKey: string, now: Date): Promise<number | null> {
   const day = dhakaYmdOf(now);
   const key = `ae:spin:count:${identityKey}:${day}`;
   try {
     const redis = await getMarketingRedis();
-    if (redis !== null) {
-      const value = await redis.get(key);
-      const n = value === null ? 0 : Number.parseInt(value, 10);
-      return { count: Number.isFinite(n) ? n : 0, backend: "redis" };
-    }
+    if (redis === null) return null;
+    const count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, secondsLeftInDhakaDay(now) + 3600);
+    return count;
   } catch {
-    // fall through to memory
+    return null;
   }
-  const entry = memoryCounts.get(key);
-  return { count: entry !== undefined && entry.day === day ? entry.count : 0, backend: "memory" };
-}
-
-async function bumpSpinCount(identityKey: string, now: Date): Promise<{ count: number; backend: SpinCounterBackend }> {
-  const day = dhakaYmdOf(now);
-  const key = `ae:spin:count:${identityKey}:${day}`;
-  try {
-    const redis = await getMarketingRedis();
-    if (redis !== null) {
-      const count = await redis.incr(key);
-      if (count === 1) await redis.expire(key, secondsLeftInDhakaDay(now) + 3600);
-      return { count, backend: "redis" };
-    }
-  } catch {
-    // fall through to memory
-  }
-  const entry = memoryCounts.get(key);
-  const count = entry !== undefined && entry.day === day ? entry.count + 1 : 1;
-  memoryCounts.set(key, { count, day });
-  return { count, backend: "memory" };
 }
 
 /* ------------------------------------------------------------------ */
@@ -257,7 +252,7 @@ export type SpinResult =
       spinsLeftToday: number;
       counterBackend: SpinCounterBackend;
     }
-  | { ok: false; code: "SPIN_DISABLED" | "LIMIT_REACHED" | "NO_DRAWABLE_SEGMENTS"; message: string; spinsLeftToday?: number; counterBackend?: SpinCounterBackend };
+  | { ok: false; code: "SPIN_DISABLED" | "LIMIT_REACHED" | "NO_DRAWABLE_SEGMENTS" | "COUNTER_UNAVAILABLE"; message: string; spinsLeftToday?: number; counterBackend?: SpinCounterBackend };
 
 function identityKey(identity: SpinIdentity): string {
   return identity.kind === "customer" ? `cust:${identity.customerId}` : `phone:${identity.phone}`;
@@ -314,14 +309,28 @@ export async function performSpin(
     return { ok: false, code: "SPIN_DISABLED", message: "স্পিন হুইল এখন বন্ধ আছে।" };
   }
   const key = identityKey(identity);
-  const before = await readSpinCount(key, now);
-  if (before.count >= config.dailyLimit) {
+  // Claim FIRST (audit F3b): the atomic INCR is the limit check —
+  // the post-increment count decides, so a burst of concurrent spins
+  // cannot all squeeze through a read-then-bump gap. The claim is
+  // consumed even if the draw/award below then fails (documented in
+  // the header: a burned spin is recoverable, an over-award is not).
+  const claimed = await claimSpin(key, now);
+  if (claimed === null) {
+    // No durable counter: fail closed. A per-process fallback would
+    // reset the daily limit on every restart / extra instance.
+    return {
+      ok: false,
+      code: "COUNTER_UNAVAILABLE",
+      message: "স্পিন এখন সাময়িকভাবে বন্ধ আছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    };
+  }
+  if (claimed > config.dailyLimit) {
     return {
       ok: false,
       code: "LIMIT_REACHED",
       message: "আজকের স্পিন শেষ — আগামীকাল আবার চেষ্টা করুন।",
       spinsLeftToday: 0,
-      counterBackend: before.backend,
+      counterBackend: "redis",
     };
   }
 
@@ -336,7 +345,7 @@ export async function performSpin(
   if (picked.couponCode !== null) {
     award = await awardCouponClaim(picked.couponCode, spinId, config.claimExpiryDays, now);
   }
-  const after = await bumpSpinCount(key, now);
+  const after = { count: claimed, backend: "redis" as const };
 
   // Durable aggregate record (failure-isolated: a tracking-store
   // hiccup never eats a customer's awarded coupon).

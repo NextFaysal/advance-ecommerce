@@ -198,8 +198,14 @@ export function aggregateFunnelReport(input: FunnelAggregationInput): FunnelRepo
     const seen = visitors.get(step.stepId);
     row.uniqueVisitors = seen !== undefined && seen.size > 0 ? seen.size : null;
     if (row.acceptedCount !== null) {
+      // Clamped to [0, 100] (audit F3b): views count every render
+      // while accepts are per-order, so the raw ratio can exceed
+      // 100% when view rows were pruned or an accept outlives its
+      // view — a rate above 100% is never a truthful display.
       row.acceptRatePercent =
-        row.views > 0 ? Math.round((row.acceptedCount / row.views) * 10000) / 100 : null;
+        row.views > 0
+          ? Math.min(100, Math.max(0, Math.round((row.acceptedCount / row.views) * 10000) / 100))
+          : null;
     }
     return row;
   });

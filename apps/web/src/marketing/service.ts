@@ -20,11 +20,38 @@ export const applyCouponSchema = z.object({
 });
 export type ApplyCouponInput = z.infer<typeof applyCouponSchema>;
 
+/**
+ * Customer binding (audit F3b): a coupon whose customerGroup is
+ * `customer:<normalizedPhone>` is bound to that one customer — the
+ * coupon system's per-user identity is the normalized phone on
+ * every evaluation path (guest checkout, manual create, order
+ * edit), so the binding compares against applyCoupon's userId.
+ * Birthday coupons are issued in this form so the predictable
+ * BDAY- code alone is not redeemable by anyone else. Any other
+ * customerGroup value remains an unenforced label, as before.
+ */
+export const CUSTOMER_BOUND_GROUP_PREFIX = "customer:";
+
+export function customerBoundGroup(normalizedPhone: string): string {
+  return `${CUSTOMER_BOUND_GROUP_PREFIX}${normalizedPhone}`;
+}
+
 export function applyCoupon(coupon: CouponRecord, input: ApplyCouponInput): { discountPoisha: number; shippingPoisha: number; eligible: boolean; reason: string | null } {
-  const now = new Date().toISOString();
+  // Audit F3b: the validity window compares PARSED instants, not
+  // ISO strings — lexicographic comparison mis-orders any stored
+  // value that is not canonical UTC (e.g. a +06:00 offset form).
+  // An unparseable bound parses to NaN and every comparison against
+  // NaN is false, i.e. the bound is ignored rather than misjudged.
+  const nowMs = Date.now();
   if (!coupon.isActive) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_inactive" };
-  if (coupon.startsAt && now < coupon.startsAt) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_not_started" };
-  if (coupon.endsAt && now > coupon.endsAt) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_expired" };
+  if (coupon.startsAt && nowMs < Date.parse(coupon.startsAt)) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_not_started" };
+  if (coupon.endsAt && nowMs > Date.parse(coupon.endsAt)) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_expired" };
+  if (coupon.customerGroup !== null && coupon.customerGroup.startsWith(CUSTOMER_BOUND_GROUP_PREFIX)) {
+    const boundPhone = coupon.customerGroup.slice(CUSTOMER_BOUND_GROUP_PREFIX.length);
+    if (input.userId === undefined || input.userId !== boundPhone) {
+      return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "coupon_customer_restricted" };
+    }
+  }
   if (coupon.minCartPoisha !== null && input.subtotalPoisha < coupon.minCartPoisha) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "min_cart_not_met" };
   if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "usage_limit_reached" };
   if (coupon.perUserLimit !== null && input.userId && (coupon.usedByUser[input.userId] ?? 0) >= coupon.perUserLimit) return { discountPoisha: 0, shippingPoisha: input.shippingPoisha, eligible: false, reason: "per_user_limit_reached" };
@@ -42,7 +69,12 @@ export function applyCoupons(coupons: CouponRecord[], input: Omit<ApplyCouponInp
   const applied: string[] = [];
   const rejected: { code: string; reason: string | null }[] = [];
   for (const c of coupons) {
-    const r = applyCoupon(c, { ...input, alreadyAppliedCodes: applied });
+    // Audit F3b: each coupon is evaluated against the RUNNING
+    // shipping value, not the original input — previously a later
+    // non-free-shipping coupon returned the ORIGINAL shipping from
+    // applyCoupon and silently restored the full charge that an
+    // earlier free_shipping coupon had zeroed.
+    const r = applyCoupon(c, { ...input, shippingPoisha, alreadyAppliedCodes: applied });
     if (r.eligible) { discountPoisha += r.discountPoisha; shippingPoisha = r.shippingPoisha; applied.push(c.code); }
     else rejected.push({ code: c.code, reason: r.reason });
   }

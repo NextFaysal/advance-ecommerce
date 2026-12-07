@@ -155,6 +155,10 @@ export async function POST(req: Request) {
         task: result.task,
         outcome: parsed.data.outcome,
         callbackAt: parsed.data.callbackAt,
+        // Audit F3b: anchor the automation's decision/job ids to
+        // this outcome's persisted log entry, so a retried outcome
+        // request dedupes instead of sending a second SMS.
+        outcomeLogId: result.log.id,
       });
     } catch {
       automation = undefined;

@@ -379,46 +379,87 @@ async function scheduleSms(
   task: DbCallTask,
   kind: AutomationSmsKind,
   runAt: Date,
+  outcomeKey: string,
+  calling: { startHour: number; endHour: number },
 ): Promise<AutomationAction> {
-  const decisionLogId = randomUUID();
+  // Audit F3b: the decision id is DETERMINISTIC per (outcome log
+  // entry, kind) — derived from the outcome's own log id, never a
+  // fresh randomUUID. A replayed outcome (route retry, re-record)
+  // therefore derives the SAME decision id and the SAME BullMQ
+  // jobId (the idempotency key), so the queue dedupes it instead of
+  // sending a second SMS. The decision row's own id carries the
+  // derivation, so the send path's `decision:` lookups keep working.
+  const decisionLogId = `auto-${outcomeKey}-${kind}`;
   const idempotencyKey = `callcenter-auto-${task.id}-${kind}-${decisionLogId}`;
+  // Audit F3b: every follow-up SMS is clamped into the legal
+  // calling window, exactly like the task retry backoff — a
+  // NO_ANSWER at 20:50 with a 15-minute delay must not fire at
+  // 21:05 if the window ends at 21:00, and never at 03:00.
+  const effectiveRunAt = clampToCallingHours(runAt, calling.startHour, calling.endHour);
   const job: SmsJob = {
     jobKind: "callcenter-automation",
     automationKind: kind,
     taskId: task.id,
     decisionLogId,
-    runAt: runAt.toISOString(),
+    runAt: effectiveRunAt.toISOString(),
     templateKey: TEMPLATE_KEYS[kind],
     recipientRef: `calltask-${task.id}`,
     orderId: task.orderId,
     idempotencyKey,
   };
-  const result = await enqueueAutomationSms(job, runAt);
+  const result = await enqueueAutomationSms(job, effectiveRunAt);
   if (result.enqueued) {
-    await writeAutomationLog(
-      decisionLogId,
-      task.id,
-      "AUTO_SMS_SCHEDULED",
-      `${kind} scheduled for ${runAt.toISOString()} (queue job ${result.jobId}). decision:${decisionLogId}`,
-    );
+    try {
+      await writeAutomationLog(
+        decisionLogId,
+        task.id,
+        "AUTO_SMS_SCHEDULED",
+        `${kind} scheduled for ${effectiveRunAt.toISOString()} (queue job ${result.jobId}). decision:${decisionLogId}`,
+      );
+    } catch (error) {
+      // Replay of an already-decided outcome: the deterministic id
+      // already exists as this decision's SCHEDULED row (P2002) —
+      // that is the dedupe working, not an error.
+      if (
+        typeof error !== "object" ||
+        error === null ||
+        !("code" in error) ||
+        (error as { code?: unknown }).code !== "P2002"
+      ) {
+        throw error;
+      }
+    }
     return {
       kind: "sms-scheduled",
       automationKind: kind,
-      runAt: runAt.toISOString(),
+      runAt: effectiveRunAt.toISOString(),
       enqueued: true,
       detail: `queued as job ${result.jobId}`,
     };
   }
-  await writeAutomationLog(
-    decisionLogId,
-    task.id,
-    "AUTO_SMS_SKIPPED",
-    `${kind} was NOT enqueued: ${result.reason}. decision:${decisionLogId}`,
-  );
+  try {
+    await writeAutomationLog(
+      decisionLogId,
+      task.id,
+      "AUTO_SMS_SKIPPED",
+      `${kind} was NOT enqueued: ${result.reason}. decision:${decisionLogId}`,
+    );
+  } catch (error) {
+    // Same deterministic-id replay on the skip path (P2002): the
+    // original decision row already records the skip.
+    if (
+      typeof error !== "object" ||
+      error === null ||
+      !("code" in error) ||
+      (error as { code?: unknown }).code !== "P2002"
+    ) {
+      throw error;
+    }
+  }
   return {
     kind: "sms-scheduled",
     automationKind: kind,
-    runAt: runAt.toISOString(),
+    runAt: effectiveRunAt.toISOString(),
     enqueued: false,
     detail: result.reason,
   };
@@ -453,6 +494,13 @@ export async function runOutcomeAutomations(input: {
   task: DbCallTask;
   outcome: CallOutcome;
   callbackAt?: string;
+  /** The persisted CallLogEntry id of the outcome itself (audit
+   *  F3b) — the deterministic anchor for every decision id / job id
+   *  this evaluation mints. Optional only for legacy callers: the
+   *  fallback (task id + post-outcome attempt count) is still
+   *  unique per recorded outcome, because attempts increments on
+   *  every outcome and never repeats for a task. */
+  outcomeLogId?: string;
 }): Promise<OutcomeAutomationSummary> {
   try {
     await ensureDbFeatureFlags();
@@ -471,6 +519,8 @@ export async function runOutcomeAutomations(input: {
     const reminderMinutes = await intSetting("call_center.callback_reminder_minutes", 10, 0, 1440);
     const startHour = await intSetting("call_center.calling_start_hour", 9, 0, 23);
     const endHour = await intSetting("call_center.calling_end_hour", 21, 1, 24);
+    const calling = { startHour, endHour };
+    const outcomeKey = input.outcomeLogId ?? `${task.id}-${task.attempts}`;
     const isRescueTask = task.source === "FAILED_DELIVERY";
 
     if (outcome === "CONFIRMED") {
@@ -505,25 +555,38 @@ export async function runOutcomeAutomations(input: {
       if (isRescueTask) {
         // A failed-delivery rescue task gets the rescue SMS now —
         // it REPLACES the generic no-answer SMS (never both).
-        actions.push(await scheduleSms(task, "RESCUE_SMS", now));
+        actions.push(await scheduleSms(task, "RESCUE_SMS", now, outcomeKey, calling));
       } else {
         actions.push(
-          await scheduleSms(task, "NO_ANSWER_SMS", new Date(now.getTime() + noAnswerMinutes * 60_000)),
+          await scheduleSms(
+            task,
+            "NO_ANSWER_SMS",
+            new Date(now.getTime() + noAnswerMinutes * 60_000),
+            outcomeKey,
+            calling,
+          ),
         );
       }
     } else if (outcome === "CALLBACK" && input.callbackAt) {
       if (isRescueTask) {
-        actions.push(await scheduleSms(task, "RESCUE_SMS", now));
+        // Audit F3b: on a rescue task the RESCUE_SMS REPLACES the
+        // callback reminder (mirroring the NO_ANSWER branch) — the
+        // previous shape scheduled BOTH, so one outcome sent the
+        // customer two SMS.
+        actions.push(await scheduleSms(task, "RESCUE_SMS", now, outcomeKey, calling));
+      } else {
+        const callbackAt = new Date(input.callbackAt);
+        const reminderAt = new Date(callbackAt.getTime() - reminderMinutes * 60_000);
+        actions.push(
+          await scheduleSms(
+            task,
+            "CALLBACK_REMINDER_SMS",
+            reminderAt.getTime() <= now.getTime() ? now : reminderAt,
+            outcomeKey,
+            calling,
+          ),
+        );
       }
-      const callbackAt = new Date(input.callbackAt);
-      const reminderAt = new Date(callbackAt.getTime() - reminderMinutes * 60_000);
-      actions.push(
-        await scheduleSms(
-          task,
-          "CALLBACK_REMINDER_SMS",
-          reminderAt.getTime() <= now.getTime() ? now : reminderAt,
-        ),
-      );
     }
     return { enabled: true, actions };
   } catch (error) {
