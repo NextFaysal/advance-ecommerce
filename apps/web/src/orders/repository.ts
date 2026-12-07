@@ -92,7 +92,7 @@ import { redeemGiftCardInTx } from "../marketing/gift-cards";
 import { pickReferralCodeInTx } from "../loyalty/referral-code";
 import { bindReferralInTx } from "../loyalty/referral-binding";
 import { postOrderPaidErp } from "../erp/auto-posting";
-import { transitionOrder, type TransitionResult } from "./state-machine";
+import { assertTransition, transitionOrder, type TransitionResult } from "./state-machine";
 import type {
   Customer,
   Order,
@@ -1227,6 +1227,16 @@ export async function createOrderRecord(
           })
         : null;
       const isReusingIncomplete = existingIncomplete && existingIncomplete.status === "INCOMPLETE";
+      // Lifecycle assert (OOP pilot P2): the reuse branch below writes
+      // status PENDING directly onto this EXISTING order inside the
+      // create transaction (no history row — the order is being
+      // completed, not moved through the transition funnel). The pair
+      // is INCOMPLETE -> PENDING by construction here; assert it
+      // against the state machine so this direct write stays a legal
+      // lifecycle move if the table ever changes.
+      if (isReusingIncomplete) {
+        assertTransition(existingIncomplete.status as OrderStatus, "PENDING");
+      }
 
       const orderNo = isReusingIncomplete ? existingIncomplete.orderNo : await nextOrderNoTx(tx);
       const { componentNeeds, bundleVariantIds } = await validateProductTypeRules(tx, input.items);
@@ -1920,6 +1930,17 @@ export async function saveOrder(order: Order): Promise<void> {
     include: { history: { orderBy: { createdAt: "asc" } }, tags: true },
   });
   if (!row) throw new Error(`saveOrder: order not found: ${order.id}`);
+  // Lifecycle backstop (OOP pilot P2): callers are expected to decide
+  // status moves through transitionOrder (the bulk executor does), but
+  // this funnel persists whatever status the in-memory order carries.
+  // Assert any actual move against the state machine so no present or
+  // future caller can write an illegal transition through here. A
+  // same-status save (tag / booking / courier-field mutations) is a
+  // no-op persist, not a transition, and is deliberately not asserted.
+  // Throws InvalidOrderTransitionError before anything is written.
+  if (row.status !== order.status) {
+    assertTransition(row.status as OrderStatus, order.status);
+  }
   await prisma.$transaction(async (tx) => {
     await tx.order.update({
       where: { id: order.id },
