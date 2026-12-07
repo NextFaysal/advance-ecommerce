@@ -6,6 +6,7 @@
 // changes what the API returns or how it is counted.
 import { addQty, lineTotalPoisha } from "../../../src/lib/quantity";
 import { interpolate, intlLocale, pick, type Locale } from "../../../src/i18n/locale";
+import { formatDisplayDate, formatDisplayDateTime } from "../../../src/lib/format-date";
 import type {
   Order,
   OrderStatus,
@@ -16,25 +17,12 @@ import { ORDER_STRINGS } from "./strings";
 /** Date + time in the active locale (Asia/Dhaka) — the orders
  *  surface's shared formatter (doc 30: dates via intlLocale). */
 export function formatOrderDateTime(iso: string, locale: Locale): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return formatDisplayDateTime(iso, locale, { fallback: iso });
 }
 
 /** Date only in the active locale (Asia/Dhaka). */
 export function formatOrderDate(iso: string, locale: Locale): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(d);
+  return formatDisplayDate(iso, locale, { variant: "short", timeZone: "Asia/Dhaka", fallback: iso });
 }
 
 /** The 13 order statuses in funnel (lifecycle) order — the same order

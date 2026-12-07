@@ -122,7 +122,7 @@ export default function VendorPayoutRequestForm({ availablePoisha }: { available
       </button>
       <p className="text-xs leading-6 text-text-muted">
         অনুরোধ পাঠালে কোনো টাকা কাটা বা পাঠানো হয় না — স্টাফ অনুমোদনের পর সিস্টেমের বাইরে
-        (বিকাশ/নগদ/ব্যাংক) পেমেন্ট করে এখানে "পরিশোধিত" রেকর্ড করেন।
+        (বিকাশ/নগদ/ব্যাংক) পেমেন্ট করে এখানে &quot;পরিশোধিত&quot; রেকর্ড করেন।
       </p>
     </form>
   );

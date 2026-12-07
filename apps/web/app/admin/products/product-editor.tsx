@@ -66,7 +66,8 @@ import { formatFileSize, type ProductTypeValue, type ProductWithTypeFields } fro
 import type { Product, ProductAttribute, ProductStatus } from "@/catalog/types";
 import { prepareImageForUpload, type PreparedImageUpload } from "@/lib/prepare-image-upload";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick } from "@/i18n/locale";
+import { interpolate, pick } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { PRODUCTS_STRINGS } from "./strings";
 
 export interface CategoryOption {
@@ -1766,7 +1767,7 @@ export function ProductEditor({
   // state, so the merchant sees the effect before saving. Mirrors the
   // server rules: publishAt gates public visibility (read-time), the
   // sale window only drives the public saleActive flag.
-  const fmtWhen = (d: Date) => d.toLocaleString(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" });
+  const fmtWhen = (d: Date) => formatDisplayDateTime(d, locale, { timeZone: null });
   const publishDate = publishAt.trim() !== "" ? new Date(publishAt) : null;
   const publishLine =
     status !== "ACTIVE"

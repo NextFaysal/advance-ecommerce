@@ -28,7 +28,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonTable } from "@/components/ui/skeleton";
 import { formatPoisha } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { RETURNS_STRINGS, type ReturnsStrings } from "./strings";
 
 type ReturnStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "RECEIVED" | "COMPLETED" | "CLOSED";
@@ -98,14 +99,6 @@ const inputCls =
   "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 const selectCls =
   "h-10 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none transition focus:border-brand-500";
-
-function fmtDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
 
 export default function AdminReturnsPage() {
   const { locale } = useLocale();
@@ -277,7 +270,7 @@ export default function AdminReturnsPage() {
                     <span className="text-small text-text-muted">
                       {interpolate(s.itemsSummary, { count: row.items.reduce((sum, i) => sum + i.quantity, 0), amount: formatPoisha(row.goodsValuePoisha) })}
                     </span>
-                    <span className="text-caption text-text-subtle">{fmtDate(row.createdAt, locale)}</span>
+                    <span className="text-caption text-text-subtle">{formatDisplayDateTime(row.createdAt, locale)}</span>
                     <Button size="sm" variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={() => expand(row)}>
                       {expanded ? s.close : s.details}
                     </Button>

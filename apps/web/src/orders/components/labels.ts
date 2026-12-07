@@ -4,6 +4,7 @@
 import type { IconName } from "../../components/ui/icon";
 import type { OrderStatus, PaymentStatus } from "../types";
 import type { RefundStatus } from "../refunds";
+import { formatDisplayDateTime } from "../../lib/format-date";
 
 export const ORDER_STATUS_BN: Record<OrderStatus, string> = {
   INCOMPLETE: "অসম্পূর্ণ অর্ডার",
@@ -103,15 +104,5 @@ export const REFUND_STATUS_VISUAL: Record<RefundStatus, StatusVisual> = {
 };
 
 export function formatDhakaTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return new Intl.DateTimeFormat("bn-BD", {
-      timeZone: "Asia/Dhaka",
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(d);
-  } catch {
-    return d.toISOString();
-  }
+  return formatDisplayDateTime(iso, "bn", { fallback: iso });
 }

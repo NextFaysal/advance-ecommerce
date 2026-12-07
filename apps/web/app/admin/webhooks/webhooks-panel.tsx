@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { WEBHOOKS_STRINGS } from "./strings";
 
 interface EndpointView {
@@ -69,17 +70,6 @@ const DELIVERY_TONE: Record<string, "success" | "warning" | "danger" | "neutral"
   FAILED: "warning",
   DEAD: "danger",
 };
-
-function formatDate(iso: string | null, locale: Locale): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(d);
-}
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -399,7 +389,7 @@ export function WebhooksPanel() {
               <tbody>
                 {deliveries.map((d) => (
                   <tr key={d.id} className="border-b border-border/60 align-top">
-                    <td className="whitespace-nowrap px-3 py-2">{formatDate(d.createdAt, locale)}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{formatDisplayDateTime(d.createdAt, locale)}</td>
                     <td className="px-3 py-2 font-mono text-xs">{d.event}</td>
                     <td className="px-3 py-2">
                       <Badge tone={DELIVERY_TONE[d.status] ?? "neutral"}>{d.status}</Badge>
@@ -415,7 +405,7 @@ export function WebhooksPanel() {
                     </td>
                     <td className="px-3 py-2 text-xs text-text-muted">
                       {d.lastError ?? ""}
-                      {d.nextRetryAt ? <span className="block">{s.nextRetryPrefix}{formatDate(d.nextRetryAt, locale)}</span> : null}
+                      {d.nextRetryAt ? <span className="block">{s.nextRetryPrefix}{formatDisplayDateTime(d.nextRetryAt, locale)}</span> : null}
                     </td>
                     <td className="px-3 py-2">
                       {d.status !== "SENT" ? (
@@ -493,7 +483,7 @@ export function WebhooksPanel() {
                     <td className="px-3 py-2 font-medium">{k.name}</td>
                     <td className="px-3 py-2 font-mono text-xs">{k.keyPrefix}…</td>
                     <td className="px-3 py-2 font-mono text-xs">{k.scopes.join(", ")}</td>
-                    <td className="px-3 py-2">{formatDate(k.lastUsedAt, locale)}</td>
+                    <td className="px-3 py-2">{formatDisplayDateTime(k.lastUsedAt, locale)}</td>
                     <td className="px-3 py-2">
                       <Badge tone={k.revokedAt ? "danger" : "success"}>{k.revokedAt ? s.revoked : s.keyActive}</Badge>
                     </td>

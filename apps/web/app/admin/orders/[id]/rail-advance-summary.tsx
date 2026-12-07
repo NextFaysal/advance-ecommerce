@@ -13,14 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatPoisha } from "@/components/ui/money";
 import type { OrderAdvanceView } from "../../../../src/orders/advance";
-import { pick, intlLocale, type Locale } from "../../../../src/i18n/locale";
+import { pick, type Locale } from "../../../../src/i18n/locale";
+import { formatDisplayDateTime } from "../../../../src/lib/format-date";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
-
-function formatWhen(iso: string, locale: Locale): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(intlLocale(locale), { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
-}
 
 export function RailAdvanceSummary({
   advance,
@@ -78,7 +74,7 @@ export function RailAdvanceSummary({
         ) : null}
         {advance.activeLink ? (
           <p className="rounded-md bg-surface-2 px-3 py-2 text-small leading-relaxed">
-            {s.railActiveLink} {formatWhen(advance.activeLink.expiresAt, locale)}.
+            {s.railActiveLink} {formatDisplayDateTime(advance.activeLink.expiresAt, locale, { fallback: advance.activeLink.expiresAt })}.
           </p>
         ) : null}
       </dl>

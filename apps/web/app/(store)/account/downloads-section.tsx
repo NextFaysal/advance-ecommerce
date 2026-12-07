@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { formatDisplayDate } from "@/lib/format-date";
 
 type GrantStatus = "active" | "expired" | "exhausted" | "revoked";
 
@@ -46,10 +47,6 @@ const STATUS_TONE: Record<GrantStatus, string> = {
   exhausted: "bg-warning-soft text-warning-solid",
   revoked: "bg-danger-soft text-danger",
 };
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", { dateStyle: "medium" }).format(new Date(iso));
-}
 
 function ReissueForm({
   grant,
@@ -185,7 +182,7 @@ export default function DownloadsSection() {
                     >
                       {d.orderNo}
                     </a>{" "}
-                    · কেনা: {formatDate(d.issuedAt)} · মেয়াদ: {formatDate(d.expiresAt)} · বাকি{" "}
+                    · কেনা: {formatDisplayDate(d.issuedAt, "bn")} · মেয়াদ: {formatDisplayDate(d.expiresAt, "bn")} · বাকি{" "}
                     {d.downloadsLeft}/{d.maxDownloads}টি ডাউনলোড
                   </p>
                 </div>

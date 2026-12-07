@@ -34,6 +34,7 @@ import {
   type B2bPortalQuotation,
 } from "@/b2b/portal";
 import { listB2bPortalPriceList } from "@/b2b/group-pricing";
+import { formatDisplayDate } from "@/lib/format-date";
 import { Money } from "@/components/ui/money";
 import { Icon } from "@/components/ui/icon";
 import QuotationActions from "./quotation-actions";
@@ -71,10 +72,6 @@ const PAYMENT_STATUS_BN: Record<string, string> = {
   PARTIALLY_REFUNDED: "আংশিক রিফান্ড",
 };
 
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", { dateStyle: "medium" }).format(new Date(iso));
-}
-
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={title}>
@@ -100,14 +97,14 @@ function QuotationBlock({ quotation }: { quotation: B2bPortalQuotation }) {
         </span>
       </div>
       <p className="mt-1 text-xs leading-5 text-text-muted">
-        {formatDate(quotation.createdAt)}
+        {formatDisplayDate(quotation.createdAt, "bn")}
         {quotation.request
           ? ` · আপনার জমা দেওয়া RFQ (${quotation.request.channel === "BULK_CSV" ? "বাল্ক CSV" : "পোর্টাল ফর্ম"})` +
             (quotation.request.desiredDate
-              ? ` · কাঙ্ক্ষিত তারিখ: ${formatDate(quotation.request.desiredDate)}`
+              ? ` · কাঙ্ক্ষিত তারিখ: ${formatDisplayDate(quotation.request.desiredDate, "bn")}`
               : "")
           : quotation.validUntil
-            ? ` · মেয়াদ: ${formatDate(quotation.validUntil)}`
+            ? ` · মেয়াদ: ${formatDisplayDate(quotation.validUntil, "bn")}`
             : ""}
         {status === "CONVERTED" && quotation.convertedOrderId
           ? " · নিচের অর্ডার তালিকায় অর্ডারটি দেখুন"
@@ -162,7 +159,7 @@ function OrderRow({ order }: { order: B2bPortalOrder }) {
         >
           {order.orderNo}
         </a>
-        <span className="text-xs text-text-muted">{formatDate(order.createdAt)}</span>
+        <span className="text-xs text-text-muted">{formatDisplayDate(order.createdAt, "bn")}</span>
       </div>
       <p className="mt-1 text-xs leading-5 text-text-muted">
         অবস্থা: {order.status} · পেমেন্ট: {PAYMENT_STATUS_BN[order.paymentStatus] ?? order.paymentStatus}
@@ -284,7 +281,7 @@ export default async function B2bPortalPage() {
           <div>
             <dt className="text-text-muted">সবচেয়ে পুরনো বকেয়ার তারিখ</dt>
             <dd className="mt-0.5 font-semibold text-text-main">
-              {company.oldestDueDate ? formatDate(company.oldestDueDate) : "—"}
+              {company.oldestDueDate ? formatDisplayDate(company.oldestDueDate, "bn") : "—"}
             </dd>
           </div>
         </dl>

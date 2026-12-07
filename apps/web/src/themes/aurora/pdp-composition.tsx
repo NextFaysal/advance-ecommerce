@@ -97,14 +97,14 @@ function StarRow({ rating }: { rating: number }) {
 // / trustPdpReturn / trustPdpOriginal — doc 30); only the icons stay here.
 const TRUST_ICONS = [
   (
-    <svg {...trustIconProps}>
+    <svg key="cod" {...trustIconProps}>
       <rect x="2.5" y="6" width="19" height="12" rx="2" />
       <circle cx="12" cy="12" r="2.6" />
       <path d="M6 9.5h.01M18 14.5h.01" />
     </svg>
   ),
   (
-    <svg {...trustIconProps}>
+    <svg key="delivery" {...trustIconProps}>
       <path d="M2.5 6h12v11h-12z" />
       <path d="M14.5 10h3.6l3 3.4V17h-6.6" />
       <circle cx="6.5" cy="17.5" r="1.8" />
@@ -112,13 +112,13 @@ const TRUST_ICONS = [
     </svg>
   ),
   (
-    <svg {...trustIconProps}>
+    <svg key="return" {...trustIconProps}>
       <path d="M8.5 5.5 5 9l3.5 3.5" />
       <path d="M5 9h9a5 5 0 0 1 0 10h-3" />
     </svg>
   ),
   (
-    <svg {...trustIconProps}>
+    <svg key="original" {...trustIconProps}>
       <path d="M12 3l7 2.8v5.4c0 4.6-3 7.7-7 9.3-4-1.6-7-4.7-7-9.3V5.8L12 3z" />
       <path d="M9 11.6l2.2 2.2L15.4 9.6" />
     </svg>

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
 
 interface SecurityAlert {
@@ -62,16 +63,6 @@ function relative(iso: string, locale: Locale, s: AdminStrings): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return interpolate(s.secDaysAgo, { count: fmtNum(days, locale) });
   return new Date(iso).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short", year: "numeric" });
-}
-
-function absolute(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 export function SecurityAlertsCard() {
@@ -195,8 +186,8 @@ export function SecurityAlertsCard() {
                     {alert.ip ? <span className="font-mono text-xs text-text-muted">IP: {alert.ip}</span> : null}
                   </div>
                   {alert.detail ? <p className="mt-1.5 text-sm text-text-muted">{alert.detail}</p> : null}
-                  <p className="mt-1 text-xs text-text-subtle" title={absolute(alert.at, locale)}>
-                    {relative(alert.at, locale, s)} · {absolute(alert.at, locale)}
+                  <p className="mt-1 text-xs text-text-subtle" title={formatDisplayDateTime(alert.at, locale, { variant: "compact-year", timeZone: null })}>
+                    {relative(alert.at, locale, s)} · {formatDisplayDateTime(alert.at, locale, { variant: "compact-year", timeZone: null })}
                   </p>
                 </div>
                 {alert.acknowledged ? (

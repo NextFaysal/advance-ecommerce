@@ -22,14 +22,10 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatPoisha } from "@/components/ui/money";
 import type { OrderAdvanceView } from "../../../../src/orders/advance";
-import { pick, intlLocale } from "../../../../src/i18n/locale";
+import { pick } from "../../../../src/i18n/locale";
+import { formatDisplayDateTime } from "../../../../src/lib/format-date";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
-
-function formatWhen(iso: string, locale: "bn" | "en"): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(intlLocale(locale));
-}
 
 export function AdvancePanel({ advance }: { advance?: OrderAdvanceView }) {
   const { locale } = useLocale();
@@ -64,7 +60,7 @@ export function AdvancePanel({ advance }: { advance?: OrderAdvanceView }) {
           <div className="flex items-center justify-between gap-3">
             <span className="text-text-muted">{s.status}</span>
             {satisfied ? (
-              <Badge tone="success">{s.advPaidComplete} — {formatWhen(advance.satisfiedAt as string, locale)}</Badge>
+              <Badge tone="success">{s.advPaidComplete} — {formatDisplayDateTime(advance.satisfiedAt as string, locale, { variant: "plain", timeZone: null, fallback: advance.satisfiedAt as string })}</Badge>
             ) : (
               <Badge tone="warning">{s.advDue}</Badge>
             )}
@@ -76,7 +72,7 @@ export function AdvancePanel({ advance }: { advance?: OrderAdvanceView }) {
             <div className="rounded-md bg-surface-2 px-3 py-2 text-small leading-relaxed">
               <p>
                 {s.advActiveLink}: {formatPoisha(advance.activeLink.amountPoisha)} — {s.advExpires}{" "}
-                {formatWhen(advance.activeLink.expiresAt, locale)}
+                {formatDisplayDateTime(advance.activeLink.expiresAt, locale, { variant: "plain", timeZone: null, fallback: advance.activeLink.expiresAt })}
               </p>
               <p className="mt-1 text-text-muted">
                 {s.advLinkOnce}
@@ -94,7 +90,7 @@ export function AdvancePanel({ advance }: { advance?: OrderAdvanceView }) {
         <div className="mt-3 flex items-center justify-between gap-3 text-sm">
           <span className="text-text-muted">{s.advOtp}</span>
           {advance.otpVerifiedAt ? (
-            <Badge tone="success">{s.advOtpDone} — {formatWhen(advance.otpVerifiedAt, locale)}</Badge>
+            <Badge tone="success">{s.advOtpDone} — {formatDisplayDateTime(advance.otpVerifiedAt, locale, { variant: "plain", timeZone: null, fallback: advance.otpVerifiedAt })}</Badge>
           ) : (
             <Badge tone="warning">{s.advOtpPending}</Badge>
           )}

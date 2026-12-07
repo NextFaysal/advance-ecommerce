@@ -167,7 +167,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
         ) : null}
         {purchasable.length === 0 ? (
           <p className="mt-2 text-sm leading-6 text-text-muted">
-            এখনো কোনো অর্ডার করেননি — যেকোনো পণ্যের পেজ থেকে "সাবস্ক্রাইব" করলেই এখানে দেখা যাবে।
+            এখনো কোনো অর্ডার করেননি — যেকোনো পণ্যের পেজ থেকে &quot;সাবস্ক্রাইব&quot; করলেই এখানে দেখা যাবে।
             কেনাকাটা করতে{" "}
             <Link href="/shop" className="font-semibold text-brand-700 hover:underline">
               শপে যান

@@ -3,6 +3,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { DataTable } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { listNewsletterSubscribers } from "@/newsletter/store-db";
+import { formatDisplayDateTime } from "@/lib/format-date";
 
 // Newsletter subscribers — admin list (wave 7). The public subscribe
 // form has persisted NewsletterSubscriber rows since wave 3a, but no
@@ -13,18 +14,6 @@ import { listNewsletterSubscribers } from "@/newsletter/store-db";
 // not page counts. A failed read renders an error card, never
 // invented rows. Guarded by marketing.coupon in the API/nav layer.
 export const dynamic = "force-dynamic";
-
-const dateFmt = new Intl.DateTimeFormat("bn-BD", {
-  timeZone: "Asia/Dhaka",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-function formatDate(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : dateFmt.format(d);
-}
 
 export default async function AdminNewsletterPage() {
   let list: Awaited<ReturnType<typeof listNewsletterSubscribers>> | null = null;
@@ -83,8 +72,8 @@ export default async function AdminNewsletterPage() {
                   ) : (
                     <Badge tone="neutral">আনসাবস্ক্রাইব</Badge>
                   ),
-                createdAt: formatDate(s.createdAt),
-                unsubscribedAt: formatDate(s.unsubscribedAt),
+                createdAt: formatDisplayDateTime(s.createdAt, "bn"),
+                unsubscribedAt: formatDisplayDateTime(s.unsubscribedAt, "bn"),
               }))}
             />
           )}

@@ -16,7 +16,8 @@ import type { CashChannelName } from "@/bd/cash-closing";
 import type { ReconciliationStatus } from "@/bd/courier-reconciliation";
 import type { PaymentLinkStatus } from "@/bd/payment-link";
 import type { ParseMerchantSmsResult } from "@/bd/sms-autoverify";
-import { intlLocale, pick, type Locale } from "@/i18n/locale";
+import { pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/format-date";
 import { BD_TOOLS_STRINGS, type BdToolsStrings } from "./strings";
 
 function s(locale: Locale): BdToolsStrings {
@@ -116,25 +117,9 @@ export function matchedByLabels(locale: Locale): Record<string, string> {
 
 /** Asia/Dhaka date-time for ISO strings, in the active locale. Display only. */
 export function formatDateTime(iso: string, locale: Locale): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDisplayDateTime(iso, locale, { variant: "compact-year", fallback: iso });
 }
 
 export function formatDate(isoDate: string, locale: Locale): string {
-  const d = new Date(`${isoDate}T00:00:00+06:00`);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  return formatDisplayDate(isoDate, locale, { variant: "long", timeZone: "Asia/Dhaka", fallback: isoDate });
 }

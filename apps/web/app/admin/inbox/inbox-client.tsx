@@ -35,6 +35,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
 import { maskPhone } from "@/checkout/validation";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { formatBdt } from "@/checkout/pricing";
 import type { DraftResult, OrderDraft } from "@/inbox/conversion";
 import BotDraftPanel from "./bot-draft-panel";
@@ -83,16 +84,6 @@ const FILTERS: { id: ChannelFilter; label: string }[] = [
   { id: "WHATSAPP", label: "WhatsApp" },
   { id: "INSTAGRAM", label: "Instagram" },
 ];
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString("bn-BD", {
-    timeZone: "Asia/Dhaka",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 function messagePreview(m: InboxMessage | undefined): string {
   if (!m) return "—";
@@ -759,7 +750,7 @@ export default function InboxClient({
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
                         <Badge tone={CHANNEL_TONE[v.channel]}>{CHANNEL_LABEL[v.channel]}</Badge>
                         <span>{STATUS_LABEL[v.status]}</span>
-                        <span>{formatTime(v.lastMessageAt)}</span>
+                        <span>{formatDisplayDateTime(v.lastMessageAt, "bn", { variant: "compact" })}</span>
                       </span>
                       <span className="mt-1 block truncate text-sm text-text-muted">
                         {messagePreview(last)}
@@ -862,7 +853,7 @@ export default function InboxClient({
                             m.direction === "OUTBOUND" ? "text-white/70" : "text-text-muted"
                           }`}
                         >
-                          {formatTime(m.sentAt)}
+                          {formatDisplayDateTime(m.sentAt, "bn", { variant: "compact" })}
                         </p>
                       </div>
                     </div>
@@ -873,7 +864,7 @@ export default function InboxClient({
                         <p>{q.text}</p>
                         <p className="mt-1 text-right text-[11px]">
                           <Badge tone="warning">কিউ করা — পাঠানো হয়নি</Badge>{" "}
-                          {formatTime(q.queuedAt)}
+                          {formatDisplayDateTime(q.queuedAt, "bn", { variant: "compact" })}
                         </p>
                       </div>
                     </div>

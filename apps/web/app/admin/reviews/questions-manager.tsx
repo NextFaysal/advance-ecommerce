@@ -14,7 +14,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate } from "@/lib/format-date";
 import { REVIEWS_ADMIN_STRINGS, type ReviewsAdminStrings } from "./strings";
 
 type QuestionStatus = "PENDING" | "ANSWERED" | "HIDDEN";
@@ -67,15 +68,6 @@ function statusBadge(
 }
 
 type LoadState = "loading" | "ready" | "error";
-
-function fmtDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleDateString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
 
 export function QuestionsManager() {
   const { locale } = useLocale();
@@ -180,7 +172,7 @@ export function QuestionsManager() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-text-main">{q.productTitleBn}</span>
                   <Badge tone={STATUS_BADGE[q.status].tone}>{STATUS_BADGE[q.status].label}</Badge>
-                  <span className="text-xs text-text-subtle">{fmtDate(q.createdAt, locale)}</span>
+                  <span className="text-xs text-text-subtle">{formatDisplayDate(q.createdAt, locale, { variant: "long", timeZone: "Asia/Dhaka" })}</span>
                 </div>
                 <p className="mt-2 text-sm font-semibold text-text-main">
                   {interpolate(s.qPrefix, { question: q.question })}

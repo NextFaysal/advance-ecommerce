@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
 
 interface SessionRow {
@@ -53,16 +54,6 @@ function relative(iso: string, locale: Locale, s: AdminStrings): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return interpolate(s.secSessDaysAgo, { count: fmtNum(days, locale) });
   return new Date(iso).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short", year: "numeric" });
-}
-
-function absolute(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 /** Device column: the login-time device name if one was recorded,
@@ -204,10 +195,10 @@ export function SecuritySessionsCard() {
                     </td>
                     <td className="py-3 pr-4 text-text-muted">
                       <span title={row.userAgent ?? undefined}>{deviceSummary(row, s)}</span>
-                      <span className="block text-xs text-text-subtle">{s.secSessLoginAt}: {absolute(row.createdAt, locale)}</span>
+                      <span className="block text-xs text-text-subtle">{s.secSessLoginAt}: {formatDisplayDateTime(row.createdAt, locale, { variant: "compact-year", timeZone: null })}</span>
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs text-text-muted">{row.ip ?? "—"}</td>
-                    <td className="py-3 pr-4 text-text-muted" title={absolute(row.lastUsedAt, locale)}>
+                    <td className="py-3 pr-4 text-text-muted" title={formatDisplayDateTime(row.lastUsedAt, locale, { variant: "compact-year", timeZone: null })}>
                       {relative(row.lastUsedAt, locale, s)}
                     </td>
                     <td className="py-3">
@@ -312,7 +303,7 @@ export function SecuritySessionsCard() {
                   <span title={row.userAgent ?? undefined}>{deviceSummary(row, s)}</span>
                 </p>
                 <p className="text-xs text-text-subtle">
-                  {s.secSessLoginAt}: {absolute(row.createdAt, locale)}
+                  {s.secSessLoginAt}: {formatDisplayDateTime(row.createdAt, locale, { variant: "compact-year", timeZone: null })}
                 </p>
                 <p>
                   <span className="text-text-subtle">IP: </span>
@@ -320,7 +311,7 @@ export function SecuritySessionsCard() {
                 </p>
                 <p>
                   <span className="text-text-subtle">{s.secSessLastActive}: </span>
-                  <span title={absolute(row.lastUsedAt, locale)}>{relative(row.lastUsedAt, locale, s)}</span>
+                  <span title={formatDisplayDateTime(row.lastUsedAt, locale, { variant: "compact-year", timeZone: null })}>{relative(row.lastUsedAt, locale, s)}</span>
                 </p>
               </div>
               <div className="mt-3 border-t border-border/60 pt-3">

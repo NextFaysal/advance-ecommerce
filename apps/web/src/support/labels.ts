@@ -5,6 +5,7 @@
  */
 import type { TicketStatus } from "./schema";
 import type { TicketSlaState } from "./sla";
+import { formatDisplayDateTime } from "../lib/format-date";
 
 export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
   OPEN: "খোলা — স্টাফের উত্তরের অপেক্ষায়",
@@ -31,9 +32,5 @@ export const TICKET_SLA_LABEL: Record<TicketSlaState, string> = {
 };
 
 export function formatTicketDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Dhaka",
-  }).format(new Date(iso));
+  return formatDisplayDateTime(iso, "bn");
 }

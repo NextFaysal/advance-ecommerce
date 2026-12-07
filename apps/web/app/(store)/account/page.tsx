@@ -62,7 +62,8 @@ import {
 } from "@/orders/components/labels";
 import type { OrderStatus, PaymentStatus } from "@/orders/types";
 import { getRequestLocale } from "@/i18n/server";
-import { intlLocale, interpolate, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate } from "@/lib/format-date";
 import { COMMON_STRINGS } from "@/i18n/dictionaries";
 import { ACCOUNT_STRINGS, type AccountStrings } from "./strings";
 
@@ -76,10 +77,6 @@ export async function generateMetadata(): Promise<Metadata> {
     description: s.metaDescription,
     robots: { index: false, follow: false },
   };
-}
-
-function formatDate(iso: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium" }).format(new Date(iso));
 }
 
 function isOrderStatus(status: string): status is OrderStatus {
@@ -154,7 +151,7 @@ function OrderCard({
             ) : null}
           </div>
           <p className="mt-1 truncate text-xs leading-5 text-text-muted">
-            {formatDate(order.createdAt, locale)} · {interpolate(s.itemsCount, { count: order.itemCount })}
+            {formatDisplayDate(order.createdAt, locale)} · {interpolate(s.itemsCount, { count: order.itemCount })}
             {order.firstItemName ? ` · ${order.firstItemName}` : ""}
           </p>
         </div>
@@ -175,7 +172,7 @@ function OrderCard({
                 {" — "}{interpolate(s.warrantyMonths, { months: item.warrantyMonths })}
                 {item.warranty ? (
                   <>
-                    {" "}· {interpolate(s.warrantyExpires, { date: formatDate(item.warranty.expiresOn, locale) })}
+                    {" "}· {interpolate(s.warrantyExpires, { date: formatDisplayDate(item.warranty.expiresOn, locale) })}
                     {item.warranty.isActive ? ` ${s.warrantyActive}` : ` ${s.warrantyExpired}`}
                   </>
                 ) : (
@@ -328,7 +325,7 @@ export default async function AccountPage({
           </div>
           <div>
             <dt className="text-text-muted">{s.memberSince}</dt>
-            <dd className="mt-0.5 font-semibold text-text-main">{formatDate(customer.createdAt, locale)}</dd>
+            <dd className="mt-0.5 font-semibold text-text-main">{formatDisplayDate(customer.createdAt, locale)}</dd>
           </div>
           <BirthDateField />
         </dl>

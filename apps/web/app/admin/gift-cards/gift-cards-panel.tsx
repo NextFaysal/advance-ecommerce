@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { GIFT_CARDS_STRINGS, type GiftCardsStrings } from "./strings";
 
 interface GiftCardView {
@@ -53,13 +54,6 @@ const STATUS_TONE: Record<GiftCardView["status"], "success" | "warning" | "neutr
   EXPIRED: "neutral",
   DISABLED: "danger",
 };
-
-function formatDate(iso: string | null, locale: Locale): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" }).format(d);
-}
 
 export function GiftCardsPanel() {
   const { locale } = useLocale();
@@ -241,7 +235,7 @@ export function GiftCardsPanel() {
                       {interpolate(s.cardLabel, { last4: card.codeLast4 })}
                     </span>
                     <span className="mt-0.5 block text-caption text-text-subtle">
-                      {interpolate(s.issuedLabel, { date: formatDate(card.createdAt, locale) })} · {card.expiresAt ? interpolate(s.expirySep, { date: formatDate(card.expiresAt, locale) }) : s.noExpiry}
+                      {interpolate(s.issuedLabel, { date: formatDisplayDateTime(card.createdAt, locale) })} · {card.expiresAt ? interpolate(s.expirySep, { date: formatDisplayDateTime(card.expiresAt, locale) }) : s.noExpiry}
                     </span>
                   </span>
                   <span className="flex items-center gap-3">

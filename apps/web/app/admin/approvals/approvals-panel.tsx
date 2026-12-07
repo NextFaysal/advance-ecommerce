@@ -13,7 +13,7 @@
  * queue is informational only — new blocks stop occurring, and the
  * panel says so instead of implying the gate is live.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, type Locale } from "@/i18n/locale";
+import { interpolate, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { APPROVALS_STRINGS, type ApprovalsStrings } from "./strings";
 
 interface ApprovalConfigView {
@@ -55,14 +56,6 @@ interface ApprovalEntry {
   refundStatus: string | null;
 }
 
-function makeDateFmt(locale: Locale): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
 function pctLabel(bps: number | null): string {
   if (bps === null) return "—";
   const pct = bps / 100;
@@ -74,13 +67,13 @@ function EntryCard({
   busy,
   onDecide,
   t,
-  dateFmt,
+  locale,
 }: {
   entry: ApprovalEntry;
   busy: boolean;
   onDecide: (entry: ApprovalEntry, decision: "APPROVED" | "REJECTED", reason: string) => void;
   t: ApprovalsStrings;
-  dateFmt: Intl.DateTimeFormat;
+  locale: Locale;
 }) {
   const [reason, setReason] = useState("");
   const pending = entry.status === "PENDING";
@@ -132,12 +125,12 @@ function EntryCard({
             </p>
           )}
           <p className="text-xs text-text-muted">
-            {t.requestedBy}: {entry.requestedByName ?? entry.requestedById ?? "—"} · {dateFmt.format(new Date(entry.requestedAt))}
+            {t.requestedBy}: {entry.requestedByName ?? entry.requestedById ?? "—"} · {formatDisplayDateTime(entry.requestedAt, locale)}
             {entry.decidedAt && (
               <>
                 {" "}
                 · {t.decidedBy}: {entry.decidedByName ?? entry.decidedById ?? "—"} ·{" "}
-                {dateFmt.format(new Date(entry.decidedAt))}
+                {formatDisplayDateTime(entry.decidedAt, locale)}
                 {entry.decisionReason && <> · {t.reasonLabel}: {entry.decisionReason}</>}
               </>
             )}
@@ -173,7 +166,6 @@ function EntryCard({
 export function ApprovalsPanel() {
   const { locale } = useLocale();
   const t = APPROVALS_STRINGS[locale];
-  const dateFmt = useMemo(() => makeDateFmt(locale), [locale]);
   const [config, setConfig] = useState<ApprovalConfigView | null>(null);
   const [entries, setEntries] = useState<ApprovalEntry[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "error" | "ready">("loading");
@@ -252,13 +244,13 @@ export function ApprovalsPanel() {
       {loadState === "error" && <p className="text-sm text-danger">{t.loadError}</p>}
       {loadState === "ready" && pending.length === 0 && <Card className="text-sm">{t.noPending}</Card>}
       {pending.map((entry) => (
-        <EntryCard key={entry.id} entry={entry} busy={busyId === entry.id} onDecide={decide} t={t} dateFmt={dateFmt} />
+        <EntryCard key={entry.id} entry={entry} busy={busyId === entry.id} onDecide={decide} t={t} locale={locale} />
       ))}
       {decided.length > 0 && (
         <>
           <h2 className="font-display text-lg font-semibold text-text-main">{t.recentDecisions}</h2>
           {decided.map((entry) => (
-            <EntryCard key={entry.id} entry={entry} busy={false} onDecide={decide} t={t} dateFmt={dateFmt} />
+            <EntryCard key={entry.id} entry={entry} busy={false} onDecide={decide} t={t} locale={locale} />
           ))}
         </>
       )}

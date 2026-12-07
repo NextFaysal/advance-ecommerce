@@ -16,7 +16,8 @@ import { MaintenanceCard } from "./maintenance-card";
 import { AgeGateCard } from "./age-gate-card";
 import { loadAgeRestrictions } from "@/catalog/age-restrictions";
 import { getRequestLocale } from "@/i18n/server";
-import { intlLocale, interpolate, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { SETTINGS_B_STRINGS } from "../strings-b";
 import { prisma } from "@advance-ecommerce/db";
 
@@ -32,13 +33,6 @@ import { prisma } from "@advance-ecommerce/db";
 // the DB is unreachable the page says so and shows defaults — it
 // never renders invented records.
 export const dynamic = "force-dynamic";
-
-function formatAt(iso: string, locale: Locale): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? iso
-    : new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(d);
-}
 
 function shortId(id: string | null): string {
   if (id === null) return "—";
@@ -124,7 +118,7 @@ export default async function AdminPrivacySettingsPage() {
                 { key: "customer", header: s.privColCustomer },
               ]}
               rows={consent.map((entry) => ({
-                time: <span className="tnum whitespace-nowrap">{formatAt(entry.at, locale)}</span>,
+                time: <span className="tnum whitespace-nowrap">{formatDisplayDateTime(entry.at, locale, { timeZone: null, fallback: entry.at })}</span>,
                 decision: (
                   <Badge tone={entry.action === "granted" ? "success" : "warning"}>
                     {entry.action === "granted" ? s.privGranted : s.privWithdrawn}
@@ -154,7 +148,7 @@ export default async function AdminPrivacySettingsPage() {
             <ul className="mt-3 space-y-2 text-sm">
               {exportsLedger.map((entry, i) => (
                 <li key={`${entry.at}-${i}`} className="rounded-xl border border-border/60 px-3 py-2">
-                  <span className="font-medium">{formatAt(entry.at, locale)}</span>{" "}
+                  <span className="font-medium">{formatDisplayDateTime(entry.at, locale, { timeZone: null, fallback: entry.at })}</span>{" "}
                   <span className="font-mono text-xs text-text-muted">{shortId(entry.customerId)}</span>
                   <span className="block text-text-muted">
                     {interpolate(s.privExportMeta, { count: entry.sections.length, audit: entry.auditLogWritten ? s.privAuditYes : s.privAuditNo })}
@@ -178,7 +172,7 @@ export default async function AdminPrivacySettingsPage() {
             <ul className="mt-3 space-y-2 text-sm">
               {deletions.map((entry, i) => (
                 <li key={`${entry.at}-${i}`} className="rounded-xl border border-border/60 px-3 py-2">
-                  <span className="font-medium">{formatAt(entry.at, locale)}</span>{" "}
+                  <span className="font-medium">{formatDisplayDateTime(entry.at, locale, { timeZone: null, fallback: entry.at })}</span>{" "}
                   <span className="font-mono text-xs text-text-muted">{shortId(entry.customerId)}</span>
                   <span className="block text-text-muted">
                     {interpolate(s.privDeletionMeta, { proof: entry.proof, orders: entry.ordersRetained, reviews: entry.reviewsAnonymised, addresses: entry.addressesDeleted, sessions: entry.sessionsDeleted })}

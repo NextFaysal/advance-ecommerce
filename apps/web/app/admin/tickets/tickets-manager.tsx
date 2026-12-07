@@ -15,7 +15,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { intlLocale, interpolate, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { CannedReplyPicker } from "./support-tools";
 import { TICKETS_STRINGS } from "./strings";
 
@@ -90,16 +91,6 @@ function statusBadge(locale: Locale, status: TicketStatus): { label: string; ton
 }
 
 type LoadState = "loading" | "ready" | "error";
-
-function fmtDateTime(locale: Locale, iso: string): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 const inputClass =
   "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-brand-500";
@@ -290,7 +281,7 @@ export function TicketsManager() {
                       {tk.customerName} · {tk.customerPhoneMasked}
                       {tk.orderNo ? ` · ${interpolate(s.orderInline, { no: tk.orderNo })}` : ""} ·{" "}
                       {interpolate(s.metaMessages, { count: tk.messageCount })} ·{" "}
-                      {fmtDateTime(locale, tk.updatedAt)}
+                      {formatDisplayDateTime(tk.updatedAt, locale, { variant: "compact" })}
                     </span>
                     {tk.lastMessagePreview ? (
                       <span className="mt-1 line-clamp-1 block text-xs text-text-subtle">
@@ -327,17 +318,17 @@ export function TicketsManager() {
               <p className="mt-1 text-xs text-text-muted">
                 {s.customerLabel} {selected.customerName} · {selected.customerPhoneMasked}
                 {selected.orderNo ? ` · ${interpolate(s.orderDetail, { no: selected.orderNo })}` : ""} · {s.openedLabel}{" "}
-                {fmtDateTime(locale, selected.createdAt)}
+                {formatDisplayDateTime(selected.createdAt, locale, { variant: "compact" })}
               </p>
               {selected.sla ? (
                 <div className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-xs leading-5 text-text-muted">
                   <span className="font-bold text-text-main">{s.slaHeading}</span> {s.slaIntro}{" "}
-                  {interpolate(s.slaFirstDue, { date: fmtDateTime(locale, selected.sla.firstResponseDueAt) })}
+                  {interpolate(s.slaFirstDue, { date: formatDisplayDateTime(selected.sla.firstResponseDueAt, locale, { variant: "compact" }) })}
                   {selected.sla.firstResponseAt
-                    ? ` — ${interpolate(s.slaResponded, { date: fmtDateTime(locale, selected.sla.firstResponseAt) })}`
+                    ? ` — ${interpolate(s.slaResponded, { date: formatDisplayDateTime(selected.sla.firstResponseAt, locale, { variant: "compact" }) })}`
                     : ` — ${s.slaNotResponded}`}
                   {selected.sla.firstResponseBreached ? ` ${s.slaBreachedPast}` : ""} ·{" "}
-                  {interpolate(s.slaResolutionDue, { date: fmtDateTime(locale, selected.sla.resolutionDueAt) })}
+                  {interpolate(s.slaResolutionDue, { date: formatDisplayDateTime(selected.sla.resolutionDueAt, locale, { variant: "compact" }) })}
                   {selected.sla.resolutionBreached ? ` ${s.slaBreachedNow}` : ""}
                 </div>
               ) : null}
@@ -352,7 +343,7 @@ export function TicketsManager() {
                   >
                     <p className="text-xs font-bold text-text-main">
                       {m.authorType === "STAFF" ? s.supportTeam : selected.customerName}
-                      <span className="ml-2 font-medium text-text-subtle">{fmtDateTime(locale, m.createdAt)}</span>
+                      <span className="ml-2 font-medium text-text-subtle">{formatDisplayDateTime(m.createdAt, locale, { variant: "compact" })}</span>
                     </p>
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-text-main [overflow-wrap:anywhere]">
                       {m.body}

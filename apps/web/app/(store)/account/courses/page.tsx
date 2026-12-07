@@ -13,6 +13,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/customer-auth/auth";
 import { coursesEnabled } from "@/courses/flags";
+import { formatDisplayDate } from "@/lib/format-date";
 import { listCustomerCourses } from "@/courses/service";
 import { Icon } from "@/components/ui/icon";
 import AccountNav from "../account-nav";
@@ -24,10 +25,6 @@ export const metadata: Metadata = {
   description: "আপনার কেনা কোর্সসমূহ — লেসন দেখুন।",
   robots: { index: false, follow: false },
 };
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", { dateStyle: "medium" }).format(new Date(iso));
-}
 
 export default async function AccountCoursesPage() {
   const customer = await getCurrentCustomer();
@@ -87,7 +84,7 @@ export default async function AccountCoursesPage() {
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-bold text-text-main">{course.productName}</h2>
                   <p className="mt-1 text-xs leading-5 text-text-muted">
-                    অর্ডার {course.orderNo} · {formatDate(course.grantedAt)}
+                    অর্ডার {course.orderNo} · {formatDisplayDate(course.grantedAt, "bn")}
                     {course.outline
                       ? ` · ${course.outline.modules.length}টি মডিউল · ${course.outline.totalLessons}টি লেসন`
                       : " · পাঠ্যক্রম এখনো প্রকাশিত হয়নি"}

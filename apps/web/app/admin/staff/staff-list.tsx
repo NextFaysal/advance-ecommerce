@@ -21,7 +21,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, type Locale } from "@/i18n/locale";
+import { interpolate, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { STAFF_STRINGS, type StaffStrings } from "./strings";
 
 interface StaffMember {
@@ -39,17 +40,6 @@ interface StaffMember {
 }
 
 type LoadState = "loading" | "error" | "ready";
-
-function formatDate(iso: string | null, locale: Locale, neverLabel: string): string {
-  if (iso === null) return neverLabel;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return neverLabel;
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Dhaka",
-  }).format(d);
-}
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -168,7 +158,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
       ),
       role: <Badge tone="brand">{m.role}</Badge>,
       status: <Badge tone={badge.tone}>{badge.label}</Badge>,
-      lastLogin: m.lastLoginAt ? formatDate(m.lastLoginAt, locale, t.never) : t.neverLoggedIn,
+      lastLogin: m.lastLoginAt ? formatDisplayDateTime(m.lastLoginAt, locale, { fallback: t.never }) : t.neverLoggedIn,
       totp: m.totpEnabled ? (
         <Badge tone="success">{t.totpOn}</Badge>
       ) : (
@@ -261,7 +251,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
           </p>
           <p className="mt-1 text-xs">
             {t.freshLinkNote}
-            {freshLink.expiresAt ? interpolate(t.freshLinkExpiry, { date: formatDate(freshLink.expiresAt, locale, t.never) }) : ""}
+            {freshLink.expiresAt ? interpolate(t.freshLinkExpiry, { date: formatDisplayDateTime(freshLink.expiresAt, locale, { fallback: t.never }) }) : ""}
           </p>
           <input
             readOnly

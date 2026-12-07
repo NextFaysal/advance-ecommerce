@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { formatDisplayDate } from "@/lib/format-date";
 
 interface ApiTokenView {
   id: string;
@@ -30,10 +31,6 @@ interface ApiTokenView {
   lastUsedAt: string | null;
   revokedAt: string | null;
   status: "active" | "revoked";
-}
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", { dateStyle: "medium" }).format(new Date(iso));
 }
 
 export default function ApiTokensSection() {
@@ -236,11 +233,11 @@ export default function ApiTokensSection() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-text-main">{t.label}</p>
                   <p className="mt-1 text-xs leading-5 text-text-muted">
-                    তৈরি: {formatDate(t.createdAt)} ·{" "}
+                    তৈরি: {formatDisplayDate(t.createdAt, "bn")} ·{" "}
                     {t.lastUsedAt
-                      ? `সর্বশেষ ব্যবহার: ${formatDate(t.lastUsedAt)}`
+                      ? `সর্বশেষ ব্যবহার: ${formatDisplayDate(t.lastUsedAt, "bn")}`
                       : "এখনো ব্যবহার হয়নি"}
-                    {t.revokedAt ? ` · বাতিল: ${formatDate(t.revokedAt)}` : ""}
+                    {t.revokedAt ? ` · বাতিল: ${formatDisplayDate(t.revokedAt, "bn")}` : ""}
                   </p>
                 </div>
                 <span

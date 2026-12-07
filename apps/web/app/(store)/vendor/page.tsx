@@ -24,6 +24,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatBdt } from "@/checkout/pricing";
+import { formatDisplayDate } from "@/lib/format-date";
 import { canVendorSubmitKyc, vendorKycStatusLabel } from "@/vendors/kyc";
 import { vendorDocumentKindLabel, vendorDocumentStatusLabel } from "@/vendors/documents";
 import { getRequestLocale } from "@/i18n/server";
@@ -75,10 +76,6 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
       {children}
     </section>
   );
-}
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("bn-BD", { timeZone: "Asia/Dhaka" });
 }
 
 const thClass = "px-3 py-2 text-left font-medium text-text-muted";
@@ -137,7 +134,7 @@ export default async function VendorPortalPage() {
             {d.kyc.submittedAt ? (
               <div className="flex gap-2">
                 <dt className="text-text-muted">জমা:</dt>
-                <dd className="text-text-main">{fmtDate(d.kyc.submittedAt)}</dd>
+                <dd className="text-text-main">{formatDisplayDate(d.kyc.submittedAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })}</dd>
               </div>
             ) : null}
           </dl>
@@ -155,7 +152,7 @@ export default async function VendorPortalPage() {
                     <span className="min-w-0 text-text-main">
                       {vendorDocumentKindLabel(doc.kind, locale)}
                       <span className="block text-xs text-text-muted">
-                        {doc.fileName} · {fmtDate(doc.createdAt)}
+                        {doc.fileName} · {formatDisplayDate(doc.createdAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })}
                         {doc.note ? ` · ${doc.note}` : ""}
                       </span>
                     </span>
@@ -213,10 +210,10 @@ export default async function VendorPortalPage() {
             </div>
           </dl>
           <p className="mt-3 text-xs leading-6 text-text-muted">
-            "নিট পাওনা" ডেলিভার্ড অর্ডারের আসল কমিশন লাইন থেকে হিসাব করা ({d.payout.orderCount}টি
+            &quot;নিট পাওনা&quot; ডেলিভার্ড অর্ডারের আসল কমিশন লাইন থেকে হিসাব করা ({d.payout.orderCount}টি
             অর্ডার)। পে-আউট এই সিস্টেম থেকে সরাসরি পাঠানো হয় না — নিচে অনুরোধ পাঠালে স্টাফ
-            যাচাই করে সিস্টেমের বাইরে (বিকাশ/নগদ/ব্যাংক) পেমেন্ট করেন এবং এখানে "পরিশোধিত"
-            রেকর্ড করেন; সেই রেকর্ডই উপরের "পরিশোধিত" অঙ্ক।
+            যাচাই করে সিস্টেমের বাইরে (বিকাশ/নগদ/ব্যাংক) পেমেন্ট করেন এবং এখানে &quot;পরিশোধিত&quot;
+            রেকর্ড করেন; সেই রেকর্ডই উপরের &quot;পরিশোধিত&quot; অঙ্ক।
           </p>
           {d.status === "ACTIVE" ? (
             <VendorPayoutRequestForm availablePoisha={d.payout.availablePoisha} />
@@ -233,7 +230,7 @@ export default async function VendorPortalPage() {
                 {d.payoutRequests.map((r) => (
                   <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-text-main">
-                      {fmtDate(r.createdAt)} · {formatBdt(r.amountPoisha)} · {r.method}
+                      {formatDisplayDate(r.createdAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })} · {formatBdt(r.amountPoisha)} · {r.method}
                       {r.note ? <span className="block text-xs text-text-muted">স্টাফের নোট: {r.note}</span> : null}
                     </span>
                     <span className="shrink-0 text-xs font-medium text-text-main">
@@ -313,7 +310,7 @@ export default async function VendorPortalPage() {
                       {o.orderNo}
                       <span className="block font-sans text-text-muted">{o.status}</span>
                     </td>
-                    <td className={tdClass}>{fmtDate(o.createdAt)}</td>
+                    <td className={tdClass}>{formatDisplayDate(o.createdAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })}</td>
                     <td className={tdClass}>
                       {o.customerName}
                       <span className="block text-xs text-text-muted">{o.customerPhoneMasked}</span>
@@ -358,7 +355,7 @@ export default async function VendorPortalPage() {
               <tbody>
                 {d.ledger.map((l) => (
                   <tr key={`${l.orderId}-${l.createdAt}`} className="border-b border-border last:border-0">
-                    <td className={tdClass}>{fmtDate(l.createdAt)}</td>
+                    <td className={tdClass}>{formatDisplayDate(l.createdAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })}</td>
                     <td className={`${tdClass} font-mono text-xs`}>{l.orderNo ?? l.orderId}</td>
                     <td className={tdClass}>{formatBdt(l.grossPoisha)}</td>
                     <td className={tdClass}>− {formatBdt(l.commissionPoisha)}</td>
@@ -375,7 +372,7 @@ export default async function VendorPortalPage() {
             <ul className="mt-2 space-y-1 text-sm text-text-muted">
               {d.refunds.map((r) => (
                 <li key={r.id}>
-                  {fmtDate(r.createdAt)} · − {formatBdt(r.amountPoisha)} · {r.reason}
+                  {formatDisplayDate(r.createdAt, "bn", { variant: "plain", timeZone: "Asia/Dhaka" })} · − {formatBdt(r.amountPoisha)} · {r.reason}
                 </li>
               ))}
             </ul>

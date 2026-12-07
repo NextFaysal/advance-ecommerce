@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { BD_TOOLS_STRINGS } from "./strings";
 
 interface DeviceView {
@@ -32,15 +33,6 @@ interface DeviceView {
   lastSeenAt: string | null;
   revokedAt: string | null;
   status: "active" | "revoked";
-}
-
-function fmtDhaka(iso: string | null, locale: Locale): string {
-  if (!iso) return "—";
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(iso));
 }
 
 export function SmsDevicesPanel() {
@@ -221,11 +213,11 @@ export function SmsDevicesPanel() {
                 </div>
                 <p className="text-xs text-text-muted">
                   {interpolate(s.devMeta, {
-                    created: fmtDhaka(device.createdAt, locale),
-                    lastSeen: device.lastSeenAt ? fmtDhaka(device.lastSeenAt, locale) : s.devNeverSeen,
+                    created: formatDisplayDateTime(device.createdAt, locale),
+                    lastSeen: device.lastSeenAt ? formatDisplayDateTime(device.lastSeenAt, locale) : s.devNeverSeen,
                   })}
                   {device.revokedAt
-                    ? interpolate(s.devRevokedSuffix, { at: fmtDhaka(device.revokedAt, locale) })
+                    ? interpolate(s.devRevokedSuffix, { at: formatDisplayDateTime(device.revokedAt, locale) })
                     : ""}
                 </p>
                 {device.status === "active" ? (

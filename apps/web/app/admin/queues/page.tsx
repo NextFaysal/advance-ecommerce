@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { QUEUES_STRINGS } from "./strings";
 import {
   buildQueueCatalogue,
@@ -47,13 +48,6 @@ export default async function QueuesPage() {
     live_counts_unavailable: s.bodyUnknownCounts,
     active_jobs_without_visible_worker: s.bodyActiveNoWorker,
   };
-
-  const formatTime = (iso: string): string =>
-    new Date(iso).toLocaleString(locale === "bn" ? "bn-BD" : "en-GB", {
-      timeZone: "Asia/Dhaka",
-      dateStyle: "medium",
-      timeStyle: "medium",
-    });
 
   const queueRows = queues.map((q) => {
     const live = countsByQueue.get(q.queue);
@@ -107,7 +101,7 @@ export default async function QueuesPage() {
         {job.status === "completed" ? s.statusCompleted : s.statusFailed}
       </Badge>
     ),
-    finished: job.finishedAt ? formatTime(job.finishedAt) : "—",
+    finished: job.finishedAt ? formatDisplayDateTime(job.finishedAt, locale, { variant: "medium-medium" }) : "—",
   }));
 
   return (
@@ -129,7 +123,7 @@ export default async function QueuesPage() {
             ? interpolate(s.metaWorkers, { count: worker.workerCount })
             : s.metaWorkersUnknown}
           {" · "}
-          {interpolate(s.metaCheckedAt, { time: formatTime(worker.checkedAt) })}
+          {interpolate(s.metaCheckedAt, { time: formatDisplayDateTime(worker.checkedAt, locale, { variant: "medium-medium" }) })}
         </p>
       </Card>
 

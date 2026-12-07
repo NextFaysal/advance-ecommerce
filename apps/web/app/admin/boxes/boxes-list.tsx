@@ -28,16 +28,10 @@ import {
   type SubscriptionInterval,
 } from "@/subscriptions/labels";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate } from "@/lib/format-date";
 import { BOXES_STRINGS } from "./strings";
 
-/** ISO timestamp -> a short localised date (labels.ts' formatter is bn-only). */
-function fmtDate(locale: Locale, iso: string | null): string {
-  if (iso === null) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", year: "numeric" });
-}
 import type { SubscriptionView } from "@/subscriptions/service";
 import type { BoxSubscriptionExtra } from "@/boxes/service";
 
@@ -184,7 +178,7 @@ export function BoxesList() {
                 ),
                 nextCycle: (
                   <>
-                    <p className="text-text-main">{fmtDate(locale, v.nextRunAt)}</p>
+                    <p className="text-text-main">{formatDisplayDate(v.nextRunAt, locale, { variant: "long" })}</p>
                     <p className="text-xs text-text-muted">
                       {interpolate(s.cycleWord, { key: extra.nextCycleKey })}
                     </p>
@@ -199,7 +193,7 @@ export function BoxesList() {
                 ),
                 lastGen: v.lastRunAt ? (
                   <>
-                    <p className="text-text-main">{fmtDate(locale, v.lastRunAt)}</p>
+                    <p className="text-text-main">{formatDisplayDate(v.lastRunAt, locale, { variant: "long" })}</p>
                     <p className="text-xs text-text-muted">
                       {extra.lastCycleKey ? interpolate(s.cyclePrefix, { key: extra.lastCycleKey }) : ""}
                       {interpolate(s.totalRuns, { count: v.runCount })}
@@ -251,7 +245,7 @@ export function BoxesList() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-text-muted">{s.colNextCycle}</p>
-                  <p className="text-text-main">{fmtDate(locale, v.nextRunAt)}</p>
+                  <p className="text-text-main">{formatDisplayDate(v.nextRunAt, locale, { variant: "long" })}</p>
                   <p className="text-xs text-text-muted">
                     {interpolate(s.cycleWord, { key: extra.nextCycleKey })}
                   </p>
@@ -267,7 +261,7 @@ export function BoxesList() {
                   <p className="text-xs font-medium text-text-muted">{s.colLastGen}</p>
                   {v.lastRunAt ? (
                     <>
-                      <p className="text-text-main">{fmtDate(locale, v.lastRunAt)}</p>
+                      <p className="text-text-main">{formatDisplayDate(v.lastRunAt, locale, { variant: "long" })}</p>
                       <p className="text-xs text-text-muted">
                         {extra.lastCycleKey ? interpolate(s.cyclePrefix, { key: extra.lastCycleKey }) : ""}
                         {interpolate(s.totalRuns, { count: v.runCount })}

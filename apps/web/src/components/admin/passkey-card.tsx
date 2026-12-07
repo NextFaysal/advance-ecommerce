@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { ADMIN_STRINGS } from "@/admin/strings";
 
 interface PasskeyRow {
@@ -34,16 +35,6 @@ interface PasskeyRow {
 interface ListResponse {
   data?: { passkeys: PasskeyRow[] };
   error?: { message?: string };
-}
-
-function absolute(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 export function PasskeyCard() {
@@ -208,8 +199,8 @@ export function PasskeyCard() {
               <div>
                 <p className="text-sm font-semibold text-text-main">{row.deviceLabel}</p>
                 <p className="mt-0.5 text-xs text-text-muted">
-                  {s.pkAddedOn}: {absolute(row.createdAt, locale)}
-                  {row.lastUsedAt ? ` · ${s.pkLastUsed}: ${absolute(row.lastUsedAt, locale)}` : ` · ${s.pkNeverUsed}`}
+                  {s.pkAddedOn}: {formatDisplayDateTime(row.createdAt, locale, { variant: "compact-year", timeZone: null })}
+                  {row.lastUsedAt ? ` · ${s.pkLastUsed}: ${formatDisplayDateTime(row.lastUsedAt, locale, { variant: "compact-year", timeZone: null })}` : ` · ${s.pkNeverUsed}`}
                 </p>
               </div>
               {confirmDeleteId === row.id ? (

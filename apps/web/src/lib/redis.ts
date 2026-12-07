@@ -10,7 +10,8 @@
  */
 import type Redis from "ioredis";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// __non_webpack_require__ is injected by webpack at runtime and has no
+// published type; the deliberate `any` is scoped to this declaration.
 declare const __non_webpack_require__: any;
 
 let redisClient: Redis | null = null;

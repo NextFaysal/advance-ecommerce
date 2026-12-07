@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BdtAmount } from "@/components/ui/numerals";
 import { Icon } from "@/components/ui/icon";
 import { lineTotalPoisha, qtyNumber } from "@/lib/quantity";
+import { formatDisplayDate } from "@/lib/format-date";
 
 interface OrderProp {
   id: string;
@@ -68,10 +69,6 @@ interface FormFeed {
 }
 
 type LineChoice = { checked: boolean; quantity: number; reason: string };
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", { dateStyle: "medium" }).format(new Date(iso));
-}
 
 function ReturnApplyForm({
   order,
@@ -170,7 +167,7 @@ function ReturnApplyForm({
   return (
     <div className="mt-3 rounded-xl border border-border bg-bg-app p-3.5">
       <p className="text-xs leading-5 text-text-muted">
-        ডেলিভারি হয়েছে: {feed.deliveredAt ? formatDate(feed.deliveredAt) : "—"} · আবেদনের সময়সীমা
+        ডেলিভারি হয়েছে: {feed.deliveredAt ? formatDisplayDate(feed.deliveredAt, "bn") : "—"} · আবেদনের সময়সীমা
         ডেলিভারির {feed.windowDays ?? 7} দিন। কোন পণ্য ফেরত দিতে চান বেছে নিন:
       </p>
       <ul className="mt-2.5 space-y-2.5">
@@ -351,7 +348,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                         {r.statusLabel.bn}
                       </span>
                     </p>
-                    <span className="shrink-0 text-xs text-text-muted">{formatDate(r.createdAt)}</span>
+                    <span className="shrink-0 text-xs text-text-muted">{formatDisplayDate(r.createdAt, "bn")}</span>
                   </div>
                   {r.lines.length > 0 ? (
                     <ul className="mt-1.5 space-y-0.5 text-xs leading-5 text-text-muted">

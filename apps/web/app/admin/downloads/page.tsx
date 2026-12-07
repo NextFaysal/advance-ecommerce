@@ -31,7 +31,8 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { DOWNLOADS_STRINGS, type DownloadsStrings } from "./strings";
 
 interface ReissueItem {
@@ -99,14 +100,6 @@ function filters(s: DownloadsStrings): { key: string; label: string }[] {
 
 const inputCls =
   "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
-
-function fmtDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
 
 export default function AdminDownloadsPage() {
   const { locale } = useLocale();
@@ -265,8 +258,8 @@ export default function AdminDownloadsPage() {
                       {g.productName} — {g.fileName}
                     </span>
                     <span className="mt-0.5 block text-xs text-text-muted">
-                      {interpolate(s.issuedLabel, { date: fmtDate(g.issuedAt, locale) })} ·{" "}
-                      {interpolate(s.expiresLabel, { date: fmtDate(g.expiresAt, locale) })} ·{" "}
+                      {interpolate(s.issuedLabel, { date: formatDisplayDateTime(g.issuedAt, locale) })} ·{" "}
+                      {interpolate(s.expiresLabel, { date: formatDisplayDateTime(g.expiresAt, locale) })} ·{" "}
                       {interpolate(s.usageLabel, { used: g.downloadsUsed, max: g.maxDownloads })}
                       {g.reissuePending ? s.reissuePendingSuffix : ""}
                     </span>
@@ -345,11 +338,11 @@ export default function AdminDownloadsPage() {
                       >
                         {row.orderNo}
                       </Link>{" "}
-                      · {interpolate(s.requestedLabel, { date: fmtDate(row.createdAt, locale) })} ·{" "}
+                      · {interpolate(s.requestedLabel, { date: formatDisplayDateTime(row.createdAt, locale) })} ·{" "}
                       {interpolate(s.oldGrantLabel, {
                         used: row.grantDownloadsUsed,
                         max: row.grantMaxDownloads,
-                        date: fmtDate(row.grantExpiresAt, locale),
+                        date: formatDisplayDateTime(row.grantExpiresAt, locale),
                       })}
                     </p>
                     {row.reason ? (

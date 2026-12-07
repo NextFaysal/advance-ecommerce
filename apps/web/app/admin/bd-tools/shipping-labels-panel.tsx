@@ -103,8 +103,8 @@ export function ShippingLabelsPanel() {
                 onChange={(e) => setLabelSize(e.target.value as any)}
                 className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
               >
-                <option value="thermal_4x6">4" × 6" থার্মাল স্টিকার (স্ট্যান্ডার্ড)</option>
-                <option value="thermal_3x2">3" × 2" কম্প্যাক্ট স্টিকার</option>
+                <option value="thermal_4x6">4&quot; × 6&quot; থার্মাল স্টিকার (স্ট্যান্ডার্ড)</option>
+                <option value="thermal_3x2">3&quot; × 2&quot; কম্প্যাক্ট স্টিকার</option>
               </select>
             </div>
             <div>

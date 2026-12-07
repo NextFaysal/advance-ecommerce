@@ -1,7 +1,19 @@
 // @sentry/nextjs is CommonJS — a named ESM import throws at config
-// load, so take withSentryConfig off the default export.
-import sentryNextjs from "@sentry/nextjs";
-const { withSentryConfig } = sentryNextjs;
+// load, so take withSentryConfig off the default export. NOTE (wave
+// O3): in @sentry/nextjs v11 the helper is NOT exported from the
+// package root at all — it lives on the ./config subpath. The root
+// import silently yielded `undefined`, which would have crashed the
+// first build that actually set a DSN; verified against the installed
+// 11.23.0 exports.
+import sentryNextjsConfig from "@sentry/nextjs/config";
+const { withSentryConfig } = sentryNextjsConfig;
+
+// @next/bundle-analyzer is CommonJS too (Optimization wave O3). It is
+// applied ONLY when ANALYZE=true is in the build env (see the export
+// at the bottom) — otherwise this import is inert and normal builds
+// are byte-for-byte the config they were before.
+import bundleAnalyzer from "@next/bundle-analyzer";
+const withBundleAnalyzer = bundleAnalyzer({ enabled: true });
 
 // Perf wave (2026-12-06): the merchant storage public base
 // (STORAGE_PUBLIC_URL — the same env src/catalog/media-server.ts
@@ -75,6 +87,13 @@ const nextConfig = {
     ];
   },
 };
+// Bundle analyzer (wave O3): applied only for ANALYZE=true builds,
+// inside the Sentry wrap so an analysed production build still gets
+// the Sentry treatment when a DSN is set. With ANALYZE unset the
+// exported config is exactly what it was before this wrapper existed.
+const analysedConfig =
+  process.env.ANALYZE === "true" ? withBundleAnalyzer(nextConfig) : nextConfig;
+
 // Sentry (Wave D, 2026-12-06): the config is wrapped ONLY when a DSN
 // is present in the build env — with neither SENTRY_DSN nor
 // NEXT_PUBLIC_SENTRY_DSN set, the exported config is the plain object
@@ -84,5 +103,5 @@ const nextConfig = {
 // source-map upload additionally needs SENTRY_AUTH_TOKEN (plus
 // org/project plugin options) and is silently skipped without it.
 export default process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
-  ? withSentryConfig(nextConfig, { silent: true })
-  : nextConfig;
+  ? withSentryConfig(analysedConfig, { silent: true })
+  : analysedConfig;

@@ -26,7 +26,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatPoisha } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate } from "@/lib/format-date";
 import { REMITTANCE_STRINGS, type RemittanceStrings } from "./strings";
 
 interface OutstandingOrder {
@@ -88,10 +89,6 @@ function statusUi(
     RECEIVED: { label: s.statusReceived, tone: "info" },
     CLOSED: { label: s.statusClosed, tone: "success" },
   };
-}
-
-function fmtDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleDateString(intlLocale(locale), { timeZone: "Asia/Dhaka" });
 }
 
 /* ------------------------------------------------------------------ */
@@ -417,7 +414,7 @@ export default function RemittancePage() {
                     </td>
                     <td className="py-1.5 pr-3">{o.customerName}</td>
                     <td className="py-1.5 pr-3 font-mono">{o.customerPhoneMasked}</td>
-                    <td className="py-1.5 pr-3">{fmtDate(o.collectedAt, locale)}</td>
+                    <td className="py-1.5 pr-3">{formatDisplayDate(o.collectedAt, locale, { variant: "plain", timeZone: "Asia/Dhaka" })}</td>
                     <td className="py-1.5 pr-3">{interpolate(s.ageDays, { days: o.ageDays })}</td>
                     <td className="py-1.5 text-right">{formatPoisha(o.amountPoisha)}</td>
                   </tr>
@@ -491,7 +488,7 @@ export default function RemittancePage() {
                     <span className="font-medium capitalize text-text-main">{b.provider}</span>
                     <Badge tone={ui.tone}>{ui.label}</Badge>
                     <span className="text-small text-text-muted">
-                      {fmtDate(b.periodStart, locale)} → {fmtDate(b.periodEnd, locale)} ·{" "}
+                      {formatDisplayDate(b.periodStart, locale, { variant: "plain", timeZone: "Asia/Dhaka" })} → {formatDisplayDate(b.periodEnd, locale, { variant: "plain", timeZone: "Asia/Dhaka" })} ·{" "}
                       {interpolate(s.batchMeta, { count: b.itemCount })}
                     </span>
                     <span className="ml-auto text-small text-text-main">
@@ -568,7 +565,7 @@ export default function RemittancePage() {
                                   </td>
                                   <td className="py-1.5 pr-3">{i.customerName}</td>
                                   <td className="py-1.5 pr-3 font-mono">{i.customerPhoneMasked}</td>
-                                  <td className="py-1.5 pr-3">{fmtDate(i.collectedAt, locale)}</td>
+                                  <td className="py-1.5 pr-3">{formatDisplayDate(i.collectedAt, locale, { variant: "plain", timeZone: "Asia/Dhaka" })}</td>
                                   <td className="py-1.5 text-right">{formatPoisha(i.expectedPoisha)}</td>
                                 </tr>
                               ))}

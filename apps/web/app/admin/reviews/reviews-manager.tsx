@@ -11,7 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Stars } from "@/reviews/components/Stars";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { formatDisplayDate } from "@/lib/format-date";
 import { REVIEWS_ADMIN_STRINGS, type ReviewsAdminStrings } from "./strings";
 
 /** Row shape of GET /api/v1/admin/reviews — defined locally (the
@@ -64,15 +65,6 @@ function statusBadge(
 }
 
 type LoadState = "loading" | "ready" | "error";
-
-function fmtDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleDateString(intlLocale(locale), {
-    timeZone: "Asia/Dhaka",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
 
 export function ReviewsManager() {
   const { locale } = useLocale();
@@ -188,7 +180,7 @@ export function ReviewsManager() {
                         </span>
                       ) : null}
                       <span className="text-xs text-text-subtle">
-                        {r.phoneMasked} · {fmtDate(r.createdAt, locale)}
+                        {r.phoneMasked} · {formatDisplayDate(r.createdAt, locale, { variant: "long", timeZone: "Asia/Dhaka" })}
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-text-muted">

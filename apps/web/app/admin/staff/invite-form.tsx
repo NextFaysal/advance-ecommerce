@@ -6,7 +6,8 @@ import { Combobox } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, type Locale } from "@/i18n/locale";
+import { interpolate, type Locale } from "@/i18n/locale";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import { STAFF_STRINGS, type StaffStrings } from "./strings";
 
 /**
@@ -45,17 +46,6 @@ interface PendingMember {
   invitePending: boolean;
 }
 
-function formatDate(iso: string | null, locale: Locale): string {
-  if (iso === null) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Dhaka",
-  }).format(d);
-}
-
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -72,7 +62,7 @@ function OneTimeLink({ link, expiresAt, t, locale }: { link: string; expiresAt?:
       <p className="font-medium">{t.linkCreatedTitle}</p>
       <p className="mt-1 text-xs">
         {t.linkCreatedNote}
-        {expiresAt ? interpolate(t.linkExpiry, { date: formatDate(expiresAt, locale) }) : ""}
+        {expiresAt ? interpolate(t.linkExpiry, { date: formatDisplayDateTime(expiresAt, locale) }) : ""}
       </p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <input
@@ -300,7 +290,7 @@ export function PendingInvites({ refreshKey = 0 }: { refreshKey?: number }) {
                 <Badge tone="brand">{m.role}</Badge>
                 <Badge tone="warning">{t.invitedBadge}</Badge>
                 <span className="text-xs text-text-muted">
-                  {interpolate(t.expiryLabel, { date: formatDate(m.inviteExpiresAt, locale) })}
+                  {interpolate(t.expiryLabel, { date: formatDisplayDateTime(m.inviteExpiresAt, locale) })}
                   {m.invitedBy ? interpolate(t.invitedByLabel, { name: m.invitedBy }) : ""}
                 </span>
                 <span className="ml-auto flex gap-2">
