@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   const existingSkus = new Set(parsed.data.existingSkus ?? []);
 
   if (parsed.data.xlsxBase64 !== undefined) {
-    const result = previewXlsxImport(
+    const result = await previewXlsxImport(
       new Uint8Array(Buffer.from(parsed.data.xlsxBase64, "base64")),
       existingSkus,
     );

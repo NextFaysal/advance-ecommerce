@@ -17,7 +17,7 @@ import { productInputSchema, validateCreateInput, type ProductInput } from "@/ca
 // Body: { csv: string, fileName?: string } or
 //       { xlsxBase64: string, fileName?: string } — the SAME payload
 // the preview endpoint accepted. The file is RE-PARSED here
-// server-side (CSV via parseCsv, .xlsx via the SheetJS reader — both
+// server-side (CSV via parseCsv, .xlsx via the spreadsheet reader — both
 // land in the same row table and shared previewImportRows pipeline):
 // client-supplied row data is never trusted, and the existing-SKU set
 // is recomputed from the live catalog (never taken from the client).
@@ -96,7 +96,7 @@ export async function POST(req: Request) {
   // Reduce the uploaded file to the shared { headers, rows } table.
   let table: { headers: string[]; rows: Record<string, string>[] };
   if (format === "xlsx") {
-    const parsedTable = parseXlsxTable(
+    const parsedTable = await parseXlsxTable(
       new Uint8Array(Buffer.from(parsedBody.data.xlsxBase64 as string, "base64")),
     );
     if (!parsedTable.ok) {
