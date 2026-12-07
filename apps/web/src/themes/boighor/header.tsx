@@ -137,14 +137,14 @@ export default function BoighorHeader({
           <nav aria-label={s.quickLinksAria} className="ml-auto flex shrink-0 items-center gap-1">
             <Link
               href="/track"
-              className="rounded px-2 py-1 font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
+              className="inline-flex min-h-[40px] items-center rounded px-2 py-1 font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
             >
               {s.trackOrder}
             </Link>
             <span aria-hidden="true" className="h-4 w-px bg-white/25" />
             <Link
               href="/account"
-              className="rounded px-2 py-1 font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
+              className="inline-flex min-h-[40px] items-center rounded px-2 py-1 font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
             >
               {s.signIn}
             </Link>

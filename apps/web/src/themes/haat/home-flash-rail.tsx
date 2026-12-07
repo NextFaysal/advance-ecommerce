@@ -68,7 +68,7 @@ export default function HaatHomeFlashRail({
               type="button"
               onClick={() => scrollBy(-1)}
               aria-label={s.prevProduct}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
             >
               <Icon name="chevron-right" size={16} className="rotate-180" />
             </button>
@@ -76,7 +76,7 @@ export default function HaatHomeFlashRail({
               type="button"
               onClick={() => scrollBy(1)}
               aria-label={s.nextProduct}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
             >
               <Icon name="chevron-right" size={16} />
             </button>

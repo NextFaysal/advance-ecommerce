@@ -44,6 +44,26 @@ export const XS_EXCEPTION_PX = 420;
  *  their padding in TSX class strings). */
 export const SAFE_AREA_BAR_CLASS = "pb-[max(0.75rem,env(safe-area-inset-bottom))]";
 
+/** §3.4 — stacking ABOVE the StickyBuyBar. The bar's reserved
+ *  height is 4.5rem + the safe-area floor (the exact formula of
+ *  its in-flow spacer in StickyBuyBar.tsx), so a fixed-bottom
+ *  surface wearing one of these `bottom` classes sits flush on
+ *  top of the bar instead of covering it. These classes are only
+ *  correct while the bar is actually visible — pair them with
+ *  useBuyBarVisible() (buy-bar-presence.ts), never apply them
+ *  unconditionally. FLUSH is for full-width bars that read as one
+ *  continuous stack with the buy bar (ConsentBanner); GAP adds
+ *  the tray's usual 0.75rem breathing room above the bar. */
+export const ABOVE_BUY_BAR_FLUSH_CLASS =
+  "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]";
+export const ABOVE_BUY_BAR_GAP_CLASS =
+  "bottom-[calc(5.25rem+env(safe-area-inset-bottom))]";
+/** FLUSH restricted to below-md, for surfaces whose desktop
+ *  placement is plain bottom-0 (the buy bar itself is md:hidden,
+ *  so no stacking is ever needed at md and up). */
+export const ABOVE_BUY_BAR_FLUSH_MOBILE_CLASS =
+  "max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]";
+
 /** §3.5 — the touch floor as a class string: any interactive
  *  element wearing this meets the ≥44px rule in both dimensions. */
 export const TOUCH_FLOOR_CLASS = "min-h-[44px] min-w-[44px]";

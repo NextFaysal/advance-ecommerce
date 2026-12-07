@@ -198,7 +198,7 @@ export default function NeelHeader({
               <Link href="/account" className="text-[13px] font-bold text-white transition hover:underline">
                 {s.signIn}
               </Link>
-              <Link href="/account" className="text-[11px] font-medium text-white/75 transition hover:text-white hover:underline">
+              <Link href="/account" className="text-xs font-medium text-white/75 transition hover:text-white hover:underline">
                 {s.register}
               </Link>
             </div>

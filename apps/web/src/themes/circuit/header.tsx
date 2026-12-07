@@ -38,10 +38,16 @@
  * trigger on the navy tier; the panel is token-surfaced (bg-card /
  * border-border / text-text-*), so it dresses correctly in
  * Circuit's DARK mode too, following the active token set, and
- * the language switcher rides in its footer. Phone heights are
- * tightened to the 112px sticky budget (py-2 + 44px brand/actions
- * row + 44px search row; search submit 36px → 44px on phone);
- * lg restores today's geometry exactly.
+ * the language switcher rides in its footer.
+ *
+ * Wave R1: the search row moved OUT of the sticky header on
+ * phone too — it renders in a navy block directly beneath the
+ * header (the SearchForm component mounts a second, phone-only
+ * copy) and scrolls away, so the stuck chrome on phone is just
+ * the brand/actions row (py-2 + the 44px row ≈ 60px, well inside
+ * the §3.3 112px budget; the combined sticky block previously
+ * measured ~112–120px). At lg the search renders in-header in
+ * the brand row exactly as before, and the phone block hides.
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -66,6 +72,48 @@ function CountBadge({ count }: { count: number }) {
     <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white shadow-sm">
       {count > 99 ? "99+" : count}
     </span>
+  );
+}
+
+/**
+ * The tier-1 search — a plain GET form to /search?q= (SiteHeader's
+ * contract), stateless, so it can mount twice: once inside the
+ * sticky header (lg, in the brand row) and once in the phone-only
+ * block beneath the header that scrolls away (doc 33 wave R1 —
+ * only the brand/actions row may stick on phone). The submit
+ * button's lg: geometry (36px, inset) only ever applies to the
+ * in-header copy; the phone copy keeps the 44px target.
+ */
+function SearchForm({
+  className,
+  placeholder,
+  searchAria,
+  buttonAria,
+}: {
+  className?: string;
+  placeholder: string;
+  searchAria: string;
+  buttonAria: string;
+}) {
+  return (
+    <form action="/search" role="search" className={className}>
+      <div className="relative">
+        <input
+          type="search"
+          name="q"
+          placeholder={placeholder}
+          aria-label={searchAria}
+          className="h-11 w-full rounded-lg border border-white/20 bg-white pl-4 pr-12 text-sm text-text-main shadow-sm transition placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-primary/60"
+        />
+        <button
+          type="submit"
+          aria-label={buttonAria}
+          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md bg-primary text-white transition hover:opacity-90 lg:right-1 lg:top-1 lg:h-9 lg:w-10"
+        >
+          <Icon name="search" size={18} />
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -133,29 +181,16 @@ export default function CircuitHeader({
               </span>
             </Link>
 
-            {/* Search — GET form to /search, SiteHeader's contract. */}
-            <form
-              action="/search"
-              role="search"
-              className="order-3 w-full lg:order-2 lg:w-auto lg:flex-1"
-            >
-              <div className="relative">
-                <input
-                  type="search"
-                  name="q"
-                  placeholder={s.searchPlaceholder}
-                  aria-label={s.searchAria}
-                  className="h-11 w-full rounded-lg border border-white/20 bg-white pl-4 pr-12 text-sm text-text-main shadow-sm transition placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-primary/60"
-                />
-                <button
-                  type="submit"
-                  aria-label={s.searchButtonAria}
-                  className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md bg-primary text-white transition hover:opacity-90 lg:right-1 lg:top-1 lg:h-9 lg:w-10"
-                >
-                  <Icon name="search" size={18} />
-                </button>
-              </div>
-            </form>
+            {/* Search (lg copy) — inside the sticky header, in the
+                brand row. The phone copy lives OUTSIDE the header
+                (below) so it scrolls away: on phone only this
+                brand/actions row sticks (wave R1). */}
+            <SearchForm
+              className="hidden lg:order-2 lg:block lg:flex-1"
+              placeholder={s.searchPlaceholder}
+              searchAria={s.searchAria}
+              buttonAria={s.searchButtonAria}
+            />
 
             {/* Right cluster — on phone (<lg) only an icon-only
                 44px cart button shows: the language switcher, the
@@ -208,6 +243,23 @@ export default function CircuitHeader({
           </div>
         </div>
       </header>
+
+      {/* Search (phone copy) — OUTSIDE the sticky header (wave
+          R1): the navy block continues the tier-1 surface so the
+          at-rest layout is pixel-identical (py-2 above the brand
+          row, pb-2 below the search), but on scroll the search
+          slides away and only the ~60px brand/actions row stays
+          stuck — the previous single sticky block measured
+          ~112–120px on phone, the whole §3.3 budget. */}
+      <div className="lg:hidden" style={{ backgroundColor: CIRCUIT_COLORS.navy }}>
+        <div className="mx-auto max-w-[1440px] px-4 pb-2 sm:px-6">
+          <SearchForm
+            placeholder={s.searchPlaceholder}
+            searchAria={s.searchAria}
+            buttonAria={s.searchButtonAria}
+          />
+        </div>
+      </div>
 
       {/* Tier 2 — white single-row category bar. OUTSIDE the sticky
           header (doc 33 R2): it scrolls away beneath tier 1 on

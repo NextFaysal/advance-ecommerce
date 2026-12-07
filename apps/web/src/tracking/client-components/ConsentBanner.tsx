@@ -12,6 +12,8 @@
  */
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
+import { useBuyBarVisible } from "@/storefront-ux/buy-bar-presence";
+import { ABOVE_BUY_BAR_FLUSH_MOBILE_CLASS } from "@/storefront-ux/responsive";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { TRACKING_STRINGS } from "../strings";
@@ -34,6 +36,10 @@ export interface ConsentBannerProps {
 
 export function ConsentBanner({ privacyHref = "/privacy", onDecision }: ConsentBannerProps) {
   const [visible, setVisible] = useState(false);
+  // On PDPs the mobile StickyBuyBar owns the bottom edge — while
+  // it is visible this banner stacks flush above it (mobile only;
+  // the bar is md:hidden, so desktop placement never changes).
+  const buyBarVisible = useBuyBarVisible();
   const { locale } = useLocale();
   const t = pick(locale, TRACKING_STRINGS);
 
@@ -56,7 +62,9 @@ export function ConsentBanner({ privacyHref = "/privacy", onDecision }: ConsentB
     <div
       role="region"
       aria-label={t.consentAriaLabel}
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card px-4 py-4 shadow-lg sm:px-6"
+      className={`fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card px-4 py-4 shadow-lg sm:px-6 ${
+        buyBarVisible ? ABOVE_BUY_BAR_FLUSH_MOBILE_CLASS : ""
+      }`}
     >
       <div className="mx-auto flex max-w-[1440px] flex-col gap-3 md:flex-row md:items-center">
         <div className="min-w-0 flex-1">

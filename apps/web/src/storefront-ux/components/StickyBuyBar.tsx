@@ -13,6 +13,7 @@ import { formatBdt } from "@advance-ecommerce/validators";
 import { useDigitText } from "@/components/ui/numerals";
 import { interpolate, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { setBuyBarVisible } from "../buy-bar-presence";
 import { stickyBarState, type StickyBarState } from "../sticky-bar";
 import { UX_STRINGS } from "../strings";
 
@@ -32,6 +33,19 @@ export function StickyBuyBar({
   const { locale, t } = useLocale();
   const s = pick(locale, UX_STRINGS);
   const [state, setState] = useState<StickyBarState>({ visible: false, reason: "buy_box_visible" });
+
+  // Publish visibility for the other fixed-bottom surfaces
+  // (CompareTray, ConsentBanner) so they stack above this bar
+  // instead of covering it — see buy-bar-presence.ts. A separate
+  // unmount-only effect clears the signal when the PDP goes away.
+  useEffect(() => {
+    setBuyBarVisible(state.visible);
+  }, [state.visible]);
+  useEffect(() => {
+    return () => {
+      setBuyBarVisible(false);
+    };
+  }, []);
 
   useEffect(() => {
     const buyBox = document.getElementById(buyBoxId);

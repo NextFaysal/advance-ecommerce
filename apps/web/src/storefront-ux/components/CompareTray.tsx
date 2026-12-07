@@ -13,7 +13,9 @@ import { fetchPublicProducts } from "@/catalog/public-client";
 import { interpolate, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { useThemeView } from "@/themes/theme-view";
+import { useBuyBarVisible } from "../buy-bar-presence";
 import { addToCompare, removeFromCompare, toggleCompare, MAX_COMPARE_PRODUCTS } from "../compare";
+import { ABOVE_BUY_BAR_GAP_CLASS, TOUCH_FLOOR_CLASS } from "../responsive";
 import { UX_STRINGS } from "../strings";
 
 const STORAGE_KEY = "advance-ecommerce:compare";
@@ -105,8 +107,13 @@ export function CompareTray() {
   const s = pick(locale, UX_STRINGS);
   // Only the Aurora shell renders a mobile bottom nav — the tray
   // clears it (bottom-16) under Aurora, and otherwise floats just
-  // above the bottom edge with safe-area clearance.
+  // above the bottom edge with safe-area clearance. On PDPs the
+  // mobile StickyBuyBar owns the bottom edge instead: while it is
+  // visible the tray stacks above it (all themes alike — the bar
+  // is shared), and drops back to its resting offset when the bar
+  // hides. The md placement never changes (the bar is md:hidden).
   const shellIsAurora = useThemeView().packageId === "aurora";
+  const buyBarVisible = useBuyBarVisible();
   const { ids, setIds } = useCompareIds();
   // Chip labels resolve from the real public catalog (ACTIVE products via
   // the public API); an id that no longer resolves falls back to the id.
@@ -131,7 +138,11 @@ export function CompareTray() {
   return (
     <div
       className={`fixed inset-x-0 z-40 px-4 md:bottom-[max(1rem,env(safe-area-inset-bottom))] ${
-        shellIsAurora ? "bottom-16" : "bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
+        buyBarVisible
+          ? ABOVE_BUY_BAR_GAP_CLASS
+          : shellIsAurora
+            ? "bottom-16"
+            : "bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
       }`}
     >
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2 shadow-lg">
@@ -139,13 +150,30 @@ export function CompareTray() {
         {ids.map((id) => (
           <span key={id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs">
             <span className="max-w-[120px] truncate">{labelFor(id)}</span>
-            <button type="button" aria-label={s.compareRemove} onClick={() => setIds(removeFromCompare(ids, id))}>
+            {/* §3.5 touch floor via hit-slop: the button's box is
+                44×44 (TOUCH_FLOOR_CLASS) but negative margins pull
+                its layout footprint back to the glyph's size, so
+                the chip keeps its compact height/width while the
+                tap target meets the floor. */}
+            <button
+              type="button"
+              aria-label={s.compareRemove}
+              onClick={() => setIds(removeFromCompare(ids, id))}
+              className={`-mx-4 -my-2.5 flex shrink-0 items-center justify-center rounded-full ${TOUCH_FLOOR_CLASS}`}
+            >
               ✕
             </button>
           </span>
         ))}
         <span className="ml-auto flex items-center gap-2">
-          <button type="button" className="text-xs text-text-muted underline" onClick={() => setIds([])}>
+          {/* Same hit-slop treatment as the chip remove button:
+              a 44px-tall tap target whose layout height stays at
+              the tray row's natural ~24px via negative margins. */}
+          <button
+            type="button"
+            className={`-my-2.5 inline-flex items-center justify-center px-2 text-xs text-text-muted underline ${TOUCH_FLOOR_CLASS}`}
+            onClick={() => setIds([])}
+          >
             {s.compareClearAll}
           </button>
           <Link href="/compare" className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white">
