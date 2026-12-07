@@ -1,6 +1,8 @@
 import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "ল্যান্ডিং পেজ বিল্ডার",
+  desktopHint: "💡 এই বিল্ডারটি বড় স্ক্রিনে (ডেস্কটপ/ল্যাপটপ) সবচেয়ে ভালো কাজ করে — ফোনেও সম্পাদনা করা যায়, তবে সেকশন সাজানো ডেস্কটপে অনেক সহজ।",
+  desktopHintClose: "বন্ধ করুন",
   description: "ক্যাম্পেইন ল্যান্ডিং পেজ: সেকশন যোগ/সরানো/সাজানো, লাইভ প্রিভিউ, প্রকাশ টগল। যাচাই আসল validateLandingPage() দিয়ে হয়; 'সংরক্ষণ করুন' চাপলে সম্পাদনা ডাটাবেসে সেভ হয়।",
   breadcrumb: "Admin / Marketing",
   statPages: "ল্যান্ডিং পেজ", deltaDb: "ডাটাবেস",
@@ -92,6 +94,8 @@ const bn = {
 export type LandingStrings = { [K in keyof typeof bn]: string };
 const en: LandingStrings = {
   title: "Landing Page Builder",
+  desktopHint: "💡 This builder works best on a larger screen (desktop/laptop) — editing on a phone is possible, but arranging sections is much easier on desktop.",
+  desktopHintClose: "Dismiss",
   description: "Campaign landing pages: add/remove/reorder sections, live preview, publish toggle. Validation uses the real validateLandingPage(); pressing 'Save' stores edits in the database.",
   breadcrumb: "Admin / Marketing",
   statPages: "Landing pages", deltaDb: "Database",

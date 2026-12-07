@@ -9,6 +9,8 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   title: "ফানেল বিল্ডার",
+  desktopHint: "💡 এই বিল্ডারটি বড় স্ক্রিনে (ডেস্কটপ/ল্যাপটপ) সবচেয়ে ভালো কাজ করে — ফোনেও সম্পাদনা করা যায়, তবে ধাপ সাজানো ডেস্কটপে অনেক সহজ।",
+  desktopHintClose: "বন্ধ করুন",
   description: "কার্টফ্লো-ধাঁচের ফানেল: ল্যান্ডিং → অর্ডার (+বাম্প) → আপসেল/ডাউনসেল → ধন্যবাদ। প্রতিটি ধাপ একটি সাধারণ ল্যান্ডিং পেজ; ফানেল শুধু ধাপের ক্রম আর অফারগুলো ধরে রাখে। প্রকাশের যাচাই আসল validateFunnelForPublish() দিয়ে হয়।",
   breadcrumb: "Admin / Marketing",
   statFunnels: "ফানেল", deltaDb: "ডাটাবেস",
@@ -58,6 +60,8 @@ export type FunnelAdminStrings = { [K in keyof typeof bn]: string };
 
 const en: FunnelAdminStrings = {
   title: "Funnel Builder",
+  desktopHint: "💡 This builder works best on a larger screen (desktop/laptop) — editing on a phone is possible, but arranging steps is much easier on desktop.",
+  desktopHintClose: "Dismiss",
   description: "CartFlows-style funnels: landing → order (+bump) → upsell/downsell → thank-you. Every step is an ordinary landing page; the funnel holds only the step order and the offers. Publish validation runs the real validateFunnelForPublish().",
   breadcrumb: "Admin / Marketing",
   statFunnels: "Funnels", deltaDb: "Database",

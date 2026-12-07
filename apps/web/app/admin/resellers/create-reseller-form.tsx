@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
+import { Card } from "@/components/ui/card";
 
 // Create-reseller form (wave 7) — the write half of /admin/resellers.
 // Posts to POST /api/v1/admin/resellers (the no-resellerId branch,
@@ -12,7 +13,8 @@ import { RESELLERS_STRINGS } from "./strings";
 // generates the ?ref= attribution code at create; the row starts
 // PENDING_APPROVAL, so the success panel shows the code immediately
 // but states plainly that the link attributes orders only once the
-// reseller is ACTIVE. Styled plainly to match this legacy page.
+// reseller is ACTIVE. Responsive Wave R2: design-system styling
+// (Card + token classes), matching the rebuilt page around it.
 export function CreateResellerForm() {
   const { locale } = useLocale();
   const s = pick(locale, RESELLERS_STRINGS);
@@ -62,25 +64,18 @@ export function CreateResellerForm() {
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    display: "block",
-    width: "100%",
-    marginTop: 4,
-    padding: "8px 10px",
-    border: "1px solid #cbd5e1",
-    borderRadius: 6,
-    fontSize: 14,
-  };
+  const inputCls =
+    "mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
 
   return (
-    <section style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 16, margin: "16px 0" }}>
-      <h2 style={{ marginTop: 0, fontSize: 17 }}>{s.createTitle}</h2>
-      <p style={{ color: "#475569", fontSize: 13, marginTop: 4 }}>{s.createDesc}</p>
-      <form onSubmit={onSubmit} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <label style={{ flex: "1 1 220px", fontSize: 13, fontWeight: 600 }}>
+    <Card>
+      <h2 className="font-display text-base font-semibold text-text-main">{s.createTitle}</h2>
+      <p className="mt-1 text-small text-text-muted">{s.createDesc}</p>
+      <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-[220px] flex-1 text-small font-semibold text-text-main">
           {s.nameLabel}
           <input
-            style={inputStyle}
+            className={inputCls}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={s.namePlaceholder}
@@ -88,10 +83,10 @@ export function CreateResellerForm() {
             minLength={2}
           />
         </label>
-        <label style={{ flex: "1 1 220px", fontSize: 13, fontWeight: 600 }}>
+        <label className="min-w-[220px] flex-1 text-small font-semibold text-text-main">
           {s.phoneLabel}
           <input
-            style={inputStyle}
+            className={inputCls}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="01XXXXXXXXX"
@@ -102,31 +97,22 @@ export function CreateResellerForm() {
         <button
           type="submit"
           disabled={busy}
-          style={{
-            padding: "9px 18px",
-            borderRadius: 6,
-            border: "none",
-            background: "rgb(var(--c-brand))",
-            color: "#fff",
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: busy ? "wait" : "pointer",
-          }}
+          className="h-11 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? s.creating : s.createBtn}
         </button>
       </form>
       {error && (
-        <p role="alert" style={{ color: "#b91c1c", fontSize: 13, marginBottom: 0 }}>
+        <p role="alert" className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-small text-danger">
           {error}
         </p>
       )}
       {created && (
-        <p role="status" style={{ color: "#166534", fontSize: 13, marginBottom: 0 }}>
+        <p role="status" className="mt-3 rounded-xl bg-success-soft px-3 py-2 text-small text-success-solid">
           {interpolate(s.createdMsg, { name: created.name })}
           {created.code ? <> {interpolate(s.createdCode, { code: created.code, link: `${appBaseUrl}/?ref=${created.code}` })}</> : null}
         </p>
       )}
-    </section>
+    </Card>
   );
 }

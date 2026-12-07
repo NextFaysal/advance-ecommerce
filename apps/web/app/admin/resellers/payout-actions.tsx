@@ -50,23 +50,25 @@ export default function PayoutActions({
     }
   }
 
+  const btnCls =
+    "rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-text-main shadow-xs transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60";
   return (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       {status === "PENDING" ? (
-        <button type="button" disabled={busy !== null} onClick={() => decide("APPROVED")}>
+        <button type="button" className={btnCls} disabled={busy !== null} onClick={() => decide("APPROVED")}>
           {busy === "APPROVED" ? "…" : s.approve}
         </button>
       ) : null}
       {status === "APPROVED" ? (
-        <button type="button" disabled={busy !== null} onClick={() => decide("PAID")}>
+        <button type="button" className={btnCls} disabled={busy !== null} onClick={() => decide("PAID")}>
           {busy === "PAID" ? "…" : s.markPaid}
         </button>
       ) : null}
-      <button type="button" disabled={busy !== null} onClick={() => decide("REJECTED")}>
+      <button type="button" className={btnCls} disabled={busy !== null} onClick={() => decide("REJECTED")}>
         {busy === "REJECTED" ? "…" : s.reject}
       </button>
       {error ? (
-        <span role="alert" style={{ color: "crimson" }}>
+        <span role="alert" className="text-xs font-medium text-danger">
           {error}
         </span>
       ) : null}

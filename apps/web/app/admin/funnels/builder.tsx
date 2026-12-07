@@ -94,6 +94,7 @@ export default function FunnelBuilder({
   const [notice, setNotice] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [hintDismissed, setHintDismissed] = useState(false);
   const [newStepKind, setNewStepKind] = useState<FunnelStepKind>("landing");
 
   const selected = funnels.find((f) => f.id === selectedId) ?? null;
@@ -378,7 +379,22 @@ export default function FunnelBuilder({
   /* ---------- render ---------- */
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[320px_1fr]">
+    <>
+      {/* Responsive Wave R2: "best on desktop" hint, small screens only. */}
+      {!hintDismissed ? (
+        <p className="mb-6 flex items-start justify-between gap-3 rounded-xl bg-brand-soft px-4 py-3 text-sm text-text-main lg:hidden" role="note">
+          <span>{s.desktopHint}</span>
+          <button
+            type="button"
+            aria-label={s.desktopHintClose}
+            onClick={() => setHintDismissed(true)}
+            className="shrink-0 rounded-lg px-2 py-0.5 font-semibold text-text-muted transition hover:bg-surface-2 hover:text-text-main"
+          >
+            ✕
+          </button>
+        </p>
+      ) : null}
+      <div className="grid items-start gap-6 lg:grid-cols-[320px_1fr]">
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="font-semibold text-text-main">{s.funnelsListTitle}</h2>
@@ -730,6 +746,7 @@ export default function FunnelBuilder({
           </>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

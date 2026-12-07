@@ -174,7 +174,9 @@ export function SecuritySessionsCard() {
           {s.secSessEmpty}
         </p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
+        <>
+        {/* Desktop table — hidden under md (card list below takes over). */}
+        <div className="mt-4 hidden overflow-x-auto md:block">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs uppercase tracking-wide text-text-subtle">
@@ -288,6 +290,113 @@ export function SecuritySessionsCard() {
             </tbody>
           </table>
         </div>
+
+        {/* Mobile card list (under md) — same sessions, same revoke flow. */}
+        <div className="mt-4 space-y-3 md:hidden">
+          {rows.map((row) => (
+            <article key={row.id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium leading-snug text-text-main">
+                    {row.userName ?? row.userEmail ?? "—"}
+                  </span>
+                  {row.userName && row.userEmail ? (
+                    <span className="block truncate text-xs text-text-muted">{row.userEmail}</span>
+                  ) : null}
+                </span>
+                {row.roleName ? <Badge tone="neutral">{row.roleName}</Badge> : null}
+              </div>
+              <div className="mt-3 space-y-1.5 border-t border-border/60 pt-3 text-sm text-text-muted">
+                <p>
+                  <span className="text-text-subtle">{s.secSessDevice}: </span>
+                  <span title={row.userAgent ?? undefined}>{deviceSummary(row, s)}</span>
+                </p>
+                <p className="text-xs text-text-subtle">
+                  {s.secSessLoginAt}: {absolute(row.createdAt, locale)}
+                </p>
+                <p>
+                  <span className="text-text-subtle">IP: </span>
+                  <span className="font-mono text-xs">{row.ip ?? "—"}</span>
+                </p>
+                <p>
+                  <span className="text-text-subtle">{s.secSessLastActive}: </span>
+                  <span title={absolute(row.lastUsedAt, locale)}>{relative(row.lastUsedAt, locale, s)}</span>
+                </p>
+              </div>
+              <div className="mt-3 border-t border-border/60 pt-3">
+                {row.isCurrent ? (
+                  <div className="flex flex-col items-start gap-1.5">
+                    <Badge tone="success" dot>
+                      {s.secSessCurrent}
+                    </Badge>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled
+                      title={s.secSessOwnTitle}
+                    >
+                      {s.secSessRevoke}
+                    </Button>
+                  </div>
+                ) : confirmingId === row.id ? (
+                  <div>
+                    <p className="text-sm font-medium text-text-main">
+                      {interpolate(s.secSessConfirmText, { user: row.userName ?? row.userEmail ?? s.secSessThatUser })}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-text-muted">{s.secSessReasonHint}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <div className="min-w-[200px] flex-1">
+                        <Input
+                          id={`revoke-reason-m-${row.id}`}
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          placeholder={s.secSessReasonPlaceholder}
+                          aria-label={s.secSessReasonLabel}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        loading={busyId === row.id}
+                        disabled={reason.trim() === ""}
+                        onClick={() => void revoke(row)}
+                      >
+                        {s.secSessConfirmRevoke}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setConfirmingId(null);
+                          setReason("");
+                        }}
+                      >
+                        {s.secSessKeep}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      setConfirmingId(row.id);
+                      setReason("");
+                      setActionError(null);
+                    }}
+                  >
+                    {s.secSessRevoke}
+                  </Button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+        </>
       )}
     </Card>
   );

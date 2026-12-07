@@ -247,7 +247,8 @@ export function BuilderClient() {
         {preview && (
           <div className="mt-4">
             <p className="tnum text-sm text-text-main">{preview.previewCapped ? interpolate(str.bTotalRowsCapped, { total: preview.totalRows }) : interpolate(str.bTotalRows, { total: preview.totalRows })}</p>
-            <div className="mt-3 overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-xs">
+            {/* Desktop table — hidden under md (card list below takes over). */}
+            <div className="mt-3 hidden overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-xs md:block">
               <table className="min-w-full text-left text-sm">
                 <thead>
                   <tr className="bg-surface-2/80">
@@ -262,6 +263,22 @@ export function BuilderClient() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            {/* Mobile card list (under md) — same preview rows as
+                label/value pairs in the chosen column order. */}
+            <div className="mt-3 space-y-3 md:hidden">
+              {preview.rows.map((row, i) => (
+                <article key={i} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
+                  <dl className="space-y-1.5">
+                    {preview.columns.map((c) => (
+                      <div key={c.key} className="flex items-baseline justify-between gap-3">
+                        <dt className="shrink-0 text-caption font-medium text-text-subtle">{c.label}</dt>
+                        <dd className="tnum min-w-0 break-words text-right text-sm font-medium text-text-main">{String(row[c.key] ?? "")}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </article>
+              ))}
             </div>
             {preview.rows.length === 0 && <p className="mt-2 text-sm text-text-muted">{str.bNoDataCondition}</p>}
           </div>

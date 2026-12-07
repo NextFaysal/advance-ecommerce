@@ -165,6 +165,10 @@ export default function InboxClient({
   const [liveThreads, setLiveThreads] = useState<Record<string, InboxMessage[]>>(threads);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(conversations[0]?.id ?? null);
+  // Responsive Wave R2: below lg the layout shows EITHER the list OR
+  // the open thread (never one long stacked scroll); lg+ master/detail
+  // ignores this state entirely.
+  const [mobileView, setMobileView] = useState<"list" | "thread">("list");
   const [replyText, setReplyText] = useState("");
   const [queuedReplies, setQueuedReplies] = useState<Record<string, QueuedReply[]>>({});
 
@@ -722,7 +726,7 @@ export default function InboxClient({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-        <Card className="h-fit">
+        <Card className={`h-fit ${mobileView === "thread" ? "hidden lg:block" : ""}`}>
           <h2 className="mb-3 font-display text-base font-semibold text-text-main">কথোপকথন</h2>
           {filteredViews.length === 0 ? (
             <EmptyState
@@ -739,7 +743,10 @@ export default function InboxClient({
                   <li key={v.id}>
                     <button
                       type="button"
-                      onClick={() => setSelectedId(v.id)}
+                      onClick={() => {
+                        setSelectedId(v.id);
+                        setMobileView("thread");
+                      }}
                       aria-current={isActive}
                       className={`w-full rounded-xl px-2 py-3 text-left ${isActive ? "bg-brand-soft" : "hover:bg-surface-2"}`}
                     >
@@ -769,7 +776,16 @@ export default function InboxClient({
           )}
         </Card>
 
-        <div className="space-y-6">
+        <div className={`space-y-6 ${mobileView === "list" ? "hidden lg:block" : ""}`}>
+          {/* Back to the conversation list — mobile/tablet only (lg+
+              keeps master/detail side by side). */}
+          <button
+            type="button"
+            onClick={() => setMobileView("list")}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-text-main shadow-xs transition hover:bg-surface-2 lg:hidden"
+          >
+            ← সব কথোপকথন
+          </button>
           {selected && selectedView ? (
             <>
               <Card>

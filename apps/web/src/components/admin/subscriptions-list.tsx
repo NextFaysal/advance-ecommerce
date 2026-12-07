@@ -91,7 +91,9 @@ export function SubscriptionsList() {
           <p className="text-sm text-text-muted">{s.subsEmpty}</p>
         </Card>
       ) : (
-        <Card className="overflow-x-auto p-0">
+        <>
+        {/* Desktop table — hidden under md (card list below takes over). */}
+        <Card className="hidden overflow-x-auto p-0 md:block">
           <table className="w-full min-w-[880px] text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs uppercase tracking-wide text-text-muted">
@@ -145,6 +147,56 @@ export function SubscriptionsList() {
             </tbody>
           </table>
         </Card>
+
+        {/* Mobile card list (under md) — same rows, key fields stacked. */}
+        <div className="space-y-3 md:hidden">
+          {rows.map((sub) => (
+            <article key={sub.id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium leading-snug text-text-main">{sub.customerName}</span>
+                  <span className="mt-0.5 block font-mono text-xs text-text-muted">{sub.customerPhone}</span>
+                  <span className="block text-xs text-text-muted">
+                    {sub.address.upazila}, {sub.address.district}
+                  </span>
+                </span>
+                <Badge tone={sub.status === "ACTIVE" ? "success" : sub.status === "PAUSED" ? "warning" : "neutral"}>
+                  {STATUS_LABELS[sub.status]?.[locale] ?? sub.status}
+                </Badge>
+              </div>
+              <p className="mt-3 font-medium leading-snug text-text-main">
+                {sub.productName} — {sub.variantLabel}
+              </p>
+              <p className="text-xs text-text-muted">
+                {sub.sku} · {formatBdt(sub.unitPricePoisha)} × {sub.quantity} · {sub.paymentMethod.toUpperCase()}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border/60 pt-3">
+                <span>
+                  <span className="block text-caption text-text-subtle">{s.subsInterval}</span>
+                  <span className="font-medium text-text-main">
+                    {INTERVAL_LABELS[sub.interval as SubscriptionInterval]?.[locale] ?? sub.interval}
+                  </span>
+                </span>
+                <span>
+                  <span className="block text-caption text-text-subtle">{s.subsOrdersCreated}</span>
+                  <span className="font-mono font-semibold tabular-nums text-text-main">{sub.runCount}</span>
+                </span>
+                <span>
+                  <span className="block text-caption text-text-subtle">{s.subsNextRun}</span>
+                  <span className="font-medium text-text-main">{fmtSubDate(locale, sub.nextRunAt)}</span>
+                </span>
+                <span>
+                  <span className="block text-caption text-text-subtle">{s.subsLastRun}</span>
+                  <span className="font-medium text-text-main">{fmtSubDate(locale, sub.lastRunAt)}</span>
+                </span>
+              </div>
+              {sub.lastError ? (
+                <p className="mt-2 text-xs font-medium text-red-700 dark:text-red-300">{sub.lastError}</p>
+              ) : null}
+            </article>
+          ))}
+        </div>
+        </>
       )}
     </div>
   );

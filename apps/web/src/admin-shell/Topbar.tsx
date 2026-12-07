@@ -51,7 +51,7 @@ export function Topbar({
   const activeItem = activeNavItem(pathname);
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/70 bg-card/80 px-4 shadow-xs backdrop-blur-xl sm:px-6">
-      <span className="font-bold text-brand-700 md:hidden">Advance Ecommerce</span>
+      <span className="min-w-0 truncate font-bold text-brand-700 md:hidden">Advance Ecommerce</span>
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumb} className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
         <a href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700">

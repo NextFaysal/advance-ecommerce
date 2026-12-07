@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
+import { Button } from "@/components/ui/button";
 
 // Danger zone: revoke ALL reseller portal sessions (doc 23 wave 54-7
 // follow-up UI). POSTs to /api/v1/admin/resellers/revoke-sessions
@@ -15,7 +16,7 @@ import { RESELLERS_STRINGS } from "./strings";
 // bump only — stateless tokens have no live session list, so no
 // session count is shown or invented. Errors (including a 403 for
 // staff without resellers.manage) surface verbatim from the API.
-// Styled plainly to match this legacy page.
+// Responsive Wave R2: design-system styling, matching the rebuilt page.
 export function RevokeResellerSessions() {
   const { locale } = useLocale();
   const s = pick(locale, RESELLERS_STRINGS);
@@ -63,24 +64,14 @@ export function RevokeResellerSessions() {
   }
 
   return (
-    <section
-      style={{ border: "1px solid #fecaca", background: "#fef2f2", borderRadius: 8, padding: 16, margin: "16px 0" }}
-    >
-      <h2 style={{ marginTop: 0, fontSize: 17, color: "#991b1b" }}>{s.dangerTitle}</h2>
-      <p style={{ color: "#475569", fontSize: 13, marginTop: 4 }}>{s.dangerDesc}</p>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <label style={{ flex: "1 1 320px", fontSize: 13, fontWeight: 600 }}>
+    <section className="rounded-2xl border border-danger/40 bg-danger-soft/40 p-5 shadow-xs">
+      <h2 className="font-display text-base font-semibold text-danger">{s.dangerTitle}</h2>
+      <p className="mt-1 text-small text-text-muted">{s.dangerDesc}</p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-[240px] flex-1 text-small font-semibold text-text-main">
           {s.reasonLabel}
           <input
-            style={{
-              display: "block",
-              width: "100%",
-              marginTop: 4,
-              padding: "8px 10px",
-              border: "1px solid #cbd5e1",
-              borderRadius: 6,
-              fontSize: 14,
-            }}
+            className="mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={s.reasonPlaceholder}
@@ -88,71 +79,45 @@ export function RevokeResellerSessions() {
           />
         </label>
         {!confirming ? (
-          <button
+          <Button
             type="button"
+            variant="destructive"
             disabled={reason.trim().length === 0}
             onClick={() => setConfirming(true)}
-            style={{
-              padding: "9px 18px",
-              borderRadius: 6,
-              border: "none",
-              background: reason.trim().length === 0 ? "#fca5a5" : "#dc2626",
-              color: "#fff",
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: reason.trim().length === 0 ? "not-allowed" : "pointer",
-            }}
           >
             {s.revokeBtn}
-          </button>
+          </Button>
         ) : (
           <>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#991b1b" }}>
+            <span className="text-small font-semibold text-danger">
               {s.confirmQ}
             </span>
-            <button
+            <Button
               type="button"
+              variant="destructive"
               disabled={busy}
               onClick={onRevoke}
-              style={{
-                padding: "9px 18px",
-                borderRadius: 6,
-                border: "none",
-                background: "#dc2626",
-                color: "#fff",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: busy ? "wait" : "pointer",
-              }}
             >
               {busy ? s.revoking : s.yesRevoke}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
               disabled={busy}
               onClick={() => setConfirming(false)}
-              style={{
-                padding: "9px 18px",
-                borderRadius: 6,
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
             >
               {s.goBack}
-            </button>
+            </Button>
           </>
         )}
       </div>
       {error && (
-        <p role="alert" style={{ color: "#b91c1c", fontSize: 13, marginBottom: 0 }}>
+        <p role="alert" className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-small text-danger">
           {error}
         </p>
       )}
       {done && (
-        <p role="status" style={{ color: "#166534", fontSize: 13, marginBottom: 0 }}>
+        <p role="status" className="mt-3 rounded-xl bg-success-soft px-3 py-2 text-small text-success-solid">
           {interpolate(s.doneMsg, { prev: done.previousVersion, curr: done.currentVersion })}
         </p>
       )}

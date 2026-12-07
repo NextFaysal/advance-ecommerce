@@ -387,6 +387,7 @@ export default function LandingBuilder({
   const [selectedId, setSelectedId] = useState<string>(pages[0]?.id ?? "");
   const [paletteType, setPaletteType] = useState<LandingSectionType>("benefits");
   const [notice, setNotice] = useState<string | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   // L6: create-flow preset + preview device frame.
@@ -668,6 +669,20 @@ export default function LandingBuilder({
 
   return (
     <div className="space-y-6">
+      {/* Responsive Wave R2: "best on desktop" hint, small screens only. */}
+      {!hintDismissed ? (
+        <p className="flex items-start justify-between gap-3 rounded-xl bg-brand-soft px-4 py-3 text-sm text-text-main lg:hidden" role="note">
+          <span>{s.desktopHint}</span>
+          <button
+            type="button"
+            aria-label={s.desktopHintClose}
+            onClick={() => setHintDismissed(true)}
+            className="shrink-0 rounded-lg px-2 py-0.5 font-semibold text-text-muted transition hover:bg-surface-2 hover:text-text-main"
+          >
+            ✕
+          </button>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-text-muted">{s.templateLabel}</span>

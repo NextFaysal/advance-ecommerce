@@ -314,7 +314,9 @@ export function PayrollPanel() {
       ) : staff.length === 0 ? (
         <EmptyState title={s.prStaffEmptyTitle} description={s.prStaffEmptyDesc} />
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        {/* Desktop table — hidden under md (card form below takes over). */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-text-muted">
@@ -368,6 +370,53 @@ export function PayrollPanel() {
             </tbody>
           </table>
         </div>
+
+        {/* Mobile card form (under md) — same salary drafts, one card
+            per staff member with labelled inputs. */}
+        <div className="space-y-3 md:hidden">
+          {staff.map((member) => {
+            const draft = drafts[member.id] ?? EMPTY_DRAFT;
+            const set = (patch: Partial<SalaryDraft>) =>
+              setDrafts((prev) => ({ ...prev, [member.id]: { ...(prev[member.id] ?? EMPTY_DRAFT), ...patch } }));
+            const moneyField = (label: string, field: keyof SalaryDraft) => (
+              <label className="block">
+                <span className={labelCls}>{label}</span>
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={draft[field]}
+                  onChange={(e) => set({ [field]: e.target.value } as Partial<SalaryDraft>)}
+                />
+              </label>
+            );
+            return (
+              <article key={member.id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
+                <p className="font-medium leading-snug text-text-main">{member.name || member.email}</p>
+                <p className="mt-0.5 text-xs text-text-muted">
+                  {member.role} · {member.status}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-3 border-t border-border/60 pt-3">
+                  {moneyField(s.colBasic, "basic")}
+                  {moneyField(s.colHouseRent, "houseRent")}
+                  {moneyField(s.colTransport, "transport")}
+                  {moneyField(s.colOther, "other")}
+                  {moneyField(s.colDeduction, "deduction")}
+                  <label className="block">
+                    <span className={labelCls}>{s.colEffective}</span>
+                    <input
+                      type="month"
+                      className={inputCls}
+                      value={draft.effectiveFrom}
+                      onChange={(e) => set({ effectiveFrom: e.target.value })}
+                    />
+                  </label>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        </>
       )}
       <Button
         type="button"
