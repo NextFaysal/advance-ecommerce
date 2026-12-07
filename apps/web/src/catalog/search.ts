@@ -148,6 +148,14 @@ export interface ProductFilter {
    * itself. Products absent from the map have no qualifying sales
    * and fall back to newest-first within the sort. Absent/empty map
    * = no signal at all: the sort degrades to newest-first outright.
+   *
+   * O2 (2026-12-07): the PRIMARY best-selling path no longer reads
+   * this map — the repository orders by the materialized
+   * Product.salesRank column in SQL (sales-rank.ts persists it on
+   * every recompute). The map survives as (a) applyProductFilter's
+   * comparator input for the in-memory/mock paths and (b) the
+   * repository's bounded by-id fallback for the window before the
+   * first refresh has materialized the columns.
    */
   salesRank?: ReadonlyMap<string, number>;
 }

@@ -1219,6 +1219,49 @@ export class PrismaCatalogRepository implements CatalogRepository {
     };
   }
 
+  /**
+   * O2 (2026-12-07): does the materialized Product.salesRank column
+   * carry ANY signal yet? One indexed count. False only before the
+   * first successful sales-rank refresh persists (fresh install,
+   * migration just deployed) — or in a store that has never sold
+   * anything, where every best-selling ordering is the newest-first
+   * tail anyway and the normal SQL path handles it.
+   */
+  private async hasMaterializedSalesRank(): Promise<boolean> {
+    const n = await this.client.product.count({ where: { salesRank: { not: null } } });
+    return n > 0;
+  }
+
+  /**
+   * The two list gates the batched by-id reads do NOT apply (they
+   * only exclude soft-deleted rows): the status condition and the
+   * wave-14 liveOnly publishAt gate, mirroring buildListWhere. Used
+   * by the best-selling pre-materialization fallback, which fetches
+   * through getProductsByIds / getProductCardsByIds instead of the
+   * list where.
+   */
+  private passesListGates(
+    p: { status: string; publishAt: string | null },
+    filter: ProductFilter & { status?: string; liveOnly?: boolean },
+    resolvedStatus: string,
+  ): boolean {
+    if (filter.status !== "ALL" && p.status !== resolvedStatus) return false;
+    if (
+      filter.liveOnly === true &&
+      resolvedStatus === "ACTIVE" &&
+      p.publishAt !== null &&
+      new Date(p.publishAt).getTime() > Date.now()
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /** Ranked ids from an injected salesRank map, best seller first. */
+  private rankedIdsFromMap(rank: ReadonlyMap<string, number>): string[] {
+    return [...rank.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  }
+
   async listProducts(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
     const page = Math.max(1, filter.page ?? 1);
     const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
@@ -1228,29 +1271,59 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // leak DRAFT/ARCHIVED products.
     const resolvedStatus = filter.status ?? "ACTIVE";
     const fullWhere = this.buildListWhere(filter, resolvedStatus);
-    // Wave B: the best-selling sort ranks by the caller-supplied
-    // salesRank map (real order data — see search.ts), which SQL
-    // cannot express and page-local sorting would corrupt. With a
-    // non-empty ranking the FULL filtered set is fetched, ranked in
-    // memory by applyProductFilter, then paged. An absent/empty
-    // ranking keeps the normal SQL path below, where the in-memory
-    // pass degrades the sort to newest-first.
-    if (filter.sort === "best-selling" && filter.salesRank && filter.salesRank.size > 0) {
-      const rows = await this.client.product.findMany({
-        where: fullWhere,
-        include: PRODUCT_INCLUDE,
-        orderBy: { createdAt: "desc" as const },
-      });
-      const ranked = applyProductFilter(
-        rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r))),
-        filter,
-      );
-      return {
-        products: ranked.slice((page - 1) * pageSize, page * pageSize),
-        total: ranked.length,
-        page,
-        pageSize,
-      };
+    // O2 (2026-12-07): the best-selling sort orders by the
+    // MATERIALIZED Product.salesRank column (persisted by
+    // sales-rank.ts on every ranking recompute), so SQL ranks and
+    // SQL pages — the Wave B full-catalogue in-memory rank is gone.
+    // ORDER BY salesRank ASC NULLS LAST, then createdAt DESC
+    // reproduces the Wave B ordering exactly: ranked products first
+    // in rank order (rank values are unique per product — the
+    // compute-time units-desc / id-asc tie-break is baked into the
+    // column), and the unranked tail newest-first (the createdAt
+    // tie-break only ever orders that tail).
+    if (filter.sort === "best-selling") {
+      if (await this.hasMaterializedSalesRank()) {
+        const [rows, total] = await Promise.all([
+          this.client.product.findMany({
+            where: fullWhere,
+            include: PRODUCT_INCLUDE,
+            orderBy: [
+              { salesRank: { sort: "asc", nulls: "last" } },
+              { createdAt: "desc" },
+            ],
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+          }),
+          this.client.product.count({ where: fullWhere }),
+        ]);
+        const products = rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r)));
+        // Predicates-only pass: the sort is stripped so
+        // applyProductFilter cannot re-rank this page against the
+        // injected (possibly one-cycle-fresher) map and corrupt the
+        // SQL pagination order; its filter predicates are idempotent
+        // over SQL-matched rows, as on the normal path below.
+        const filtered = applyProductFilter(products, { ...filter, sort: undefined });
+        return { products: filtered, total, page, pageSize };
+      }
+      // Pre-materialization fallback: the columns carry no signal
+      // yet but the caller injected a live ranking. Serve it through
+      // the batched by-id read — bounded by the number of products
+      // WITH qualifying sales, never a full-catalogue scan. Ranked
+      // products only; the unranked newest-first tail returns once
+      // the columns materialize (next successful refresh).
+      if (filter.salesRank && filter.salesRank.size > 0) {
+        const fetched = await this.getProductsByIds(this.rankedIdsFromMap(filter.salesRank));
+        const gated = fetched.filter((p) => this.passesListGates(p, filter, resolvedStatus));
+        const ranked = applyProductFilter(gated, filter);
+        return {
+          products: ranked.slice((page - 1) * pageSize, page * pageSize),
+          total: ranked.length,
+          page,
+          pageSize,
+        };
+      }
+      // No signal anywhere: fall through to the normal SQL path —
+      // createdAt desc, the documented newest-first degradation.
     }
     const orderBy =
       filter.sort === "rating"
@@ -1388,22 +1461,41 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // projection and the mapper differ (see PUBLIC_CARD_SELECT).
     const resolvedStatus = filter.status ?? "ACTIVE";
     const fullWhere = this.buildListWhere(filter, resolvedStatus);
-    // Wave B: best-selling branch — same full-set rank-then-page
-    // discipline as listProducts (see there); only the projection
-    // and the mapper differ.
-    if (filter.sort === "best-selling" && filter.salesRank && filter.salesRank.size > 0) {
-      const rows = (await this.client.product.findMany({
-        where: fullWhere,
-        select: PUBLIC_CARD_SELECT,
-        orderBy: { createdAt: "desc" as const },
-      })) as unknown as PrismaCardProductRow[];
-      const ranked = applyProductFilter(rows.map(mapCardRowToPublicProduct), filter);
-      return {
-        products: ranked.slice((page - 1) * pageSize, page * pageSize),
-        total: ranked.length,
-        page,
-        pageSize,
-      };
+    // O2: best-selling — the same materialized-column discipline as
+    // listProducts (see there for the ordering proof and the
+    // fallback contract); only the projection and the mapper differ.
+    if (filter.sort === "best-selling") {
+      if (await this.hasMaterializedSalesRank()) {
+        const [rows, total] = await Promise.all([
+          this.client.product.findMany({
+            where: fullWhere,
+            select: PUBLIC_CARD_SELECT,
+            orderBy: [
+              { salesRank: { sort: "asc", nulls: "last" } },
+              { createdAt: "desc" },
+            ],
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+          }) as unknown as Promise<PrismaCardProductRow[]>,
+          this.client.product.count({ where: fullWhere }),
+        ]);
+        const products = rows.map(mapCardRowToPublicProduct);
+        // Predicates-only pass (sort stripped) — see listProducts.
+        const filtered = applyProductFilter(products, { ...filter, sort: undefined });
+        return { products: filtered, total, page, pageSize };
+      }
+      if (filter.salesRank && filter.salesRank.size > 0) {
+        const fetched = await this.getProductCardsByIds(this.rankedIdsFromMap(filter.salesRank));
+        const gated = fetched.filter((p) => this.passesListGates(p, filter, resolvedStatus));
+        const ranked = applyProductFilter(gated, filter);
+        return {
+          products: ranked.slice((page - 1) * pageSize, page * pageSize),
+          total: ranked.length,
+          page,
+          pageSize,
+        };
+      }
+      // No signal anywhere: fall through to the normal SQL path.
     }
     const orderBy =
       filter.sort === "rating"

@@ -85,7 +85,11 @@ export async function searchPublicProducts(
   // index attribute — it lives in Postgres order data and is cached
   // in-process (./sales-rank) — so a best-selling request goes
   // straight to the Postgres path below with the ranking injected,
-  // exactly like attribute-filtered requests.
+  // exactly like attribute-filtered requests. O2 (2026-12-07): the
+  // Postgres path now orders by the MATERIALIZED Product.salesRank
+  // column in SQL; the injected map remains only as the repository's
+  // pre-materialization fallback. The Meilisearch bypass itself is
+  // unchanged — a best-selling request never reaches the index.
   const hasSalesSort = filter.sort === "best-selling";
 
   if (query && !hasAttributeFilters && !hasSalesSort) {
@@ -162,9 +166,11 @@ export async function searchPublicProducts(
   const fallback = await getPublicProducts(repo, {
     ...filter,
     ...(query ? { query: effectiveQuery } : {}),
-    // Wave B: hand the repository the cached sales ranking so the
-    // best-selling sort ranks the full filtered set before paging
-    // (an empty map degrades the sort to newest-first downstream).
+    // Wave B / O2: hand the repository the cached sales ranking.
+    // Since O2 it is only the fallback for the window before the
+    // ranking has been materialized into Product.salesRank (the
+    // repository's SQL ordering is the primary path); an empty map
+    // degrades the sort to newest-first downstream.
     ...(hasSalesSort ? { salesRank: await getSalesRankMap() } : {}),
     page,
     pageSize,

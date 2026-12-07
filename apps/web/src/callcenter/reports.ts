@@ -192,19 +192,47 @@ export async function getCallCenterReport(range: DateRange): Promise<CallCenterR
     for (const t of foreign) taskById.set(t.id, t);
   }
 
-  // Final outcome per task in the TASKS cohort: latest log over all time.
+  // Final outcome per task in the TASKS cohort: latest NON-AUTO log
+  // over all time (automation rows are never a task's final outcome).
+  // O2 (2026-12-07): instead of loading EVERY log row of every
+  // cohort task and keeping the first per task, take each task's
+  // MAX(createdAt) over non-auto rows via groupBy (served by the
+  // [taskId, createdAt] index), then fetch only the rows sitting at
+  // those maxima — two IN lists (cohort ids + the distinct maxima).
+  // A fetched row counts only when its createdAt equals its OWN
+  // task's maximum, so cross-task timestamp collisions inside the
+  // shared IN list are harmless. Semantics are identical to the old
+  // desc-scan: the latest non-auto outcome per task wins. (Ties at
+  // the exact same createdAt within one task were already
+  // order-indeterminate under the old single-key ORDER BY and
+  // remain so.)
   const cohortIds = taskRows.map((t) => t.id);
   const finalOutcomeByTask = new Map<string, CallOutcome>();
   if (cohortIds.length > 0) {
-    const allLogs = await prisma.callLogEntry.findMany({
-      where: { taskId: { in: cohortIds } },
-      orderBy: { createdAt: "desc" },
-      select: { taskId: true, outcome: true },
+    const maxima = await prisma.callLogEntry.groupBy({
+      by: ["taskId"],
+      where: { taskId: { in: cohortIds }, outcome: { not: { startsWith: "AUTO_" } } },
+      _max: { createdAt: true },
     });
-    for (const l of allLogs) {
-      if (isAutoOutcome(l.outcome)) continue; // automation rows are never a task's final outcome
-      if (!finalOutcomeByTask.has(l.taskId)) {
-        finalOutcomeByTask.set(l.taskId, l.outcome as CallOutcome);
+    const maxByTask = new Map<string, number>();
+    for (const m of maxima) {
+      if (m._max.createdAt) maxByTask.set(m.taskId, m._max.createdAt.getTime());
+    }
+    if (maxByTask.size > 0) {
+      const maxDates = [...new Set(maxByTask.values())].map((t) => new Date(t));
+      const latest = await prisma.callLogEntry.findMany({
+        where: {
+          taskId: { in: cohortIds },
+          createdAt: { in: maxDates },
+          outcome: { not: { startsWith: "AUTO_" } },
+        },
+        select: { taskId: true, outcome: true, createdAt: true },
+      });
+      for (const l of latest) {
+        if (maxByTask.get(l.taskId) !== l.createdAt.getTime()) continue;
+        if (!finalOutcomeByTask.has(l.taskId)) {
+          finalOutcomeByTask.set(l.taskId, l.outcome as CallOutcome);
+        }
       }
     }
   }

@@ -69,10 +69,34 @@ export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {
   const orders = await prisma.order.findMany({
     where: { deletedAt: null, createdAt: { gte, lte } },
     orderBy: { createdAt: "asc" },
-    include: {
+    // O2 slimming (2026-12-07): an explicit select of EXACTLY the
+    // columns the row builder below consumes — the order scalars
+    // SalesRow carries (incl. the Wave C snapshot/identity fields),
+    // item quantity + unit price, variant product/cost/SKU + product
+    // titles, and the latest shipment's provider. Previously the
+    // full Order row (every scalar: address JSON, notes, payment
+    // payloads, …) crossed the wire for every order in the range.
+    // Output is byte-identical: every field read in the loop is
+    // listed here, and item/shipment ordering is unchanged (orderBy
+    // does not depend on the projection).
+    select: {
+      id: true,
+      createdAt: true,
+      customerId: true,
+      district: true,
+      courier: true,
+      shippingPoisha: true,
+      status: true,
+      orderNo: true,
+      customerName: true,
+      customerPhone: true,
+      paymentMethod: true,
+      paymentStatus: true,
       items: {
         orderBy: { createdAt: "asc" },
-        include: {
+        select: {
+          quantity: true,
+          unitPricePoisha: true,
           variant: {
             select: {
               productId: true,

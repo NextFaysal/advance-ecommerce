@@ -26,6 +26,16 @@
 // query error) resolves to an EMPTY ranking and every caller falls
 // back to its previous newest-first behaviour; this module never
 // throws.
+//
+// O2 materialization (2026-12-07): every recompute (cache miss) also
+// persists the ranking onto the Product rows it describes —
+// unitsSold90d (raw units) + salesRank (0-based position) — so the
+// shop's best-selling sort can ORDER BY the column in SQL instead
+// of ranking the whole catalogue in memory. Persistence is
+// best-effort: it runs only for a non-empty ranking, writes only
+// rows whose values actually changed, and any failure is swallowed
+// (the in-memory ranking is still returned; the columns simply stay
+// stale until the next successful refresh).
 
 import { cached } from "@/lib/ttl-cache";
 import { qtyNumber } from "@/lib/quantity";
@@ -46,6 +56,66 @@ const COUNTED_ORDER_STATUSES = [
   "DELIVERED",
   "EXCHANGED",
 ] as const;
+
+/** One ranked product: id + units sold inside the window. */
+interface RankedEntry {
+  productId: string;
+  units: number;
+}
+
+/**
+ * Persist a freshly computed ranking onto Product.unitsSold90d /
+ * Product.salesRank (O2 — see the module header). Best-effort by
+ * contract: callers wrap this so a write failure never breaks the
+ * read path. Only rows whose stored values differ are written, and
+ * products that fell OUT of the ranking are reset to the defaults
+ * (units 0, rank NULL) so a product that ages out of the 90-day
+ * window stops sorting as a best seller.
+ */
+type DbPrisma = (typeof import("@advance-ecommerce/db"))["prisma"];
+
+async function persistSalesRanking(prisma: DbPrisma, entries: RankedEntry[]): Promise<void> {
+  const rankedIds = entries.map((e) => e.productId);
+  // Reset stale rows: previously ranked, absent from the new ranking.
+  await prisma.product.updateMany({
+    where: {
+      id: { notIn: rankedIds },
+      OR: [{ salesRank: { not: null } }, { unitsSold90d: { not: 0 } }],
+    },
+    data: { salesRank: null, unitsSold90d: 0 },
+  });
+  // Diff against the stored values so a steady-state refresh writes
+  // nothing (and never churns Product.updatedAt on untouched rows).
+  const current = await prisma.product.findMany({
+    where: { id: { in: rankedIds } },
+    select: { id: true, unitsSold90d: true, salesRank: true },
+  });
+  const currentById = new Map(current.map((p) => [p.id, p] as const));
+  const writes: Array<{ productId: string; units: number; rank: number }> = [];
+  entries.forEach((entry, rank) => {
+    const stored = currentById.get(entry.productId);
+    // A ranked id with no Product row (deleted between the groupBy
+    // and now) has nothing to write to — skip it.
+    if (stored && (stored.unitsSold90d !== entry.units || stored.salesRank !== rank)) {
+      writes.push({ productId: entry.productId, units: entry.units, rank });
+    }
+  });
+  // Batched updateMany inside chunked transactions: updateMany (not
+  // update) so a row vanishing mid-refresh counts 0 instead of
+  // aborting the batch with P2025.
+  const CHUNK = 200;
+  for (let i = 0; i < writes.length; i += CHUNK) {
+    const slice = writes.slice(i, i + CHUNK);
+    await prisma.$transaction(
+      slice.map((w) =>
+        prisma.product.updateMany({
+          where: { id: w.productId },
+          data: { unitsSold90d: w.units, salesRank: w.rank },
+        }),
+      ),
+    );
+  }
+}
 
 async function loadSalesRanking(): Promise<string[]> {
   try {
@@ -79,9 +149,22 @@ async function loadSalesRanking(): Promise<string[]> {
         (unitsByProduct.get(productId) ?? 0) + qtyNumber(g._sum.quantity ?? 0),
       );
     }
-    return [...unitsByProduct.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([productId]) => productId);
+    const entries: RankedEntry[] = [...unitsByProduct.entries()]
+      .map(([productId, units]) => ({ productId, units }))
+      .sort((a, b) => b.units - a.units || a.productId.localeCompare(b.productId));
+    // O2: materialize the ranking for the SQL best-selling sort.
+    // Only for a non-empty ranking (an empty one is "no signal" —
+    // the previous materialization, if any, stays authoritative),
+    // and never allowed to break the read: failures are swallowed.
+    if (entries.length > 0) {
+      try {
+        await persistSalesRanking(prisma, entries);
+      } catch {
+        // Columns stay stale until the next successful refresh;
+        // the in-memory ranking returned below is unaffected.
+      }
+    }
+    return entries.map((e) => e.productId);
   } catch {
     return [];
   }

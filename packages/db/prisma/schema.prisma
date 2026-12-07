@@ -477,6 +477,20 @@ model Product {
   // path instead. Prices still exist on variants (staff quote from
   // them); this is a display policy, not a data change.
   priceOnRequest Boolean @default(false)
+  // Optimization wave O2 (2026-12-07): materialized 90-day sales
+  // signal, refreshed by src/catalog/sales-rank.ts whenever its
+  // in-process ranking recomputes (10-min cadence). Two columns
+  // because they answer different questions: unitsSold90d is the raw
+  // units summed over the rolling window (the signal's magnitude —
+  // kept for display/admin/debugging), while salesRank is the fully
+  // resolved 0-based position (0 = best seller; units desc, product
+  // id asc tie-break baked in at compute time) so the shop's
+  // best-selling sort is a single-column SQL ORDER BY. salesRank is
+  // NULL when the product has no qualifying sales in the window —
+  // ORDER BY salesRank ASC NULLS LAST, createdAt DESC reproduces
+  // the old in-memory ordering exactly.
+  unitsSold90d Int  @default(0)
+  salesRank    Int?
   // Wave 15 (doc 16 P7): product types — SIMPLE | DIGITAL | BUNDLE |
   // PREORDER, validated in the catalog service zod (house style: a
   // free String column, not a DB enum). Everything below is inert for
@@ -507,6 +521,9 @@ model Product {
   // Perf (2026-12-06): admin products list — status filter + soft-delete
   // gate + newest-first paging in one index walk.
   @@index([status, deletedAt, createdAt])
+  // O2 (2026-12-07): best-selling list path — status + soft-delete
+  // equality, then the materialized rank ordering, in one index walk.
+  @@index([status, deletedAt, salesRank])
 }
 
 model ProductVariant {
