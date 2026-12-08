@@ -124,7 +124,17 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
   const [siteContent, setSiteContent] = useState<SiteContentResponse | undefined>(undefined);
   const [settings, setSettings] = useState<PublicSettings | undefined>(undefined);
 
+  // Speed wave S3: the hidden check moves ABOVE the data fetches so
+  // they can gate on it — on /admin (and /offline) this shell renders
+  // bare children, and it must also FETCH nothing there. Previously
+  // the three public-API fetches below fired on every admin page
+  // load and their results were thrown away by the hidden branch.
+  // The effects depend on `hidden`, so a soft navigation from an
+  // admin path to a storefront path starts the fetches then.
+  const hidden = HIDDEN_PREFIXES.some((p) => pathname?.startsWith(p));
+
   useEffect(() => {
+    if (hidden) return;
     let live = true;
     fetch("/api/v1/public/settings")
       .then((res) => (res.ok ? res.json() : null))
@@ -146,9 +156,10 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [hidden]);
 
   useEffect(() => {
+    if (hidden) return;
     let live = true;
     fetch("/api/v1/public/categories")
       .then((res) => (res.ok ? res.json() : null))
@@ -163,7 +174,7 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [hidden]);
 
   // CMS site content (Admin → Content): header/footer menus saved by
   // the owner. Menus are passed down ONLY for sections the owner has
@@ -171,6 +182,7 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
   // and footer render their built-in defaults, which are identical to
   // the API's default payload, so nothing shifts when this resolves.
   useEffect(() => {
+    if (hidden) return;
     let live = true;
     fetch("/api/v1/public/site-content")
       .then((res) => (res.ok ? res.json() : null))
@@ -185,9 +197,8 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [hidden]);
 
-  const hidden = HIDDEN_PREFIXES.some((p) => pathname?.startsWith(p));
   if (hidden) return <>{children}</>;
   // SEO wave 2: a /bn|/en/product/… URL is a product page too.
   const isProductPage = (pathname ? stripLocalePrefix(pathname) : "").startsWith("/product/");

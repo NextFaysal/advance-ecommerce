@@ -42,6 +42,10 @@ export async function postPresenceHeartbeat(path: string): Promise<void> {
 /**
  * Heartbeat `path` on mount / path change and every 30s after that
  * (server TTL is 75s, so a closed tab fades out on its own).
+ * Speed wave S3: interval ticks are skipped while the tab is hidden
+ * (the inbox poll gate's pattern) — a hidden tab's presence entry
+ * fades with the TTL instead of being kept artificially alive, and
+ * returning to the tab heartbeats once immediately.
  */
 export function usePresenceHeartbeat(path: string | null): void {
   useEffect(() => {
@@ -51,8 +55,18 @@ export function usePresenceHeartbeat(path: string | null): void {
     // anyway) — skip the call instead of sending a doomed one.
     if (path.length > 200) return;
     void postPresenceHeartbeat(path);
-    const timer = setInterval(() => void postPresenceHeartbeat(path), PRESENCE_HEARTBEAT_MS);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void postPresenceHeartbeat(path);
+    }, PRESENCE_HEARTBEAT_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void postPresenceHeartbeat(path);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [path]);
 }
 

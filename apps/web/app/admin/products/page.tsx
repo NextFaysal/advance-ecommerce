@@ -1,10 +1,12 @@
 import Link from "next/link";
+// Aliased: this module also exports the `dynamic` route segment
+// config below, so the next/dynamic loader takes a distinct name.
+import dynamicImport from "next/dynamic";
 import { cookies } from "next/headers";
 import { validateSessionToken } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { PageHeader } from "@/admin-shell/PageHeader";
 import { ADMIN_STRINGS } from "@/admin/strings";
-import { ProductsTable } from "./products-table";
 import { ProductsExportButton } from "./export-button";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
@@ -21,6 +23,15 @@ import { PRODUCTS_STRINGS } from "./strings";
 // is never shown in the list (field-level products.edit_cost_price is
 // gated in the products API itself).
 export const dynamic = "force-dynamic";
+
+/* Perf (speed wave S3): the interactive table is one of the heaviest
+ * client islands in admin — it loads as its own chunk via
+ * next/dynamic (the manual-order-builder pattern in the orders
+ * page) instead of riding the list page's First Load. SSR stays on
+ * (the next/dynamic default), so the rendered output is identical. */
+const ProductsTable = dynamicImport(
+  () => import("./products-table").then((m) => m.ProductsTable),
+);
 
 async function viewerPermissions(): Promise<string[]> {
   try {

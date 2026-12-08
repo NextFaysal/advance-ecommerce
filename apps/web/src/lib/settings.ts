@@ -24,6 +24,7 @@
 import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "./audit";
+import { TRACKING_SETTING_KEYS } from "../tracking/settings";
 
 export type SettingCategory =
   | "general"
@@ -515,16 +516,18 @@ import { getCachedValue, setCachedValue, invalidateCacheKey } from "./redis";
 /* checkout path alone fans out to ~14 keys) into Map lookups. The   */
 /* resolved value is memoised even when it is null (negative result) */
 /* so keys with no DB row, no env fallback and no default stop       */
-/* paying a Redis GET + DB findUnique on every single call. 30s TTL  */
-/* bounds staleness for writes that bypass setSetting (direct DB     */
-/* edits); setSetting() clears the entry immediately via             */
-/* invalidateSettingCache().                                         */
-const SETTING_MEMO_TTL_MS = 30_000;
+/* paying a Redis GET + DB findUnique on every single call. 5 min   */
+/* TTL (speed wave S3 — was 30 s, which made any human pause         */
+/* between clicks repay the whole chain; the Redis layer below it   */
+/* already used 300 s) bounds staleness for writes that bypass       */
+/* setSetting (direct DB edits); setSetting() clears the entry       */
+/* immediately via invalidateSettingCache().                         */
+const SETTING_MEMO_TTL_MS = 300_000;
 const settingMemo = new Map<string, { value: string | null; at: number }>();
 
 /* Whole-map memo for getPublicSettings() (perf wave, 2026-12-06):    */
 /* the public settings route is hit on every storefront page load    */
-/* and used to run a full isPublic findMany per request. Same 30s    */
+/* and used to run a full isPublic findMany per request. Same 5 min  */
 /* TTL + invalidation discipline as the per-key memo above —         */
 /* setSetting() clears it through invalidateSettingCache().          */
 let publicSettingsMemo: { value: Record<string, string>; at: number } | null = null;
@@ -532,7 +535,7 @@ let publicSettingsMemo: { value: Record<string, string>; at: number } | null = n
 /* Whole-result memo for getIntegrationStatus() (speed wave S1): the  */
 /* status computation fans out over every provider's credential keys, */
 /* so its result is memoised per (category, providers) for the same   */
-/* 30 s TTL. setSetting() clears it through invalidateSettingCache()  */
+/* 5 min TTL. setSetting() clears it through invalidateSettingCache() */
 /* below, so a just-saved credential never reads stale.               */
 const integrationStatusMemo = new Map<string, { value: IntegrationStatus[]; at: number }>();
 
@@ -622,6 +625,17 @@ export async function setSetting(input: {
     },
   });
   invalidateSettingCache(input.key);
+  // Speed wave S3: the tracking resolver (src/tracking/resolve.ts)
+  // memoises the ASSEMBLED config for 5 min on top of this service's
+  // per-key memo, so a tracking-key write must drop that memo too or
+  // a just-saved pixel/token would keep resolving stale in-process
+  // for up to the TTL. The resolver imports this module, so it is
+  // reached through a dynamic import (the customer-auth cycle
+  // precedent) instead of a static one.
+  if ((Object.values(TRACKING_SETTING_KEYS) as string[]).includes(input.key)) {
+    const { invalidateTrackingConfigCache } = await import("../tracking/resolve");
+    invalidateTrackingConfigCache();
+  }
   await writeAudit({
     actorId: input.actorId,
     action: "settings.update",
@@ -636,7 +650,7 @@ export async function setSetting(input: {
 
 /** Public (non-secret) settings only — safe for admin list / client use. */
 export async function getPublicSettings(): Promise<Record<string, string>> {
-  // Perf wave (2026-12-06): served from the 30s in-process memo on a
+  // Perf wave (2026-12-06): served from the 5 min in-process memo on a
   // warm isolate (see publicSettingsMemo above); the full map is
   // returned untrimmed — consumers read keys this layer does not
   // know about. The memo is a copy-on-read snapshot: callers must

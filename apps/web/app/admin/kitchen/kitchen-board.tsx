@@ -85,8 +85,21 @@ export function KitchenBoard() {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
+    // Speed wave S3: no polling while the tab is hidden (the inbox
+    // poll gate's pattern); returning to the tab reloads once
+    // immediately so the board is never stale on focus.
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void load();
+    }, POLL_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [load]);
 
   async function advance(ticket: BoardTicket) {

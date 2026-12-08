@@ -27,6 +27,7 @@
  * next full page load (the app's login flows navigate fully).
  */
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { LOCALE_CHANGE_EVENT, getStoredLocale, type Locale } from "@/i18n/locale";
 import { NUMERALS_CHANGE_EVENT, getNumeralScript, setNumeralScript, type NumeralScript } from "@/lib/numerals";
@@ -93,12 +94,21 @@ async function applyThemePick(themeId: string | null): Promise<void> {
 
 export default function CustomerPreferenceSync() {
   const { setLocale } = useLocale();
+  const pathname = usePathname();
   const modeRef = useRef<"unknown" | "guest" | "customer">("unknown");
   const serverRef = useRef<PrefsSnapshot | null>(null);
   const applyingRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // Speed wave S3: this sync serves CUSTOMER storefront accounts —
+    // on /admin paths it must not fire the preferences fetch (staff
+    // sessions 401 there anyway) nor the /api/v1/themes fetch a
+    // saved theme pick would trigger. Admin locale/theme handling
+    // is server-driven and never depended on this component. The
+    // effect re-runs if the visitor soft-navigates from an admin
+    // path to a storefront path, so the sync still starts then.
+    if (pathname?.startsWith("/admin")) return;
     let cancelled = false;
 
     const putSnapshot = async (snapshot: PrefsSnapshot): Promise<void> => {
@@ -191,9 +201,10 @@ export default function CustomerPreferenceSync() {
       if (debounceRef.current !== null) clearTimeout(debounceRef.current);
     };
     // setLocale is stable (useCallback in LocaleProvider); the sync
-    // intentionally runs once per mount.
+    // intentionally runs once per mount — plus once more whenever
+    // the pathname crosses the /admin boundary (see the gate above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pathname]);
 
   return null;
 }

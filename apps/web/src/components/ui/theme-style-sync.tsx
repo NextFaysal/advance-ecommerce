@@ -31,6 +31,7 @@
  * If the fetch fails, whatever the bootstrap applied stays in place.
  */
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { THEME_COOKIE, themeToFullStyleString } from "@/lib/theme-engine";
 import type { AppTheme } from "@/lib/themes";
 
@@ -141,7 +142,16 @@ export function readSelectedThemeId(): string | null {
 }
 
 export default function ThemeStyleSync() {
+  const pathname = usePathname();
   useEffect(() => {
+    // Speed wave S3: the admin runs on its own design tokens — the
+    // storefront theme resolution (and its /api/v1/themes fetch)
+    // must not fire on /admin paths. The pre-paint bootstrap script
+    // in the root layout is untouched, so whatever cached CSS it
+    // injected stays exactly as it was; only the fetch/re-resolve
+    // is skipped. The effect re-runs if the visitor soft-navigates
+    // from an admin path to a storefront path.
+    if (pathname?.startsWith("/admin")) return;
     let cancelled = false;
     (async () => {
       try {
@@ -180,7 +190,7 @@ export default function ThemeStyleSync() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }

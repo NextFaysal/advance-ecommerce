@@ -20,8 +20,11 @@
 //
 // Caching: the settings service already caches each key in-process for
 // 5 minutes (and setSetting invalidates on write); this module memoises
-// the assembled config for a further 60s so the root layout pays at most
-// a handful of cached lookups per minute per process.
+// the assembled config for a further 5 minutes (speed wave S3 — was
+// 60s), and setSetting drops this memo immediately when a tracking
+// key is written, so the root layout pays the 12-key resolution at
+// most once per 5 minutes per process and never serves a stale
+// in-process write.
 import { getSetting } from "@/lib/settings";
 import { TRACKING_SETTING_KEYS, type TrackingConfigStatus } from "./settings";
 
@@ -144,12 +147,12 @@ async function loadTrackingConfig(): Promise<ResolvedTrackingConfig> {
   };
 }
 
-const CONFIG_TTL_MS = 60_000;
+const CONFIG_TTL_MS = 300_000;
 let cached: { at: number; promise: Promise<ResolvedTrackingConfig> } | null = null;
 
 /**
- * The full resolved config (DB first, env fallback), memoised for 60s.
- * SERVER-ONLY — the result contains access tokens.
+ * The full resolved config (DB first, env fallback), memoised for
+ * 5 minutes. SERVER-ONLY — the result contains access tokens.
  */
 export function resolveTrackingConfig(): Promise<ResolvedTrackingConfig> {
   const now = Date.now();
@@ -159,8 +162,10 @@ export function resolveTrackingConfig(): Promise<ResolvedTrackingConfig> {
   return promise;
 }
 
-/** Drop the memoised config (admin writes also invalidate per-key in the
- *  settings service; this exists for tests and ops). */
+/** Drop the memoised config. setSetting() calls this (via a dynamic
+ *  import, avoiding a module cycle) whenever a tracking key is
+ *  written, so an admin save applies on the very next resolution in
+ *  this process; the TTL only bounds cross-process convergence. */
 export function invalidateTrackingConfigCache(): void {
   cached = null;
 }

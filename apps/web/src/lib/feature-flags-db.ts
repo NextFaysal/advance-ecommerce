@@ -8,7 +8,7 @@
  *   they hit an in-memory cache hydrated from the table. Hydration
  *   starts on install and on first read; until it lands, reads return
  *   the catalogue defaults (all OFF — fail-closed, matching the seed).
- * - The cache REVALIDATES on a TTL (default 20 s, env
+ * - The cache REVALIDATES on a TTL (default 5 min, env
  *   FEATURE_FLAGS_REVALIDATE_MS): a read that finds the cache stale
  *   kicks a background reload, and ensureHydrated() — awaited by
  *   server guards/entry points via ensureDbFeatureFlags() — waits
@@ -43,14 +43,20 @@ import {
 /** Revalidation window for the hydrated cache. A process that
  *  started before a flag flip would otherwise serve the stale state
  *  forever; with a TTL it converges within one window. Overridable
- *  via FEATURE_FLAGS_REVALIDATE_MS (invalid values are ignored). */
+ *  via FEATURE_FLAGS_REVALIDATE_MS (invalid values are ignored).
+ *  Speed wave S3: the default is 5 min, coherent with the settings /
+ *  theme / tracking in-process memos — in-process flips never wait
+ *  for this window at all (setEnabled updates the local cache
+ *  synchronously); the TTL only bounds cross-process convergence,
+ *  and the old 20 s window made every human pause between admin
+ *  clicks repay a full table hydration. */
 function revalidateMsFromEnv(): number {
   const raw = process.env.FEATURE_FLAGS_REVALIDATE_MS;
   if (raw) {
     const parsed = Number.parseInt(raw, 10);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
-  return 20_000;
+  return 300_000;
 }
 
 const FEATURE_FLAGS_REVALIDATE_MS = revalidateMsFromEnv();

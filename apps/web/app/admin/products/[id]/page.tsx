@@ -13,7 +13,10 @@ import { listAttributeSetsAdmin, type AdminAttributeSet } from "@/catalog/attrib
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { PageHeader } from "@/admin-shell/PageHeader";
 import { ADMIN_STRINGS } from "@/admin/strings";
-import { ProductEditor, type AttributeSetOption, type CategoryOption } from "../product-editor";
+import type { AttributeSetOption, CategoryOption } from "../product-editor";
+// Aliased: this module also exports the `dynamic` route segment
+// config below, so the next/dynamic loader takes a distinct name.
+import dynamicImport from "next/dynamic";
 import { RelatedPicker, type RelatedPick } from "./related-picker";
 import { CustomFieldsPanel } from "@/components/admin/custom-fields-panel";
 import { getRequestLocale } from "@/i18n/server";
@@ -21,6 +24,15 @@ import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "../strings";
 
 export const dynamic = "force-dynamic";
+
+/* Perf (speed wave S3): the shared editor is the heaviest client
+ * island in admin (3.2k lines) — it loads as its own chunk via
+ * next/dynamic (the manual-order-builder pattern in the orders
+ * page) instead of riding this page's First Load. SSR stays on
+ * (the next/dynamic default), so the rendered output is identical. */
+const ProductEditor = dynamicImport(
+  () => import("../product-editor").then((m) => m.ProductEditor),
+);
 
 export default async function EditProductPage({
   params,

@@ -6,8 +6,10 @@
  *
  * What it does:
  * - Polls GET /api/v1/admin/presence?path=/admin/orders/<id> every
- *   15s. The API returns `onPath` = OTHER staff currently on this
- *   order (the caller is excluded server-side).
+ *   15s (ticks skipped while the tab is hidden, with an immediate
+ *   poll on return — speed wave S3). The API returns `onPath` =
+ *   OTHER staff currently on this order (the caller is excluded
+ *   server-side).
  * - If anyone else is here, renders an amber WARNING banner naming
  *   them ("X এই অর্ডারটি দেখছেন"). It is a warning ONLY — it never
  *   locks, blocks, or disables any editing control.
@@ -59,9 +61,20 @@ export function PresenceHeartbeat({ orderId }: { orderId: string }) {
 
   useEffect(() => {
     void poll();
-    const pollTimer = setInterval(() => void poll(), POLL_MS);
+    // Speed wave S3: no polling while the tab is hidden (the inbox
+    // poll gate's pattern); returning to the tab polls once
+    // immediately so the banner is never stale on focus.
+    const pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      void poll();
+    }, POLL_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [poll]);
 

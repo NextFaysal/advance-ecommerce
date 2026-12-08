@@ -18,14 +18,15 @@ import { DEFAULT_PACKAGE_ID } from "../themes/registry";
 /* Catalog read / write                                                */
 /* ------------------------------------------------------------------ */
 
-/* 60s in-process TTL cache around the catalog read: getThemeCatalog */
-/* is on the render path (root layout resolves the active theme per  */
-/* request), and the catalog changes only on admin theme writes. A   */
-/* missing row caches as [] too; a DB ERROR is not cached, so a      */
-/* transient failure never masks recovery for the whole TTL.         */
-/* saveThemeCatalog() clears the cache so a save in this process is  */
-/* visible on the very next read (other processes converge ≤60s).    */
-const THEME_CATALOG_CACHE_TTL_MS = 60_000;
+/* 5 min in-process TTL cache around the catalog read (speed wave   */
+/* S3 — was 60s): getThemeCatalog is on the render path (root layout */
+/* resolves the active theme per request), and the catalog changes   */
+/* only on admin theme writes. A missing row caches as [] too; a DB  */
+/* ERROR is not cached, so a transient failure never masks recovery  */
+/* for the whole TTL. saveThemeCatalog() clears the cache so a save  */
+/* in this process is visible on the very next read (other processes */
+/* converge ≤5 min).                                                 */
+const THEME_CATALOG_CACHE_TTL_MS = 300_000;
 let themeCatalogCache: { at: number; catalog: AppTheme[] } | null = null;
 
 /**
