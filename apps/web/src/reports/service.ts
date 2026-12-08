@@ -39,6 +39,34 @@ export function previousRange(range: DateRange): DateRange {
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
   return { from: fmt(prevFrom), to: fmt(prevTo) };
 }
+/**
+ * Totals-only aggregation for several ranges in ONE pass over the
+ * rows (perf S2). The dashboard needs the 30-day totals plus the
+ * today and week sub-totals from the SAME row set; it used to call
+ * aggregateSales three times, re-filtering and re-bucketing
+ * (byProduct / byCustomer / byCourier / byDistrict) on every call
+ * when only `.totals` was consumed. This walks the rows once and
+ * accumulates each range's Totals with the exact addRow/finalize
+ * semantics of aggregateSales (same CANCELLED exclusion, same
+ * date-window predicate, same distinct-order counting), so every
+ * returned Totals is identical to
+ * aggregateSales(rows, range, false).totals for that range.
+ */
+export function totalsForRanges(rows: SalesRow[], ranges: DateRange[]): Totals[] {
+  const acc = ranges.map(() => ({ totals: emptyTotals(), seen: new Set<string>() }));
+  for (const r of rows) {
+    if (r.status === "CANCELLED") continue;
+    for (let i = 0; i < ranges.length; i++) {
+      const range = ranges[i] as DateRange;
+      if (r.date >= range.from && r.date <= range.to) {
+        const slot = acc[i] as { totals: Totals; seen: Set<string> };
+        addRow(slot.totals, r, slot.seen);
+      }
+    }
+  }
+  return acc.map(({ totals }) => finalize(totals));
+}
+
 export function aggregateSales(rows: SalesRow[], range: DateRange, includeComparison: boolean): ReportBundle {
   const inRange = rows.filter((r) => r.date >= range.from && r.date <= range.to && r.status !== "CANCELLED");
   const totalsSet = new Set<string>();

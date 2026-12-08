@@ -63,6 +63,6 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       },
       orders,
     },
-    meta: { db: "PRISMA", source: "DATABASE", phonesMasked: !canSeeFullPhone },
+    meta: { db: "PRISMA", source: "DATABASE", phonesMasked: !canSeeFullPhone, ordersTotal: detail.totalOrders },
   });
 }

@@ -4,7 +4,7 @@ import { requireFeature } from "@/ai/feature-flag";
 import { ANALYTICS_FEATURE_FLAG } from "@/ai/types";
 import { dateRangeSchema } from "@/reports/types";
 import type { SalesRow } from "@/reports/types";
-import { fetchSalesRows } from "@/reports/db-rows";
+import { fetchOrderActivityRows, fetchSalesRows } from "@/reports/db-rows";
 import { computeRfm, segmentCounts, type CustomerOrderSummary } from "@/analytics/rfm";
 import { computeUnitEconomics } from "@/analytics/unit-economics";
 import { rankCouriers, type CourierStats } from "@/analytics/performance";
@@ -78,7 +78,16 @@ export async function GET(req: Request) {
   const bundle = aggregateSales(rows, parsed.data, false);
   const rfm = computeRfm(buildSummaries(rows));
   // Cohort needs full history: from the dawn of the data to the range end.
-  const historyRows = await fetchSalesRows({ from: "2000-01-01", to: parsed.data.to });
+  // Perf S2: this used to run a SECOND fetchSalesRows over the whole
+  // history — an all-time SUPERSET of the scan above, at full
+  // item-level cost (items + variants + shipments + refunds). The
+  // cohort builder consumes only (customerId, orderId, Dhaka date,
+  // status) per order, so the lightweight fetchOrderActivityRows
+  // read (db-rows.ts, perf wave A2) replaces it: provably the same
+  // input for buildCustomerActivity (CANCELLED skipped there, item
+  // rows deduped by orderId — the `items: { some: {} }` filter
+  // mirrors fetchSalesRows emitting no rows for item-less orders).
+  const historyRows = await fetchOrderActivityRows({ from: "2000-01-01", to: parsed.data.to });
   const cohort = buildCohortTable(buildCustomerActivity(historyRows));
   const funnel = await getFunnelData(parsed.data, resolveFunnelEventStore());
   return NextResponse.json({

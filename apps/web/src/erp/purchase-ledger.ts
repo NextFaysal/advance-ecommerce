@@ -85,23 +85,72 @@ function daysBetween(fromDate: string, toDate: string): number {
 export async function getPurchaseLedger(now: Date = new Date()): Promise<PurchaseLedgerData> {
   const today = dhakaDateOf(now);
 
+  // Perf S2: the loads are slimmed to the columns this read model
+  // actually consumes (the output still carries EVERY supplier and
+  // EVERY PO — the panel renders both in full, so pagination would
+  // change the output). Suppliers load id/name only; POs come from
+  // one flat query (grouped per supplier in JS below, same orders:
+  // suppliers by name asc, POs by createdAt asc); received value per
+  // PO is ONE grouped SQL sum of quantityReceived × costPoisha
+  // (integer columns — the product/sum is exact, identical to the
+  // old per-item JS fold); payment entries load only sourceId plus
+  // their lines' debit + account code.
   const [supplierRows, paymentEntries] = await Promise.all([
     prisma.supplier.findMany({
       where: { deletedAt: null },
       orderBy: { name: "asc" },
-      include: {
-        purchaseOrders: {
-          where: { deletedAt: null, status: { not: "CANCELLED" } },
-          orderBy: { createdAt: "asc" },
-          include: { items: { select: { quantityReceived: true, costPoisha: true } } },
-        },
-      },
+      select: { id: true, name: true },
     }),
     prisma.erpJournalEntry.findMany({
       where: { sourceKind: "supplier_payment", status: "posted" },
-      include: { lines: { include: { account: { select: { code: true } } } } },
+      select: {
+        sourceId: true,
+        lines: {
+          select: { debitPoisha: true, account: { select: { code: true } } },
+        },
+      },
     }),
   ]);
+
+  const poRows =
+    supplierRows.length === 0
+      ? []
+      : await prisma.purchaseOrder.findMany({
+          where: {
+            deletedAt: null,
+            status: { not: "CANCELLED" },
+            supplierId: { in: supplierRows.map((s) => s.id) },
+          },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            supplierId: true,
+            status: true,
+            totalPoisha: true,
+            receivedAt: true,
+            createdAt: true,
+          },
+        });
+  const posBySupplier = new Map<string, typeof poRows>();
+  for (const po of poRows) {
+    const list = posBySupplier.get(po.supplierId) ?? [];
+    list.push(po);
+    posBySupplier.set(po.supplierId, list);
+  }
+
+  const receivedByPoId = new Map<string, number>();
+  if (poRows.length > 0) {
+    const sums = await prisma.$queryRaw<Array<{ purchaseOrderId: string; received: bigint }>>`
+      SELECT "purchaseOrderId", SUM("quantityReceived" * "costPoisha")::bigint AS received
+      FROM "PurchaseOrderItem"
+      WHERE "purchaseOrderId" = ANY(${poRows.map((p) => p.id)})
+      GROUP BY "purchaseOrderId"`;
+    for (const row of sums) receivedByPoId.set(row.purchaseOrderId, Number(row.received));
+  }
+  const supplierRowsWithPos = supplierRows.map((s) => ({
+    ...s,
+    purchaseOrders: posBySupplier.get(s.id) ?? [],
+  }));
 
   // Payment amount per purchase order id. The typed builder's amount
   // is the Dr 2000 (accounts payable) line; fall back to total debits
@@ -109,7 +158,7 @@ export async function getPurchaseLedger(now: Date = new Date()): Promise<Purchas
   const paidByPoId = new Map<string, number>();
   let unattributedPaymentsPoisha = 0;
   const knownPoIds = new Set<string>();
-  for (const s of supplierRows) for (const po of s.purchaseOrders) knownPoIds.add(po.id);
+  for (const s of supplierRowsWithPos) for (const po of s.purchaseOrders) knownPoIds.add(po.id);
   for (const entry of paymentEntries) {
     const apLine = entry.lines.find((l) => l.account.code === "2000" && l.debitPoisha > 0);
     const amount = apLine
@@ -126,7 +175,7 @@ export async function getPurchaseLedger(now: Date = new Date()): Promise<Purchas
   const suppliers: SupplierPayableRow[] = [];
   const totals = { orderedPoisha: 0, receivedPoisha: 0, paidPoisha: 0, outstandingPoisha: 0 };
 
-  for (const supplier of supplierRows) {
+  for (const supplier of supplierRowsWithPos) {
     const agg: SupplierPayableRow = {
       supplierId: supplier.id,
       supplierName: supplier.name,
@@ -138,7 +187,7 @@ export async function getPurchaseLedger(now: Date = new Date()): Promise<Purchas
       aging: { d0_30: 0, d31_60: 0, d61_90: 0, over90: 0 },
     };
     for (const po of supplier.purchaseOrders) {
-      const receivedPoisha = po.items.reduce((s, i) => s + i.quantityReceived * i.costPoisha, 0);
+      const receivedPoisha = receivedByPoId.get(po.id) ?? 0;
       const paidPoisha = paidByPoId.get(po.id) ?? 0;
       const outstandingPoisha = receivedPoisha - paidPoisha;
       const agingFrom = outstandingPoisha > 0 ? (po.receivedAt ?? po.createdAt) : null;

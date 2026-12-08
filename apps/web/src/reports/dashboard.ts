@@ -6,7 +6,7 @@
 // reports service (stored poisha fields only); order counts are direct
 // COUNTs, so orders without items still count as orders.
 import { prisma } from "@advance-ecommerce/db";
-import { aggregateSales } from "./service";
+import { totalsForRanges } from "./service";
 import { daysAgoInDhaka, fetchSalesRows, todayInDhaka } from "./db-rows";
 import { listLowStockDb, listWarehousesDb, LOW_STOCK_THRESHOLD } from "../inventory/repository";
 import { getCachedValue, setCachedValue } from "../lib/redis";
@@ -158,9 +158,15 @@ async function computeDashboardData(): Promise<DashboardData> {
       ]),
     ]);
   const { items, stockCache } = lowStockRead;
-  const totals = aggregateSales(rows, range, false).totals;
-  const todayTotals = aggregateSales(rows, { from: today, to: today }, false).totals;
-  const weekTotals = aggregateSales(rows, { from: daysAgoInDhaka(6), to: today }, false).totals;
+  // Perf S2: the three totals (30-day / today / week) come from ONE
+  // pass over the rows via totalsForRanges — previously three full
+  // aggregateSales calls, each re-filtering and re-bucketing the
+  // whole row set when only `.totals` was consumed. Values identical.
+  const [totals, todayTotals, weekTotals] = totalsForRanges(rows, [
+    range,
+    { from: today, to: today },
+    { from: daysAgoInDhaka(6), to: today },
+  ]) as [Totals, Totals, Totals];
 
   // Daily series — bucket the SAME rows with the SAME filter
   // aggregateSales uses (status !== "CANCELLED"); a day with no sales

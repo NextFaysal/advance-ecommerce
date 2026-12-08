@@ -30,7 +30,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { invalidateSettingCache } from "@/lib/settings";
 import { getAuditLogs } from "@/lib/audit";
 import { loyaltyStore } from "@/loyalty/db-store";
-import { availableBalance, lifetimeEarnedPoints, tierForLifetimePoints } from "@/loyalty/points";
+import { tierForLifetimePoints } from "@/loyalty/points";
 
 /* ------------------------------------------------------------------ */
 /* Notes (Setting doc-store, one doc per customer)                     */
@@ -163,12 +163,22 @@ export interface CustomerProfileExtras {
 }
 
 export async function getCustomerProfileExtras(customerId: string): Promise<CustomerProfileExtras> {
-  const [addressRows, entries, notes, audit, historyRows] = await Promise.all([
+  const nowIso = new Date().toISOString();
+  // Perf S2: the wallet no longer loads the customer's WHOLE points
+  // ledger. Recent entries come from a bounded tail read (the UI
+  // shows the last 20; 50 leaves headroom), the lifetime total is a
+  // SQL aggregate, and the available balance folds only the
+  // unexpired window plus a FIFO shield aggregate for the expired
+  // head (loyaltyStore.getAvailableBalance — provably the same
+  // figures as folding every entry; see points.ts).
+  const [addressRows, entries, lifetime, available, notes, audit, historyRows] = await Promise.all([
     prisma.address.findMany({
       where: { customerId },
       orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     }),
-    loyaltyStore.listEntries(customerId),
+    loyaltyStore.listRecentEntries(customerId, 50),
+    loyaltyStore.getLifetimeEarnedPoints(customerId),
+    loyaltyStore.getAvailableBalance(customerId, nowIso),
     loadCustomerNotes(customerId),
     getAuditLogs({ entityType: "Customer", entityId: customerId, page: 1, pageSize: 50 }),
     prisma.orderStatusHistory.findMany({
@@ -179,8 +189,6 @@ export async function getCustomerProfileExtras(customerId: string): Promise<Cust
     }),
   ]);
 
-  const nowIso = new Date().toISOString();
-  const lifetime = lifetimeEarnedPoints(entries);
   const tier = tierForLifetimePoints(lifetime);
 
   const activity: CustomerActivityItem[] = [
@@ -217,7 +225,7 @@ export async function getCustomerProfileExtras(customerId: string): Promise<Cust
       isDefault: a.isDefault,
     })),
     wallet: {
-      availablePoints: availableBalance(entries, nowIso),
+      availablePoints: available,
       lifetimeEarnedPoints: lifetime,
       tierNameBn: tier.labelBn,
       tierNameEn: tier.labelEn,

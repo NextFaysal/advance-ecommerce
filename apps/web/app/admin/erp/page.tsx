@@ -11,8 +11,7 @@ import { PurchaseLedgerPanel } from "./purchase-ledger-panel";
 import { PayrollPanel } from "./payroll-panel";
 import { ErpExportsPanel } from "./exports-panel";
 import { accountByCode } from "@/erp/accounts";
-import { erpStore, listSalesVatRows } from "@/erp/db-store";
-import { accountBalances } from "@/erp/ledger";
+import { erpStore, fetchAccountBalances, fetchJournalEntryCounts, listSalesVatRows } from "@/erp/db-store";
 import { buildVatReport } from "@/erp/vat";
 import { ErpPeriodManager } from "@/components/admin/erp-period-manager";
 import type { AccountType, JournalEntry } from "@/erp/types";
@@ -24,8 +23,9 @@ import { ERP_STRINGS, type ErpStrings } from "./strings";
 // real data wired 2026-10-25. Accounts, journal entries and periods are
 // read from the Prisma erpStore (ErpAccount / ErpJournalEntry /
 // ErpJournalLine / ErpPeriod — the same store POST
-// /api/v1/admin/modules/erp-journal serves); balances are computed with
-// the real accountBalances() over the persisted entries. Posted entries
+// /api/v1/admin/modules/erp-journal serves); balances come from the
+// SQL aggregate fetchAccountBalances (identical figures to the
+// accountBalances() fold over the persisted entries). Posted entries
 // are append-only in the store (corrections happen via reversal).
 //
 // VAT — sales side wired in wave 7: order creation records a VAT
@@ -41,6 +41,12 @@ import { ERP_STRINGS, type ErpStrings } from "./strings";
 // reports.accounting, not module.erp_lite.)
 
 export const dynamic = "force-dynamic";
+
+/** Journal rows rendered by the admin page (perf S2): the most
+ *  recent entries, creation order preserved. Balances and counts
+ *  cover the FULL journal via SQL aggregates, so bounding this
+ *  table changes no figure — only how many historical rows render. */
+const JOURNAL_WINDOW = 500;
 
 function accountTypeText(s: ErpStrings): Record<AccountType, string> {
   return {
@@ -83,12 +89,22 @@ export default async function AdminErpPage() {
   const s = pick(locale, ERP_STRINGS);
   const ACCOUNT_TYPE_TEXT = accountTypeText(s);
   const STATUS_TEXT = statusText(s);
-  const [accounts, entries, periods] = await Promise.all([
+  // Perf S2: the journal table renders the most recent
+  // JOURNAL_WINDOW entries (creation order preserved); balances and
+  // the status counts are SQL aggregates over the FULL journal
+  // (fetchAccountBalances / fetchJournalEntryCounts), so no figure
+  // on this page changes — only the row load is bounded. The window
+  // skip needs the total first, hence the counts read up front.
+  const entryCounts = await fetchJournalEntryCounts();
+  const [accounts, entries, periods, balances] = await Promise.all([
     erpStore.listAccounts(),
-    erpStore.listEntries(),
+    erpStore.listEntries({
+      take: JOURNAL_WINDOW,
+      skip: Math.max(0, entryCounts.total - JOURNAL_WINDOW),
+    }),
     erpStore.listPeriods(),
+    fetchAccountBalances(),
   ]);
-  const balances = accountBalances(entries);
   // VAT report period: the latest accounting period on record, else
   // the current Dhaka month. Rows are the orders carrying a recorded
   // VAT split; buildVatReport applies the exact date-range filter.
@@ -100,8 +116,8 @@ export default async function AdminErpPage() {
   const vatRows = await listSalesVatRows(vatFrom, vatTo);
   const vatRowsInPeriod = vatRows.filter((r) => r.date >= vatFrom && r.date <= vatTo);
   const vatReport = vatRowsInPeriod.length > 0 ? buildVatReport(vatRows, vatFrom, vatTo) : null;
-  const postedCount = entries.filter((e) => e.status === "posted").length;
-  const draftCount = entries.filter((e) => e.status === "draft").length;
+  const postedCount = entryCounts.byStatus["posted"] ?? 0;
+  const draftCount = entryCounts.byStatus["draft"] ?? 0;
   const trialDebit = balances.reduce((s, b) => s + b.debitPoisha, 0);
   const trialCredit = balances.reduce((s, b) => s + b.creditPoisha, 0);
 
@@ -169,7 +185,7 @@ export default async function AdminErpPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label={s.statAccounts} value={String(accounts.length)} delta={s.statAccountsDelta} icon={<Icon name="chart" size={22} />} />
-        <StatCard label={s.statPosted} value={String(postedCount)} delta={interpolate(s.statPostedDelta, { total: entries.length })} icon={<Icon name="check" size={22} />} />
+        <StatCard label={s.statPosted} value={String(postedCount)} delta={interpolate(s.statPostedDelta, { total: entryCounts.total })} icon={<Icon name="check" size={22} />} />
         <StatCard label={s.statDraft} value={String(draftCount)} delta={s.statDraftDelta} icon={<Icon name="clock" size={22} />} />
         <StatCard label={s.statTrialDebit} value={trialDebit.toLocaleString("en-US")} delta={s.statTrialDelta} icon={<Icon name="chart" size={22} />} />
       </div>

@@ -125,18 +125,35 @@ export async function getBoxExtrasForSubscriptions(
     docs.set(variantId, await loadBoxContents(variantId));
   }
 
+  // Perf S2: the latest `[box:` note per last-order used to be one
+  // findFirst PER subscription inside the loop below. It is now ONE
+  // findMany over the whole set (createdAt desc), keeping the first
+  // note seen per orderId — exactly the row each findFirst returned.
+  const lastOrderIds = [
+    ...new Set(boxSubs.map((s) => s.lastOrderId).filter((id): id is string => id !== null)),
+  ];
+  const latestNoteByOrderId = new Map<string, string>();
+  if (lastOrderIds.length > 0) {
+    const notes = await prisma.orderNote.findMany({
+      where: { orderId: { in: lastOrderIds }, text: { contains: "[box:" } },
+      orderBy: { createdAt: "desc" },
+      select: { orderId: true, text: true },
+    });
+    for (const note of notes) {
+      if (!latestNoteByOrderId.has(note.orderId)) {
+        latestNoteByOrderId.set(note.orderId, note.text);
+      }
+    }
+  }
+
   const extras: Record<string, BoxSubscriptionExtra> = {};
   for (const sub of boxSubs) {
     const doc = docs.get(sub.variantId) ?? null;
     const nextCycleKey = cycleKeyForInterval(sub.interval, new Date(sub.nextRunAt));
     let lastCycleKey: string | null = null;
     if (sub.lastOrderId !== null) {
-      const note = await prisma.orderNote.findFirst({
-        where: { orderId: sub.lastOrderId, text: { contains: "[box:" } },
-        orderBy: { createdAt: "desc" },
-        select: { text: true },
-      });
-      if (note !== null) lastCycleKey = boxCycleKeyFromNoteText(note.text);
+      const noteText = latestNoteByOrderId.get(sub.lastOrderId);
+      if (noteText !== undefined) lastCycleKey = boxCycleKeyFromNoteText(noteText);
     }
     extras[sub.id] = {
       subscriptionId: sub.id,

@@ -31,7 +31,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { DEFAULT_CHART_OF_ACCOUNTS } from "./accounts";
 import { PeriodLockedError, UnbalancedEntryError, periodOf, validateJournalLines } from "./ledger";
 import { UnknownAccountError, type ErpStore } from "./store";
-import type { Account, AccountingPeriod, JournalEntry, VatRow } from "./types";
+import type { Account, AccountBalance, AccountingPeriod, JournalEntry, VatRow } from "./types";
 
 type EntryRow = Awaited<ReturnType<typeof prisma.erpJournalEntry.findMany>>[number];
 type EntryRowWithLines = EntryRow & {
@@ -71,17 +71,21 @@ function rowToEntry(row: EntryRowWithLines): JournalEntry {
 export class PrismaErpStore implements ErpStore {
   private accountsReady: Promise<void> | null = null;
 
-  /** Upsert the default chart once per process (codes are unique). */
+  /** Upsert the default chart once per process (codes are unique).
+   *  Perf S2: the ~20 upserts run in parallel (Promise.all) instead
+   *  of serially — independent rows, same end state. */
   private ensureAccounts(): Promise<void> {
     if (!this.accountsReady) {
       this.accountsReady = (async () => {
-        for (const account of DEFAULT_CHART_OF_ACCOUNTS) {
-          await prisma.erpAccount.upsert({
-            where: { code: account.code },
-            update: {},
-            create: { code: account.code, nameBn: account.nameBn, nameEn: account.nameEn, type: account.type },
-          });
-        }
+        await Promise.all(
+          DEFAULT_CHART_OF_ACCOUNTS.map((account) =>
+            prisma.erpAccount.upsert({
+              where: { code: account.code },
+              update: {},
+              create: { code: account.code, nameBn: account.nameBn, nameEn: account.nameEn, type: account.type },
+            }),
+          ),
+        );
       })();
     }
     return this.accountsReady;
@@ -100,9 +104,11 @@ export class PrismaErpStore implements ErpStore {
     }));
   }
 
-  async listEntries(): Promise<JournalEntry[]> {
+  async listEntries(opts?: { take?: number; skip?: number }): Promise<JournalEntry[]> {
     const rows = await prisma.erpJournalEntry.findMany({
       orderBy: { createdAt: "asc" },
+      ...(opts?.skip !== undefined ? { skip: opts.skip } : {}),
+      ...(opts?.take !== undefined ? { take: opts.take } : {}),
       include: { lines: { include: { account: { select: { code: true } } } } },
     });
     return rows.map(rowToEntry);
@@ -183,6 +189,64 @@ export class PrismaErpStore implements ErpStore {
 
 /** Shared Prisma instance used by the ERP journal API route. */
 export const erpStore: ErpStore = new PrismaErpStore();
+
+/* ------------------------------------------------------------------ */
+/* Journal aggregates (perf S2)                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * accountBalances (ledger.ts) computed in SQL (perf S2): Σ debit /
+ * credit per account over POSTED entries' lines, grouped by account.
+ * Identical output to the JS fold: only accounts with at least one
+ * posted line appear (a groupBy group exists only for such lines),
+ * balancePoisha = debit − credit, sorted by account code ascending
+ * (same localeCompare order for the ASCII chart codes).
+ */
+export async function fetchAccountBalances(): Promise<AccountBalance[]> {
+  const groups = await prisma.erpJournalLine.groupBy({
+    by: ["accountId"],
+    where: { entry: { status: "posted" } },
+    _sum: { debitPoisha: true, creditPoisha: true },
+  });
+  if (groups.length === 0) return [];
+  const accounts = await prisma.erpAccount.findMany({
+    where: { id: { in: groups.map((g) => g.accountId) } },
+    select: { id: true, code: true },
+  });
+  const codeById = new Map(accounts.map((a) => [a.id, a.code]));
+  return groups
+    .map((g) => {
+      const debitPoisha = g._sum.debitPoisha ?? 0;
+      const creditPoisha = g._sum.creditPoisha ?? 0;
+      return {
+        accountCode: codeById.get(g.accountId) ?? "",
+        debitPoisha,
+        creditPoisha,
+        balancePoisha: debitPoisha - creditPoisha,
+      };
+    })
+    .sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+}
+
+/** Journal entry counts by stored status (perf S2) — the admin
+ *  page's total / posted / draft stats without loading the journal.
+ *  `total` counts every entry row, matching entries.length before. */
+export async function fetchJournalEntryCounts(): Promise<{
+  total: number;
+  byStatus: Record<string, number>;
+}> {
+  const groups = await prisma.erpJournalEntry.groupBy({
+    by: ["status"],
+    _count: { _all: true },
+  });
+  const byStatus: Record<string, number> = {};
+  let total = 0;
+  for (const g of groups) {
+    byStatus[g.status] = g._count._all;
+    total += g._count._all;
+  }
+  return { total, byStatus };
+}
 
 /* ------------------------------------------------------------------ */
 /* Sales VAT rows (wave 7)                                             */

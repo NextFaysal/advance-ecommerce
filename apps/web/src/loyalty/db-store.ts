@@ -45,7 +45,7 @@ import {
   type PointsLedgerEntry,
   type Referral,
 } from "./types";
-import { buildEarnEntry } from "./points";
+import { availableBalanceWithShield, buildEarnEntry } from "./points";
 import { qualifyReferral } from "./referral";
 import { affiliateCommissionStatus, buildCommissionEntry } from "./affiliate";
 
@@ -126,6 +126,88 @@ export class PrismaLoyaltyStore {
       orderBy: { createdAt: "asc" },
     });
     return rows.map(rowToEntry);
+  }
+
+  /** The most recent `take` entries, returned oldest-first (perf
+   *  S2) — the tail of listEntries without loading the whole ledger.
+   *  For a ledger shorter than `take` this is exactly listEntries. */
+  async listRecentEntries(customerId: string, take: number): Promise<PointsLedgerEntry[]> {
+    const rows = await prisma.pointsLedgerEntry.findMany({
+      where: { customerId },
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+    return rows.map(rowToEntry).reverse();
+  }
+
+  /** lifetimeEarnedPoints (points.ts) as one SQL aggregate (perf
+   *  S2): Σ points over EARN / positive-ADJUST entries. Identical —
+   *  the pure function is a filter + sum over the same predicate. */
+  async getLifetimeEarnedPoints(customerId: string): Promise<number> {
+    const agg = await prisma.pointsLedgerEntry.aggregate({
+      where: { customerId, kind: { in: ["EARN", "ADJUST"] }, points: { gt: 0 } },
+      _sum: { points: true },
+    });
+    return agg._sum.points ?? 0;
+  }
+
+  /**
+   * availableBalance (points.ts) without loading the whole ledger
+   * (perf S2): find U, the earliest lot-forming entry still
+   * unexpired at `nowIso`. Everything before U folds into the FIFO
+   * shield — the expired pool's remaining total, computed by a
+   * clamped scalar fold over a SLIM head read (kind + points only:
+   * lot-forming entries add; a negative entry removes at most what
+   * the pool holds, because FIFO discards excess consumption — a
+   * plain net sum would diverge there, as the S2 fuzz test proved).
+   * Only the window from U on loads full rows. The window is
+   * bounded by the points-expiry horizon in practice (plus any
+   * never-expiring ADJUST lots) and never larger than the full
+   * ledger. No unexpired lot ⇒ the balance is 0, exactly as the
+   * full fold's expiry filter yields.
+   */
+  async getAvailableBalance(customerId: string, nowIso: string): Promise<number> {
+    const now = new Date(nowIso);
+    // Lot-forming mirrors foldLots' branch order: EARN always forms
+    // a lot; ADJUST only when positive.
+    const lotForming: {
+      OR: Array<{ kind: "EARN" } | { kind: "ADJUST"; points: { gt: number } }>;
+    } = {
+      OR: [{ kind: "EARN" }, { kind: "ADJUST", points: { gt: 0 } }],
+    };
+    const earliest = await prisma.pointsLedgerEntry.findFirst({
+      where: {
+        customerId,
+        AND: [
+          lotForming,
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        ],
+      },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    });
+    if (earliest === null) return 0;
+    const u = earliest.createdAt;
+    const [headRows, windowRows] = await Promise.all([
+      prisma.pointsLedgerEntry.findMany({
+        where: { customerId, createdAt: { lt: u } },
+        orderBy: { createdAt: "asc" },
+        select: { kind: true, points: true },
+      }),
+      prisma.pointsLedgerEntry.findMany({
+        where: { customerId, createdAt: { gte: u } },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    let shield = 0;
+    for (const e of headRows) {
+      if (e.kind === "EARN" || (e.kind === "ADJUST" && e.points > 0)) {
+        shield += e.points;
+      } else if (e.points < 0) {
+        shield = Math.max(0, shield + e.points);
+      }
+    }
+    return availableBalanceWithShield(shield, windowRows.map(rowToEntry), nowIso);
   }
 
   async appendEntry(entry: PointsLedgerEntry): Promise<PointsLedgerEntry> {

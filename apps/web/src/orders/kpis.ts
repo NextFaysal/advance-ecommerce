@@ -80,40 +80,46 @@ export interface OrderKpis {
   cancelRate: KpiRate;
 }
 
-async function distinctOrderIds(
-  rows: Promise<Array<{ orderId: string }>>,
-): Promise<string[]> {
-  const list = await rows;
-  return [...new Set(list.map((r) => r.orderId))];
-}
-
 export async function getOrderKpis(fromYmd: string, toYmd: string): Promise<OrderKpis> {
   const { startUtc, endUtc } = dhakaRangeUtc(fromYmd, toYmd);
   const inRange = { gte: startUtc, lte: endUtc };
 
-  // Perf (2026-12-06): KPI semantics preserved EXACTLY — only the
-  // data transfer shrank. The created cohort is fetched ids-only;
-  // the advance rate is two COUNT queries over the same cohort
-  // predicate (created in range, advanceRequiredPoisha > 0, and of
-  // those the ones with advanceSatisfiedAt set) instead of filtering
-  // full rows in JS; and the event-based distinct-order counts come
-  // from groupBy [to, orderId] — one row per (order, status) pair,
-  // counted in JS — instead of streaming every matching history row.
-  // The delivered-cohort money read and the payment aggregate below
-  // are unchanged.
-  const created = await prisma.order.findMany({
-    where: { createdAt: inRange, deletedAt: null },
-    select: { id: true },
-  });
-  const createdIds = created.map((o) => o.id);
+  // Perf S2: every figure is now a SQL count / groupBy-length / _sum
+  // aggregate issued in ONE parallel round — no id lists cross the
+  // wire and no query waits on another. Semantics preserved EXACTLY:
+  //  - The created cohort is a COUNT over the same predicate the old
+  //    ids-only findMany used (created in range, deletedAt null).
+  //  - "Ever reached" confirmed/cancelled counts group history rows
+  //    by orderId under an ORDER-relation filter (created in range,
+  //    not deleted) — the same set the old code built from its
+  //    created-id list with `orderId: { in: createdIds }`, still
+  //    with NO date filter on the history rows themselves, and an
+  //    order may still count in both sets.
+  //  - Delivered/shipped counts group history by orderId over the
+  //    event's own date window, exactly the old eventGroups sets.
+  //  - The delivered money sums use `history: { some: <DELIVERED
+  //    event in range> }` — the old delivered-id set — and keep the
+  //    old quirk of NOT excluding soft-deleted orders (the old read
+  //    fetched them by id unfiltered); the COD payment aggregate
+  //    keeps its deletedAt filter and adds the order-side COD +
+  //    delivered filters in place of the id list.
+  const createdFilter = { createdAt: inRange, deletedAt: null };
+  const deliveredEvent = { to: "DELIVERED" as OrderStatus, createdAt: inRange };
 
   const [
+    ordersCreated,
     advanceRequiredCount,
     advanceSatisfiedCount,
-    cohortGroups,
-    eventGroups,
-    returnedOrderIds,
+    confirmedGroups,
+    cancelledGroups,
+    deliveredGroups,
+    shippedGroups,
+    returnedGroups,
+    deliveredAgg,
+    codDueAgg,
+    codPaidAgg,
   ] = await Promise.all([
+    prisma.order.count({ where: createdFilter }),
     prisma.order.count({
       where: { createdAt: inRange, deletedAt: null, advanceRequiredPoisha: { gt: 0 } },
     }),
@@ -125,91 +131,70 @@ export async function getOrderKpis(fromYmd: string, toYmd: string): Promise<Orde
         advanceSatisfiedAt: { not: null },
       },
     }),
-    createdIds.length
-      ? prisma.orderStatusHistory.groupBy({
-          by: ["to", "orderId"],
-          where: {
-            orderId: { in: createdIds },
-            to: { in: [...CONFIRMED_OR_BEYOND, "CANCELLED"] as OrderStatus[] },
-          },
-        })
-      : Promise.resolve([] as Array<{ to: OrderStatus; orderId: string }>),
     prisma.orderStatusHistory.groupBy({
-      by: ["to", "orderId"],
-      where: { to: { in: ["DELIVERED", "SHIPPED"] as OrderStatus[] }, createdAt: inRange },
+      by: ["orderId"],
+      where: { to: { in: [...CONFIRMED_OR_BEYOND] }, order: createdFilter },
     }),
-    distinctOrderIds(
-      prisma.return.findMany({
-        where: { status: "COMPLETED", updatedAt: inRange, deletedAt: null },
-        select: { orderId: true },
-        distinct: ["orderId"],
-      }),
-    ),
-  ]);
-
-  const confirmedIdSet = new Set<string>();
-  const cancelledIdSet = new Set<string>();
-  for (const g of cohortGroups) {
-    if (g.to === "CANCELLED") cancelledIdSet.add(g.orderId);
-    else confirmedIdSet.add(g.orderId);
-  }
-  const confirmedIds = [...confirmedIdSet];
-  const cancelledIds = [...cancelledIdSet];
-  const deliveredIdSet = new Set<string>();
-  const shippedIdSet = new Set<string>();
-  for (const g of eventGroups) {
-    if (g.to === "DELIVERED") deliveredIdSet.add(g.orderId);
-    else shippedIdSet.add(g.orderId);
-  }
-  const deliveredIds = [...deliveredIdSet];
-  const shippedIds = [...shippedIdSet];
-
-  const deliveredOrders = deliveredIds.length
-    ? await prisma.order.findMany({
-        where: { id: { in: deliveredIds } },
-        select: { id: true, totalPoisha: true, paymentMethod: true },
-      })
-    : [];
-  const deliveredTotalPoisha = deliveredOrders.reduce((s, o) => s + o.totalPoisha, 0);
-
-  const codDelivered = deliveredOrders.filter((o) => o.paymentMethod === "COD");
-  const codDuePoisha = codDelivered.reduce((s, o) => s + o.totalPoisha, 0);
-  let codCollectedPoisha = 0;
-  if (codDelivered.length > 0) {
-    const agg = await prisma.payment.aggregate({
+    prisma.orderStatusHistory.groupBy({
+      by: ["orderId"],
+      where: { to: "CANCELLED", order: createdFilter },
+    }),
+    prisma.orderStatusHistory.groupBy({ by: ["orderId"], where: deliveredEvent }),
+    prisma.orderStatusHistory.groupBy({
+      by: ["orderId"],
+      where: { to: "SHIPPED", createdAt: inRange },
+    }),
+    prisma.return.groupBy({
+      by: ["orderId"],
+      where: { status: "COMPLETED", updatedAt: inRange, deletedAt: null },
+    }),
+    prisma.order.aggregate({
+      _sum: { totalPoisha: true },
+      where: { history: { some: deliveredEvent } },
+    }),
+    prisma.order.aggregate({
+      _sum: { totalPoisha: true },
+      where: { paymentMethod: "COD", history: { some: deliveredEvent } },
+    }),
+    prisma.payment.aggregate({
+      _sum: { paidPoisha: true },
       where: {
-        orderId: { in: codDelivered.map((o) => o.id) },
         method: "COD",
         paidPoisha: { gt: 0 },
         status: { not: "FAILED" },
         deletedAt: null,
+        order: { paymentMethod: "COD", history: { some: deliveredEvent } },
       },
-      _sum: { paidPoisha: true },
-    });
-    codCollectedPoisha = agg._sum.paidPoisha ?? 0;
-  }
+    }),
+  ]);
+
+  const confirmedCount = confirmedGroups.length;
+  const cancelledCount = cancelledGroups.length;
+  const deliveredCount = deliveredGroups.length;
+  const shippedCount = shippedGroups.length;
+  const deliveredTotalPoisha = deliveredAgg._sum.totalPoisha ?? 0;
+  const codDuePoisha = codDueAgg._sum.totalPoisha ?? 0;
+  const codCollectedPoisha = codPaidAgg._sum.paidPoisha ?? 0;
 
   return {
     range: { from: fromYmd, to: toYmd },
-    ordersCreated: created.length,
-    ordersDelivered: deliveredIds.length,
-    confirmationRate: rate(confirmedIds.length, created.length),
-    deliverySuccessRate: rate(deliveredIds.length, shippedIds.length),
+    ordersCreated,
+    ordersDelivered: deliveredCount,
+    confirmationRate: rate(confirmedCount, ordersCreated),
+    deliverySuccessRate: rate(deliveredCount, shippedCount),
     averageOrderValue: {
       totalPoisha: deliveredTotalPoisha,
-      orders: deliveredIds.length,
+      orders: deliveredCount,
       averagePoisha:
-        deliveredIds.length > 0
-          ? Math.round(deliveredTotalPoisha / deliveredIds.length)
-          : null,
+        deliveredCount > 0 ? Math.round(deliveredTotalPoisha / deliveredCount) : null,
     },
-    returnRate: rate(returnedOrderIds.length, deliveredIds.length),
+    returnRate: rate(returnedGroups.length, deliveredCount),
     advanceCollectionRate: rate(advanceSatisfiedCount, advanceRequiredCount),
     codCollectionRate: {
       ...rate(codCollectedPoisha, codDuePoisha),
       collectedPoisha: codCollectedPoisha,
       duePoisha: codDuePoisha,
     },
-    cancelRate: rate(cancelledIds.length, created.length),
+    cancelRate: rate(cancelledCount, ordersCreated),
   };
 }

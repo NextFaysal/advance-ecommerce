@@ -14,7 +14,7 @@ import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { phoneForViewer } from "@/lib/rbac";
 import { subscriptionsEnabled } from "@/subscriptions/flags";
-import { listSubscriptionsForAdmin } from "@/subscriptions/service";
+import { countSubscriptionsForAdmin, listSubscriptionsForAdmin } from "@/subscriptions/service";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,10 @@ export async function GET() {
   const auth = await requireAdmin("orders.view");
   if (!auth.ok) return NextResponse.json(guardError(auth), { status: auth.status });
 
-  const subscriptions = await listSubscriptionsForAdmin();
+  const [subscriptions, total] = await Promise.all([
+    listSubscriptionsForAdmin(),
+    countSubscriptionsForAdmin(),
+  ]);
   const masked = subscriptions.map((s) => ({
     ...s,
     customerPhone: phoneForViewer(s.customerPhone, auth.permissions) ?? "",
@@ -30,6 +33,7 @@ export async function GET() {
   return NextResponse.json({
     data: { subscriptions: masked },
     meta: {
+      total,
       moduleEnabled: subscriptionsEnabled(),
       generation:
         "worker-sweep — orders are generated only when the worker host runs the subscription-generation queue",

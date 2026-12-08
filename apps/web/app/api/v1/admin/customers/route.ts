@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { validateSessionToken } from "@/lib/auth";
 import { hasPermission, phoneForViewer, requirePermission, RbacError } from "@/lib/rbac";
-import { logPhoneAccess } from "@/lib/audit";
+import { logPhoneAccessBatch } from "@/lib/audit";
 import { listCustomers } from "@/orders/repository";
 
 function err(code: string, message: string, status: number, details?: unknown) {
@@ -64,15 +64,15 @@ export async function GET(req: Request) {
   }));
   if (canSeeFullPhone && pageRows.length > 0) {
     // A list view that exposes full phones must leave an audit trail per customer.
-    for (const c of rows) {
-      await logPhoneAccess({
-        actorId: session.user.id,
-        customerId: c.id,
-        reason: "Admin customer list view (full phone permission)",
-        ip: req.headers.get("x-forwarded-for") ?? undefined,
-        userAgent: req.headers.get("user-agent") ?? undefined,
-      });
-    }
+    // Perf S2: the same per-customer rows, written with ONE createMany
+    // (logPhoneAccessBatch) instead of a serial awaited create per row.
+    await logPhoneAccessBatch({
+      actorId: session.user.id,
+      customerIds: rows.map((c) => c.id),
+      reason: "Admin customer list view (full phone permission)",
+      ip: req.headers.get("x-forwarded-for") ?? undefined,
+      userAgent: req.headers.get("user-agent") ?? undefined,
+    });
   }
   return NextResponse.json({
     data: pageRows,

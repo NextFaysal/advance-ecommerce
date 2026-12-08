@@ -24,7 +24,11 @@ export class UnknownAccountError extends Error {
 
 export interface ErpStore {
   listAccounts(): Promise<Account[]>;
-  listEntries(): Promise<JournalEntry[]>;
+  /** All entries in creation order. `opts` (perf S2) pages at the
+   *  query level — the admin journal page reads a bounded tail
+   *  window; export/report consumers pass nothing and keep the
+   *  full set their balances depend on. */
+  listEntries(opts?: { take?: number; skip?: number }): Promise<JournalEntry[]>;
   /** Persist a built (and usually already posted) entry. Throws
    *  UnbalancedEntryError on an unbalanced entry and
    *  PeriodLockedError when its date falls in a locked period —
@@ -45,7 +49,10 @@ export class InMemoryErpStore implements ErpStore {
   async listAccounts(): Promise<Account[]> {
     return DEFAULT_CHART_OF_ACCOUNTS;
   }
-  async listEntries(): Promise<JournalEntry[]> { return [...this.entries]; }
+  async listEntries(opts?: { take?: number; skip?: number }): Promise<JournalEntry[]> {
+    const skip = opts?.skip ?? 0;
+    return this.entries.slice(skip, opts?.take === undefined ? undefined : skip + opts.take);
+  }
   async appendEntry(entry: JournalEntry): Promise<JournalEntry> {
     this.entries.push(entry);
     return entry;

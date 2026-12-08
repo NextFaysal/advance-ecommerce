@@ -73,12 +73,20 @@ export function withComparisonWindow(range: DateRange): DateRange {
 // refund workbench (refunds.ts pendingPoisha), just not in revenue.
 const REFUND_EXCLUDED_STATUSES = new Set(["REJECTED", "FAILED", "CANCELLED", "PENDING"]);
 
-/** Sales rows for every order created within the Dhaka dates [from, to]. */
-export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {
+/** Sales rows for every order created within the Dhaka dates [from, to].
+ *  `maxOrders` (perf S2, builder PREVIEW only) caps the order scan at
+ *  the query — the earliest `maxOrders` orders in the range, in the
+ *  same createdAt-asc order. Callers that must stay exact (exports,
+ *  dashboard, reports) never pass it. */
+export async function fetchSalesRows(
+  range: DateRange,
+  opts?: { maxOrders?: number },
+): Promise<SalesRow[]> {
   const { gte, lte } = dhakaRangeUtc(range);
   const orders = await prisma.order.findMany({
     where: { deletedAt: null, createdAt: { gte, lte } },
     orderBy: { createdAt: "asc" },
+    ...(opts?.maxOrders !== undefined ? { take: opts.maxOrders } : {}),
     // O2 slimming (2026-12-07): an explicit select of EXACTLY the
     // columns the row builder below consumes — the order scalars
     // SalesRow carries (incl. the Wave C snapshot/identity fields),
@@ -171,6 +179,16 @@ export async function fetchSalesRows(range: DateRange): Promise<SalesRow[]> {
     });
   }
   return rows;
+}
+
+/** Cheap COUNT of the orders fetchSalesRows would scan for a range
+ *  (same where, no item load) — the builder preview compares it with
+ *  its scan cap to report `previewCapped` honestly when the cap bit. */
+export async function countOrdersInRange(range: DateRange): Promise<number> {
+  const { gte, lte } = dhakaRangeUtc(range);
+  return prisma.order.count({
+    where: { deletedAt: null, createdAt: { gte, lte } },
+  });
 }
 
 export interface OrderActivityRow {

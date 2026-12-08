@@ -5,11 +5,10 @@ import { guardError, requireAdmin } from "@/reports/guard";
 import {
   PeriodLockedError,
   UnbalancedEntryError,
-  accountBalances,
   buildJournalEntry,
   postEntry,
 } from "@/erp/ledger";
-import { erpStore } from "@/erp/db-store";
+import { erpStore, fetchAccountBalances } from "@/erp/db-store";
 import { UnknownAccountError } from "@/erp/store";
 import { journalEntryInputSchema } from "@/erp/types";
 
@@ -40,10 +39,16 @@ export async function GET() {
   const guard = await requireAdmin("reports.accounting");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   if (!isFeatureEnabled("module.erp_lite")) return locked();
-  const entries = await erpStore.listEntries();
-  const periods = await erpStore.listPeriods();
+  // Perf S2: balances are the SQL aggregate (identical figures);
+  // entries stay the full set — this response is an export-shaped
+  // contract other consumers read whole.
+  const [entries, periods, balances] = await Promise.all([
+    erpStore.listEntries(),
+    erpStore.listPeriods(),
+    fetchAccountBalances(),
+  ]);
   return NextResponse.json({
-    data: { entries, balances: accountBalances(entries), periods },
+    data: { entries, balances, periods },
     meta: { persistence: "database" },
   });
 }

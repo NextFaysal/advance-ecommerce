@@ -2533,17 +2533,44 @@ export async function listCustomers(
   };
 }
 
+/**
+ * Include for the customer-detail order read (perf S2): ORDER_INCLUDE
+ * minus the order NOTES. The only consumer (admin customer detail,
+ * app/admin/customers) renders orderNo / status / total / date from
+ * these orders — order notes are never rendered there (the profile
+ * Notes tab reads the separate /profile extras), and a note list
+ * grows unboundedly over an order's life. Mapped orders therefore
+ * carry `notes: []` (the same documented-empty-array convention as
+ * the slim list read); every other relation rides in full.
+ */
+const CUSTOMER_DETAIL_ORDER_INCLUDE = {
+  items: true,
+  history: { orderBy: { createdAt: "asc" as const } },
+  tags: true,
+  couponUsages: { include: { coupon: { select: { code: true } } } },
+};
+
+/** Most-recent orders loaded for the customer detail (perf S2). The
+ *  UI renders 20; 50 leaves headroom without an unbounded history
+ *  load. `totalOrders` carries the full count so callers can tell
+ *  the window apart from the whole history. */
+const CUSTOMER_DETAIL_ORDER_TAKE = 50;
+
 export async function getCustomerWithOrders(
   id: string,
-): Promise<{ customer: Customer; orders: Order[] } | null> {
+): Promise<{ customer: Customer; orders: Order[]; totalOrders: number } | null> {
   const row = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
   if (!row) return null;
   const aggregates = await aggregatesForCustomers([row.id]);
-  const orderRows = await prisma.order.findMany({
-    where: { customerId: row.id, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    include: ORDER_INCLUDE,
-  });
+  const [orderRows, totalOrders] = await Promise.all([
+    prisma.order.findMany({
+      where: { customerId: row.id, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      take: CUSTOMER_DETAIL_ORDER_TAKE,
+      include: CUSTOMER_DETAIL_ORDER_INCLUDE,
+    }),
+    prisma.order.count({ where: { customerId: row.id, deletedAt: null } }),
+  ]);
   return {
     customer: customerRowToCustomer(
       row,
@@ -2555,6 +2582,7 @@ export async function getCustomerWithOrders(
         lifetimeValuePoisha: 0,
       },
     ),
-    orders: orderRows.map(orderRowToOrder),
+    orders: orderRows.map((r) => orderRowToOrder({ ...r, notes: [] })),
+    totalOrders,
   };
 }

@@ -99,10 +99,15 @@ export interface SubscriptionView {
 
 type SubscriptionRow = Awaited<ReturnType<typeof loadSubscriptionRows>>[number];
 
-async function loadSubscriptionRows(where: { customerId?: string; id?: string }) {
+async function loadSubscriptionRows(
+  where: { customerId?: string; id?: string },
+  opts?: { take?: number; skip?: number },
+) {
   return prisma.subscription.findMany({
     where,
     orderBy: { createdAt: "desc" },
+    ...(opts?.skip !== undefined ? { skip: opts.skip } : {}),
+    ...(opts?.take !== undefined ? { take: opts.take } : {}),
     include: {
       variant: {
         select: {
@@ -165,8 +170,17 @@ export async function listSubscriptionsForCustomer(customerId: string): Promise<
 }
 
 export async function listSubscriptionsForAdmin(limit = 200): Promise<SubscriptionView[]> {
-  const rows = await loadSubscriptionRows({});
-  return rows.slice(0, limit).map(serializeSubscription);
+  // Perf S2: the limit is applied IN the query (same createdAt-desc
+  // order the old JS slice used, so the same rows are returned) —
+  // the whole table no longer loads to show the first page.
+  const rows = await loadSubscriptionRows({}, { take: limit });
+  return rows.map(serializeSubscription);
+}
+
+/** Total subscription count (perf S2) — pairs with the bounded
+ *  admin list so callers can show "N of TOTAL" honestly. */
+export async function countSubscriptionsForAdmin(): Promise<number> {
+  return prisma.subscription.count();
 }
 
 export type CreateSubscriptionResult =

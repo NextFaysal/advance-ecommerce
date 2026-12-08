@@ -101,6 +101,48 @@ export async function writeAudit(input: AuditInput): Promise<string | null> {
   }
 }
 
+/**
+ * Batch variant of writeAudit (perf S2): ONE createMany for many
+ * rows instead of a serial create per row. Same validation (reason
+ * required for sensitive actions), same sanitization, same row
+ * shape. Like writeAudit it never throws for a DB failure — the
+ * failure is logged and the batch is dropped (callers that need a
+ * hard guarantee use writeAudit and check the returned id).
+ */
+export async function writeAuditBatch(inputs: AuditInput[]): Promise<void> {
+  if (inputs.length === 0) return;
+  for (const input of inputs) {
+    if ((SENSITIVE_ACTIONS as readonly string[]).includes(input.action)) {
+      if (input.reason === undefined || input.reason.trim() === "") {
+        throw new Error(`Audit reason is required for sensitive action: ${input.action}`);
+      }
+    }
+  }
+  try {
+    await prisma.auditLog.createMany({
+      data: inputs.map((input) => ({
+        actorId: input.actorId ?? null,
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId ?? null,
+        beforeJson: sanitizeAuditJson(input.beforeJson ?? null) as never,
+        afterJson: sanitizeAuditJson(input.afterJson ?? null) as never,
+        reason: input.reason,
+        ip: input.ip,
+        userAgent: input.userAgent,
+      })),
+    });
+  } catch (error) {
+    console.error(
+      "Audit log batch write failed:",
+      inputs[0]?.action,
+      inputs[0]?.entityType,
+      `(${inputs.length} rows)`,
+    );
+    void error;
+  }
+}
+
 /** Convenience: audit a full-phone view without recording the phone itself. */
 export async function logPhoneAccess(input: {
   actorId: string;
@@ -120,6 +162,31 @@ export async function logPhoneAccess(input: {
     ip: input.ip,
     userAgent: input.userAgent,
   });
+}
+
+/** Batch variant for list views (perf S2): the same per-customer
+ *  audit rows logPhoneAccess writes, in ONE createMany instead of a
+ *  serial awaited create per row. */
+export async function logPhoneAccessBatch(input: {
+  actorId: string;
+  customerIds: string[];
+  reason: string;
+  ip?: string;
+  userAgent?: string;
+}): Promise<void> {
+  await writeAuditBatch(
+    input.customerIds.map((customerId) => ({
+      actorId: input.actorId,
+      action: "customers.view_full_phone",
+      entityType: "Customer",
+      entityId: customerId,
+      beforeJson: null,
+      afterJson: null,
+      reason: input.reason,
+      ip: input.ip,
+      userAgent: input.userAgent,
+    })),
+  );
 }
 
 export async function getAuditLogs(input: {

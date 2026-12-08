@@ -81,6 +81,61 @@ function foldLots(entries: readonly PointsLedgerEntry[]): Lot[] {
   return lots;
 }
 
+/**
+ * availableBalance over a WINDOW of the ledger plus a "shield" (perf
+ * S2) — provably the same number as folding the whole ledger.
+ *
+ * Let U be the creation time of the earliest lot that is unexpired
+ * at `nowIso`. Every lot created before U is expired at `nowIso`, so
+ * none of them can contribute to the balance; their only effect on
+ * the unexpired lots is as a FIFO shield: negative entries consume
+ * the oldest lots first, so the pre-U lots absorb consumption before
+ * any unexpired lot is touched. For that purpose only the pool's
+ * REMAINING TOTAL at time U matters, not its composition — and that
+ * total is a clamped scalar fold over the pre-U entries (add
+ * lot-forming points; a negative entry removes at most what the
+ * pool currently holds — FIFO discards any excess, so a plain net
+ * sum of the head would be WRONG). `shieldPoints` is exactly that
+ * remaining total, computed by the caller. Folding
+ * [shield, ...windowEntries] with the shield consumed first and
+ * excluded from the final sum then reproduces foldLots over the
+ * full history entry for entry: window entries are every entry
+ * with createdAt >= U (the unexpired lots and every negative that
+ * could touch them), in the same order.
+ */
+export function availableBalanceWithShield(
+  shieldPoints: number,
+  windowEntries: readonly PointsLedgerEntry[],
+  nowIso: string,
+): number {
+  const now = new Date(nowIso).getTime();
+  const ordered = [...windowEntries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let shield = Math.max(0, shieldPoints);
+  const lots: Lot[] = [];
+  const consume = (amount: number) => {
+    let left = amount;
+    const fromShield = Math.min(shield, left);
+    shield -= fromShield;
+    left -= fromShield;
+    for (const lot of lots) {
+      if (left <= 0) break;
+      const take = Math.min(lot.remaining, left);
+      lot.remaining -= take;
+      left -= take;
+    }
+  };
+  for (const entry of ordered) {
+    if (entry.type === "EARN" || (entry.type === "ADJUST" && entry.points > 0)) {
+      lots.push({ remaining: entry.points, expiresAt: entry.expiresAt });
+    } else if (entry.points < 0) {
+      consume(-entry.points);
+    }
+  }
+  return lots
+    .filter((lot) => lot.remaining > 0 && (lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now))
+    .reduce((sum, lot) => sum + lot.remaining, 0);
+}
+
 /** Points the customer can actually spend at `nowIso` (expired lots excluded). */
 export function availableBalance(entries: readonly PointsLedgerEntry[], nowIso: string): number {
   const now = new Date(nowIso).getTime();
