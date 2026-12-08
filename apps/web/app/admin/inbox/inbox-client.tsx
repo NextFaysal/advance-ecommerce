@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * F-commerce unified inbox UI — Agent 40, on Agent 14's src/inbox contracts.
@@ -640,16 +641,16 @@ export default function InboxClient({
         {anyChannelLive ? (
           <div className="flex-1 rounded-xl border border-success-solid/30 bg-success-soft px-4 py-2.5 text-xs text-text-main">
             ✅ যেসব চ্যানেলের Meta সেটিংস দেওয়া আছে সেগুলো <strong>লাইভ</strong> (Messenger · WhatsApp · Instagram)।
-            <a href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
+            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
               মেটা সেটিংস পরিবর্তন করুন ↗
-            </a>
+            </Link>
           </div>
         ) : (
           <div className="flex-1 rounded-xl border border-warning-solid/30 bg-warning-soft px-4 py-2.5 text-xs text-text-main">
             ⚠️ কোনো চ্যানেল API সংযুক্ত নেই।
-            <a href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
+            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
               মেটা ইন্টিগ্রেশন সেটিংসে গিয়ে পেজ টোকেন ও ক্রেডেনশিয়াল কনফিগার করুন ↗
-            </a>
+            </Link>
           </div>
         )}
 
@@ -1096,12 +1097,12 @@ export default function InboxClient({
                         </p>
                       ) : null}
                       <p className="mt-3">
-                        <a
+                        <Link
                           href="/admin/orders"
                           className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
                         >
                           ম্যানুয়াল অর্ডার তৈরি করুন →
-                        </a>{" "}
+                        </Link>{" "}
                         <span className="text-xs">
                           (ড্রাফটের তথ্য ফর্মে বসিয়ে নিশ্চিত করুন — ড্রাফট নিজে থেকে অর্ডার হয় না)
                         </span>
@@ -1287,12 +1288,12 @@ export default function InboxClient({
                       <p className="font-semibold">✅ অর্ডার তৈরি হয়েছে।</p>
                       <p className="mt-1">
                         অর্ডার নম্বর:{" "}
-                        <a
+                        <Link
                           href={`/admin/orders/${convResult.orderId}`}
                           className="font-mono font-semibold text-brand-700 hover:underline"
                         >
                           {convResult.orderNo}
-                        </a>
+                        </Link>
                         {convResult.totalPoisha !== null
                           ? ` · মোট: ${formatBdt(convResult.totalPoisha)}`
                           : ""}

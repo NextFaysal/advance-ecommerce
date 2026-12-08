@@ -4,6 +4,7 @@ import {
   navSectionLabel,
   type AdminNavGroup,
 } from "@/admin-nav/config";
+import Link from "next/link";
 import { pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ShellIcon } from "./icons";
@@ -61,7 +62,7 @@ export function NavGroups({
               const locked = isLockedAddOnNow(item, offFlags);
               const label = navItemLabel(item, locale);
               return (
-                <a
+                <Link
                   key={item.id}
                   href={item.path}
                   aria-current={active ? "page" : undefined}
@@ -101,7 +102,7 @@ export function NavGroups({
                       {s.addOn}
                     </span>
                   ) : null}
-                </a>
+                </Link>
               );
             })}
           </nav>

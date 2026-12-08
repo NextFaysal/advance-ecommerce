@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { aggregateSales } from "@/reports/service";
 import { daysAgoInDhaka, fetchSalesRows, todayInDhaka, withComparisonWindow } from "@/reports/db-rows";
@@ -79,7 +80,7 @@ export default async function AdminReportsPage() {
       </div>
       <p className="mt-6 text-xs leading-relaxed text-text-muted">{s.apiNote}</p>
       <p className="mt-3 text-sm">
-        <a href="/admin/reports/builder" className="font-medium text-brand-ink underline">{s.builderLink}</a>
+        <Link href="/admin/reports/builder" className="font-medium text-brand-ink underline">{s.builderLink}</Link>
         <span className="text-text-muted">{s.builderLinkDesc}</span>
       </p>
       <ReportSchedulesPanel />

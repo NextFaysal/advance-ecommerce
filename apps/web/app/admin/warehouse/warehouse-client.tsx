@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * Warehouse client — ADV-21 (doc 22).
@@ -528,9 +529,9 @@ function ShipScan() {
             <div>{s.labelCourier} <strong>{result.shipment.provider}</strong></div>
             <div>
               {s.labelOrder}{" "}
-              <a className="font-mono font-bold underline" href={`/admin/orders/${result.order.orderId}`}>
+              <Link className="font-mono font-bold underline" href={`/admin/orders/${result.order.orderId}`}>
                 {result.order.orderNo}
-              </a>{" "}
+              </Link>{" "}
               ({result.order.orderStatus})
             </div>
             <div>{s.labelCustomer} {result.order.customerName} · {result.order.district}</div>
@@ -575,9 +576,9 @@ function ShipScan() {
           <p className="mb-4 text-base">
             {interpolate(s.notBookedDesc, { customer: result.order.customerName, district: result.order.district ?? "" })}
           </p>
-          <a className={bigBtn} href={result.workspacePath}>
+          <Link className={bigBtn} href={result.workspacePath}>
             {s.bookInWorkspace}
-          </a>
+          </Link>
         </article>
       ) : null}
     </section>

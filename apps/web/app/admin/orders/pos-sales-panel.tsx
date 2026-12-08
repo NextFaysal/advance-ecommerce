@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * POS sales panel (doc 17, batch O9-2) — mounted on the admin orders
@@ -100,9 +101,9 @@ export function PosSalesPanel() {
           <h2 className="text-h3">{s.posTitle}</h2>
           <p className="mt-0.5 max-w-2xl text-small leading-relaxed text-text-muted">
             {s.posIntro1}{" "}
-            <a href="/admin/pos" className="font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/pos" className="font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
               {s.posRegister}
-            </a>{" "}
+            </Link>{" "}
             {s.posIntro2}
           </p>
         </div>

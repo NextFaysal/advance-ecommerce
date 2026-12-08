@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Slide-over order preview (doc 19, batch OD1) — clicking a list row
 // opens this drawer with the order's summary, fetched through the
@@ -146,12 +147,12 @@ export function OrderPreviewDrawer({
   const footer =
     state === "ready" && order ? (
       <div className="flex flex-wrap gap-2">
-        <a
+        <Link
           href={`/admin/orders/${order.id}`}
           className="flex-1 rounded-md bg-brand-600 px-4 py-2.5 text-center text-small font-semibold text-white shadow-sm transition motion-fast hover:bg-brand-700 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
           {s.prevFullDetails}
-        </a>
+        </Link>
         <a
           href={`/admin/orders/print?ids=${order.id}`}
           target="_blank"

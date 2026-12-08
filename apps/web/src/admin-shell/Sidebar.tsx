@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { AdminNavGroup } from "@/admin-nav/config";
 import { pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
@@ -48,7 +49,7 @@ export function Sidebar({
           glow shadow was removed in wave 3; the gradient stays only
           because this is the logo mark. */}
       <div className="border-b border-border bg-gradient-to-b from-brand-soft/70 to-transparent px-5 pb-4 pt-5 group-data-[collapsed=true]/sidebar:px-3">
-        <a href="/admin" className="flex items-center gap-3 group-data-[collapsed=true]/sidebar:justify-center">
+        <Link href="/admin" className="flex items-center gap-3 group-data-[collapsed=true]/sidebar:justify-center">
           <span aria-hidden="true" className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-base font-bold text-white">
             A
           </span>
@@ -56,7 +57,7 @@ export function Sidebar({
             <span className="block truncate text-[15px] font-bold leading-5">Advance Ecommerce</span>
             <span className="block text-caption text-text-muted">{s.adminConsole}</span>
           </span>
-        </a>
+        </Link>
         <div className="mt-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 group-data-[collapsed=true]/sidebar:justify-center group-data-[collapsed=true]/sidebar:px-0">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-success-solid" />
           <span className="truncate text-small font-medium group-data-[collapsed=true]/sidebar:hidden">{s.myStore}</span>

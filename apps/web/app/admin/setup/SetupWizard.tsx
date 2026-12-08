@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -311,9 +312,9 @@ export function SetupWizard() {
               {s.integrationsText1}
               <strong>{s.integrationsTextStrong}</strong>
               {s.integrationsText2}
-              <a href="/admin/settings" className="font-medium text-brand-700 hover:underline">
+              <Link href="/admin/settings" className="font-medium text-brand-700 hover:underline">
                 {s.integrationsLink}
-              </a>
+              </Link>
               {s.integrationsText3}
             </p>
             <Badge tone="info">{s.integrationsBadge}</Badge>

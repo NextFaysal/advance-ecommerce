@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // CRM — REAL data from GET /api/v1/admin/customers (Prisma-backed;
 // aggregates computed from the Order table server-side). Phone is masked
@@ -778,7 +779,7 @@ export default function AdminCustomersPage() {
                   <ul className="divide-y divide-border/60">
                     {detailOrders.slice(0, 20).map((o) => (
                       <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                        <a href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 hover:underline">{o.orderNo}</a>
+                        <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 hover:underline">{o.orderNo}</Link>
                         <Badge tone="neutral">{o.status}</Badge>
                         <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
                         <span className="text-text-subtle">{o.createdAt.slice(0, 10)}</span>
@@ -885,9 +886,9 @@ export default function AdminCustomersPage() {
                         {item.kind === "audit" ? (
                           <span className="font-mono">{item.action}</span>
                         ) : (
-                          <a href={`/admin/orders/${item.orderId}`} className="text-brand-700 hover:underline">
+                          <Link href={`/admin/orders/${item.orderId}`} className="text-brand-700 hover:underline">
                             {interpolate(s.activityOrderStatus, { orderNo: item.orderNo, from: item.from ?? "—", to: item.to })}
-                          </a>
+                          </Link>
                         )}
                         {item.reason && <span className="text-text-muted">{item.reason}</span>}
                       </li>

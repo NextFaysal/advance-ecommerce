@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * Staff admin login UI — /admin/login.
@@ -335,9 +336,9 @@ export default function AdminLoginPage() {
             {s.securityNote}
           </p>
           <p className="mt-3 text-xs text-text-subtle">
-            <a href="/" className="font-medium text-brand-600 hover:underline">
+            <Link href="/" className="font-medium text-brand-600 hover:underline">
               {s.backToStore}
-            </a>
+            </Link>
           </p>
         </div>
       </section>

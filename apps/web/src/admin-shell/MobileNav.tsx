@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   navItemLabel,
   type AdminNavGroup,
@@ -72,7 +73,7 @@ export function MobileNav({
         {mobileItems.map((item) => {
           const active = isActiveItem(pathname, item);
           return (
-            <a
+            <Link
               key={item.id}
               href={item.path}
               aria-current={active ? "page" : undefined}
@@ -89,7 +90,7 @@ export function MobileNav({
                 <ShellIcon name={item.icon} className="h-5 w-5" />
               </span>
               {navItemLabel(item, locale)}
-            </a>
+            </Link>
           );
         })}
         <button

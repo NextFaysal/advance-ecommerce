@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Admin order list + kanban — REAL data from GET /api/v1/admin/orders
 // (Prisma-backed; phone masked server-side for viewers without
@@ -842,9 +843,9 @@ export default function AdminOrdersPage() {
                           />
                         </td>
                         <td className={ORDER_DENSITY[density].cell}>
-                          <a href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                             {o.orderNo}
-                          </a>
+                          </Link>
                           {/* ADV-19: pickup badge — the choice is recorded
                            *  in the create-time note with a [pickup:<id>]
                            *  marker (src/checkout/pickup-points.ts); list
@@ -925,9 +926,9 @@ export default function AdminOrdersPage() {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <a href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                             {o.orderNo}
-                          </a>
+                          </Link>
                           <span className="flex items-center gap-1.5">
                             {o.notes.some((n) => n.text.includes("[pickup:")) ? <Badge tone="info">{s.lpPickup}</Badge> : null}
                             {stageChip ? <WorkflowStageChip label={stageChip.label} tone={stageChip.tone} /> : null}
@@ -949,7 +950,7 @@ export default function AdminOrdersPage() {
                             <Icon name="clock" size={12} />
                             {orderAgeLabel(o.createdAt, Date.now(), locale)}
                           </span>
-                          <a
+                          <Link
                             href={`/admin/orders/${o.id}`}
                             aria-label={interpolate(s.lpDetailsAria, { orderNo: o.orderNo })}
                             className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-text-muted transition duration-fast ease-smooth hover:bg-brand-soft hover:text-brand-ink md:h-8 md:w-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
@@ -957,7 +958,7 @@ export default function AdminOrdersPage() {
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                               <path d="m9 18 6-6-6-6" />
                             </svg>
-                          </a>
+                          </Link>
                         </div>
                       </div>
                     </div>
@@ -994,9 +995,9 @@ export default function AdminOrdersPage() {
                           onClick={(e) => { if (isPlainRowClick(e)) setPreviewId(o.id); }}
                           className="cursor-grab rounded-xl border border-border/60 bg-card p-3 shadow-xs transition duration-fast ease-smooth hover:shadow-card active:cursor-grabbing"
                         >
-                          <a href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                             {o.orderNo}
-                          </a>
+                          </Link>
                           <p className="mt-1 truncate text-small font-medium leading-snug">{o.customerName}</p>
                           <p className="text-caption text-text-muted">{displayPhone(o.customerPhone, false)}</p>
                           <p className="mt-2 flex items-center justify-between text-caption">

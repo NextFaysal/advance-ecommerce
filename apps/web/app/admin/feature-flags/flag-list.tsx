@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Feature-flag toggle list — REAL writes (rewired 2026-10-25).
 // Flipping a switch opens a reason dialog (a flag change is the
@@ -100,9 +101,9 @@ export function FlagList({
                 <p className="font-mono text-sm font-medium text-text-main">{item.key}</p>
                 <p className="mt-0.5 text-sm text-text-muted">{item.description}</p>
                 {item.linkPath ? (
-                  <a href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-brand-700 hover:underline">
+                  <Link href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-brand-700 hover:underline">
                     {interpolate(t.modulePage, { label: item.linkLabel ?? "" })}
-                  </a>
+                  </Link>
                 ) : (
                   <p className="mt-1 text-xs text-text-subtle">{t.noPage}</p>
                 )}

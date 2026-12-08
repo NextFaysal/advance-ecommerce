@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Manual order builder v2 (doc 17 batch O2) — replaces the one-item,
 // raw-variant-ID form. Staff flow: type the caller's phone (existing
@@ -907,9 +908,9 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
               <ul className="mt-2 space-y-1 text-small text-text-muted">
                 {recentOrders.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-x-2">
-                    <a href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                    <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                       {o.orderNo}
-                    </a>
+                    </Link>
                     <span>{o.status}</span>
                     <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
                     <span>{new Date(o.createdAt).toLocaleDateString(intlLocale(locale))}</span>

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * Pharmacist verification queue panel (ADV-22) — self-fetching.
@@ -195,12 +196,12 @@ export function RxQueuePanel() {
               >
                 {s.rejectBtn}
               </button>
-              <a
+              <Link
                 href={`/admin/orders/${row.orderId}`}
                 className="inline-flex h-11 items-center rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 {s.openOrder}
-              </a>
+              </Link>
             </div>
           </article>
         ))}

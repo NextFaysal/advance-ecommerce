@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { navItemLabel } from "@/admin-nav/config";
 import { CommandPaletteTrigger } from "@/admin/command-palette-trigger";
 import { QuickCreateMenu } from "./QuickCreateMenu";
@@ -54,9 +55,9 @@ export function Topbar({
       <span className="min-w-0 truncate font-bold text-brand-700 md:hidden">Advance Ecommerce</span>
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumb} className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
-        <a href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700">
+        <Link href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700">
           {s.admin}
-        </a>
+        </Link>
         <span aria-hidden="true" className="text-text-subtle">
           <ShellIcon name="ChevronRight" className="h-4 w-4" />
         </span>

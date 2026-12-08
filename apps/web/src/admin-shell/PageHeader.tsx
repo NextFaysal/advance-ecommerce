@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import Link from "next/link";
 import { ShellIcon } from "./icons";
 
 export interface PageHeaderCrumb {
@@ -55,9 +56,9 @@ export function PageHeader({
                     {crumb.label}
                   </span>
                 ) : (
-                  <a href={crumb.href} className="font-medium text-text-muted transition duration-fast hover:text-brand-700">
+                  <Link href={crumb.href} className="font-medium text-text-muted transition duration-fast hover:text-brand-700">
                     {crumb.label}
-                  </a>
+                  </Link>
                 )}
               </Fragment>
             );
