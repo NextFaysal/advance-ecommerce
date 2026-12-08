@@ -41,6 +41,30 @@ interface MyAttendanceData {
   monthSummary: { presentDays: number; totalMinutes: number } | null;
 }
 
+/* Speed wave S4: every fetch in this card carries a hard timeout.
+ * The card previously awaited /attendance/me with NO deadline, so a
+ * request that pended (cold/wedged serverless instance, stalled DB
+ * connection) left the card on "লোড হচ্ছে…" forever with the check-in
+ * button disabled — the only exits from the loading state were the
+ * fetch resolving or rejecting. An abort now lands in the same error
+ * state as a network failure, and the error state offers a retry, so
+ * the card can never sit in infinite loading again. */
+const FETCH_TIMEOUT_MS = 20_000;
+
+async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
 const timeFmt = new Intl.DateTimeFormat("bn-BD", {
   timeZone: "Asia/Dhaka",
   hour: "2-digit",
@@ -59,12 +83,15 @@ export function AttendanceCard() {
   const s = pick(locale, ATTENDANCE_CARD_STRINGS);
   const [data, setData] = useState<MyAttendanceData | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
-      const res = await fetch("/api/v1/admin/team/attendance/me", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/admin/team/attendance/me", { cache: "no-store" });
       const json = (await res.json()) as { data?: MyAttendanceData; error?: { message: string } };
       if (!res.ok || !json.data) {
         setError(json.error?.message ?? "উপস্থিতির তথ্য আনা যায়নি।");
@@ -72,8 +99,14 @@ export function AttendanceCard() {
       }
       setData(json.data);
       setError("");
-    } catch {
-      setError("নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।");
+    } catch (e) {
+      setError(
+        isTimeout(e)
+          ? "সার্ভার সাড়া দিতে দেরি করছে — আবার চেষ্টা করুন।"
+          : "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।",
+      );
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -86,7 +119,7 @@ export function AttendanceCard() {
       setBusy(true);
       setNote("");
       try {
-        const res = await fetch(`/api/v1/admin/team/attendance/${kind}`, { method: "POST" });
+        const res = await fetchWithTimeout(`/api/v1/admin/team/attendance/${kind}`, { method: "POST" });
         const json = (await res.json()) as {
           meta?: { note?: string };
           error?: { message: string };
@@ -96,8 +129,12 @@ export function AttendanceCard() {
         } else if (json.meta?.note) {
           setNote(json.meta.note);
         }
-      } catch {
-        setNote("নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।");
+      } catch (e) {
+        setNote(
+          isTimeout(e)
+            ? "সার্ভার সাড়া দিতে দেরি করছে — আবার চেষ্টা করুন।"
+            : "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।",
+        );
       } finally {
         setBusy(false);
         void load();
@@ -112,8 +149,17 @@ export function AttendanceCard() {
         <div>
           <h2 className="text-h3">{s.heading}</h2>
           <p className="mt-1 text-small text-text-subtle">
-            {data === null && error === "" && "লোড হচ্ছে…"}
+            {data === null && loading && "লোড হচ্ছে…"}
             {error !== "" && error}
+            {error !== "" && data === null && !loading && (
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="ml-2 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-600"
+              >
+                আবার চেষ্টা করুন
+              </button>
+            )}
             {data !== null &&
               (data.state === "not_checked_in" && "আজ এখনো চেক-ইন করেননি।")}
             {data !== null &&

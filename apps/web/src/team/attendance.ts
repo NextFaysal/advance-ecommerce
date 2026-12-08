@@ -61,18 +61,29 @@ export function isOpen(entry: AttendanceEntry): boolean {
 }
 
 /** The user's open entry, searching today's doc and — for overnight
- *  sessions — yesterday's doc (which may be last month's). */
+ *  sessions — yesterday's doc (which may be last month's).
+ *
+ *  Speed wave S4: the candidate month docs are read in PARALLEL (they
+ *  used to be awaited one at a time) and the search still checks them
+ *  in the original order (today's month first), so the result is
+ *  identical. `prefetched` lets a caller that already read a month doc
+ *  (getMyAttendance reads the current month for its summary) hand it
+ *  over instead of paying a second identical read. */
 async function findOpenEntry(
   userId: string,
   now: Date,
+  prefetched?: ReadonlyMap<string, AttendanceDoc>,
 ): Promise<{ month: string; doc: AttendanceDoc; index: number } | null> {
   const today = dhakaYmdOf(now);
   const yesterday = shiftYmd(today, -1);
   const months = [...new Set([today.slice(0, 7), yesterday.slice(0, 7)])];
-  for (const month of months) {
-    const doc = await readMonthDoc(month);
+  const docs = await Promise.all(
+    months.map((month) => prefetched?.get(month) ?? readMonthDoc(month)),
+  );
+  for (let i = 0; i < months.length; i++) {
+    const doc = docs[i] as AttendanceDoc;
     const index = doc.entries.findIndex((e) => e.userId === userId && isOpen(e));
-    if (index >= 0) return { month, doc, index };
+    if (index >= 0) return { month: months[i] as string, doc, index };
   }
   return null;
 }
@@ -190,11 +201,16 @@ export interface MyAttendance {
 export async function getMyAttendance(userId: string, now: Date = new Date()): Promise<MyAttendance> {
   const today = todayDhakaYmd(now);
   const month = today.slice(0, 7);
-  const entries = await getMonthEntries(month);
+  // S4: read this month's doc ONCE and hand it to findOpenEntry —
+  // previously getMonthEntries + findOpenEntry read the same doc
+  // twice (plus yesterday's doc serially after both), so the
+  // dashboard card's route paid 3 serial DB reads for 2 documents.
+  const doc = await readMonthDoc(month);
+  const entries = doc.entries;
   const mine = entries.filter((e) => e.userId === userId);
   const todayEntries = mine.filter((e) => e.date === today);
   // An overnight open entry from yesterday still means "checked in".
-  const open = await findOpenEntry(userId, now);
+  const open = await findOpenEntry(userId, now, new Map([[month, doc]]));
   const openEntry = open ? (open.doc.entries[open.index] as AttendanceEntry) : null;
   const todayMinutes = todayEntries.reduce((s, e) => s + entryMinutes(e), 0);
   const state: MyAttendance["state"] =

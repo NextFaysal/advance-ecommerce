@@ -145,7 +145,16 @@ export default async function AdminSettingsPage() {
   const timezone = publicSettings["general.timezone"] ?? SETTING_DEFAULTS["general.timezone"]!.value;
   const storeName = publicSettings["general.store_name"] ?? SETTING_DEFAULTS["general.store_name"]!.value;
 
-  const payments = await probe(async () => {
+  /* Speed wave S4: the card probes below are INDEPENDENT — each one
+   * resolves its own provider/settings keys and none consumes another
+   * probe's result. They used to be awaited strictly one after another,
+   * so the page's server render paid every probe's DB round trips
+   * SERIALLY (at ~224 ms per round trip to the remote DB this stacked
+   * into the 10–15 s skeleton seen in production). They now all START
+   * here and are awaited together with Promise.all just before the
+   * cards array is built; probe() still isolates each card's failure
+   * exactly as before, and every status value is computed identically. */
+  const paymentsP = probe(async () => {
     const statuses = await getIntegrationStatus("payment", PAYMENT_PROVIDERS);
     // COD needs no credential, so it is excluded from the credential
     // count and noted in the detail instead of skewing the verdict.
@@ -153,13 +162,20 @@ export default async function AdminSettingsPage() {
     return { ...base, detail: `${base.detail}${s.payCodNote}` };
   }, s);
 
-  const courier = await probe(async () =>
+  const courierP = probe(async () =>
     providerStatus(await getIntegrationStatus("courier", COURIER_PROVIDERS), s),
   s);
 
-  const notifications = await probe(async () => {
-    const sms = providerSummary(await getIntegrationStatus("sms", SMS_PROVIDERS));
-    const email = providerSummary(await getIntegrationStatus("email", EMAIL_PROVIDERS));
+  const notificationsP = probe(async () => {
+    // S4: sms / email / transport are independent resolutions — run
+    // them concurrently instead of three serial round-trip chains.
+    const [smsStatus, emailStatus, transport] = await Promise.all([
+      getIntegrationStatus("sms", SMS_PROVIDERS),
+      getIntegrationStatus("email", EMAIL_PROVIDERS),
+      getEmailTransportStatus(),
+    ]);
+    const sms = providerSummary(smsStatus);
+    const email = providerSummary(emailStatus);
     const anyConfigured = sms.configured.length + email.configured.length > 0;
     const fmt = (label: string, sum: typeof sms) =>
       interpolate(s.notifFmt, {
@@ -171,7 +187,6 @@ export default async function AdminSettingsPage() {
     // row existing — it is exactly what src/email/config.ts resolves
     // at send time (provider + api_key + from_address). Booleans and a
     // machine reason only; no credential value is read onto this page.
-    const transport = await getEmailTransportStatus();
     const transportText = transport.configured
       ? interpolate(s.transportReady, { provider: transport.provider })
       : interpolate(s.transportNotReady, { provider: transport.provider, reason: transport.reason ?? "unknown" });
@@ -182,20 +197,25 @@ export default async function AdminSettingsPage() {
     } satisfies CardStatus;
   }, s);
 
-  const integrations = await probe(async () => {
-    const storage = providerSummary(await getIntegrationStatus("storage", STORAGE_PROVIDERS));
+  const integrationsP = probe(async () => {
+    // S4: storage status + the two Settings presence reads are
+    // independent — one parallel block instead of three serial waits.
+    const [storageStatus, meiliSetting, pushSetting] = await Promise.all([
+      getIntegrationStatus("storage", STORAGE_PROVIDERS),
+      getSetting("general.meilisearch.host").catch(() => null),
+      getSetting("notification.web_push.private_key").catch(() => null),
+    ]);
+    const storage = providerSummary(storageStatus);
     const redis = envPresent("REDIS_URL");
     // Meilisearch resolves Settings-first since wave 1D (the indexer
     // reads general.meilisearch.host before the env fallback), so the
     // presence probe must count a Settings value too — env-only here
     // would report "not set" for a working Settings-configured search.
-    const meiliSetting = await getSetting("general.meilisearch.host").catch(() => null);
     const meili = envPresent("MEILISEARCH_HOST") || (meiliSetting !== null && meiliSetting.trim() !== "");
     // Web Push resolves Settings-first since wave 3A (push-server's
     // resolveVapidConfig reads notification.web_push.* before the env
     // fallback), so the probe counts a Settings key pair too — the
     // same reasoning as the Meilisearch probe above.
-    const pushSetting = await getSetting("notification.web_push.private_key").catch(() => null);
     const push =
       (envPresent("WEB_PUSH_VAPID_PUBLIC_KEY") && envPresent("WEB_PUSH_VAPID_PRIVATE_KEY")) ||
       (pushSetting !== null && pushSetting.trim() !== "");
@@ -212,12 +232,19 @@ export default async function AdminSettingsPage() {
     } satisfies CardStatus;
   }, s);
 
-  const tracking = await probe(async () => {
+  const trackingP = probe(async () => {
+    // S4: the four pixel-id reads are independent — parallel, not serial.
+    const [metaPixelId, ga4MeasurementId, tiktokPixelId, gtmContainerId] = await Promise.all([
+      getSetting(TRACKING_SETTING_KEYS.metaPixelId),
+      getSetting(TRACKING_SETTING_KEYS.ga4MeasurementId),
+      getSetting(TRACKING_SETTING_KEYS.tiktokPixelId),
+      getSetting(TRACKING_SETTING_KEYS.gtmContainerId),
+    ]);
     const ids: { name: string; value: string | null }[] = [
-      { name: "Meta Pixel", value: await getSetting(TRACKING_SETTING_KEYS.metaPixelId) },
-      { name: "GA4", value: await getSetting(TRACKING_SETTING_KEYS.ga4MeasurementId) },
-      { name: "TikTok Pixel", value: await getSetting(TRACKING_SETTING_KEYS.tiktokPixelId) },
-      { name: "GTM", value: await getSetting(TRACKING_SETTING_KEYS.gtmContainerId) },
+      { name: "Meta Pixel", value: metaPixelId },
+      { name: "GA4", value: ga4MeasurementId },
+      { name: "TikTok Pixel", value: tiktokPixelId },
+      { name: "GTM", value: gtmContainerId },
     ];
     const setIds = ids.filter((i) => i.value !== null && i.value !== "").map((i) => i.name);
     // Secret tokens: presence of the encrypted row only — the value is
@@ -247,7 +274,7 @@ export default async function AdminSettingsPage() {
   // SEO (2026-12-06 wave): presence of the seo.* defaults — the
   // store-name fallback covers everything unset, so this is a
   // completeness signal, never an error state.
-  const seo = await probe(async () => {
+  const seoP = probe(async () => {
     const [dBn, dEn, gsc] = await Promise.all([
       getSetting("seo.default_description_bn"),
       getSetting("seo.default_description_en"),
@@ -262,7 +289,7 @@ export default async function AdminSettingsPage() {
 
   // Accounting / VAT: the effective rate, parsed with the same rule
   // the order flow uses — blank/invalid means no VAT split is recorded.
-  const accounting = await probe(async () => {
+  const accountingP = probe(async () => {
     const raw = await getSetting("accounting.vat_rate_bps");
     if (raw === null || raw.trim() === "") {
       return {
@@ -289,9 +316,9 @@ export default async function AdminSettingsPage() {
   // Order rules + delivery slots (doc 18 F2-1): the effective state is
   // what the checkout loaders compute — the same fail-open parse the
   // order flow enforces, not the raw stored strings.
-  const orders = await probe(async () => {
-    const rules = await loadOrderRules();
-    const slots = await loadDeliverySlots();
+  const ordersP = probe(async () => {
+    // S4: rules and slots load from disjoint setting keys — parallel.
+    const [rules, slots] = await Promise.all([loadOrderRules(), loadDeliverySlots()]);
     const activeRules =
       (rules.minOrderPoisha > 0 ? 1 : 0) +
       (rules.advanceRequiredAbovePoisha > 0 ? 1 : 0) +
@@ -314,7 +341,7 @@ export default async function AdminSettingsPage() {
   // custom field config in the Setting doc `checkout.fields`. No
   // saved doc = the built-in default form runs, which is a healthy
   // state, so it reads neutral rather than as a gap.
-  const checkoutFields = await probe(async () => {
+  const checkoutFieldsP = probe(async () => {
     const saved = await getSetting("checkout.fields");
     return saved
       ? {
@@ -332,7 +359,7 @@ export default async function AdminSettingsPage() {
   // Call-center timings (doc 21, G3-17): the effective values of the
   // seven call_center.* keys — getSetting() resolves DB row -> env ->
   // built-in default, the same resolution the consumers read live.
-  const callCenter = await probe(async () => {
+  const callCenterP = probe(async () => {
     const intOf = async (key: string): Promise<number> => {
       const raw = await getSetting(key);
       const parsed = raw === null ? NaN : Number.parseInt(raw, 10);
@@ -356,7 +383,7 @@ export default async function AdminSettingsPage() {
 
   // Privacy & maintenance (ADV-29): the effective maintenance state
   // through the same reader the storefront gate resolves with.
-  const privacy = await probe(async () => {
+  const privacyP = probe(async () => {
     const cfg = await getMaintenanceConfig();
     return cfg.enabled
       ? {
@@ -376,27 +403,44 @@ export default async function AdminSettingsPage() {
   // them at send time (src/connectors/config.ts). Presence is read
   // from getSetting() and reduced to booleans here — no credential
   // value is rendered on this page.
-  const connectors = await probe(async () => {
-    const present = async (key: string) => ((await getSetting(key)) ?? "").trim() !== "";
+  const connectorsP = probe(async () => {
+    // S4: all eight connector keys are independent reads — fetch them
+    // in ONE parallel block (was nine serial getSetting round trips).
+    const present = (value: string | null) => (value ?? "").trim() !== "";
+    const [
+      slackEnabled,
+      slackWebhook,
+      telegramEnabled,
+      telegramToken,
+      telegramChatId,
+      sheetsEnabled,
+      sheetsJson,
+      sheetsId,
+    ] = await Promise.all([
+      getSetting("connectors.slack.enabled"),
+      getSetting("connectors.slack.webhook_url"),
+      getSetting("connectors.telegram.enabled"),
+      getSetting("connectors.telegram.bot_token"),
+      getSetting("connectors.telegram.chat_id"),
+      getSetting("connectors.sheets.enabled"),
+      getSetting("connectors.sheets.service_account_json"),
+      getSetting("connectors.sheets.spreadsheet_id"),
+    ]);
     const channels: { name: string; enabled: boolean; ready: boolean }[] = [
       {
         name: "Slack",
-        enabled: ((await getSetting("connectors.slack.enabled")) ?? "").trim() === "true",
-        ready: await present("connectors.slack.webhook_url"),
+        enabled: (slackEnabled ?? "").trim() === "true",
+        ready: present(slackWebhook),
       },
       {
         name: "Telegram",
-        enabled: ((await getSetting("connectors.telegram.enabled")) ?? "").trim() === "true",
-        ready:
-          (await present("connectors.telegram.bot_token")) &&
-          (await present("connectors.telegram.chat_id")),
+        enabled: (telegramEnabled ?? "").trim() === "true",
+        ready: present(telegramToken) && present(telegramChatId),
       },
       {
         name: "Google Sheets",
-        enabled: ((await getSetting("connectors.sheets.enabled")) ?? "").trim() === "true",
-        ready:
-          (await present("connectors.sheets.service_account_json")) &&
-          (await present("connectors.sheets.spreadsheet_id")),
+        enabled: (sheetsEnabled ?? "").trim() === "true",
+        ready: present(sheetsJson) && present(sheetsId),
       },
     ];
     const live = channels.filter((c) => c.enabled && c.ready).map((c) => c.name);
@@ -412,12 +456,14 @@ export default async function AdminSettingsPage() {
   // Template designer (ADV-29): how many of the four override
   // documents (invoice + 3 email keys) actually carry merchant
   // copy — read through the same loaders the renderers resolve.
-  const templates = await probe(async () => {
-    const invoice = await loadInvoiceOverrides();
-    let emailCount = 0;
-    for (const key of OVERRIDABLE_EMAIL_KEYS) {
-      if ((await loadEmailOverrides(key)) !== null) emailCount += 1;
-    }
+  const templatesP = probe(async () => {
+    // S4: invoice + each email override doc are independent reads —
+    // parallel instead of a serial loop.
+    const [invoice, emailOverrides] = await Promise.all([
+      loadInvoiceOverrides(),
+      Promise.all(OVERRIDABLE_EMAIL_KEYS.map((key) => loadEmailOverrides(key))),
+    ]);
+    const emailCount = emailOverrides.filter((o) => o !== null).length;
     const custom = (invoice !== null ? 1 : 0) + emailCount;
     return {
       tone: custom > 0 ? "success" : "neutral",
@@ -428,6 +474,38 @@ export default async function AdminSettingsPage() {
       }),
     } satisfies CardStatus;
   }, s);
+
+  // S4: every probe was started above; collect them together so the
+  // page's render time is the SLOWEST probe, not the SUM of all probes.
+  const [
+    payments,
+    courier,
+    notifications,
+    integrations,
+    tracking,
+    seo,
+    accounting,
+    orders,
+    checkoutFields,
+    callCenter,
+    privacy,
+    connectors,
+    templates,
+  ] = await Promise.all([
+    paymentsP,
+    courierP,
+    notificationsP,
+    integrationsP,
+    trackingP,
+    seoP,
+    accountingP,
+    ordersP,
+    checkoutFieldsP,
+    callCenterP,
+    privacyP,
+    connectorsP,
+    templatesP,
+  ]);
 
   const cards: SettingsCardInfo[] = [
     {

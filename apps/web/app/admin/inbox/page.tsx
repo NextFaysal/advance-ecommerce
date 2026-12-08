@@ -52,10 +52,23 @@ export default async function AdminInboxPage() {
     );
   }
 
-  const { conversations, latestMessageByConversation } = await loadInbox();
-  const channelLive = await getMetaChannelLiveStatus();
+  // Speed wave S4: the inbox load and the two Meta channel-status
+  // resolutions are INDEPENDENT (the status helpers read only the
+  // meta.* settings; loadInbox reads only conversation rows), yet they
+  // used to run as a serial chain — each paying its own remote-DB
+  // round trips one after another. They now run concurrently; the
+  // values are exactly the ones the serial chain produced. (The two
+  // status helpers still resolve the same settings twice between
+  // them — pre-existing duplication, now overlapped rather than
+  // stacked; the per-conversation thread load below still waits for
+  // loadInbox because it needs conversations[0].)
+  const [{ conversations, latestMessageByConversation }, channelLive, channelsMeta] =
+    await Promise.all([
+      loadInbox(),
+      getMetaChannelLiveStatus(),
+      getInboxChannelsLiveMeta({ getSetting }),
+    ]);
   const anyLive = channelLive.MESSENGER || channelLive.WHATSAPP || channelLive.INSTAGRAM;
-  const channelsMeta = await getInboxChannelsLiveMeta({ getSetting });
   const channelLabels: Record<InboxChannel, string> = {
     MESSENGER: "Messenger",
     INSTAGRAM: "Instagram",

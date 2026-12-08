@@ -1,21 +1,20 @@
-import Link from "next/link";
-import { navItemLabel } from "@/admin-nav/config";
 import { CommandPaletteTrigger } from "@/admin/command-palette-trigger";
 import { QuickCreateMenu } from "./QuickCreateMenu";
 import { pick, type Locale } from "@/i18n/locale";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { ShellIcon } from "./icons";
 import { ShellIdentity } from "./ShellIdentity";
-import { activeNavItem } from "./nav-utils";
+import { TopbarBreadcrumb } from "./TopbarBreadcrumb";
 
 /**
  * Topbar — sticky glass admin header (doc 31, D2; Aurora Pro).
  *
  * Server component. Contents (all preserved from the pre-D2 layout,
  * plus the theme toggle the D2 brief adds): mobile brand, breadcrumb
- * (Admin › active section), the ⌘K command-palette trigger, the "+ New"
+ * (Admin › active section, rendered by the TopbarBreadcrumb client
+ * island so it tracks soft navigations — Speed wave S4), the ⌘K
+ * command-palette trigger, the "+ New"
  * quick-create menu, ThemeToggle, LanguageSwitcher and the admin
  * avatar. An environment chip is deliberately skipped: the sidebar
  * store card already carries the Live status, and a second chip would
@@ -49,22 +48,15 @@ export function Topbar({
   showQuickPos?: boolean;
 }) {
   const s = pick(locale, ADMIN_STRINGS);
-  const activeItem = activeNavItem(pathname);
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/70 bg-card/80 px-4 shadow-xs backdrop-blur-xl sm:px-6">
       <span className="min-w-0 truncate font-bold text-brand-700 md:hidden">Advance Ecommerce</span>
-      {/* Breadcrumb */}
-      <nav aria-label={s.breadcrumb} className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
-        <Link href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700">
-          {s.admin}
-        </Link>
-        <span aria-hidden="true" className="text-text-subtle">
-          <ShellIcon name="ChevronRight" className="h-4 w-4" />
-        </span>
-        <span aria-current="page" className="truncate font-semibold text-text-main">
-          {navItemLabel(activeItem, locale)}
-        </span>
-      </nav>
+      {/* Breadcrumb — client island (TopbarBreadcrumb): it derives the
+          section from usePathname(), because this server component's
+          `pathname` prop is frozen by the preserved layout on soft
+          navigations (Speed wave S4 fix). The prop is passed through
+          only as the island's initial/fallback path. */}
+      <TopbarBreadcrumb locale={locale} initialPathname={pathname} />
       <div className="relative ml-auto hidden w-full max-w-sm lg:block">
         <CommandPaletteTrigger />
       </div>
