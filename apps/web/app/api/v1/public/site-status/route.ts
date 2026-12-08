@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import { getMaintenanceConfig } from "@/privacy/maintenance";
 import { getStoreDefaultLocale } from "@/i18n/server";
+import { catalogCacheHeaders } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +37,12 @@ export async function GET() {
     {
       // Edge-cacheable so the middleware maintenance probe (and any
       // other poller) is served from the CDN instead of invoking this
-      // function per request. Body/shape unchanged.
-      headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-      },
+      // function per request. Body/shape unchanged. S4 (2026-12-08):
+      // via catalogCacheHeaders(120, 300) — same TTL values as the
+      // hand-rolled literal it replaces, plus the targeted
+      // CDN-Cache-Control / Vercel-CDN-Cache-Control headers plain
+      // Cache-Control needed to actually retain on Vercel.
+      headers: catalogCacheHeaders(120, 300),
     },
   );
 }

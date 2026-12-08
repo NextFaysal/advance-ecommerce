@@ -388,6 +388,20 @@ function buildSearchSort(sort: ProductFilter["sort"]): string[] | undefined {
 }
 
 /**
+ * S4 (2026-12-08) — public-search circuit breaker. The 800ms
+ * SEARCH_TIMEOUT_MS already bounds ONE doomed attempt, but when
+ * Meilisearch is configured-yet-unreachable (e.g. the host points at
+ * a machine Vercel cannot reach), EVERY search request burned that
+ * full 800ms before falling back to Postgres. After any failure the
+ * breaker opens for SEARCH_DOWN_WINDOW_MS: searches skip the network
+ * attempt entirely and go straight to Postgres. A success closes it
+ * again. Per-isolate, in-process only — correctness never depends on
+ * it, since the Postgres fallback is always the source of truth.
+ */
+const SEARCH_DOWN_WINDOW_MS = 30_000;
+let searchDownUntil = 0;
+
+/**
  * Query Meilisearch for a page of product ids. Returns { ok: false }
  * on ANY problem (unconfigured, unreachable, timeout, bad status) so
  * the caller degrades to Postgres — search availability never depends
@@ -397,6 +411,9 @@ function buildSearchSort(sort: ProductFilter["sort"]): string[] | undefined {
 export async function searchMeilisearchProducts(
   filter: ProductFilter & { page?: number; pageSize?: number },
 ): Promise<MeilisearchSearchOutcome> {
+  if (Date.now() < searchDownUntil) {
+    return { ok: false, ids: [], total: 0, reason: "Meilisearch circuit open (recent failure) — Postgres fallback" };
+  }
   if (!(await resolveMeilisearchConfig())) return { ok: false, ids: [], total: 0, reason: "Meilisearch not configured" };
   const page = Math.max(1, filter.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
@@ -410,8 +427,10 @@ export async function searchMeilisearchProducts(
       attributesToRetrieve: ["id"],
     }, SEARCH_TIMEOUT_MS);
     if (status !== 200 || typeof json !== "object" || json === null) {
+      searchDownUntil = Date.now() + SEARCH_DOWN_WINDOW_MS;
       return { ok: false, ids: [], total: 0, reason: `Meilisearch search ${status}` };
     }
+    searchDownUntil = 0;
     const body = json as { hits?: unknown; estimatedTotalHits?: unknown; totalHits?: unknown };
     const hits = Array.isArray(body.hits) ? body.hits : [];
     const ids: string[] = [];
@@ -429,6 +448,7 @@ export async function searchMeilisearchProducts(
           : ids.length;
     return { ok: true, ids, total };
   } catch (error) {
+    searchDownUntil = Date.now() + SEARCH_DOWN_WINDOW_MS;
     return {
       ok: false,
       ids: [],

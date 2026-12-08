@@ -28,12 +28,15 @@ import {
   listRecentOrderProof,
   socialProofEnabled,
 } from "@/marketing/social-proof";
+import { catalogCacheHeaders } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
-const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-} as const;
+// S4 (2026-12-08): via catalogCacheHeaders so the response also
+// carries the targeted CDN-Cache-Control / Vercel-CDN-Cache-Control
+// headers — plain Cache-Control alone did not retain entries on
+// Vercel's CDN for dynamic routes (see src/lib/http-cache.ts).
+const CACHE_HEADERS = catalogCacheHeaders(300, 600);
 
 export async function GET() {
   try {
