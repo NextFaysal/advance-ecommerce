@@ -243,7 +243,15 @@ export default function NeelHomeHero({
     | { kind: "category"; category: Category }
     | { kind: "slide"; slide: HeroSlide }
   > = [];
-  for (const c of categories) {
+  // S4 fix: hero-worthy categories first — imaged, then ones with
+  // products, then the rest — so an imageless 0-product first
+  // category can't lead the promo grid with a blank-looking tile.
+  const orderedCategories = [
+    ...categories.filter((c) => c.imageUrl),
+    ...categories.filter((c) => !c.imageUrl && c.productCount > 0),
+    ...categories.filter((c) => !c.imageUrl && c.productCount <= 0),
+  ];
+  for (const c of orderedCategories) {
     if (tiles.length >= 4) break;
     tiles.push({ kind: "category", category: c });
   }

@@ -172,12 +172,22 @@ function CategoryTile({ category }: { category: Category }) {
       ) : (
         <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
       )}
-      <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+      {/* S4 fix: photo scrim + white text only over a real image;
+          an imageless category renders as a deliberate text tile
+          (dark text on the soft gradient). Image case unchanged. */}
+      <span
+        aria-hidden="true"
+        className={`absolute inset-0 ${category.imageUrl ? "bg-gradient-to-t from-black/60 via-black/10 to-transparent" : ""}`}
+      />
       <span className="absolute inset-x-0 bottom-0 block p-4">
-        <span className="block font-display text-base font-extrabold leading-snug text-white">
+        <span
+          className={`block font-display text-base font-extrabold leading-snug ${
+            category.imageUrl ? "text-white" : "text-text-main"
+          }`}
+        >
           {category.name[locale] || category.name.bn}
         </span>
-        <span className="mt-0.5 block text-xs text-white/85">
+        <span className={`mt-0.5 block text-xs ${category.imageUrl ? "text-white/85" : "text-text-muted"}`}>
           <CategoryCount category={category} />
         </span>
       </span>
@@ -240,7 +250,15 @@ export default function CircuitHomeHero({
   const tiles: ReactNode[] = [];
   if (slides[1]) tiles.push(<SlideTile key={`slide-${slides[1].id}`} slide={slides[1]} />);
   if (slides[2]) tiles.push(<SlideTile key={`slide-${slides[2].id}`} slide={slides[2]} />);
-  for (const c of categories) {
+  // S4 fix: fill the tiles with hero-worthy categories first —
+  // imaged categories, then ones with products, then the rest —
+  // so an imageless 0-product first category can't blank the hero.
+  const orderedCategories = [
+    ...categories.filter((c) => c.imageUrl),
+    ...categories.filter((c) => !c.imageUrl && c.productCount > 0),
+    ...categories.filter((c) => !c.imageUrl && c.productCount <= 0),
+  ];
+  for (const c of orderedCategories) {
     if (tiles.length >= 2) break;
     tiles.push(<CategoryTile key={`cat-${c.slug}`} category={c} />);
   }

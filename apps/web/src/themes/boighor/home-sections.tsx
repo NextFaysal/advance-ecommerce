@@ -120,7 +120,18 @@ export default async function BoighorHomeSections({
       {mechanicsOn ? <VisitorIdBootstrap /> : null}
 
       {/* ---------- Hero carousel + narrow promo ---------- */}
-      <BoighorHomeHero slides={heroSlides} firstCategory={categories[0] ?? null} />
+      {/* Hero side slot pick (S4 fix, same as Bazaar): prefer a
+          category with an image, then one with products — never
+          blindly categories[0] (blank-gradient tile defect). */}
+      <BoighorHomeHero
+        slides={heroSlides}
+        firstCategory={
+          categories.find((c) => c.imageUrl) ??
+          categories.find((c) => c.productCount > 0) ??
+          categories[0] ??
+          null
+        }
+      />
       {heroStats ? <div className="mt-4">{heroStats}</div> : null}
 
       {/* ---------- Circular category icons row ---------- */}

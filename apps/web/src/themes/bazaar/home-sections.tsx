@@ -121,7 +121,19 @@ export default async function BazaarHomeSections({
       {mechanicsOn ? <VisitorIdBootstrap /> : null}
 
       {/* ---------- Hero: asymmetric carousel + narrow promo ---------- */}
-      <BazaarHomeHero slides={heroSlides} firstCategory={categories[0] ?? null} />
+      {/* Hero side slot pick (S4 fix): never blindly categories[0] —
+          an imageless, 0-product first category rendered as a big
+          blank gradient tile that read as a broken hero photo.
+          Prefer a category with an image, then one with products. */}
+      <BazaarHomeHero
+        slides={heroSlides}
+        firstCategory={
+          categories.find((c) => c.imageUrl) ??
+          categories.find((c) => c.productCount > 0) ??
+          categories[0] ??
+          null
+        }
+      />
       {heroStats ? <div className="mt-4">{heroStats}</div> : null}
 
       {/* ---------- Trust strip (our own generic service points) ---------- */}

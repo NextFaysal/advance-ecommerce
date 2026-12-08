@@ -161,12 +161,22 @@ function SideSlot({
         ) : (
           <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
         )}
-        <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+        {/* S4 fix: photo scrim + white text only over a real image;
+            an imageless category renders as a deliberate text tile
+            (dark text on the soft gradient). Image case unchanged. */}
+        <span
+          aria-hidden="true"
+          className={`absolute inset-0 ${category.imageUrl ? "bg-gradient-to-t from-black/60 via-black/10 to-transparent" : ""}`}
+        />
         <span className="absolute inset-x-0 bottom-0 block p-4">
-          <span className="block font-display text-lg font-extrabold leading-snug text-white">
+          <span
+            className={`block font-display text-lg font-extrabold leading-snug ${
+              category.imageUrl ? "text-white" : "text-text-main"
+            }`}
+          >
             {category.name[locale] || category.name.bn}
           </span>
-          <span className="mt-0.5 block text-xs text-white/85">
+          <span className={`mt-0.5 block text-xs ${category.imageUrl ? "text-white/85" : "text-text-muted"}`}>
             {interpolate(s.heroCategoryCountViewAll, { count: category.productCount })}
           </span>
         </span>

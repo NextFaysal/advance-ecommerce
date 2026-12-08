@@ -135,7 +135,18 @@ export default async function ShobjiHomeSections({
         {/* ---------- RIGHT: the content column ---------- */}
         <div className="min-w-0 flex-1">
           {/* ---------- Hero: lavender panel + big search ---------- */}
-          <ShobjiHomeHero slides={heroSlides} firstCategory={categories[0] ?? null} />
+          {/* Hero visual pick (S4 fix, same as Bazaar): prefer a
+              category with an image, then one with products — never
+              blindly categories[0]. */}
+          <ShobjiHomeHero
+            slides={heroSlides}
+            firstCategory={
+              categories.find((c) => c.imageUrl) ??
+              categories.find((c) => c.productCount > 0) ??
+              categories[0] ??
+              null
+            }
+          />
           {heroStats ? <div className="mt-4">{heroStats}</div> : null}
 
           {/* ---------- 4 USP cards (our own copy) ---------- */}
