@@ -36,6 +36,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { maskPhone } from "../checkout/validation";
+import { getCachedValue, invalidateCacheKey, setCachedValue } from "../lib/redis";
 import { getSetting } from "../lib/settings";
 import type { CallQueueSource, CallTaskStatus } from "./types";
 
@@ -187,7 +188,57 @@ function agentLabel(id: string | null, names: Map<string, string | null>): strin
 /* Board                                                              */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Board cache (speed wave S1)                                        */
+/* ------------------------------------------------------------------ */
+
+// The board aggregates the FULL task table + today's logs, and the
+// supervisor page re-requests it on a 20 s refresh — recomputing it
+// on every poll is the module's most expensive read. The assembled
+// board is therefore cached for 30 s through the shared Redis
+// helpers in src/lib/redis.ts — the same getCachedValue /
+// setCachedValue pattern (and graceful in-memory fallback) as the
+// sales dashboard (src/reports/dashboard.ts). Given the same DB
+// state the board is identical to a live computation, modulo this
+// ≤30 s staleness window; the three supervisor writes below
+// invalidate the key on success so a reassign / release / force-close
+// is never hidden by the cache.
+const BOARD_CACHE_KEY = "admin:call-center:supervisor-board:v1";
+const BOARD_CACHE_TTL_SECONDS = 30;
+
 export async function loadSupervisorBoard(now: Date = new Date()): Promise<SupervisorBoard> {
+  try {
+    const cached = await getCachedValue(BOARD_CACHE_KEY);
+    if (cached !== null) {
+      const parsed = JSON.parse(cached) as SupervisorBoard;
+      if (
+        parsed &&
+        typeof parsed.generatedAt === "string" &&
+        Array.isArray(parsed.openTasks) &&
+        Array.isArray(parsed.agentLoads)
+      ) {
+        return parsed;
+      }
+    }
+  } catch {
+    // An unreadable/corrupt cache entry must never break the board —
+    // fall through to the live computation.
+  }
+  const board = await computeSupervisorBoard(now);
+  try {
+    await setCachedValue(BOARD_CACHE_KEY, JSON.stringify(board), BOARD_CACHE_TTL_SECONDS);
+  } catch {
+    // Cache writes are best-effort (the helpers already swallow Redis
+    // errors; this only guards the serialization step).
+  }
+  return board;
+}
+
+async function invalidateSupervisorBoard(): Promise<void> {
+  await invalidateCacheKey(BOARD_CACHE_KEY).catch(() => {});
+}
+
+async function computeSupervisorBoard(now: Date): Promise<SupervisorBoard> {
   const sla = await getSlaThresholds();
   const rows = await prisma.callTask.findMany({ orderBy: { createdAt: "asc" } });
 
@@ -399,6 +450,7 @@ export async function reassignTask(
     return true;
   });
   if (!applied) return { ok: false, code: "CONFLICT", error: "Task changed while reassigning — reload and try again." };
+  await invalidateSupervisorBoard();
   return { ok: true, taskId, note };
 }
 
@@ -426,6 +478,7 @@ export async function releaseTask(taskId: string, actorId: string): Promise<Supe
     return true;
   });
   if (!applied) return { ok: false, code: "CONFLICT", error: "Task changed while releasing — reload and try again." };
+  await invalidateSupervisorBoard();
   return { ok: true, taskId, note };
 }
 
@@ -456,5 +509,6 @@ export async function forceCloseTask(
     return true;
   });
   if (!applied) return { ok: false, code: "CONFLICT", error: "Task changed while force-closing — reload and try again." };
+  await invalidateSupervisorBoard();
   return { ok: true, taskId, note: trimmed };
 }

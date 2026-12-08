@@ -529,6 +529,13 @@ const settingMemo = new Map<string, { value: string | null; at: number }>();
 /* setSetting() clears it through invalidateSettingCache().          */
 let publicSettingsMemo: { value: Record<string, string>; at: number } | null = null;
 
+/* Whole-result memo for getIntegrationStatus() (speed wave S1): the  */
+/* status computation fans out over every provider's credential keys, */
+/* so its result is memoised per (category, providers) for the same   */
+/* 30 s TTL. setSetting() clears it through invalidateSettingCache()  */
+/* below, so a just-saved credential never reads stale.               */
+const integrationStatusMemo = new Map<string, { value: IntegrationStatus[]; at: number }>();
+
 export function invalidateSettingCache(key?: string): void {
   if (key !== undefined) {
     settingMemo.delete(key);
@@ -536,6 +543,7 @@ export function invalidateSettingCache(key?: string): void {
     settingMemo.clear();
   }
   publicSettingsMemo = null;
+  integrationStatusMemo.clear();
   invalidateCacheKey(key).catch(() => {});
 }
 
@@ -654,46 +662,79 @@ export interface IntegrationStatus {
   configured: boolean; // a credential row exists — never the credential itself
 }
 
+/**
+ * Credential key suffixes probed for a provider's `configured` flag —
+ * presence only, never the value. The list carries the generic shapes
+ * plus the provider-specific ones the generic list used to miss:
+ * without access_token / client_secret a fully-configured RedX or
+ * Pathao read as "not configured" on every badge, and without
+ * store_password / merchant_private_key / app_secret the same
+ * happened to SSLCommerz / Nagad / bKash (ADV-4 resolvers).
+ */
+const INTEGRATION_CREDENTIAL_SUFFIXES = [
+  "api_key",
+  "api_token",
+  "secret",
+  "password",
+  "token",
+  "access_token",
+  "client_secret",
+  "secret_key",
+  "api_secret",
+  "store_password",
+  "merchant_private_key",
+  "app_secret",
+] as const;
+
 /** Admin list view: per-provider enabled/configured flags, secrets redacted. */
 export async function getIntegrationStatus(
   category: "payment" | "courier" | "sms" | "email" | "storage",
   providers: readonly string[],
 ): Promise<IntegrationStatus[]> {
-  const out: IntegrationStatus[] = [];
-  for (const provider of providers) {
-    const enabled = (await getSetting(`${category}.${provider}.enabled`)) === "true";
-    const credentialKeys = [
-      `${category}.${provider}.api_key`,
-      `${category}.${provider}.api_token`,
-      `${category}.${provider}.secret`,
-      `${category}.${provider}.password`,
-      `${category}.${provider}.token`,
-      // Courier credential shapes the generic list used to miss —
-      // without these, a fully-configured RedX (access_token) or a
-      // Pathao client_secret read as "not configured" on every badge.
-      `${category}.${provider}.access_token`,
-      `${category}.${provider}.client_secret`,
-      `${category}.${provider}.secret_key`,
-      `${category}.${provider}.api_secret`,
-      // Payment-gateway credential shapes (ADV-4 resolvers): without
-      // these, a fully-configured SSLCommerz (store_password), Nagad
-      // (merchant_private_key) or bKash (app_secret) read as "not
-      // configured" on every badge — presence only, never the value.
-      `${category}.${provider}.store_password`,
-      `${category}.${provider}.merchant_private_key`,
-      `${category}.${provider}.app_secret`,
-    ];
-    let configured = false;
-    for (const key of credentialKeys) {
-      const row = await prisma.setting.findUnique({ where: { key } });
-      if (row !== null && row.value !== "") {
-        configured = true;
-        break;
-      }
-    }
-    out.push({ provider, enabled, configured });
+  // Speed wave S1: the whole computation is memoised for 30 s (see
+  // integrationStatusMemo above); setSetting() invalidates it, so
+  // this never serves a stale status after a save.
+  const memoKey = `${category}:${providers.join(",")}`;
+  const memoised = integrationStatusMemo.get(memoKey);
+  if (memoised !== undefined && Date.now() - memoised.at < SETTING_MEMO_TTL_MS) {
+    return memoised.value;
   }
-  return out;
+  const value = await computeIntegrationStatus(category, providers);
+  integrationStatusMemo.set(memoKey, { value, at: Date.now() });
+  return value;
+}
+
+async function computeIntegrationStatus(
+  category: "payment" | "courier" | "sms" | "email" | "storage",
+  providers: readonly string[],
+): Promise<IntegrationStatus[]> {
+  // ONE batched query for every credential key of every provider in
+  // the call (the old shape ran up to 12 sequential findUnique probes
+  // per provider — ~264 queries for the settings landing page). The
+  // probe semantics are unchanged: a provider is `configured` when
+  // any of its credential rows exists with a non-empty stored value.
+  const credentialKeys = providers.flatMap((provider) =>
+    INTEGRATION_CREDENTIAL_SUFFIXES.map((suffix) => `${category}.${provider}.${suffix}`),
+  );
+  const [rows, enabledFlags] = await Promise.all([
+    credentialKeys.length > 0
+      ? prisma.setting.findMany({
+          where: { key: { in: credentialKeys } },
+          select: { key: true, value: true },
+        })
+      : Promise.resolve([] as { key: string; value: string }[]),
+    // `enabled` still resolves through getSetting (DB -> env ->
+    // default, memoised) exactly as before — just in parallel.
+    Promise.all(providers.map((provider) => getSetting(`${category}.${provider}.enabled`))),
+  ]);
+  const present = new Set(rows.filter((row) => row.value !== "").map((row) => row.key));
+  return providers.map((provider, i) => ({
+    provider,
+    enabled: enabledFlags[i] === "true",
+    configured: INTEGRATION_CREDENTIAL_SUFFIXES.some((suffix) =>
+      present.has(`${category}.${provider}.${suffix}`),
+    ),
+  }));
 }
 
 /**

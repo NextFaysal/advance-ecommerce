@@ -6,9 +6,8 @@ import { pick } from "@/i18n/locale";
 import { INBOX_STRINGS } from "./strings";
 import { maskPhone } from "@/checkout/validation";
 import { demoInboxFlags, isInboxEnabled } from "@/inbox/flags";
-import { extractPhoneFromMessages } from "@/inbox/conversion";
 import { toConversationView } from "@/inbox/service";
-import { loadInbox } from "@/inbox/store";
+import { getConversationDb, loadInbox } from "@/inbox/store";
 import { getMetaChannelLiveStatus } from "@/inbox/send";
 import { getInboxChannelsLiveMeta } from "@/inbox/meta-channels";
 import { getSetting } from "@/lib/settings";
@@ -53,7 +52,7 @@ export default async function AdminInboxPage() {
     );
   }
 
-  const { conversations, messagesByConversation } = await loadInbox();
+  const { conversations, latestMessageByConversation } = await loadInbox();
   const channelLive = await getMetaChannelLiveStatus();
   const anyLive = channelLive.MESSENGER || channelLive.WHATSAPP || channelLive.INSTAGRAM;
   const channelsMeta = await getInboxChannelsLiveMeta({ getSetting });
@@ -62,13 +61,27 @@ export default async function AdminInboxPage() {
     INSTAGRAM: "Instagram",
     WHATSAPP: "WhatsApp",
   };
+  // Speed wave S1: the page no longer ships every thread. Each
+  // conversation's entry carries just its latest message (all the
+  // list preview renders), EXCEPT the initially selected one — the
+  // client's initial selectedId is conversations[0] — whose FULL
+  // thread is loaded so first paint is unchanged. Any other thread
+  // loads on selection through GET /api/v1/admin/inbox?conversationId=
+  // (the same per-conversation path the client's poll already used).
+  // detectedPhoneMasked comes from the Conversation's own detected
+  // phone — loadInbox derives it with the same extractPhoneFromMessages
+  // scan the page used to run over the full threads.
   const threads: Record<string, InboxMessage[]> = {};
   const detectedPhoneMasked: Record<string, string | null> = {};
   for (const conv of conversations) {
-    const messages = messagesByConversation.get(conv.id) ?? [];
-    threads[conv.id] = messages;
-    const detected = extractPhoneFromMessages(messages);
-    detectedPhoneMasked[conv.id] = detected ? maskPhone(detected) : null;
+    const latest = latestMessageByConversation.get(conv.id);
+    threads[conv.id] = latest ? [latest] : [];
+    detectedPhoneMasked[conv.id] = conv.customerPhone ? maskPhone(conv.customerPhone) : null;
+  }
+  const initial = conversations[0];
+  if (initial) {
+    const full = await getConversationDb(initial.id).catch(() => null);
+    if (full) threads[initial.id] = full.messages;
   }
 
   return (

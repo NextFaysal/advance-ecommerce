@@ -106,20 +106,133 @@ async function messagesForConversationDb(conversationId: string): Promise<InboxM
   return rows.map(rowToMessage);
 }
 
-/** All conversations with their messages (page + list route). */
+/**
+ * The list read model WITHOUT a thread: every field rowToConversation
+ * derives from the message list, precomputed by loadInbox's batched
+ * queries (latest message, first product card, inbound scan). The
+ * values are exactly the ones rowToConversation would produce from
+ * the full thread — see the per-field notes in loadInbox.
+ */
+function rowToConversationSummary(
+  row: ConversationRow,
+  bits: {
+    customerPhone: string | null;
+    lastMessageAt: string;
+    productRefId: string | undefined;
+    unreadCount: number;
+  },
+): Conversation {
+  return {
+    id: row.id,
+    channel: row.channel as InboxChannel,
+    externalThreadId: row.externalThreadId,
+    customerDisplayName: row.customerName ?? "",
+    customerPhone: bits.customerPhone,
+    status: row.status as ConversationStatus,
+    assignedAgentId: row.assignedToId,
+    productRefId: bits.productRefId,
+    unreadCount: bits.unreadCount,
+    lastReadAt: row.lastReadAt ? row.lastReadAt.toISOString() : null,
+    lastMessageAt: bits.lastMessageAt,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Newest conversations the list loaders return (speed wave S1). */
+export const INBOX_LIST_LIMIT = 100;
+
+/**
+ * Conversation list (page + list route) — speed wave S1.
+ *
+ * Before: one query per conversation, each loading its FULL thread
+ * (200 conversations = 201 sequential round trips, and the page then
+ * serialized every thread into the RSC payload). Now: a bounded
+ * window of the newest {@link INBOX_LIST_LIMIT} conversations and
+ * FOUR batched queries total, from which the exact same Conversation
+ * values are derived:
+ * - lastMessageAt + the list-preview message: one DISTINCT-ON-style
+ *   findMany (latest message per conversation);
+ * - productRefId: the same pattern for the first PRODUCT_CARD ref;
+ * - customerPhone + unreadCount: ONE findMany of the window's
+ *   INBOUND messages (createdAt asc), grouped in memory — phone is
+ *   extractPhoneFromMessages over that group (identical scan order),
+ *   unread is the count newer than lastReadAt (identical rule).
+ * Full threads are NOT loaded here: a thread loads only for the
+ * selected conversation via getConversationDb (the client fetches
+ * ?conversationId=, exactly as its poll already did). The returned
+ * conversations keep the historical createdAt-asc presentation
+ * order; latestMessageByConversation carries just the newest message
+ * per conversation for the page's list previews.
+ */
 export async function loadInbox(): Promise<{
   conversations: Conversation[];
-  messagesByConversation: Map<string, InboxMessage[]>;
+  latestMessageByConversation: Map<string, InboxMessage | undefined>;
 }> {
-  const rows = await prisma.inboxConversation.findMany({ orderBy: { createdAt: "asc" } });
-  const conversations: Conversation[] = [];
-  const messagesByConversation = new Map<string, InboxMessage[]>();
-  for (const row of rows) {
-    const messages = await messagesForConversationDb(row.id);
-    messagesByConversation.set(row.id, messages);
-    conversations.push(rowToConversation(row, messages));
+  const page = await prisma.inboxConversation.findMany({
+    orderBy: { createdAt: "desc" },
+    take: INBOX_LIST_LIMIT,
+  });
+  // The window picks the NEWEST conversations; the presentation
+  // order stays createdAt-ascending, as before.
+  const rows = page.reverse();
+  const latestMessageByConversation = new Map<string, InboxMessage | undefined>();
+  if (rows.length === 0) return { conversations: [], latestMessageByConversation };
+  const ids = rows.map((r) => r.id);
+
+  const [latestRows, productCardRows, inboundRows] = await Promise.all([
+    // Latest message per conversation (Postgres DISTINCT ON via
+    // Prisma's distinct; the (conversationId, createdAt) index
+    // serves it). Full rows: the page renders a preview from them.
+    prisma.inboxMessage.findMany({
+      where: { conversationId: { in: ids } },
+      orderBy: [{ conversationId: "asc" }, { createdAt: "desc" }],
+      distinct: ["conversationId"],
+    }),
+    // First PRODUCT_CARD message carrying a ref, per conversation.
+    prisma.inboxMessage.findMany({
+      where: { conversationId: { in: ids }, kind: "PRODUCT_CARD", refId: { not: null } },
+      orderBy: [{ conversationId: "asc" }, { createdAt: "asc" }],
+      distinct: ["conversationId"],
+      select: { conversationId: true, refId: true },
+    }),
+    // Every INBOUND message of the window, oldest first — the phone
+    // scan and the unread counts are computed from this one result.
+    prisma.inboxMessage.findMany({
+      where: { conversationId: { in: ids }, direction: "INBOUND" },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+
+  const latestByConversation = new Map<string, MessageRow>();
+  for (const row of latestRows) {
+    latestByConversation.set(row.conversationId, row);
+    latestMessageByConversation.set(row.conversationId, rowToMessage(row));
   }
-  return { conversations, messagesByConversation };
+  const productRefByConversation = new Map<string, string>();
+  for (const row of productCardRows) {
+    if (row.refId) productRefByConversation.set(row.conversationId, row.refId);
+  }
+  const inboundByConversation = new Map<string, MessageRow[]>();
+  for (const row of inboundRows) {
+    const group = inboundByConversation.get(row.conversationId);
+    if (group) group.push(row);
+    else inboundByConversation.set(row.conversationId, [row]);
+  }
+
+  const conversations = rows.map((row) => {
+    const inbound = (inboundByConversation.get(row.id) ?? []).map(rowToMessage);
+    const lastReadMs = row.lastReadAt ? row.lastReadAt.getTime() : null;
+    const latest = latestByConversation.get(row.id);
+    return rowToConversationSummary(row, {
+      customerPhone: extractPhoneFromMessages(inbound),
+      lastMessageAt: latest ? latest.createdAt.toISOString() : row.createdAt.toISOString(),
+      productRefId: productRefByConversation.get(row.id),
+      unreadCount: inbound.filter(
+        (m) => lastReadMs === null || Date.parse(m.sentAt) > lastReadMs,
+      ).length,
+    });
+  });
+  return { conversations, latestMessageByConversation };
 }
 
 export async function getConversationDb(

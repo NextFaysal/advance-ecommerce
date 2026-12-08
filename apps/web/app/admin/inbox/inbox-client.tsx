@@ -155,6 +155,15 @@ export default function InboxClient({
 }) {
   const [liveConversations, setLiveConversations] = useState<ConversationView[]>(conversations);
   const [liveThreads, setLiveThreads] = useState<Record<string, InboxMessage[]>>(threads);
+  // Speed wave S1: the page ships a FULL thread only for the
+  // initially selected conversation (conversations[0]); every other
+  // entry in `threads` is a one-message preview stub (the latest
+  // message, all the list renders). This set tracks which threads
+  // are fully loaded; selecting a conversation outside it fetches
+  // its thread via ?conversationId= (see the effect below).
+  const [fullThreadIds, setFullThreadIds] = useState<ReadonlySet<string>>(
+    () => new Set(conversations[0] ? [conversations[0].id] : []),
+  );
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(conversations[0]?.id ?? null);
   // Responsive Wave R2: below lg the layout shows EITHER the list OR
@@ -169,7 +178,11 @@ export default function InboxClient({
   }, [conversations]);
   useEffect(() => {
     setLiveThreads(threads);
-  }, [threads]);
+    // A rebuilt page payload re-stubs every thread except the
+    // initially selected one — reset the full-thread registry to
+    // match, so a stale "loaded" mark never hides a stub.
+    setFullThreadIds(new Set(conversations[0] ? [conversations[0].id] : []));
+  }, [threads, conversations]);
 
   const [autoSync, setAutoSync] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -191,6 +204,7 @@ export default function InboxClient({
           const msgJson = await msgRes.json();
           if (msgJson?.data?.messages && Array.isArray(msgJson.data.messages)) {
             setLiveThreads((prev) => ({ ...prev, [selectedId]: msgJson.data.messages }));
+            setFullThreadIds((prev) => new Set(prev).add(selectedId));
           }
         }
       }
@@ -204,11 +218,49 @@ export default function InboxClient({
 
   useEffect(() => {
     if (!autoSync) return;
+    // Speed wave S1: 7 s -> 20 s, and no polling while the tab is
+    // hidden (the interval skips hidden ticks; returning to the tab
+    // syncs once immediately so the view is never stale on focus).
     const interval = setInterval(() => {
+      if (document.hidden) return;
       void syncInbox();
-    }, 7000);
-    return () => clearInterval(interval);
+    }, 20000);
+    const onVisibility = () => {
+      if (!document.hidden) void syncInbox();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [autoSync, selectedId]);
+
+  // Speed wave S1: lazy full-thread load — selecting a conversation
+  // whose entry is still a one-message preview stub fetches the real
+  // thread through the same ?conversationId= path the poll uses.
+  // Until it lands, the pane shows the stub (the latest message);
+  // the composer-reset effect below re-runs when the full thread
+  // arrives, so the draft prefill lands exactly as before.
+  useEffect(() => {
+    if (!selectedId || fullThreadIds.has(selectedId)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/v1/admin/inbox?conversationId=${selectedId}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        const messages = json?.data?.messages;
+        if (cancelled || !Array.isArray(messages)) return;
+        setLiveThreads((prev) => ({ ...prev, [selectedId]: messages }));
+        setFullThreadIds((prev) => new Set(prev).add(selectedId));
+      } catch {
+        // Non-blocking: the stub stays; the next poll heals it.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, fullThreadIds]);
 
   const [staffList, setStaffList] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -377,16 +429,29 @@ export default function InboxClient({
   const selectedQueued = selected ? (queuedReplies[selected.id] ?? []) : [];
   const totalUnread = views.reduce((sum, v) => sum + v.unreadCount, 0);
 
+  // The open conversation's thread as currently loaded (the page's
+  // initial full thread, a preview stub, or the lazily fetched full
+  // thread — liveThreads wins once a fetch lands). Memoised on the
+  // thread entry itself so the composer-reset effect below re-runs
+  // only when the open thread actually changes.
+  const selectedThread = useMemo(
+    () => (selected ? (liveThreads[selected.id] ?? threads[selected.id] ?? []) : []),
+    [selected, liveThreads, threads],
+  );
+
   // Reset the composer + draft form whenever the open conversation changes:
   // name pre-fills from the platform display name, address text from the
   // last inbound text message (the message a staffer would copy by hand).
+  // Speed wave S1: the prefill reads selectedThread and re-runs when the
+  // lazily fetched full thread replaces the preview stub, so the address
+  // prefill still comes from the thread's last inbound text.
   useEffect(() => {
     if (!selected) return;
     setReplyText("");
     setSendPhase({ kind: "idle" });
     setDraftResult(null);
     setDraftName(selected.customerDisplayName);
-    const inboundTexts = (threads[selected.id] ?? []).filter(
+    const inboundTexts = selectedThread.filter(
       (m) => m.direction === "INBOUND" && m.kind === "TEXT" && m.text,
     );
     setDraftAddressText(inboundTexts[inboundTexts.length - 1]?.text ?? "");
@@ -402,7 +467,7 @@ export default function InboxClient({
     setConvPayment("cod");
     setConvShipping("inside_dhaka");
     setConvResult(null);
-  }, [selected, threads]);
+  }, [selected, selectedThread]);
 
   // W0-E: opening a conversation marks it read server-side (the
   // initially displayed conversation counts as opened). One in-flight

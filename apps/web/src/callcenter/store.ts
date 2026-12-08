@@ -171,9 +171,46 @@ export function isInRetryBackoff(task: CallTask, nowIso: string): boolean {
   return task.nextAttemptAt !== undefined && task.nextAttemptAt > nowIso;
 }
 
-/** Load every call task, enriched from linked orders + latest log outcome. */
+/**
+ * List-window bound (speed wave S1): the list loaders serve the
+ * WORKING set, not all history — every task still open (QUEUED /
+ * IN_CALL, any age) plus any task with activity inside the last
+ * {@link TASK_LIST_WINDOW_DAYS} days. "Activity" = created in the
+ * window, or a log entry written in the window (the CallTask table
+ * has no updatedAt column; the latest log IS a task's last-activity
+ * stamp — outcomes and supervisor writes all append one). Closed
+ * history older than the window is not loaded here; anything that
+ * needs one specific older task goes through loadCallTask()
+ * (single-row). Callers audited before bounding: the queue route and
+ * the outcome route derive next-task / callbacks / counts only from
+ * QUEUED / IN_CALL rows (queue.ts filters by status itself), the
+ * claim paths only pick QUEUED rows, the admin page's all-tasks
+ * table is a working view, and reports read their own bounded
+ * queries (reports.ts) — none of them need older closed history.
+ */
+const TASK_LIST_WINDOW_DAYS = 30;
+const TASK_LIST_WINDOW_MS = TASK_LIST_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+/** Load the bounded working set of call tasks (see above), enriched
+ *  from linked orders + latest log outcome. */
 export async function loadCallTasks(): Promise<DbCallTask[]> {
-  const rows = await prisma.callTask.findMany({ orderBy: { createdAt: "asc" } });
+  const windowStart = new Date(Date.now() - TASK_LIST_WINDOW_MS);
+  const recentLogRows = await prisma.callLogEntry.findMany({
+    where: { createdAt: { gte: windowStart } },
+    select: { taskId: true },
+    distinct: ["taskId"],
+  });
+  const recentTaskIds = recentLogRows.map((r) => r.taskId);
+  const rows = await prisma.callTask.findMany({
+    where: {
+      OR: [
+        { status: { in: ["QUEUED", "IN_CALL"] } },
+        { createdAt: { gte: windowStart } },
+        ...(recentTaskIds.length > 0 ? [{ id: { in: recentTaskIds } }] : []),
+      ],
+    },
+    orderBy: { createdAt: "asc" },
+  });
   const orderIds = [...new Set(rows.map((r) => r.orderId).filter((x): x is string => !!x))];
   const orders = orderIds.length
     ? await prisma.order.findMany({
@@ -205,9 +242,35 @@ export async function loadCallTasks(): Promise<DbCallTask[]> {
   );
 }
 
+/**
+ * Load ONE task by id (speed wave S1): a direct single-row query —
+ * the task row, its linked order (when any), and its latest HUMAN
+ * log outcome — instead of scanning the whole task list. The
+ * findFirst below is exactly the old scan's semantics: logs newest
+ * first, the first whose outcome is a real call outcome (automation
+ * / supervisor rows share the table and never count).
+ */
 export async function loadCallTask(taskId: string): Promise<DbCallTask | null> {
-  const all = await loadCallTasks();
-  return all.find((t) => t.id === taskId) ?? null;
+  const row = await prisma.callTask.findUnique({ where: { id: taskId } });
+  if (!row) return null;
+  const [order, lastLog] = await Promise.all([
+    row.orderId
+      ? prisma.order.findUnique({
+          where: { id: row.orderId },
+          select: { id: true, orderNo: true, customerName: true, customerPhone: true, totalPoisha: true },
+        })
+      : Promise.resolve(null),
+    prisma.callLogEntry.findFirst({
+      where: { taskId, outcome: { in: [...CALL_OUTCOMES] } },
+      orderBy: { createdAt: "desc" },
+      select: { outcome: true },
+    }),
+  ]);
+  return rowToTask(
+    row,
+    order ?? undefined,
+    lastLog ? (lastLog.outcome as CallOutcome) : undefined,
+  );
 }
 
 export async function loadCallLogs(agentId?: string): Promise<CallLogEntry[]> {
