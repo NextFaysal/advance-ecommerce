@@ -177,20 +177,45 @@ export async function getDeadStock(): Promise<DeadStockReport> {
   if (stocked.length === 0) return { thresholdDays, rows: [] };
 
   const variantIds = stocked.map((v) => v.id);
-  const sales = await prisma.orderItem.findMany({
+  // Speed wave S4: this used to load EVERY order item ever sold for
+  // every stocked variant (all-time history, one row per line item)
+  // to derive two things — the set of variants sold inside the
+  // window, and each variant's last sale time. The last-sale time is
+  // only ever read for variants that did NOT sell in the window (the
+  // rows this report returns), so:
+  //   1. the in-window set comes from a distinct-variant query
+  //      bounded by the variant count, and
+  //   2. the all-history scan runs only for the dead variants.
+  // Both derived values are identical: soldInWindow holds a variant
+  // iff some item of it has order.createdAt >= since under the same
+  // status/deleted filters (distinct collapses duplicates without
+  // changing the set), and for a dead variant the history query sees
+  // exactly the same rows the old combined query saw for it, so the
+  // max createdAt is unchanged.
+  const inWindowSales = await prisma.orderItem.findMany({
     where: {
       variantId: { in: variantIds },
-      order: { status: { not: "CANCELLED" }, deletedAt: null },
+      order: { status: { not: "CANCELLED" }, deletedAt: null, createdAt: { gte: since } },
     },
-    select: { variantId: true, order: { select: { createdAt: true } } },
+    select: { variantId: true },
+    distinct: ["variantId"],
   });
+  const soldInWindow = new Set(inWindowSales.map((s) => s.variantId));
+  const deadIds = variantIds.filter((id) => !soldInWindow.has(id));
   const lastSaleByVariant = new Map<string, Date>();
-  const soldInWindow = new Set<string>();
-  for (const sale of sales) {
-    const at = sale.order.createdAt;
-    const prev = lastSaleByVariant.get(sale.variantId);
-    if (!prev || at > prev) lastSaleByVariant.set(sale.variantId, at);
-    if (at >= since) soldInWindow.add(sale.variantId);
+  if (deadIds.length > 0) {
+    const sales = await prisma.orderItem.findMany({
+      where: {
+        variantId: { in: deadIds },
+        order: { status: { not: "CANCELLED" }, deletedAt: null },
+      },
+      select: { variantId: true, order: { select: { createdAt: true } } },
+    });
+    for (const sale of sales) {
+      const at = sale.order.createdAt;
+      const prev = lastSaleByVariant.get(sale.variantId);
+      if (!prev || at > prev) lastSaleByVariant.set(sale.variantId, at);
+    }
   }
 
   const rows: DeadStockRow[] = stocked

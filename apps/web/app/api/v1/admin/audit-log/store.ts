@@ -129,36 +129,71 @@ export interface AuditFilters {
   to?: string; // ISO date/datetime, inclusive
 }
 
-/** Newest-first filtered view over the AuditLog table. */
-export async function filterDemoAuditEntries(filters: AuditFilters): Promise<DemoAuditEntry[]> {
+function buildAuditWhere(filters: AuditFilters) {
   const actor = filters.actor?.trim();
   const fromMs = filters.from ? Date.parse(filters.from) : Number.NaN;
   const toMs = filters.to ? Date.parse(filters.to) : Number.NaN;
+  return {
+    ...(filters.action ? { action: filters.action } : {}),
+    ...(filters.entityType ? { entityType: filters.entityType } : {}),
+    ...(filters.entityId ? { entityId: filters.entityId } : {}),
+    ...(!Number.isNaN(fromMs) || !Number.isNaN(toMs)
+      ? {
+          createdAt: {
+            ...(!Number.isNaN(fromMs) ? { gte: new Date(fromMs) } : {}),
+            ...(!Number.isNaN(toMs) ? { lte: new Date(toMs) } : {}),
+          },
+        }
+      : {}),
+    ...(actor
+      ? {
+          OR: [
+            { actorId: { contains: actor, mode: "insensitive" as const } },
+            { actor: { name: { contains: actor, mode: "insensitive" as const } } },
+            { actor: { email: { contains: actor, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+  };
+}
+
+/** Newest-first filtered view over the AuditLog table (full result —
+ *  the CSV export needs every matching row; the paged list endpoint
+ *  uses filterDemoAuditEntriesPage below instead). */
+export async function filterDemoAuditEntries(filters: AuditFilters): Promise<DemoAuditEntry[]> {
   const rows = await prisma.auditLog.findMany({
-    where: {
-      ...(filters.action ? { action: filters.action } : {}),
-      ...(filters.entityType ? { entityType: filters.entityType } : {}),
-      ...(filters.entityId ? { entityId: filters.entityId } : {}),
-      ...(!Number.isNaN(fromMs) || !Number.isNaN(toMs)
-        ? {
-            createdAt: {
-              ...(!Number.isNaN(fromMs) ? { gte: new Date(fromMs) } : {}),
-              ...(!Number.isNaN(toMs) ? { lte: new Date(toMs) } : {}),
-            },
-          }
-        : {}),
-      ...(actor
-        ? {
-            OR: [
-              { actorId: { contains: actor, mode: "insensitive" as const } },
-              { actor: { name: { contains: actor, mode: "insensitive" as const } } },
-              { actor: { email: { contains: actor, mode: "insensitive" as const } } },
-            ],
-          }
-        : {}),
-    },
+    where: buildAuditWhere(filters),
     orderBy: { createdAt: "desc" },
     include: { actor: { select: { name: true, email: true } } },
   });
   return rows.map(toDemoAuditEntry);
+}
+
+/**
+ * Speed wave S4: one page of the same newest-first filtered view,
+ * with the pagination pushed into the query (skip/take) plus a
+ * parallel count over the identical `where`. Output-identical to
+ * slicing filterDemoAuditEntries(): same where, same orderBy, and
+ * count(where) equals the unpaged result length. The AuditLog table
+ * grows with every admin action and rows carry full before/after
+ * JSON snapshots, so the list endpoint must not load all of them to
+ * render 20.
+ */
+export async function filterDemoAuditEntriesPage(
+  filters: AuditFilters,
+  page: number,
+  pageSize: number,
+): Promise<{ entries: DemoAuditEntry[]; total: number }> {
+  const where = buildAuditWhere(filters);
+  const [rows, total] = await Promise.all([
+    prisma.auditLog.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { actor: { select: { name: true, email: true } } },
+    }),
+    prisma.auditLog.count({ where }),
+  ]);
+  return { entries: rows.map(toDemoAuditEntry), total };
 }

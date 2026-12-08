@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardError, requireAdmin } from "@/reports/guard";
-import { DEMO_SENSITIVE_ACTIONS, filterDemoAuditEntries, type AuditFilters } from "./store";
+import { DEMO_SENSITIVE_ACTIONS, filterDemoAuditEntriesPage, type AuditFilters } from "./store";
 
 // Audit log list — Agent 39, DB-backed since the Prisma persistence swap.
 // RBAC: audit.view. Persistence: the AuditLog table via Prisma (see
@@ -46,13 +46,14 @@ export async function GET(req: Request) {
     }
   }
 
-  const all = await filterDemoAuditEntries(filters);
-  const rows = all.slice((page - 1) * pageSize, page * pageSize);
+  // S4: pagination lives in the query now (see store.ts) — the route
+  // previously loaded every matching AuditLog row and sliced in memory.
+  const { entries, total } = await filterDemoAuditEntriesPage(filters, page, pageSize);
 
   return NextResponse.json({
     data: {
-      entries: rows.map((e) => ({ ...e, sensitive: DEMO_SENSITIVE_ACTIONS.has(e.action) })),
-      total: all.length,
+      entries: entries.map((e) => ({ ...e, sensitive: DEMO_SENSITIVE_ACTIONS.has(e.action) })),
+      total,
     },
     meta: {
       page,

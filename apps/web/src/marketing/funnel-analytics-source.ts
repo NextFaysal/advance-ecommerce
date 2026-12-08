@@ -73,9 +73,19 @@ async function listSteps(funnelId: string): Promise<FunnelStepDescriptor[]> {
 }
 
 async function listAttributedOrders(funnelId: string): Promise<FunnelAttributedOrderRow[]> {
-  // 1) Attribution notes for ANY funnel → keep this funnel's orders.
+  // 1) Attribution notes for THIS funnel → keep this funnel's orders.
+  // Speed wave S4: the contains needle carries the funnelId, not just
+  // the marker. That is exact, not approximate: the sole writer
+  // (funnelAttributionNoteText in src/funnels/runtime.ts) serialises
+  // `{ funnelId, stepId }` with JSON.stringify, so every attribution
+  // line for this funnel literally contains
+  // `[funnel] {"funnelId":<JSON.stringify(funnelId)>` as a substring,
+  // and the parse + funnelId filter below still runs unchanged on
+  // whatever the query returns. Previously this loaded the marker
+  // notes of EVERY funnel (an unbounded, growing slice of OrderNote)
+  // and discarded the other funnels' rows in memory.
   const attributionNotes = await prisma.orderNote.findMany({
-    where: { text: { contains: `${FUNNEL_ATTRIBUTION_MARKER}{` } },
+    where: { text: { contains: `${FUNNEL_ATTRIBUTION_MARKER}{"funnelId":${JSON.stringify(funnelId)}` } },
     select: { orderId: true, text: true },
   });
   const stepByOrder = new Map<string, string>();
@@ -150,8 +160,13 @@ export async function getFunnelAnalyticsReport(funnelId: string): Promise<Funnel
  * orders, never note rows.
  */
 export async function loadFunnelBumpOrderCounts(funnelId: string): Promise<Map<string, number>> {
+  // S4: same per-funnel needle as listAttributedOrders — the sole
+  // writer (funnelOfferNoteText) serialises the record with
+  // `funnelId` as its first JSON key, so this funnel's offer lines
+  // all contain the needle; the parse + funnelId/kind filter below
+  // is unchanged and still decides what counts.
   const notes = await prisma.orderNote.findMany({
-    where: { text: { contains: `${FUNNEL_OFFER_MARKER}{` } },
+    where: { text: { contains: `${FUNNEL_OFFER_MARKER}{"funnelId":${JSON.stringify(funnelId)}` } },
     select: { orderId: true, text: true },
   });
   const ordersByStep = new Map<string, Set<string>>();
