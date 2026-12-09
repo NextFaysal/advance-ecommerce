@@ -305,15 +305,20 @@ export default function BazaarShopChrome({
     </div>
   );
 
+  // Bundle C (responsive rebuild): breadcrumb items carry the
+  // theme's 44px mobile hit-area floor (the old py-1-only links
+  // measured ~28px tall); at lg the floor relaxes back to the
+  // compact ~28px desktop geometry, same idiom as the sidebar
+  // rows and filter chips in this file.
   const breadcrumb = (
     <nav aria-label={s.breadcrumbAria} className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-      <Link href={localePath(locale, "/")} className="py-1 transition hover:text-primary">{s.homeCrumb}</Link>
+      <Link href={localePath(locale, "/")} className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[28px]">{s.homeCrumb}</Link>
       <span aria-hidden="true" className="text-border">/</span>
-      <Link href="/shop" className="py-1 transition hover:text-primary">{s.shopCrumb}</Link>
+      <Link href="/shop" className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[28px]">{s.shopCrumb}</Link>
       {breadcrumbCategoryLabel ? (
         <>
           <span aria-hidden="true" className="text-border">/</span>
-          <span className="py-1 font-medium text-text-main">{breadcrumbCategoryLabel}</span>
+          <span className="inline-flex min-h-[44px] items-center py-1 font-medium text-text-main lg:min-h-[28px]">{breadcrumbCategoryLabel}</span>
         </>
       ) : null}
     </nav>
@@ -336,6 +341,13 @@ export default function BazaarShopChrome({
         <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* ---------- Filter sidebar (desktop) ---------- */}
           <aside className="hidden min-w-0 lg:block">
+            {/* Sticky offset VERIFIED unchanged (Bundle C): the
+                lg stuck header stack is tier 1 at 68px (header.tsx:
+                py-3 + 44px row, tier 2 sticks at top-[68px]) plus
+                tier 2 at ~40px (py-2.5 + text-sm line) ≈ 108px, so
+                top-[9.5rem] (152px) parks the sidebar just below
+                the stuck stack with clear space — no overlap, no
+                change needed while header tier heights stand. */}
             <div className="lg:sticky lg:top-[9.5rem]">{filterPanel}</div>
           </aside>
 
@@ -369,6 +381,11 @@ export default function BazaarShopChrome({
                 ) : null}
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Sort label hides below xs (420px) by design;
+                      the select itself is h-11 = 44px tall at
+                      EVERY width (Bundle C verified — no smaller
+                      variant exists), so the control keeps its
+                      full hit area even with the label gone. */}
                   <label htmlFor="shop-sort" className="hidden text-sm text-text-muted xs:block">
                     {s.sortByLabel}
                   </label>
@@ -418,7 +435,16 @@ export default function BazaarShopChrome({
 
             {/* Results / loading / empty states — ShopBrowser's block.
                 The grid inside renders ThemedProductCard, which
-                resolves to this package's card under Bazaar. */}
+                resolves to this package's card under Bazaar.
+                Bundle C grid-density verdict: a theme-scoped lever
+                DOES exist (this wrapper is the grid's direct parent,
+                so a `[&>div]:lg:grid-cols-4` override would land),
+                but it is deliberately NOT used — at lg (1024px) the
+                results column is only ~696px wide (976px content −
+                260px sidebar − 20px gap), so 4 columns would size
+                cards at ~162px, below the ~200px floor. The shared
+                grid's own steps are the right density: 3/row at lg
+                (~221px cards) and 4/row at xl (~223px cards). */}
             <div className="mt-4">{children}</div>
           </section>
         </div>

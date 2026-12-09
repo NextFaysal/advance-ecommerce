@@ -51,8 +51,14 @@ export interface BazaarPdpActionsProps {
   productTitleBn: string;
 }
 
+/* Bundle D (responsive): min-h-12 (not fixed h-12) + relaxed leading
+   and no uppercase/tracking on small screens, so long bn/en labels
+   ("WhatsApp-এ অর্ডার করুন", "ORDER ON WHATSAPP", preorder CTAs) wrap
+   to two lines and GROW the button instead of clipping inside a
+   fixed 48px cell (~119px wide at 320px). Single-line labels keep
+   the original h-12 look; uppercase/tracking return at sm+. */
 const BTN =
-  "flex h-12 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold uppercase tracking-wide text-white shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
+  "flex min-h-12 items-center justify-center gap-2 rounded-md px-2 py-2 text-center text-[13px] font-bold leading-snug text-white shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-sm sm:uppercase sm:tracking-wide";
 
 export default function BazaarPdpActions({
   onAdd,
@@ -80,7 +86,7 @@ export default function BazaarPdpActions({
         disabled={outOfStock}
         className={`${BTN} bg-primary hover:opacity-90`}
       >
-        <Icon name="cart" size={18} />
+        <Icon name="cart" size={18} className="shrink-0" />
         {outOfStock ? (unavailableLabel ?? s.outOfStock) : (ctaLabel ?? s.addToCartButton)}
       </button>
       <button
@@ -100,7 +106,7 @@ export default function BazaarPdpActions({
           className={`${BTN} hover:opacity-90`}
           style={{ backgroundColor: BAZAAR_COLORS.whatsappGreen }}
         >
-          <Icon name="info" size={18} />
+          <Icon name="info" size={18} className="shrink-0" />
           {s.orderOnWhatsapp}
         </a>
       ) : null}
@@ -110,7 +116,7 @@ export default function BazaarPdpActions({
           className={`${BTN} hover:opacity-90`}
           style={{ backgroundColor: BAZAAR_COLORS.callNavy }}
         >
-          <Icon name="phone" size={18} />
+          <Icon name="phone" size={18} className="shrink-0" />
           {s.callForOrder}
         </a>
       ) : null}

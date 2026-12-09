@@ -19,10 +19,12 @@
  *
  * Badge honesty — badges come ONLY from signals PublicProduct
  * really carries:
- * - RIGHT, green saving badge "সাশ্রয় N%": the discount percentage
- *   computed from the default variant's compareAtPoisha vs the
- *   minimum variant price — the exact computation Aurora's card
- *   uses. Rendered only when a real compare-at discount exists.
+ * - RIGHT, green saving badge "সাশ্রয় ৳X" (Bundle C): the SAVE
+ *   AMOUNT (compareAtPoisha − minimum variant price, both already
+ *   on the card's data) via the package's existing `saveAmount`
+ *   string — the ghorerbazar-style money-off pill, in the same
+ *   badge slot/style the percentage badge used. Rendered only
+ *   when a real compare-at discount exists.
  * - LEFT flag badge: the product-TYPE label (PRODUCT_TYPE_BADGE_LABEL)
  *   when the product is non-SIMPLE — the same signal Aurora badges.
  *   PublicProduct exposes NO bestseller / new-arrival / flash flag,
@@ -42,6 +44,17 @@
  * Doc 33 R6 (mobile-first floors): add button 44px on phone (the
  * 40px desktop geometry returns at lg), brand meta 11→12px,
  * compare-at price ≥14px on phone. Badges stay 11px by design.
+ *
+ * Bundle C (responsive rebuild): the add button is ONE LINE at
+ * every width — measured in Hind Siliguri 700, the longest label
+ * "কার্টে যোগ করুন" is ~102px at text-sm and ~87px at 12px, while
+ * a 320px-viewport 2-col card leaves only a ~112px-wide button.
+ * So below xs the button runs text-xs with the cart icon hidden
+ * (label alone ≈103px incl. padding — fits), and from xs up the
+ * icon + text-sm geometry returns (≈148px in a ~162px button).
+ * "যোগ হয়েছে ✓" (~84px at text-sm) and "Add To Cart" fit the
+ * same envelope. With the label on one line and the footer at
+ * mt-auto, every card in a row keeps the same height.
  */
 import { useState } from "react";
 import Link from "next/link";
@@ -78,6 +91,9 @@ function useCardData(product: PublicProduct) {
     compareAt !== null && compareAt > price && price > 0
       ? Math.round(((compareAt - price) / compareAt) * 100)
       : 0;
+  // Money actually saved, derived from the SAME two props the
+  // percentage already uses — no new data flow (Bundle C).
+  const savePoisha = compareAt !== null && compareAt > price ? compareAt - price : 0;
   const imageUrl = product.images[0]?.url ?? defaultVariant?.imageUrl ?? null;
   const cardType = productTypeOf(product as PublicProductWithTypeFields);
   const typeBadgeLabel =
@@ -88,6 +104,7 @@ function useCardData(product: PublicProduct) {
     defaultVariant,
     compareAt,
     discountPct,
+    savePoisha,
     imageUrl,
     typeBadgeLabel,
     priceOnRequest: product.priceOnRequest,
@@ -96,7 +113,7 @@ function useCardData(product: PublicProduct) {
 
 type CardData = ReturnType<typeof useCardData>;
 
-function SavingBadge({ pct, digits }: { pct: number; digits: (t: string) => string }) {
+function SavingBadge({ amount, digits }: { amount: number; digits: (t: string) => string }) {
   const { locale } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
   return (
@@ -104,7 +121,7 @@ function SavingBadge({ pct, digits }: { pct: number; digits: (t: string) => stri
       className="rounded-sm px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
       style={{ backgroundColor: BAZAAR_COLORS.savingGreen }}
     >
-      {digits(interpolate(s.savingBadge, { pct }))}
+      {digits(interpolate(s.saveAmount, { amount: formatBdt(amount) }))}
     </span>
   );
 }
@@ -183,14 +200,18 @@ function BazaarAddButton({
       onClick={handleAdd}
       disabled={!inStock}
       aria-live="polite"
-      className={`flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-bold transition active:scale-[0.98] lg:min-h-[40px] ${
+      className={`flex min-h-[44px] w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-2 text-xs font-bold leading-tight transition active:scale-[0.98] xs:gap-1.5 xs:px-3 xs:text-sm ${
         inStock
           ? "border-primary bg-card text-primary hover:bg-primary hover:text-white"
           : "cursor-not-allowed border-border bg-muted text-text-subtle"
       } ${className}`}
     >
-      <Icon name="cart" size={16} />
-      {!inStock ? s.outOfStock : justAdded ? s.addedToCart : s.addToCartButton}
+      {/* Icon returns at xs, where the button is wide enough for
+          icon + the full bn/en label on one line (see header note). */}
+      <Icon name="cart" size={16} className="hidden shrink-0 xs:block" />
+      <span className="whitespace-nowrap">
+        {!inStock ? s.outOfStock : justAdded ? s.addedToCart : s.addToCartButton}
+      </span>
     </button>
   );
 }
@@ -256,7 +277,7 @@ export function BazaarProductCard({ product }: ThemeProductCardProps) {
           ) : null}
           {data.discountPct > 0 && !data.priceOnRequest ? (
             <span className="absolute right-2 top-2 z-[5]">
-              <SavingBadge pct={data.discountPct} digits={digits} />
+              <SavingBadge amount={data.savePoisha} digits={digits} />
             </span>
           ) : null}
           {!data.inStock ? (
@@ -290,8 +311,9 @@ export function BazaarProductCard({ product }: ThemeProductCardProps) {
 
 /**
  * Horizontal variant for the Top Selling rail (doc 24 T2): image
- * left (~40%), details right — same badges, price anatomy and
- * add-to-cart behaviour as the standard card.
+ * left (4:5 aspect box, ~38% wide — Bundle C), details right —
+ * same badges, price anatomy and add-to-cart behaviour as the
+ * standard card.
  */
 export function BazaarProductCardHorizontal({
   product,
@@ -303,9 +325,15 @@ export function BazaarProductCardHorizontal({
 
   return (
     <article className="group relative flex h-full min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-card transition duration-200 hover:shadow-lift">
+      {/* Bundle C: the image box is aspect-driven (4:5, min
+          7.5rem / max 10rem wide, top-aligned) instead of a pure
+          40%-width full-height stretch — the old box forced
+          portrait packshots into a ~120×170px crop. 4:5 keeps the
+          product recognisable; the details column still sets the
+          card height, so rail heights stay uniform. */}
       <Link
         href={localePath(locale, `/product/${product.slug}`)}
-        className="relative block w-[40%] shrink-0 self-stretch overflow-hidden bg-surface-2"
+        className="relative block aspect-[4/5] w-[38%] min-w-[7.5rem] max-w-[10rem] shrink-0 self-start overflow-hidden bg-surface-2"
         aria-label={product.title[locale] || product.title.bn}
       >
         {data.imageUrl ? (
@@ -313,7 +341,7 @@ export function BazaarProductCardHorizontal({
             src={data.imageUrl}
             alt={(locale === "en" ? product.images[0]?.altEn || product.images[0]?.altBn : product.images[0]?.altBn) ?? (product.title[locale] || product.title.bn)}
             fill
-            sizes="(max-width: 768px) 40vw, 20vw"
+            sizes="(max-width: 640px) 120px, 160px"
             loading="lazy"
             className={`object-cover transition duration-300 group-hover:scale-[1.04] ${data.inStock ? "" : "opacity-60 grayscale"}`}
           />
@@ -334,7 +362,7 @@ export function BazaarProductCardHorizontal({
             <span />
           )}
           {data.discountPct > 0 && !data.priceOnRequest ? (
-            <SavingBadge pct={data.discountPct} digits={digits} />
+            <SavingBadge amount={data.savePoisha} digits={digits} />
           ) : null}
         </div>
         <Link href={localePath(locale, `/product/${product.slug}`)} className="mt-1.5 block min-w-0">
@@ -343,7 +371,7 @@ export function BazaarProductCardHorizontal({
               {product.brandName}
             </p>
           ) : null}
-          <h3 className="line-clamp-2 break-words text-left text-sm font-semibold leading-snug text-text-main [overflow-wrap:anywhere]">
+          <h3 className="line-clamp-2 min-h-[2.6em] break-words text-left text-sm font-semibold leading-snug text-text-main [overflow-wrap:anywhere]">
             {product.title[locale] || product.title.bn}
           </h3>
           <div className="mt-1.5">

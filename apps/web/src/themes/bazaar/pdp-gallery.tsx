@@ -66,7 +66,7 @@ export default function BazaarPdpGallery({
 
   if (!current) {
     return (
-      <div className="flex aspect-square items-center justify-center rounded-lg border border-border bg-muted text-primary/40">
+      <div className="flex aspect-[4/5] items-center justify-center rounded-lg border border-border bg-muted text-primary/40">
         <BagPlaceholder />
       </div>
     );
@@ -93,7 +93,7 @@ export default function BazaarPdpGallery({
               aria-selected={i === selected}
               aria-label={interpolate(s.galleryImageAria, { n: i + 1 })}
               onClick={() => setSelected(i)}
-              className={`relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-md border-2 bg-card transition duration-200 ${
+              className={`relative h-[68px] w-[54px] shrink-0 overflow-hidden rounded-md border-2 bg-card transition duration-200 ${
                 i === selected
                   ? "border-primary shadow-card"
                   : "border-border opacity-75 hover:border-primary/50 hover:opacity-100"
@@ -105,11 +105,15 @@ export default function BazaarPdpGallery({
         </div>
       ) : null}
 
-      {/* Main stage — square box (Bazaar's signature); the shared
+      {/* Main stage — Bundle D (responsive): aspect-[4/5] instead of
+          square. Product photos are portrait (900×1100 ≈ 4/5), so a
+          square stage cropped ~22% of every photo via object-cover;
+          4/5 fits them near-natively. Landscape images still cover
+          acceptably (cropped top/bottom instead). The shared
           StoreImage fills it, alt resolved from the catalog fields
           with the locale-picked title as fallback, exactly as the
           raw <img> resolved it before. */}
-      <div className="relative aspect-square min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+      <div className="relative aspect-[4/5] min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
         <StoreImage
           image={current}
           title={locale === "en" ? titleEn || titleBn : titleBn}
@@ -123,7 +127,7 @@ export default function BazaarPdpGallery({
               type="button"
               onClick={() => go(-1)}
               aria-label={s.prevImageAria}
-              className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card/95 text-text-main shadow-pop transition hover:bg-card hover:text-primary"
+              className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/95 text-text-main shadow-pop transition hover:bg-card hover:text-primary"
             >
               <Icon name="chevron-right" size={18} className="rotate-180" />
             </button>
@@ -131,7 +135,7 @@ export default function BazaarPdpGallery({
               type="button"
               onClick={() => go(1)}
               aria-label={s.nextImageAria}
-              className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card/95 text-text-main shadow-pop transition hover:bg-card hover:text-primary"
+              className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/95 text-text-main shadow-pop transition hover:bg-card hover:text-primary"
             >
               <Icon name="chevron-right" size={18} />
             </button>

@@ -164,7 +164,11 @@ export default function BazaarPdpBuySection({
               new Set(activeVariants.map((v) => v.attributes[key]).filter(Boolean)),
             );
             return (
-              <div key={key} className="flex flex-wrap items-center gap-2">
+              /* Bundle D: stack label above chips on very small
+                 screens (a long Bangla label in the 64px column left
+                 the chips hanging beside/under it); the original
+                 label-left row returns at sm+. */
+              <div key={key} className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <span className="min-w-[64px] text-[13px] font-bold text-text-main">{key}:</span>
                 {values.map((value) => {
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
@@ -250,7 +254,10 @@ export default function BazaarPdpBuySection({
           {s.quantityLabel}
         </span>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <div className="flex h-11 items-stretch overflow-hidden rounded-md border border-input bg-card">
+          {/* h-[46px]: the stepper buttons stretch to the content
+              box, so a 44px outer box left them 42px tall after the
+              1px borders; 46px outer gives them a true 44px height. */}
+          <div className="flex h-[46px] items-stretch overflow-hidden rounded-md border border-input bg-card">
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(qtyMin, subQty(q, qtyStep)))}

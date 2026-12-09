@@ -151,13 +151,13 @@ export default async function BazaarPdpComposition({
           aria-label={s.breadcrumbAria}
           className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle"
         >
-          <Link href={localePath(locale, "/")} className="py-1 transition hover:text-primary">{s.homeCrumb}</Link>
+          <Link href={localePath(locale, "/")} className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]">{s.homeCrumb}</Link>
           <span aria-hidden="true" className="text-border">/</span>
-          <Link href="/shop" className="py-1 transition hover:text-primary">{s.shopCrumb}</Link>
+          <Link href="/shop" className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]">{s.shopCrumb}</Link>
           <span aria-hidden="true" className="text-border">/</span>
           <Link
             href={`/shop?category=${product.categorySlug}`}
-            className="py-1 transition hover:text-primary"
+            className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]"
           >
             {product.categoryName[locale] || product.categoryName.bn}
           </Link>
@@ -169,7 +169,11 @@ export default async function BazaarPdpComposition({
         <div className="mt-4 rounded-lg border border-border bg-card p-4 shadow-card sm:p-6 lg:p-8">
           <div className="grid gap-8 lg:grid-cols-2">
             {/* ---------- LEFT: gallery ---------- */}
-            <div className="min-w-0">
+            {/* Bundle D: at md (768–1023, single-column) cap the
+                gallery width and centre it, so the 4/5 stage is not
+                a ~700px-wide full-bleed block pushing the buy column
+                far down the page; lg restores the two-column grid. */}
+            <div className="min-w-0 md:mx-auto md:w-full md:max-w-[560px] lg:mx-0 lg:max-w-none">
               <BazaarPdpGallery
                 images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn }))}
                 titleBn={product.title.bn}
@@ -533,7 +537,7 @@ export default async function BazaarPdpComposition({
             <span aria-hidden="true" className="mt-1.5 block h-[3px] w-8 rounded-full bg-primary" />
             <dl className="mt-4 divide-y divide-border">
               {specRows.map((row) => (
-                <div key={row.key} className="grid grid-cols-[140px_1fr] gap-3 py-2.5 text-sm">
+                <div key={row.key} className="grid grid-cols-[104px_1fr] gap-3 py-2.5 text-sm sm:grid-cols-[140px_1fr]">
                   <dt className="font-semibold text-text-muted">{row.key}</dt>
                   <dd className="min-w-0 break-words text-text-main">{row.values.join(", ")}</dd>
                 </div>
@@ -564,7 +568,7 @@ export default async function BazaarPdpComposition({
             <div className="mt-3 divide-y divide-border">
               {faqItems.map((item, i) => (
                 <details key={i} className="group py-3">
-                  <summary className="flex min-h-[32px] cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-semibold text-text-main [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-semibold text-text-main [&::-webkit-details-marker]:hidden">
                     {item.q}
                     <span aria-hidden="true" className="text-primary transition group-open:rotate-45">
                       +
