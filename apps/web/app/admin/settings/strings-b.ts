@@ -113,6 +113,7 @@ const bn = {
   intUpayDesc: "Upay মার্চেন্ট ক্রেডেনশিয়াল — payment.upay.* Settings কী হিসেবে সংরক্ষিত হয় (merchant_key এনক্রিপ্টেড)। সতর্কতা: Upay-এর অফিসিয়াল মার্চেন্ট API ডকুমেন্ট দিয়ে ওয়্যার ফরম্যাট এখনো যাচাই হয়নি — লাইভ মোড চালুর আগে একটি আসল মার্চেন্ট অ্যাকাউন্টে পরীক্ষা করুন।",
   intRocketDesc: "Rocket-এর কোনো হোস্টেড গেটওয়ে নেই — এটি ম্যানুয়াল পদ্ধতি: গ্রাহক এই মার্চেন্ট নম্বরে টাকা পাঠিয়ে TrxID জমা দেন, স্টাফ Admin > Payments-এর রিভিউ কিউতে যাচাই করেন। Checkout-এ দেখাতে payment.rocket.enabled চালু থাকতে হবে (Settings > Payments)।",
   intRedisDesc: "ডিস্ট্রিবিউটেড সেটিংস ক্যাশ, রেট লিমিটিং এবং অর্ডার ফিডের রিয়েল-টাইম পাব/সাব মেসেজিং।",
+  intRedisUrlDesc: "ডিস্ট্রিবিউটেড সেটিংস ক্যাশ, রেট লিমিটিং, কিউ (SMS/ইমেইল/OTP) এবং অর্ডার ফিডের রিয়েল-টাইম পাব/সাব মেসেজিং। এখানে বসানো URL-টাই কার্যকর হবে — সার্ভারের env REDIS_URL শুধু ফলব্যাক (এখানে খালি থাকলে)। URL-এ পাসওয়ার্ড থাকে বলে এটি এনক্রিপ্টেড সংরক্ষিত হয় এবং কখনো দেখানো হয় না (write-only)। বদলানোর পর ওয়েব প্রসেসের নতুন সংযোগগুলো নতুন URL ব্যবহার করবে; ওয়ার্কার ও ইতিমধ্যে তৈরি কিউ সংযোগগুলোর জন্য অ্যাপ রিস্টার্ট দিলেই সব জায়গায় কার্যকর হবে।",
 
   // ---- notifications / SMS ----
   notifTitle: "নোটিফিকেশন — SMS গেটওয়ে ও ইমেইল",
@@ -551,6 +552,7 @@ const en: SettingsBStrings = {
   intUpayDesc: "Upay merchant credentials — stored as payment.upay.* Settings keys (merchant_key encrypted). Warning: the wire format has not yet been verified against Upay's official merchant API document — test with a real merchant account before enabling live mode.",
   intRocketDesc: "Rocket has no hosted gateway — it is a manual method: customers send money to this merchant number and submit the TrxID, and staff verify it in the Admin > Payments review queue. To show it at checkout, payment.rocket.enabled must be on (Settings > Payments).",
   intRedisDesc: "Distributed settings cache, rate limiting and real-time pub/sub messaging for the order feed.",
+  intRedisUrlDesc: "Distributed settings cache, rate limiting, queues (SMS/email/OTP) and real-time pub/sub messaging for the order feed. The URL saved here is the one that takes effect — the server env REDIS_URL is only a fallback (used when this field is empty). The URL embeds a password, so it is stored encrypted and never shown (write-only). After a change, new connections in the web process use the new URL; restarting the app makes it effective everywhere, including the worker and already-created queue connections.",
 
   notifTitle: "Notifications — SMS Gateway & Email",
   notifDesc: "Choose here which gateway carries SMS for OTPs, order updates, call-centre automation and return notifications. Credentials are stored encrypted — values are never shown on this page.",

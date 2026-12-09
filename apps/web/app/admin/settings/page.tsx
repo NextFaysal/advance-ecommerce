@@ -45,7 +45,10 @@ import { DefaultLanguageCard } from "./default-language-card";
 // (wave 1D: the indexer resolves Settings-first) — presence only,
 // values never exposed. A probe
 // that cannot run (e.g. DB unreachable) renders the unverifiable label
-// instead of a fake tick.
+// instead of a fake tick. Redis follows the same Settings-first rule
+// as Meilisearch since the redis-config wave: the probe counts the
+// encrypted general.redis.url row OR the REDIS_URL env (presence of
+// the row only — the URL is never decrypted onto this page).
 
 export const dynamic = "force-dynamic";
 
@@ -200,13 +203,21 @@ export default async function AdminSettingsPage() {
   const integrationsP = probe(async () => {
     // S4: storage status + the two Settings presence reads are
     // independent — one parallel block instead of three serial waits.
-    const [storageStatus, meiliSetting, pushSetting] = await Promise.all([
+    const [storageStatus, meiliSetting, pushSetting, redisRow] = await Promise.all([
       getIntegrationStatus("storage", STORAGE_PROVIDERS),
       getSetting("general.meilisearch.host").catch(() => null),
       getSetting("notification.web_push.private_key").catch(() => null),
+      // Redis presence: the encrypted Setting row counts too — the
+      // resolver (src/lib/redis-config.ts) is Settings-first since
+      // this wave, env REDIS_URL only the fallback. Presence ONLY,
+      // via the row read (the tracking-token pattern below): the URL
+      // embeds a password, so it is never decrypted onto this page.
+      prisma.setting
+        .findUnique({ where: { key: "general.redis.url" }, select: { value: true } })
+        .catch(() => null),
     ]);
     const storage = providerSummary(storageStatus);
-    const redis = envPresent("REDIS_URL");
+    const redis = envPresent("REDIS_URL") || (redisRow !== null && redisRow.value !== "");
     // Meilisearch resolves Settings-first since wave 1D (the indexer
     // reads general.meilisearch.host before the env fallback), so the
     // presence probe must count a Settings value too — env-only here

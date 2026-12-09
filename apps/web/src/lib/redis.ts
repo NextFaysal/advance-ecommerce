@@ -2,7 +2,15 @@
  * Redis Client & Helpers — Central connection, pub/sub, cache, and rate-limiting.
  *
  * Implements the Redis integration specified in BACKLOG:
- * - Connection: uses `ioredis` when REDIS_URL is configured in server env
+ * - Connection: uses `ioredis` when a Redis URL is configured. The URL
+ *   is read from process.env.REDIS_URL, which at boot holds the
+ *   RESOLVED value: src/lib/redis-config.ts writes the dashboard
+ *   Setting `general.redis.url` (the override) or the operator's env
+ *   REDIS_URL (the fallback) into it — see that module for the seam
+ *   and its restart semantics. A dashboard save re-applies the env
+ *   value in-process, and the client factories below notice the URL
+ *   change and reconnect, so this module follows a dashboard change
+ *   live, without a restart.
  * - Fallback: graceful in-memory fallback when REDIS_URL is absent or unreachable
  * - Rate-limiting: sliding/fixed window counter with automatic TTL
  * - Pub/Sub: channel messaging for order SSE feed and rider assignment board
@@ -18,6 +26,24 @@ let redisClient: Redis | null = null;
 let redisPubClient: Redis | null = null;
 let redisSubClient: Redis | null = null;
 let redisAvailable = false;
+
+// The URL each live client was built for. process.env.REDIS_URL can
+// change under a running process (redis-config re-applies it when an
+// admin saves the dashboard field), so factories compare before
+// reusing a client: a URL change drops the stale client and the next
+// call reconnects to the new target.
+let redisClientUrl: string | null = null;
+let redisPubClientUrl: string | null = null;
+let redisSubClientUrl: string | null = null;
+
+function dropClient(client: Redis | null): void {
+  if (!client) return;
+  try {
+    client.disconnect();
+  } catch {
+    // Already closed — nothing to release.
+  }
+}
 
 // In-memory fallback map for when Redis is unconfigured
 const memoryCache = new Map<string, { value: string; expiresAt: number }>();
@@ -62,8 +88,18 @@ function createClient(): Redis | null {
 }
 
 export function getRedisClient(): Redis | null {
-  if (!redisClient && process.env.REDIS_URL) {
+  const url = process.env.REDIS_URL;
+  if (redisClient && url !== redisClientUrl) {
+    // The resolved URL changed (dashboard save re-applied it): drop
+    // the stale connection so the next call reconnects to the new
+    // target instead of silently keeping the old one until restart.
+    dropClient(redisClient);
+    redisClient = null;
+    redisAvailable = false;
+  }
+  if (!redisClient && url) {
     redisClient = createClient();
+    redisClientUrl = url;
   }
   return redisAvailable ? redisClient : null;
 }
@@ -191,9 +227,15 @@ export async function resetRateLimit(key: string): Promise<void> {
 
 /** Redis Pub/Sub for SSE live order feed and real-time boards */
 export async function redisPublish(channel: string, message: unknown): Promise<void> {
-  if (!process.env.REDIS_URL) return;
+  const url = process.env.REDIS_URL;
+  if (!url) return;
+  if (redisPubClient && url !== redisPubClientUrl) {
+    dropClient(redisPubClient);
+    redisPubClient = null;
+  }
   if (!redisPubClient) {
     redisPubClient = createClient();
+    redisPubClientUrl = url;
   }
   if (redisPubClient) {
     try {
@@ -208,9 +250,21 @@ export async function redisSubscribe(
   channel: string,
   onMessage: (message: string) => void,
 ): Promise<() => void> {
-  if (!process.env.REDIS_URL) return () => {};
+  const url = process.env.REDIS_URL;
+  if (!url) return () => {};
+  if (redisSubClient && url !== redisSubClientUrl) {
+    // URL changed: the old subscriber is dropped. Existing callers
+    // keep their (now inert) unsubscribe closure; a fresh subscribe
+    // lands on the new target. Live re-subscription of an ACTIVE
+    // channel mid-flight is deliberately not attempted — the SSE
+    // routes re-subscribe per request, so the next request is on the
+    // new URL.
+    dropClient(redisSubClient);
+    redisSubClient = null;
+  }
   if (!redisSubClient) {
     redisSubClient = createClient();
+    redisSubClientUrl = url;
   }
   if (!redisSubClient) return () => {};
 

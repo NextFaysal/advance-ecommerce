@@ -119,7 +119,10 @@ async function probeDatabase(): Promise<ProbeResult> {
  * Shared shape for the two Redis-backed checks. Returns the client,
  * or a finished ProbeResult when Redis is absent / not connected:
  *  - REDIS_URL unset → not_configured (the app deliberately runs on
- *    the in-process memory fallback in src/lib/redis.ts).
+ *    the in-process memory fallback in src/lib/redis.ts). Note the
+ *    env var holds the RESOLVED URL in this process — redis-config
+ *    wrote the dashboard Setting (override) or env fallback into it
+ *    at boot — so "unset" here means neither source configured one.
  *  - URL set but the client has not established a connection →
  *    degraded (configured, not currently reachable) — never
  *    "operational", because no round-trip has succeeded.

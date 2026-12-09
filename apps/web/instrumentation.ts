@@ -14,6 +14,12 @@
  *   src/callcenter/auto-tasks.ts is subscribed to the domain-event bus
  *   (fraud-review order -> confirmation task; FAILED/RETURNED delivery
  *   -> rescue task; idempotent per order+kind, flag-gated per event).
+ * - Redis URL: src/lib/redis-config.ts resolves the dashboard Setting
+ *   `general.redis.url` (override) over env REDIS_URL (fallback) and
+ *   writes the result into process.env.REDIS_URL, so every Redis
+ *   consumer that reads the env (cache, pub/sub, BullMQ queue
+ *   factories, OTP stores) connects to the dashboard-configured
+ *   instance without knowing the Setting exists.
  *
  * Both are best-effort at boot: on a DB failure the app still starts
  * fail-closed (flags OFF = catalogue defaults; coupon snapshot warms
@@ -60,6 +66,17 @@ export async function register(): Promise<void> {
         await refreshCouponSnapshot();
       } catch {
         // Snapshot also warms at module load; checkout falls back safely.
+      }
+    })(),
+    (async () => {
+      try {
+        // Redis URL resolution (redis-config): best-effort like the
+        // two loads above — on a DB failure the env value (or the
+        // no-Redis in-memory fallback) simply stays in effect.
+        const { applyResolvedRedisUrl } = await import("./src/lib/redis-config");
+        await applyResolvedRedisUrl();
+      } catch {
+        // Consumers keep reading the operator's env REDIS_URL.
       }
     })(),
   ]);

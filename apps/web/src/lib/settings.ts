@@ -436,6 +436,10 @@ export const SETTING_ENV_FALLBACK: Record<string, string> = {
   "email.from_address": "EMAIL_FROM_ADDRESS",
   "sms.provider": "SMS_PROVIDER",
   "sms.sender_id": "SMS_SENDER_ID",
+  // Redis URL: env is the fallback, the (encrypted) DB row is the
+  // override — the same direction redis-config.ts applies at boot
+  // when it writes the resolved value into process.env.REDIS_URL.
+  "general.redis.url": "REDIS_URL",
 };
 
 const SECRET_KEY_SUFFIXES = ["api_key", "app_key", "secret", "password", "token", "private_key", "client_secret", "access_key"];
@@ -453,6 +457,13 @@ const EXACT_SECRET_KEYS = new Set([
   // Upay merchant key (ADV-4): a gateway credential whose field
   // name carries no secret suffix — encrypt it like one anyway.
   "payment.upay.merchant_key",
+  // Redis connection URL: the value embeds the Redis password
+  // (redis://default:<password>@host), so it is a credential even
+  // though the key name carries no secret suffix. It is the override
+  // src/lib/redis-config.ts resolves at boot (Settings win over env
+  // REDIS_URL). Rows saved before this entry existed may be
+  // plaintext — redis-config re-encrypts them on first read.
+  "general.redis.url",
 ]);
 
 export function isSecretSettingKey(key: string): boolean {
@@ -657,6 +668,22 @@ export async function setSetting(input: {
   if ((Object.values(TRACKING_SETTING_KEYS) as string[]).includes(input.key)) {
     const { invalidateTrackingConfigCache } = await import("../tracking/resolve");
     invalidateTrackingConfigCache();
+  }
+  // Redis URL: the resolver (src/lib/redis-config.ts) memoises the
+  // effective URL and mirrors it into process.env.REDIS_URL at boot,
+  // so a dashboard save must re-resolve + re-apply in this process or
+  // the just-saved URL would not take effect until a restart. It is
+  // reached through a dynamic import — the same precedent as the
+  // tracking resolver above — so the boot-only resolver stays out of
+  // this module's static graph. Best-effort: a failed refresh never
+  // fails the save itself; the value converges on next boot.
+  if (input.key === "general.redis.url") {
+    try {
+      const { refreshRedisUrlFromSettings } = await import("./redis-config");
+      await refreshRedisUrlFromSettings();
+    } catch {
+      // Boot-time resolution will pick the saved value up instead.
+    }
   }
   await writeAudit({
     actorId: input.actorId,

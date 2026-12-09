@@ -13,8 +13,13 @@
  *      missing it prints a short bilingual (Bangla + English) message
  *      naming the package and the install command, and exits 1 —
  *      no stack trace, no crash loop.
- *   2. Checks REDIS_URL (server env only). The VALUE is never logged;
- *      only the target shape protocol//host:port is printed.
+ *   2. Resolves the Redis URL: the dashboard Setting
+ *      `general.redis.url` wins over the server env REDIS_URL (the
+ *      platform's Settings-override contract — src/lib/redis-config.ts
+ *      does the resolution and mirrors the winner into
+ *      process.env.REDIS_URL for this process's other env readers).
+ *      The VALUE is never logged; only the target shape
+ *      protocol//host:port is printed.
  *   3. Loads the wiring (src/jobs/workers.ts) and the production deps
  *      assembly (src/jobs/worker-deps.ts), creates the Redis
  *      connection, and calls createWorkers(deps, { Worker }, connection)
@@ -91,6 +96,7 @@ interface IoRedisModuleShape {
 
 type WorkersModule = typeof import("../src/jobs/workers");
 type WorkerDepsModule = typeof import("../src/jobs/worker-deps");
+type RedisConfigModule = typeof import("../src/lib/redis-config");
 
 /**
  * Dynamic import through a non-literal specifier: TypeScript cannot
@@ -149,14 +155,28 @@ async function main(): Promise<void> {
     ]);
   }
 
-  /* 2 — env ---------------------------------------------------------- */
-  const redisUrl = process.env.REDIS_URL;
+  /* 2 — resolve the Redis URL (dashboard Setting wins over env) ----- */
+  // redis-config reads the Setting row straight from the DB, so this
+  // import reaches Prisma-dependent modules — it runs only AFTER the
+  // package checks above, and any failure (Prisma not generated, DB
+  // down) falls back to the env value instead of blocking the start:
+  // the daemon's hard requirement is A Redis URL, not its source.
+  // A dashboard change reaches this process on its next start — the
+  // workers below hold their connection for the process lifetime.
+  let redisUrl = process.env.REDIS_URL;
+  try {
+    const redisConfig = (await loadModule("../src/lib/redis-config")) as RedisConfigModule;
+    const resolved = await redisConfig.applyResolvedRedisUrl();
+    if (resolved.url !== null) redisUrl = resolved.url;
+  } catch {
+    // Env fallback stays in effect.
+  }
   if (redisUrl === undefined || redisUrl === "") {
     failFriendly([
       `[worker] ❌ REDIS_URL set kora nai — worker daemon shuru holo na.`,
       `[worker] ❌ REDIS_URL is not set — the worker daemon cannot start.`,
-      `[worker] Server env-e REDIS_URL din (lokal: apps/web/.env.local, kokhono commit korben na).`,
-      `[worker] Set REDIS_URL in the server env (locally: apps/web/.env.local — never commit it).`,
+      `[worker] Server env-e REDIS_URL din (lokal: apps/web/.env.local, kokhono commit korben na), othoba Admin > Settings > Integrations-e Redis Connection URL boshan.`,
+      `[worker] Set REDIS_URL in the server env (locally: apps/web/.env.local — never commit it), or save the Redis Connection URL in Admin > Settings > Integrations.`,
       `[worker] Shape: redis://<host>:6379  (lokal docker-compose default port 6379).`,
     ]);
   }
