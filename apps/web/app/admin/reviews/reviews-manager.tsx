@@ -189,7 +189,7 @@ export function ReviewsManager() {
                         href={`/product/${r.productSlug}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-medium text-brand-700 hover:underline"
+                        className="font-medium text-brand-700 dark:text-brand-300 hover:underline"
                       >
                         {r.productTitleBn}
                       </a>

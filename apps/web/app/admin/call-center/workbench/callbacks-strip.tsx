@@ -62,8 +62,8 @@ function CallbackRow({
               onClick={() => onClaimTask(task.id)}
               className={`min-h-11 rounded-xl px-3.5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
                 accent === "amber"
-                  ? "bg-amber-500 hover:bg-amber-600"
-                  : "bg-sky-600 hover:bg-sky-700"
+                  ? "bg-amber-700 hover:bg-amber-800"
+                  : "bg-sky-700 hover:bg-sky-800"
               }`}
             >
               {s.claimThisCall}
@@ -75,7 +75,7 @@ function CallbackRow({
         {overdueMins !== null ? (
           <span className="inline-flex items-center gap-1.5">
             <OverduePulse />
-            <span className="rounded-full bg-danger px-2.5 py-1 text-[11px] font-bold tabular-nums text-white">
+            <span className="rounded-full bg-danger px-2.5 py-1 text-[11px] font-bold tabular-nums text-white dark:bg-rose-600">
               {interpolate(s.callbackOverdueLabel, { mins: overdueMins })}
             </span>
           </span>

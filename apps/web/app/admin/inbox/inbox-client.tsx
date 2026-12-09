@@ -706,14 +706,14 @@ export default function InboxClient({
         {anyChannelLive ? (
           <div className="flex-1 rounded-xl border border-success-solid/30 bg-success-soft px-4 py-2.5 text-xs text-text-main">
             ✅ যেসব চ্যানেলের Meta সেটিংস দেওয়া আছে সেগুলো <strong>লাইভ</strong> (Messenger · WhatsApp · Instagram)।
-            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
+            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
               মেটা সেটিংস পরিবর্তন করুন ↗
             </Link>
           </div>
         ) : (
           <div className="flex-1 rounded-xl border border-warning-solid/30 bg-warning-soft px-4 py-2.5 text-xs text-text-main">
             ⚠️ কোনো চ্যানেল API সংযুক্ত নেই।
-            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700">
+            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
               মেটা ইন্টিগ্রেশন সেটিংসে গিয়ে পেজ টোকেন ও ক্রেডেনশিয়াল কনফিগার করুন ↗
             </Link>
           </div>
@@ -964,8 +964,8 @@ export default function InboxClient({
                   </div>
 
                   {showProductShare && (
-                    <div className="mb-3 rounded-xl border border-brand-200 bg-brand-50/50 p-3 text-xs">
-                      <p className="font-semibold text-brand-900 mb-2">🛍️ চ্যাটে পণ্য সুপারিশ কার্ড পাঠান:</p>
+                    <div className="mb-3 rounded-xl border border-brand-200 bg-brand-soft/50 p-3 text-xs">
+                      <p className="font-semibold text-brand-900 mb-2 dark:text-brand-200">🛍️ চ্যাটে পণ্য সুপারিশ কার্ড পাঠান:</p>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
                           type="text"
@@ -1355,7 +1355,7 @@ export default function InboxClient({
                         অর্ডার নম্বর:{" "}
                         <Link
                           href={`/admin/orders/${convResult.orderId}`}
-                          className="font-mono font-semibold text-brand-700 hover:underline"
+                          className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline"
                         >
                           {convResult.orderNo}
                         </Link>

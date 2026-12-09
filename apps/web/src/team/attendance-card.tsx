@@ -220,7 +220,7 @@ export function AttendanceCard() {
           )}
           <Link
             href="/admin/team"
-            className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-brand-700 ring-1 ring-border transition motion-fast hover:bg-brand-50"
+            className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-brand-700 ring-1 ring-border transition motion-fast hover:bg-brand-soft dark:text-brand-300"
           >
             টিম পেজ →
           </Link>

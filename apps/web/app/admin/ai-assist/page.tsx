@@ -117,7 +117,7 @@ export default async function AdminAiAssistPage() {
           {s.providerText6}
         </p>
         <p className="mt-3 text-sm">
-          <Link href="/admin/settings/integrations" className="font-medium text-brand-700 underline">
+          <Link href="/admin/settings/integrations" className="font-medium text-brand-700 dark:text-brand-300 underline">
             {s.providerLink}
           </Link>
         </p>

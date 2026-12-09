@@ -157,7 +157,7 @@ export function OrderPreviewDrawer({
           href={`/admin/orders/print?ids=${order.id}`}
           target="_blank"
           rel="noreferrer"
-          className="flex-1 rounded-md border border-border bg-card px-4 py-2.5 text-center text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="flex-1 rounded-md border border-border bg-card px-4 py-2.5 text-center text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
           {s.prevPrintInvoice}
         </a>
@@ -180,7 +180,7 @@ export function OrderPreviewDrawer({
           <button
             type="button"
             onClick={() => setNonce((n) => n + 1)}
-            className="mt-3 rounded-md border border-border bg-card px-3.5 py-2 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-3 rounded-md border border-border bg-card px-3.5 py-2 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           >
             {s.tryAgain}
           </button>

@@ -253,7 +253,7 @@ export default function AdminReturnsPage() {
               return (
                 <li key={row.id} className="px-4 py-3.5">
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-                    <Link href={`/admin/orders/${row.orderId}`} className="font-mono text-small font-semibold text-brand-700 hover:underline">
+                    <Link href={`/admin/orders/${row.orderId}`} className="font-mono text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline">
                       {row.orderNo}
                     </Link>
                     <span className="text-small text-text-main">{row.customerName}</span>

@@ -338,7 +338,7 @@ export default function AdminAbandonedPage() {
                     </button>
                     <Link
                       href="/admin/call-center"
-                      className="self-center rounded text-small font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:ml-auto"
+                      className="self-center rounded text-small font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:ml-auto"
                     >
                       {s.goCallCenter}
                     </Link>

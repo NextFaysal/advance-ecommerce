@@ -670,7 +670,7 @@ export default async function AdminSettingsPage() {
             <h3 className="mt-3 font-semibold">{card.title}</h3>
             <p className="mt-1 text-sm text-text-muted">{card.description}</p>
             <p className="mt-2 text-sm text-text-muted">{card.status.detail}</p>
-            <Link href={card.href} className="mt-3 inline-block text-sm font-medium text-brand-700">
+            <Link href={card.href} className="mt-3 inline-block text-sm font-medium text-brand-700 dark:text-brand-300">
               {s.idxOpen}
             </Link>
           </Card>

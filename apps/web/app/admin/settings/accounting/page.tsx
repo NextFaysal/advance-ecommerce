@@ -80,7 +80,7 @@ export default async function AccountingSettingsPage() {
               <Icon name="check" size={12} />
             </span>
             <span>
-              {s.accWhat2A}<Link href="/admin/erp" className="font-medium text-brand-700 underline">{s.accWhat2Link}</Link>{s.accWhat2B}
+              {s.accWhat2A}<Link href="/admin/erp" className="font-medium text-brand-700 dark:text-brand-300 underline">{s.accWhat2Link}</Link>{s.accWhat2B}
             </span>
           </li>
           <li className="flex gap-2.5">

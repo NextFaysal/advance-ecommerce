@@ -256,7 +256,7 @@ export function CallStage({
           <p className="mt-1 truncate text-3xl font-bold tracking-tight">{current.customerName}</p>
           <p className="mt-0.5 text-lg font-medium">
             {current.phoneFull ? (
-              <a className="rounded-sm text-brand-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" href={`tel:${current.phoneFull}`}>
+              <a className="rounded-sm text-brand-700 dark:text-brand-300 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" href={`tel:${current.phoneFull}`}>
                 {current.phoneFull}
               </a>
             ) : (
@@ -340,7 +340,7 @@ export function CallStage({
           href={wa}
           target="_blank"
           rel="noreferrer"
-          className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
           {s.whatsappSend}
         </a>

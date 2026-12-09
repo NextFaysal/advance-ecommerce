@@ -193,9 +193,9 @@ export function outcomeButtons(
 ): Array<{ key: CallOutcome; label: string; className: string; icon: IconName }> {
   const s = pick(locale, S);
   return [
-    { key: "CONFIRMED", label: s.outConfirmed, icon: "check", className: "bg-emerald-600 text-white hover:bg-emerald-700" },
-    { key: "CALLBACK", label: s.outCallback, icon: "clock", className: "bg-sky-600 text-white hover:bg-sky-700" },
-    { key: "NO_ANSWER", label: s.outNoAnswer, icon: "phone", className: "bg-amber-500 text-white hover:bg-amber-600" },
+    { key: "CONFIRMED", label: s.outConfirmed, icon: "check", className: "bg-emerald-700 text-white hover:bg-emerald-800" },
+    { key: "CALLBACK", label: s.outCallback, icon: "clock", className: "bg-sky-700 text-white hover:bg-sky-800" },
+    { key: "NO_ANSWER", label: s.outNoAnswer, icon: "phone", className: "bg-amber-700 text-white hover:bg-amber-800" },
     { key: "WRONG_NUMBER", label: s.outWrongNumber, icon: "alert", className: "bg-slate-600 text-white hover:bg-slate-700" },
     { key: "CANCELLED", label: s.outCancelled, icon: "x", className: "bg-rose-600 text-white hover:bg-rose-700" },
   ];

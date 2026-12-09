@@ -145,7 +145,7 @@ function MappingTable({ mapping }: { mapping: MappingEntry[] }) {
   const s = pick(locale, PRODUCTS_STRINGS);
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+      <summary className="cursor-pointer text-sm font-semibold text-brand-700 dark:text-brand-300">
         {interpolate(s.extMappingTitle, { count: mapping.length })}
       </summary>
       <div className="mt-2 overflow-x-auto rounded-lg border border-border/70">
@@ -703,7 +703,7 @@ function FeedsCard() {
               <span className="text-xs text-text-muted">
                 {interpolate(s.feedsCounts, { products: feed.productCount, items: feed.itemCount })}
               </span>
-              <code className="w-full break-all font-mono text-xs text-brand-700 sm:w-auto sm:flex-1">
+              <code className="w-full break-all font-mono text-xs text-brand-700 dark:text-brand-300 sm:w-auto sm:flex-1">
                 {origin}
                 {feed.path}
               </code>

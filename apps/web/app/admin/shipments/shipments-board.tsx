@@ -160,7 +160,7 @@ function ParcelStepper({ status }: { status: string }) {
                 aria-hidden="true"
                 className={`flex h-[27px] w-[27px] items-center justify-center rounded-full ${
                   done
-                    ? "bg-success-solid text-white"
+                    ? "bg-success-solid text-white dark:bg-emerald-700"
                     : active
                       ? "bg-brand-600 text-white ring-4 ring-brand-100"
                       : "bg-surface-2 text-text-subtle"

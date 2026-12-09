@@ -130,7 +130,7 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
                   type="button"
                   disabled={busy || doc.status === "REJECTED"}
                   onClick={() => void decide(doc, "REJECTED")}
-                  className="rounded-lg bg-danger px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs disabled:opacity-50"
+                  className="rounded-lg bg-danger px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs disabled:opacity-50 dark:bg-rose-600"
                 >
                   {s.reject}
                 </button>

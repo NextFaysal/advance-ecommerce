@@ -292,7 +292,7 @@ export function LabelsPanel() {
           type="button"
           onClick={() => window.print()}
           disabled={totalLabels === 0}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-success-solid px-5 py-2.5 text-base font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 hover:shadow-lift disabled:opacity-50"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-success-solid px-5 py-2.5 text-base font-semibold text-white dark:bg-emerald-700 shadow-md transition duration-fast ease-smooth hover:brightness-105 hover:shadow-lift disabled:opacity-50"
         >
           <Icon name="check" size={18} />
           {interpolate(s.labelsPrintBtn, { count: totalLabels })}

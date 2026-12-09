@@ -75,7 +75,7 @@ export function DuplicateProductButton({
         type="button"
         onClick={() => void duplicate()}
         disabled={busy}
-        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-brand-700 transition duration-fast ease-smooth hover:bg-brand-soft disabled:opacity-50"
+        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-brand-700 dark:text-brand-300 transition duration-fast ease-smooth hover:bg-brand-soft disabled:opacity-50"
       >
         {busy ? s.duplicating : s.duplicateBtn}
       </button>

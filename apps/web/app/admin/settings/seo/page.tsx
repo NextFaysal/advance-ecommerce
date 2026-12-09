@@ -60,7 +60,7 @@ export default async function SeoSettingsPage() {
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <dt className="w-28 shrink-0 font-medium text-text-main">{s.seoHealthSitemap}</dt>
                 <dd>
-                  <a className="font-mono text-[13px] text-brand-700 underline" href={abs("/sitemap.xml")} target="_blank" rel="noreferrer">
+                  <a className="font-mono text-[13px] text-brand-700 dark:text-brand-300 underline" href={abs("/sitemap.xml")} target="_blank" rel="noreferrer">
                     {abs("/sitemap.xml")}
                   </a>
                 </dd>
@@ -74,7 +74,7 @@ export default async function SeoSettingsPage() {
                 <dd className="space-y-1">
                   {FEED_SUMMARIES.map((f) => (
                     <div key={f.id}>
-                      <a className="font-mono text-[13px] text-brand-700 underline" href={abs(f.path)} target="_blank" rel="noreferrer">
+                      <a className="font-mono text-[13px] text-brand-700 dark:text-brand-300 underline" href={abs(f.path)} target="_blank" rel="noreferrer">
                         {abs(f.path)}
                       </a>{" "}
                       <span className="text-text-subtle">({f.label})</span>

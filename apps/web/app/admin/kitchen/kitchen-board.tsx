@@ -168,7 +168,7 @@ export function KitchenBoard() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Link
                           href={`/admin/orders/${ticket.orderId}`}
-                          className="font-display text-sm font-bold text-brand-700 hover:underline"
+                          className="font-display text-sm font-bold text-brand-700 dark:text-brand-300 hover:underline"
                         >
                           {ticket.orderNo}
                         </Link>

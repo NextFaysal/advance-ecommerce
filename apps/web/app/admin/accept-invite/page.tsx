@@ -73,7 +73,7 @@ export default async function AcceptInvitePage({
               </p>
               <Link
                 href="/admin/login"
-                className="mt-6 block text-center text-sm font-medium text-brand-700 hover:underline"
+                className="mt-6 block text-center text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline"
               >
                 {s.goToLogin}
               </Link>

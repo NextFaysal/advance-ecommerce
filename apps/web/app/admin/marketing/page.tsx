@@ -139,7 +139,7 @@ export default async function AdminMarketingPage() {
           ক্রেতা চেকআউটে সঠিক ফোন নম্বর দিয়ে কার্ট ফেলে চলে গেলে সেই চেষ্টাটি সংরক্ষিত
           হয় (৭ দিন মেয়াদে)। ফলো-আপের তালিকা, কল টাস্ক তৈরি, সরাসরি অর্ডারে রূপান্তর ও
           বাতিল — সব কাজ আলাদা পেজে হয়:{" "}
-          <Link href="/admin/abandoned" className="font-semibold text-brand-700 hover:underline">
+          <Link href="/admin/abandoned" className="font-semibold text-brand-700 dark:text-brand-300 hover:underline">
             পরিত্যক্ত চেকআউট পেজে যান
           </Link>
           । SMS/ইমেইল দিয়ে স্বয়ংক্রিয় ফলো-আপ পাঠানো হবে ওয়ার্কার ও গেটওয়ে চালু হওয়ার পর।

@@ -334,7 +334,7 @@ export default function AdminDownloadsPage() {
                       {s.orderLabel}{" "}
                       <Link
                         href={`/admin/orders/${row.orderId}`}
-                        className="font-semibold text-brand-700 hover:underline"
+                        className="font-semibold text-brand-700 dark:text-brand-300 hover:underline"
                       >
                         {row.orderNo}
                       </Link>{" "}

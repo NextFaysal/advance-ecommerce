@@ -367,7 +367,7 @@ export default async function AdminHome() {
                 {interpolate(s.salesChartDesc, { from: data.range.from, to: data.range.to })}
               </p>
             </div>
-            <Link href="/admin/reports" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/reports" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
               {s.openReport}
               <Icon name="ChevronRight" className="h-4 w-4" />
             </Link>
@@ -460,7 +460,7 @@ export default async function AdminHome() {
               <h2 className="text-h3">{s.recentOrders}</h2>
               <p className="mt-0.5 text-caption text-text-muted">{s.recentOrdersDesc}</p>
             </div>
-            <Link href="/admin/orders" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/orders" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
               {s.allOrders}
               <Icon name="ChevronRight" className="h-4 w-4" />
             </Link>
@@ -487,7 +487,7 @@ export default async function AdminHome() {
                       <Icon name="ShoppingCart" className="h-[18px] w-[18px]" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-small font-semibold text-brand-700">{o.orderNo}</span>
+                      <span className="block truncate text-small font-semibold text-brand-700 dark:text-brand-300">{o.orderNo}</span>
                       <span className="block truncate text-caption text-text-muted">
                         {o.customerName} · <Phone phone={o.customerPhone} />
                       </span>
@@ -508,7 +508,7 @@ export default async function AdminHome() {
           <Card>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-h3">{s.lowStock}</h2>
-              <Link href="/admin/inventory" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <Link href="/admin/inventory" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                 {s.inventory}
                 <Icon name="ChevronRight" className="h-4 w-4" />
               </Link>
@@ -565,7 +565,7 @@ export default async function AdminHome() {
           <span className="block truncate text-small font-semibold">{s.allModules}</span>
           <span className="block truncate text-caption text-text-muted">{s.allModulesDesc}</span>
         </span>
-        <Icon name="ChevronRight" className="h-4 w-4 shrink-0 text-text-muted transition duration-fast group-hover:text-brand-700" />
+        <Icon name="ChevronRight" className="h-4 w-4 shrink-0 text-text-muted transition duration-fast group-hover:text-brand-700 dark:hover:text-brand-300" />
       </Link>
     </main>
   );

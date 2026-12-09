@@ -148,7 +148,7 @@ export function PrintQueueBoard() {
               </p>
               <p className="mt-1 text-xs text-text-muted">
                 {row.customerFirstName} · {row.customerPhoneMasked} · {s.orderLabel}{" "}
-                <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-brand-700 hover:underline">
+                <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-brand-700 dark:text-brand-300 hover:underline">
                   {row.orderNo}
                 </Link>{" "}
                 ({row.orderStatus})

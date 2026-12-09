@@ -589,7 +589,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
               </p>
               {selectedId ? (
                 <p className="mt-4 text-sm">
-                  <Link href={`/admin/orders/${selectedId}`} className="text-brand-600 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                  <Link href={`/admin/orders/${selectedId}`} className="text-brand-600 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:text-brand-300">
                     {t.openWorkspace}
                   </Link>
                 </p>

@@ -341,7 +341,7 @@ export function SourcingPanel() {
           <div className="grid gap-3 md:grid-cols-3">
             <div>
               <span className={labelCls}>{s.detectedPrice}</span>
-              <p className="flex min-h-[44px] items-center rounded-lg border border-brand-100 bg-brand-50/60 px-3 py-2 font-mono text-base font-semibold text-brand-800">
+              <p className="flex min-h-[44px] items-center rounded-lg border border-brand-100 bg-brand-soft/60 px-3 py-2 font-mono text-base font-semibold text-brand-800 dark:text-brand-200">
                 {preview.priceAmount
                   ? `${preview.priceAmount} ${preview.priceCurrency ?? ""}`.trim()
                   : s.noPrice}

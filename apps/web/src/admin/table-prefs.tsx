@@ -184,7 +184,7 @@ export function useHiddenColumns(
 /* ------------------------------------------------------------------ */
 
 const barBtnCls =
-  "min-h-[36px] rounded-md border border-border bg-card px-3 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-[36px] rounded-md border border-border bg-card px-3 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-50";
 const barInputCls =
   "h-9 rounded-md border border-border bg-card px-2.5 text-small shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:opacity-50";
 

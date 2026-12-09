@@ -83,7 +83,7 @@ export function DeliveryCostsPanel() {
   const costRows = data
     ? data.rows.map((r) => ({
         order: (
-          <Link href={`/admin/orders/${r.orderId}`} className="tnum font-mono text-xs text-brand-600 hover:underline">
+          <Link href={`/admin/orders/${r.orderId}`} className="tnum font-mono text-xs text-brand-600 hover:underline dark:text-brand-300">
             {r.orderNo}
           </Link>
         ),

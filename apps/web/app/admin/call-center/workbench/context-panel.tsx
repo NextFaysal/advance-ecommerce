@@ -261,7 +261,7 @@ export function Customer360Panel({
                       type="button"
                       disabled={orderBusy}
                       onClick={() => void orderAction("CONFIRMED")}
-                      className="rounded-xl bg-success-solid px-3 py-1.5 text-sm font-medium text-white hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="rounded-xl bg-success-solid px-3 py-1.5 text-sm font-medium text-white dark:bg-emerald-700 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                     >
                       {s.confirmOrderBtn}
                     </button>
@@ -271,7 +271,7 @@ export function Customer360Panel({
                       type="button"
                       disabled={orderBusy}
                       onClick={() => void orderAction("CANCELLED")}
-                      className="rounded-xl bg-danger px-3 py-1.5 text-sm font-medium text-white hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="rounded-xl bg-danger px-3 py-1.5 text-sm font-medium text-white dark:bg-rose-600 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                     >
                       {cancelArmed ? s.cancelConfirmBtn : s.cancelOrderBtn}
                     </button>
@@ -317,7 +317,7 @@ export function Customer360Panel({
                         <td className="py-1 pr-2">
                           {o.orderNo}
                           {order && o.id === order.id ? (
-                            <span className="ml-1 text-xs text-brand-700">{s.thisOrderTag}</span>
+                            <span className="ml-1 text-xs text-brand-700 dark:text-brand-300">{s.thisOrderTag}</span>
                           ) : null}
                         </td>
                         <td className="py-1 pr-2">{bnDateTime(o.createdAt, locale)}</td>

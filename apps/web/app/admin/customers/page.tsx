@@ -108,7 +108,7 @@ function SortTh({
         type="button"
         onClick={() => onSort(sortKey)}
         aria-label={interpolate(s.sortByAria, { label })}
-        className={`flex items-center gap-1 transition motion-fast hover:text-brand-700 ${active ? "text-brand-700" : ""}`}
+        className={`flex items-center gap-1 transition motion-fast hover:text-brand-700 dark:hover:text-brand-300 ${active ? "text-brand-700 dark:text-brand-300" : ""}`}
       >
         {label}
         <svg
@@ -779,7 +779,7 @@ export default function AdminCustomersPage() {
                   <ul className="divide-y divide-border/60">
                     {detailOrders.slice(0, 20).map((o) => (
                       <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                        <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 hover:underline">{o.orderNo}</Link>
+                        <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 dark:text-brand-300 hover:underline">{o.orderNo}</Link>
                         <Badge tone="neutral">{o.status}</Badge>
                         <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
                         <span className="text-text-subtle">{o.createdAt.slice(0, 10)}</span>
@@ -886,7 +886,7 @@ export default function AdminCustomersPage() {
                         {item.kind === "audit" ? (
                           <span className="font-mono">{item.action}</span>
                         ) : (
-                          <Link href={`/admin/orders/${item.orderId}`} className="text-brand-700 hover:underline">
+                          <Link href={`/admin/orders/${item.orderId}`} className="text-brand-700 dark:text-brand-300 hover:underline">
                             {interpolate(s.activityOrderStatus, { orderNo: item.orderNo, from: item.from ?? "—", to: item.to })}
                           </Link>
                         )}

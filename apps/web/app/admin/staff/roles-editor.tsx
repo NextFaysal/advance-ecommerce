@@ -230,7 +230,7 @@ export function RolesEditor() {
                       <div className="mb-2 flex gap-2">
                         <button
                           type="button"
-                          className="text-xs font-medium text-brand-700 underline"
+                          className="text-xs font-medium text-brand-700 dark:text-brand-300 underline"
                           onClick={() => setGroup(keys, true)}
                         >
                           {t.roleSelectAll}

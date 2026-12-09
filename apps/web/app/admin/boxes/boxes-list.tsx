@@ -201,7 +201,7 @@ export function BoxesList() {
                     {v.lastOrderId ? (
                       <Link
                         href={`/admin/orders/${v.lastOrderId}`}
-                        className="text-xs font-semibold text-brand-700 hover:underline"
+                        className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline"
                       >
                         {s.viewLastOrder}
                       </Link>
@@ -269,7 +269,7 @@ export function BoxesList() {
                       {v.lastOrderId ? (
                         <Link
                           href={`/admin/orders/${v.lastOrderId}`}
-                          className="text-xs font-semibold text-brand-700 hover:underline"
+                          className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline"
                         >
                           {s.viewLastOrder}
                         </Link>

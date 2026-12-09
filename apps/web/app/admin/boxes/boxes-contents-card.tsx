@@ -335,7 +335,7 @@ export function BoxesContentsCard() {
                   <button
                     type="button"
                     disabled={notifyingCycle === cycle.cycleKey}
-                    className={SMALL_BUTTON + " border-brand-500/30 text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30"}
+                    className={SMALL_BUTTON + " border-brand-500/30 text-brand-600 hover:bg-brand-soft dark:text-brand-300 dark:hover:bg-brand-900/30"}
                     onClick={() => notifySubscribers(cycle.cycleKey)}
                   >
                     {notifyingCycle === cycle.cycleKey ? "পাঠানো হচ্ছে…" : "📢 গ্রাহকদের নোটিফাই করুন"}

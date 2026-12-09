@@ -327,7 +327,7 @@ export default function AdminLoginPage() {
             <button
               type="button"
               onClick={() => setStep("login")}
-              className="mt-3 text-sm font-medium text-brand-600 hover:underline"
+              className="mt-3 text-sm font-medium text-brand-600 hover:underline dark:text-brand-300"
             >
               {s.backToLogin}
             </button>
@@ -336,7 +336,7 @@ export default function AdminLoginPage() {
             {s.securityNote}
           </p>
           <p className="mt-3 text-xs text-text-subtle">
-            <Link href="/" className="font-medium text-brand-600 hover:underline">
+            <Link href="/" className="font-medium text-brand-600 hover:underline dark:text-brand-300">
               {s.backToStore}
             </Link>
           </p>

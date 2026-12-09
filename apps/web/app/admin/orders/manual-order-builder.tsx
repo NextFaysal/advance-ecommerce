@@ -875,7 +875,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           <p role="status" className="mt-3 text-small text-text-muted">{s.mobLookupUnavailable}</p>
         )}
         {lookupState === "found" && customer && (
-          <div className="mt-3 rounded-md border border-brand-200 bg-brand-50/70 px-3.5 py-3">
+          <div className="mt-3 rounded-md border border-brand-200 bg-brand-soft/70 px-3.5 py-3">
             {/* Customer card (OD3): who was picked, at a glance — the
                 phone shown is the number as provided in the form, the
                 address summary mirrors the current address fields. */}
@@ -884,7 +884,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                 <Icon name="user" size={20} />
               </span>
               <div className="min-w-0">
-                <p className="text-small font-bold text-brand-800">{interpolate(s.mobPrevCustomer, { name: customer.name })}</p>
+                <p className="text-small font-bold text-brand-800 dark:text-brand-200">{interpolate(s.mobPrevCustomer, { name: customer.name })}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-text-muted">
                   <span className="inline-flex items-center gap-1">
                     <Icon name="phone" size={12} />
@@ -908,7 +908,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
               <ul className="mt-2 space-y-1 text-small text-text-muted">
                 {recentOrders.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-x-2">
-                    <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                    <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
                       {o.orderNo}
                     </Link>
                     <span>{o.status}</span>

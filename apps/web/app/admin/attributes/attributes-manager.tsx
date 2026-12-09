@@ -191,7 +191,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                     <td className="px-4 py-3">
                       <span className="flex max-w-md flex-wrap gap-1.5">
                         {set.values.map((v) => (
-                          <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-ink/10">
+                          <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-ink/10">
                             {v}
                           </span>
                         ))}
@@ -228,7 +228,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                 </div>
                 <span className="mt-2.5 flex flex-wrap gap-1.5">
                   {set.values.map((v) => (
-                    <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-ink/10">
+                    <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-ink/10">
                       {v}
                     </span>
                   ))}

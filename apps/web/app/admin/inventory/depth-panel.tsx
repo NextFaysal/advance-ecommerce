@@ -172,7 +172,7 @@ export default function InventoryDepthPanel() {
                 key={d}
                 type="button"
                 onClick={() => setDays(d)}
-                className={`rounded-lg px-2 py-1 font-mono transition duration-fast ease-smooth ${days === d ? "bg-brand-soft font-semibold text-brand-700" : "hover:bg-surface-2"}`}
+                className={`rounded-lg px-2 py-1 font-mono transition duration-fast ease-smooth ${days === d ? "bg-brand-soft font-semibold text-brand-700 dark:text-brand-300" : "hover:bg-surface-2"}`}
               >
                 {interpolate(s.daysOption, { days: d })}
               </button>

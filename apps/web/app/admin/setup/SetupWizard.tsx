@@ -312,7 +312,7 @@ export function SetupWizard() {
               {s.integrationsText1}
               <strong>{s.integrationsTextStrong}</strong>
               {s.integrationsText2}
-              <Link href="/admin/settings" className="font-medium text-brand-700 hover:underline">
+              <Link href="/admin/settings" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">
                 {s.integrationsLink}
               </Link>
               {s.integrationsText3}

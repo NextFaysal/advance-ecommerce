@@ -147,7 +147,7 @@ export default function VendorPayoutActions() {
                     type="button"
                     disabled={busyId === r.id}
                     onClick={() => void decide(r, "REJECTED")}
-                    className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+                    className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60 dark:bg-rose-600"
                   >
                     {s.rejectBtn}
                   </button>

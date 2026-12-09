@@ -379,9 +379,9 @@ export function LandedCostPanel() {
                 <dt className="text-xs font-medium text-white/85">{s.bdLanded}</dt>
                 <dd className="mt-1 font-mono text-2xl font-bold tabular-nums">{formatPoisha(breakdown.landedPoishaPerUnit)}</dd>
               </div>
-              <div className="rounded-xl border border-brand-100 bg-brand-50/60 px-3.5 py-3 sm:col-span-2">
+              <div className="rounded-xl border border-brand-100 bg-brand-soft/60 px-3.5 py-3 sm:col-span-2">
                 <dt className="text-xs font-medium text-text-muted">{s.bdTotal}</dt>
-                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-brand-800">{formatPoisha(breakdown.landedPoishaTotal)}</dd>
+                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-brand-800 dark:text-brand-200">{formatPoisha(breakdown.landedPoishaTotal)}</dd>
               </div>
             </dl>
           </Card>
@@ -399,7 +399,7 @@ export function LandedCostPanel() {
                 </thead>
                 <tbody>
                   {result.margins.map((row) => (
-                    <tr key={row.marginPercent} className="border-t border-border/60 transition motion-fast hover:bg-brand-50/50">
+                    <tr key={row.marginPercent} className="border-t border-border/60 transition motion-fast hover:bg-brand-soft/50">
                       <td className="px-4 py-2.5">
                         <span className="inline-flex h-6 items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">
                           {row.marginPercent}%

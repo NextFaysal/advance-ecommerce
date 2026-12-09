@@ -412,7 +412,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
 
   return (
     <main>
-      <Link href="/admin/orders" className="mb-4 inline-flex items-center gap-1.5 rounded text-small font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+      <Link href="/admin/orders" className="mb-4 inline-flex items-center gap-1.5 rounded text-small font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
           <path d="m15 18-6-6 6-6" />
         </svg>
@@ -492,7 +492,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                 aria-label={s.dtShortcutsAria}
                 aria-expanded={showShortcuts}
                 onClick={() => setShowShortcuts((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-caption font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex items-center gap-1.5 text-caption font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
               >
                 <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-border font-mono text-[11px] font-bold">?</span>
                 {s.dtShortcuts}
@@ -571,7 +571,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
               <p className="mt-3 text-caption leading-relaxed text-text-subtle">
                 <Link
                   href={`/admin/customers?search=${encodeURIComponent(order.customerName)}`}
-                  className="font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                  className="font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                 >
                   {s.dtProfileLink}
                 </Link>

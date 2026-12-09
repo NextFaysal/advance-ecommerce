@@ -101,7 +101,7 @@ export function FlagList({
                 <p className="font-mono text-sm font-medium text-text-main">{item.key}</p>
                 <p className="mt-0.5 text-sm text-text-muted">{item.description}</p>
                 {item.linkPath ? (
-                  <Link href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-brand-700 hover:underline">
+                  <Link href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline">
                     {interpolate(t.modulePage, { label: item.linkLabel ?? "" })}
                   </Link>
                 ) : (

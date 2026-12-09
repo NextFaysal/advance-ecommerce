@@ -181,7 +181,7 @@ export function PhoneFraudCheckPanel() {
               {/* Success Rate Circle / Stat */}
               <div className="flex items-center gap-4 rounded-xl bg-surface-2 px-4 py-3">
                 <div className="text-center">
-                  <span className="block text-2xl font-black text-brand-600">
+                  <span className="block text-2xl font-black text-brand-600 dark:text-brand-300">
                     {result.successRatePercent}%
                   </span>
                   <span className="text-[11px] font-medium text-text-muted">
@@ -210,7 +210,7 @@ export function PhoneFraudCheckPanel() {
               </a>
               <a
                 href={`tel:${result.phone}`}
-                className="inline-flex items-center rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-brand-50"
+                className="inline-flex items-center rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-brand-soft"
               >
                 <Icon name="phone" size={14} className="mr-1.5" />
                 সরাসরি কল দিন

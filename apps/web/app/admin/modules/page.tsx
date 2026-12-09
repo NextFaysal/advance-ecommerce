@@ -116,7 +116,7 @@ export default async function AdminModulesPage() {
             )}
           </div>
           <div className="mt-4">
-            <Link href="/admin/erp" className="text-sm font-medium text-brand-700 hover:underline">
+            <Link href="/admin/erp" className="text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline">
               {s.erpOpen}
             </Link>
           </div>

@@ -107,7 +107,7 @@ export default function KycControl({
         </button>
       </div>
       {error ? <p role="alert" className="mt-2 text-sm text-danger">{error}</p> : null}
-      {saved ? <p role="status" className="mt-2 text-sm text-brand-700">{s.saved}</p> : null}
+      {saved ? <p role="status" className="mt-2 text-sm text-brand-700 dark:text-brand-300">{s.saved}</p> : null}
     </div>
   );
 }

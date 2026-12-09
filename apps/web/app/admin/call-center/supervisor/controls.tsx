@@ -164,7 +164,7 @@ export function SupervisorControls({ tasks, agents }: Props) {
                     type="button"
                     disabled={busy || reason.trim() === ""}
                     onClick={() => run({ action: "force-close", taskId: t.id, reason: reason.trim() })}
-                    className={`${btnBase} flex-1 bg-danger text-white hover:brightness-95 lg:flex-none`}
+                    className={`${btnBase} flex-1 bg-danger text-white hover:brightness-95 lg:flex-none dark:bg-rose-600`}
                   >
                     <Icon name="x" size={15} />
                     {s.forceCloseBtn}

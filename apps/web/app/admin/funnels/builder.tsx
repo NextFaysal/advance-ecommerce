@@ -474,7 +474,7 @@ export default function FunnelBuilder({
                 <span className={labelCls}>{s.statusLabel}:</span>
                 <Badge>{statusText(selected.status)}</Badge>
                 {selected.status === "PUBLISHED" ? (
-                  <a className="text-sm text-brand-600 underline" href={`/f/${selected.slug}`} target="_blank" rel="noreferrer">
+                  <a className="text-sm text-brand-600 underline dark:text-brand-300" href={`/f/${selected.slug}`} target="_blank" rel="noreferrer">
                     {s.publicLinkLabel}: /f/{selected.slug}
                   </a>
                 ) : null}

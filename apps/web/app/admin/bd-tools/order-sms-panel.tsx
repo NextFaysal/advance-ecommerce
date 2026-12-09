@@ -217,7 +217,7 @@ export function OrderSmsPanel() {
 
             {/* Simulated Phone Message Bubble */}
             <div className="my-4 rounded-2xl border border-brand-200 bg-card p-4 shadow-sm">
-              <p className="text-xs text-brand-600 font-semibold mb-1">
+              <p className="text-xs text-brand-600 font-semibold mb-1 dark:text-brand-300">
                 {storeName} (SMS Preview):
               </p>
               <p className="text-sm text-text-main leading-relaxed select-all">
@@ -234,7 +234,7 @@ export function OrderSmsPanel() {
               </div>
               <div>
                 <span className="text-text-muted">কাউন্ট: </span>
-                <span className="font-bold text-brand-600">{smsCount} SMS</span>
+                <span className="font-bold text-brand-600 dark:text-brand-300">{smsCount} SMS</span>
               </div>
             </div>
           </div>

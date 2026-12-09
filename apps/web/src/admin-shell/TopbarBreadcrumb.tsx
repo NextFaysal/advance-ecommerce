@@ -50,7 +50,7 @@ export function TopbarBreadcrumb({
   const activeItem = activeNavItem(pathname);
   return (
     <nav aria-label={s.breadcrumb} className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
-      <Link href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700">
+      <Link href="/admin" className="focus-ring shrink-0 rounded-sm font-medium text-text-muted transition duration-fast hover:text-brand-700 dark:hover:text-brand-300">
         {s.admin}
       </Link>
       <span aria-hidden="true" className="text-text-subtle">

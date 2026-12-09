@@ -297,7 +297,7 @@ export default function ProductImportPage() {
                 aria-hidden="true"
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold shadow-sm ${
                   state === "done"
-                    ? "bg-success-solid text-white"
+                    ? "bg-success-solid text-white dark:bg-emerald-700"
                     : state === "active"
                       ? "bg-brand-600 text-white shadow-md"
                       : "border border-border bg-card text-text-subtle"
@@ -353,7 +353,7 @@ export default function ProductImportPage() {
 
       <section className="mt-4 rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
         <h2 className="font-display text-base font-semibold">{s.impChooseTitle}</h2>
-        <div className="mt-3 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 px-4 py-6 text-center">
+        <div className="mt-3 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-soft/40 px-4 py-6 text-center">
           <span aria-hidden="true" className="brand-soft-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-full text-brand-600 shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7">
               <path d="M12 16V4" />
@@ -392,8 +392,8 @@ export default function ProductImportPage() {
         <section className="anim-rise mt-4 rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
           <h2 className="font-display text-base font-semibold">{s.impPreviewTitle}</h2>
           <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-4">
-              <div className="text-caption font-semibold text-brand-700">{s.impTotalRows}</div>
+            <div className="rounded-2xl border border-brand-100 bg-brand-soft/60 p-4">
+              <div className="text-caption font-semibold text-brand-700 dark:text-brand-300">{s.impTotalRows}</div>
               <div className="mt-1 font-display text-h2 font-bold tabular-nums text-text-main">{preview.totalRows}</div>
             </div>
             <div className="rounded-2xl border border-success-solid/20 bg-success-soft/70 p-4">
@@ -417,9 +417,9 @@ export default function ProductImportPage() {
 
           {preview.validRows.length > 0 && (
             <div className="mt-4 overflow-x-auto rounded-2xl border border-border/60 shadow-xs">
-              <table className="w-full text-sm [&_tbody_tr]:transition [&_tbody_tr:hover]:bg-brand-50/40">
+              <table className="w-full text-sm [&_tbody_tr]:transition [&_tbody_tr:hover]:bg-brand-soft/40">
                 <thead>
-                  <tr className="bg-brand-50/70 [&>th]:border-b [&>th]:border-border [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-caption [&>th]:font-semibold [&>th]:text-text-muted">
+                  <tr className="bg-brand-soft/70 [&>th]:border-b [&>th]:border-border [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-caption [&>th]:font-semibold [&>th]:text-text-muted">
                     <th>Slug</th>
                     <th>SKU</th>
                     <th>{s.impColPrice}</th>
@@ -520,7 +520,7 @@ export default function ProductImportPage() {
       {phase === "done" && result && (
         <section className="anim-rise mt-4 rounded-2xl border border-success-solid/25 bg-card p-4 shadow-xs sm:p-5">
           <div className="flex items-start gap-3.5">
-            <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-success-solid text-white shadow-md">
+            <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-success-solid text-white shadow-md dark:bg-emerald-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                 <path d="M20 6 9 17l-5-5" />
               </svg>
@@ -550,7 +550,7 @@ export default function ProductImportPage() {
           )}
           {result.outcomes.some((o) => o.status !== "created") && (
             <div className="mt-4 overflow-x-auto rounded-2xl border border-border/60 shadow-xs">
-              <table className="w-full text-sm [&_tbody_tr]:transition [&_tbody_tr:hover]:bg-brand-50/40">
+              <table className="w-full text-sm [&_tbody_tr]:transition [&_tbody_tr:hover]:bg-brand-soft/40">
                 <thead>
                   <tr className="bg-surface-2 [&>th]:border-b [&>th]:border-border [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-caption [&>th]:font-semibold [&>th]:text-text-muted">
                     <th>{s.impColRow}</th>

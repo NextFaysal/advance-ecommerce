@@ -87,13 +87,13 @@ export function MobileNav({
               href={item.path}
               aria-current={active ? "page" : undefined}
               className={`focus-ring flex flex-1 flex-col items-center gap-0.5 rounded-md py-1.5 text-caption transition duration-fast ease-smooth ${
-                active ? "font-semibold text-brand-700" : "font-medium text-text-muted"
+                active ? "font-semibold text-brand-700 dark:text-brand-300" : "font-medium text-text-muted"
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`flex h-7 w-12 items-center justify-center rounded-full transition duration-fast ease-smooth ${
-                  active ? "bg-brand-100" : ""
+                  active ? "bg-brand-100 text-brand-700" : ""
                 }`}
               >
                 <ShellIcon name={item.icon} className="h-5 w-5" />

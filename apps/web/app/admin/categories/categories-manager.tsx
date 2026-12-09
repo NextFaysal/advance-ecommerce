@@ -397,7 +397,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
 
           <section className="rounded-2xl border border-border/60 bg-brand-soft/40 p-4">
             <p className="flex items-center gap-2 font-display text-sm font-semibold text-text-main">
-              <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand-700">
+              <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand-700 dark:text-brand-300">
                 <Icon name="search" size={14} />
               </span>
               {s.seoHeading}

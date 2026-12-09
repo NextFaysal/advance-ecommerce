@@ -176,7 +176,7 @@ export function ProfitCalculatorPanel() {
             <div className="mt-4 space-y-3">
               <div className="rounded-xl bg-card p-3 border border-border">
                 <span className="block text-xs text-text-muted">সফল ডেলিভারিতে খাঁটি লাভ (Net Profit)</span>
-                <span className="text-2xl font-black text-brand-600">
+                <span className="text-2xl font-black text-brand-600 dark:text-brand-300">
                   ৳ {netProfitOnDelivery.toLocaleString("en-BD")}
                 </span>
               </div>
