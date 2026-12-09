@@ -18,16 +18,55 @@
  * horizontal snap-scroll row (count + claim, next task, manual-task
  * entry into the same drawer) rendered by the shell above the stage
  * under xl. Same handlers everywhere — nothing is re-implemented.
- * (A per-task waiting time is NOT shown: the queue API view carries
- * no createdAt, and inventing one client-side would be a lie.)
+ *
+ * Waiting time (follow-up wave): CallTaskView now carries the
+ * persisted `createdAt`, so the offered task shows how long it has
+ * been waiting ("অপেক্ষা ১২ মিনিট" / "Waiting 12m"), phrased by the
+ * supervisor board's ageLabel. The label re-renders on a 30s LOCAL
+ * interval only — no extra network poll; the queue data itself
+ * still refreshes on the shell's existing cadence. Callback tasks
+ * keep their callback-time/overdue badge instead (no duplication).
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SlaChip, TaskCard } from "@/callcenter/components";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
+import { ageLabel } from "../supervisor/board-ui";
 import { SOURCE_LABEL, type TaskView } from "./shared";
+
+/** Local clock for time-derived labels: re-render every 30s so a
+ *  waiting label ages while the page sits open. Deliberately NOT a
+ *  fetch — the shell owns all queue polling. */
+function useNowMs(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(iv);
+  }, [intervalMs]);
+  return now;
+}
+
+/** "অপেক্ষা ১২ মিনিট" / "Waiting 12m" for a QUEUED task, derived
+ *  from its persisted createdAt. Renders nothing for callback tasks
+ *  (their row already carries the callback time + overdue badge)
+ *  and for unparseable timestamps. */
+export function WaitingChip({ task }: { task: TaskView }) {
+  const { locale } = useLocale();
+  const s = pick(locale, CALL_CENTER_STRINGS);
+  const now = useNowMs();
+  if (task.status !== "QUEUED" || task.callbackAt) return null;
+  const createdMs = Date.parse(task.createdAt);
+  if (Number.isNaN(createdMs)) return null;
+  const mins = Math.max(0, Math.floor((now - createdMs) / 60_000));
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+      <Icon name="clock" size={12} />
+      {s.waitingWord} {ageLabel(mins, locale)}
+    </span>
+  );
+}
 
 /** Priority colour chip — tone steps down with the priority value
  *  (danger → warning → info → muted), label from the dictionary. */
@@ -160,6 +199,7 @@ export function QueueRail({
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <PriorityChip priority={upNext.priority} />
                   <span className="text-xs text-text-muted">{SOURCE_LABEL[upNext.source][locale]}</span>
+                  <WaitingChip task={upNext} />
                   {isOverdueCallback(upNext) ? (
                     <>
                       <OverduePulse />
@@ -258,6 +298,7 @@ export function MobileQueueRow({
           <div className="mt-2 flex flex-wrap items-center gap-2 px-0.5">
             <PriorityChip priority={upNext.priority} />
             <span className="text-xs text-text-muted">{SOURCE_LABEL[upNext.source][locale]}</span>
+            <WaitingChip task={upNext} />
             {isOverdueCallback(upNext) ? (
               <>
                 <OverduePulse />

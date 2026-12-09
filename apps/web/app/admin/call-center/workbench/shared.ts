@@ -37,6 +37,8 @@ export interface TaskView {
   /** C4: no-answer retry backoff horizon, when the automation set one. */
   nextAttemptAt?: string;
   note?: string;
+  /** ISO creation time (CallTaskView.createdAt) — queue waiting time. */
+  createdAt: string;
   /** R2.1: EFFECTIVE script for this task's source, attached by the
    *  claim + queue GET routes — steps are the scripts-store doc shape
    *  (no `outcomes`); `version` is the label stamped on the outcome. */

@@ -233,6 +233,10 @@ const bn = {
   ageMinutes: "{n} মিনিট",
   ageHours: "{h} ঘণ্টা",
   ageHoursMinutes: "{h} ঘণ্টা {m} মিনিট",
+  ageDays: "{d} দিন",
+  ageDaysHours: "{d} দিন {h} ঘণ্টা",
+  // Waiting time (workbench queue rail — composed with the age helper)
+  waitingWord: "অপেক্ষা",
   // Auto-refresh
   lastUpdatedLine: "শেষ আপডেট {time} (ঢাকা) · প্রতি ২০ সেকেন্ডে রিফ্রেশ — আর {sec} সেকেন্ড · পোলিং, রিয়েলটাইম নয়",
   // Supervisor controls
@@ -598,6 +602,10 @@ const en: CallCenterStrings = {
   ageMinutes: "{n} min",
   ageHours: "{h} h",
   ageHoursMinutes: "{h} h {m} min",
+  ageDays: "{d} d",
+  ageDaysHours: "{d} d {h} h",
+  // Waiting time (workbench queue rail — composed with the age helper)
+  waitingWord: "Waiting",
   // Auto-refresh
   lastUpdatedLine: "Last updated {time} (Dhaka) · refreshes every 20 seconds — {sec}s left · polling, not realtime",
   // Supervisor controls

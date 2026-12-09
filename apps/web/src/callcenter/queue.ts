@@ -377,5 +377,6 @@ export function toQueueItemView(task: CallTask, canViewFullPhone: boolean): Call
     callbackAt: task.callbackAt,
     nextAttemptAt: task.nextAttemptAt,
     note: task.note,
+    createdAt: task.createdAt,
   };
 }

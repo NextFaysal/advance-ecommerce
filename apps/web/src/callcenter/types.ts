@@ -103,6 +103,9 @@ export interface CallTaskView {
   nextAttemptAt?: string;
   /** Creation-time staff note (MANUAL tasks only — see CallTask.note). */
   note?: string;
+  /** ISO creation time of the task (CallTask.createdAt) — the
+   *  workbench queue derives its per-task waiting time from this. */
+  createdAt: string;
 }
 
 export interface CallLogEntry {
