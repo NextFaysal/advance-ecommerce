@@ -161,6 +161,23 @@ export function forgetMemoizedSession(tokenHash: string): void {
   sessionMemo.delete(tokenHash);
 }
 
+/* In-flight dedupe (speed wave S5): the memo above only helps
+ * SEQUENTIAL calls. An admin page's first load fires several API
+ * calls at the same instant (orders list + KPI + aging + …), and on
+ * a shared warm instance every one of them used to miss the empty
+ * memo simultaneously and run the full DB validation in parallel —
+ * N copies of the same nested session→user→role→permission read
+ * competing for the same cold Neon connection. Concurrent calls for
+ * the same token now share ONE validation promise. The entry is
+ * dropped the moment the promise settles, so this is NOT a second
+ * cache: failures (null) are shared only by the callers who were
+ * genuinely simultaneous, never retained, and the success path
+ * still populates the 30 s memo exactly as before. */
+const sessionValidationInFlight = new Map<
+  string,
+  Promise<ValidatedSession | null>
+>();
+
 export async function validateSessionToken(token: string) {
   const tokenHash = hashSessionToken(token);
   const now = Date.now();
@@ -174,18 +191,30 @@ export async function validateSessionToken(token: string) {
     }
     sessionMemo.delete(tokenHash);
   }
-  const result = await validateSessionTokenFromDb(token);
-  if (result !== null) {
-    if (sessionMemo.size >= SESSION_MEMO_MAX_ENTRIES) {
-      const oldest = sessionMemo.keys().next().value;
-      if (oldest !== undefined) sessionMemo.delete(oldest);
+  const inFlight = sessionValidationInFlight.get(tokenHash);
+  if (inFlight !== undefined) return inFlight;
+  const promise = (async (): Promise<ValidatedSession | null> => {
+    const result = await validateSessionTokenFromDb(token);
+    if (result !== null) {
+      if (sessionMemo.size >= SESSION_MEMO_MAX_ENTRIES) {
+        const oldest = sessionMemo.keys().next().value;
+        if (oldest !== undefined) sessionMemo.delete(oldest);
+      }
+      sessionMemo.set(tokenHash, {
+        value: result,
+        expiresAtMs: now + SESSION_MEMO_TTL_MS,
+      });
     }
-    sessionMemo.set(tokenHash, {
-      value: result,
-      expiresAtMs: now + SESSION_MEMO_TTL_MS,
-    });
+    return result;
+  })();
+  sessionValidationInFlight.set(tokenHash, promise);
+  try {
+    return await promise;
+  } finally {
+    if (sessionValidationInFlight.get(tokenHash) === promise) {
+      sessionValidationInFlight.delete(tokenHash);
+    }
   }
-  return result;
 }
 
 async function validateSessionTokenFromDb(token: string) {

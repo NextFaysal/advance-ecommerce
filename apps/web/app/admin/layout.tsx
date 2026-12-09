@@ -44,23 +44,31 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     );
   }
 
-  const locale = await getRequestLocale();
-
-  // Live add-on lock state: hydrate the DB flag source (TTL-cached,
-  // cheap on repeat renders) and collect the nav flags that are
-  // currently OFF. Passed down as a plain serialisable list; the nav
-  // renderers show the lock badge only for items whose flag is in it
-  // (isLockedAddOnNow in src/admin-nav/config.ts).
-  await ensureDbFeatureFlags();
-  const offFeatureFlags = [
-    ...new Set(
-      ADMIN_NAV.map((item) => item.featureFlag).filter(
-        (key): key is string =>
-          key !== null && !featureFlags.isFeatureEnabled(key),
+  // Speed wave S5: locale, flag hydration and the session read are
+  // independent, but they used to run as three SEQUENTIAL awaits, so
+  // a cold render paid setting-resolution + flag-table hydration +
+  // session validation one after another (each a Neon round-trip
+  // chain at ~224 ms/RTT). They now start together and the render
+  // waits for the slowest, not the sum. Results are identical: the
+  // flag list is still computed only after hydration lands, and the
+  // session branch keeps its fail-closed catch.
+  const localePromise = getRequestLocale();
+  const offFeatureFlagsPromise = (async (): Promise<string[]> => {
+    // Live add-on lock state: hydrate the DB flag source (TTL-cached,
+    // cheap on repeat renders) and collect the nav flags that are
+    // currently OFF. Passed down as a plain serialisable list; the nav
+    // renderers show the lock badge only for items whose flag is in it
+    // (isLockedAddOnNow in src/admin-nav/config.ts).
+    await ensureDbFeatureFlags();
+    return [
+      ...new Set(
+        ADMIN_NAV.map((item) => item.featureFlag).filter(
+          (key): key is string =>
+            key !== null && !featureFlags.isFeatureEnabled(key),
+        ),
       ),
-    ),
-  ];
-
+    ];
+  })();
   // Client Lite visibility (2026-12-06): resolve the viewer's own
   // permissions from the session cookie (same validateSessionToken
   // the API guards use). Holders of the developer-only
@@ -68,14 +76,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // disabled modules with their lock badge; everyone else does not
   // see them at all — sidebar, mobile nav and command palette alike.
   // Fail-closed: an unresolvable session hides the disabled modules.
-  let canActivateModules = false;
-  try {
-    const token = (await cookies()).get("admin_session")?.value;
-    const session = token ? await validateSessionToken(token) : null;
-    canActivateModules = session?.user.permissions.includes("feature_flags.activate") ?? false;
-  } catch {
-    canActivateModules = false;
-  }
+  const canActivateModulesPromise = (async (): Promise<boolean> => {
+    try {
+      const token = (await cookies()).get("admin_session")?.value;
+      const session = token ? await validateSessionToken(token) : null;
+      return session?.user.permissions.includes("feature_flags.activate") ?? false;
+    } catch {
+      return false;
+    }
+  })();
+  const [locale, offFeatureFlags, canActivateModules] = await Promise.all([
+    localePromise,
+    offFeatureFlagsPromise,
+    canActivateModulesPromise,
+  ]);
   const offFlagSet = new Set(offFeatureFlags);
   const visibleNavItems = filterNavForViewer(ADMIN_NAV, offFlagSet, canActivateModules);
   const navGroups = groupBySection(visibleNavItems);

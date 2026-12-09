@@ -554,14 +554,36 @@ export function invalidateSettingCache(key?: string): void {
 /* Get / set                                                           */
 /* ------------------------------------------------------------------ */
 
+/* In-flight dedupe (speed wave S5, same pattern as the session
+ * validation dedupe in src/lib/auth.ts): the memo only helps
+ * sequential reads, so simultaneous first reads of one key (admin
+ * layout locale + workflow-stages config + … landing on one warm
+ * instance in the same tick) each used to run the whole Redis → DB
+ * chain in parallel. Concurrent callers now share one resolution;
+ * the entry is dropped on settle, a rejection is never memoised
+ * (resolveSetting's result is memoised only after it resolves,
+ * exactly as before), and setSetting()'s invalidation is
+ * untouched. */
+const settingInFlight = new Map<string, Promise<string | null>>();
+
 export async function getSetting(key: string): Promise<string | null> {
   const memoised = settingMemo.get(key);
   if (memoised !== undefined && Date.now() - memoised.at < SETTING_MEMO_TTL_MS) {
     return memoised.value;
   }
-  const value = await resolveSetting(key);
-  settingMemo.set(key, { value, at: Date.now() });
-  return value;
+  const inFlight = settingInFlight.get(key);
+  if (inFlight !== undefined) return inFlight;
+  const promise = (async (): Promise<string | null> => {
+    const value = await resolveSetting(key);
+    settingMemo.set(key, { value, at: Date.now() });
+    return value;
+  })();
+  settingInFlight.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    if (settingInFlight.get(key) === promise) settingInFlight.delete(key);
+  }
 }
 
 /** The uncached resolution chain behind getSetting's in-process memo. */

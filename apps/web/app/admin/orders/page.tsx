@@ -391,7 +391,10 @@ export default function AdminOrdersPage() {
    * list load settles (ready or error), on an idle callback where
    * available, so their requests never compete with the first list
    * fetch. Both render nothing / a loading line until their own
-   * data lands, so the page looks the same, just sequenced. */
+   * data lands, so the page looks the same, just sequenced.
+   * Speed wave S5: the stale-unpaid and aging panels now mount
+   * behind this same gate (see their JSX site) — same reasoning,
+   * same nothing-until-data rendering contract. */
   const [deferredPanels, setDeferredPanels] = useState(false);
   useEffect(() => {
     if (deferredPanels || loadState === "loading") return;
@@ -518,8 +521,18 @@ export default function AdminOrdersPage() {
         }
       />
 
-      <StaleUnpaidPanel />
-      <AgingPanel />
+      {/* Speed wave S5: the stale-unpaid and aging panels join the
+       *  POS/drafts deferral below — they mount only after the first
+       *  list load settles (idle callback), so on first paint the
+       *  browser + DB serve TWO requests (list + KPI) instead of
+       *  FOUR competing cold starts. Both panels already render
+       *  nothing until their own data lands (and nothing at all when
+       *  empty), so what eventually displays is unchanged — only
+       *  sequenced, exactly like the 2026-12-06 POS/drafts deferral.
+       *  The KPI strip stays immediate: it is part of the page's
+       *  primary first paint and its endpoint is 60 s-cached. */}
+      {deferredPanels ? <StaleUnpaidPanel /> : null}
+      {deferredPanels ? <AgingPanel /> : null}
       <KpiPanel />
       {/* POS counter sales, read-only (doc 17 O9-2): reported here for
        *  the orders team; never converted into orders — POS stock

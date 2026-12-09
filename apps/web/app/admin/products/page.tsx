@@ -45,9 +45,13 @@ async function viewerPermissions(): Promise<string[]> {
 }
 
 export default async function AdminProductsPage() {
-  const locale = await getRequestLocale();
+  // Speed wave S5: locale and viewer permissions are independent —
+  // they used to be two sequential awaits (a settings resolution
+  // chained in front of a session validation). Run them together;
+  // both helpers are fail-soft exactly as before ([] permissions /
+  // fallback locale), so the rendered flags are unchanged.
+  const [locale, permissions] = await Promise.all([getRequestLocale(), viewerPermissions()]);
   const s = pick(locale, PRODUCTS_STRINGS);
-  const permissions = await viewerPermissions();
   const canDelete = hasPermission(permissions, "products.delete");
   const canEdit = hasPermission(permissions, "products.edit");
   const canCreate = hasPermission(permissions, "products.create");
