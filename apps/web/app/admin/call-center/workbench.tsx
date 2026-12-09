@@ -80,6 +80,12 @@
  * calls the same recordOutcome as the buttons, so no validation
  * path is added, bypassed or duplicated.
  *
+ * CD5 (Call Console redesign, presentation only): the shell renders
+ * the new MobileQueueRow above the stage under xl, the loading state
+ * shows pane skeletons, and the shortcut guard also stands down
+ * while any modal dialog (e.g. the admin command palette) is open.
+ * State, handlers and fetch flow are untouched.
+ *
  * Props: none — everything is fetched (the reviews-manager pattern),
  * so no server/client function-prop boundary exists.
  */
@@ -91,7 +97,7 @@ import { CallbacksStrip } from "./workbench/callbacks-strip";
 import { CallStage, MobileOutcomeBar } from "./workbench/call-stage";
 import { Customer360Panel } from "./workbench/context-panel";
 import { ManualTaskForm } from "./workbench/manual-form";
-import { QueueRail } from "./workbench/queue-rail";
+import { MobileQueueRow, QueueRail } from "./workbench/queue-rail";
 import { CALL_CENTER_STRINGS } from "./strings";
 import {
   outcomeButtons,
@@ -433,6 +439,9 @@ export function CallCenterWorkbench() {
     if (!current || busy || queueOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      // CD5: never fire behind a modal dialog (command palette,
+      // confirm dialogs) — its keys belong to the dialog.
+      if (document.querySelector("dialog[open], [aria-modal='true']")) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -510,6 +519,11 @@ export function CallCenterWorkbench() {
       <section aria-busy="true" className="mb-6 rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
         <h2 className="font-display text-lg font-semibold text-text-main">{s.wbTitle}</h2>
         <p className="mt-2 text-sm text-text-muted">{s.queueLoading}</p>
+        <div aria-hidden="true" className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[290px_minmax(0,1fr)_400px]">
+          <div className="hidden h-44 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none xl:block" />
+          <div className="h-44 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />
+          <div className="hidden h-44 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none xl:block" />
+        </div>
       </section>
     );
   }
@@ -535,7 +549,7 @@ export function CallCenterWorkbench() {
         <button
           type="button"
           onClick={() => void load()}
-          className="bg-brand-600 mt-3 rounded-xl px-3 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="bg-brand-600 mt-3 min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
           {s.tryAgain}
         </button>
@@ -544,13 +558,13 @@ export function CallCenterWorkbench() {
   }
 
   return (
-    <section className={`mb-6 rounded-lg border border-border bg-card p-4 ${current ? "pb-24 xl:pb-4" : ""}`}>
+    <section className={`mb-6 rounded-2xl border border-border bg-card p-4 shadow-xs ${current ? "pb-36 md:pb-24 xl:pb-4" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg font-semibold text-text-main">{s.wbTitle}</h2>
         <button
           type="button"
           onClick={() => setQueueOpen(true)}
-          className="bg-brand-600 rounded-xl px-3 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 xl:hidden"
+          className="bg-brand-600 min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 xl:hidden"
         >
           {interpolate(s.queueButton, { count: unassignedCount })}
         </button>
@@ -578,6 +592,18 @@ export function CallCenterWorkbench() {
       ) : null}
 
       <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[290px_minmax(0,1fr)_400px]">
+        <div className="order-0 min-w-0 xl:hidden">
+          <MobileQueueRow
+            unassignedCount={unassignedCount}
+            upNext={upNext}
+            current={current}
+            busy={busy}
+            onClaimNext={() => void claim()}
+            onClaimTask={(id) => void claim(id)}
+            onOpenQueue={() => setQueueOpen(true)}
+          />
+        </div>
+
         <div className="order-2 xl:order-none xl:col-span-3">
           <CallbacksStrip
             dueCallbacks={dueCallbacks}

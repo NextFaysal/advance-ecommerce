@@ -8,14 +8,21 @@
  * exact order the queue GET returned them (the server sorts; this
  * component never re-sorts), the claim button appears only while no
  * task is in hand (an agent mid-call is never offered a second claim),
- * and each row is a CD0 TaskCard with an explicit SlaChip for the
- * due state (the hand-rolled "দেরি" badge is replaced by the shared
- * SLA language — see the CD1 report).
+ * and each row is a CD0 TaskCard.
+ *
+ * CD5 (Call Console redesign, presentation only): the due state is
+ * now a countdown badge — how many minutes the callback is overdue
+ * (the supervisor board's callbackOverdueLabel wording) with a
+ * pulsing marker — replacing the CD1 SlaChip here, because the exact
+ * overdue amount is what an agent acts on. Amber = due section,
+ * sky = mine, exactly as before.
  */
-import { SlaChip, TaskCard } from "@/callcenter/components";
+import { TaskCard } from "@/callcenter/components";
+import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
+import { OverduePulse } from "./queue-rail";
 import { bnDateTime, type TaskView } from "./shared";
 
 function CallbackRow({
@@ -34,6 +41,14 @@ function CallbackRow({
   locale: Locale;
 }) {
   const s = pick(locale, CALL_CENTER_STRINGS);
+  // CD5: minutes overdue for the countdown badge — the workbench
+  // payload carries no SLA thresholds, so the threshold-free rule
+  // stands: callbackAt < now means due, and the badge says by how
+  // much (at least 1 minute once past the scheduled time).
+  const overdueMins =
+    task.callbackAt && Date.parse(task.callbackAt) < Date.now()
+      ? Math.max(1, Math.floor((Date.now() - Date.parse(task.callbackAt)) / 60_000))
+      : null;
   return (
     <li className="w-72 shrink-0 snap-start">
       <TaskCard
@@ -45,7 +60,7 @@ function CallbackRow({
               type="button"
               disabled={busy}
               onClick={() => onClaimTask(task.id)}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
+              className={`min-h-11 rounded-xl px-3.5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
                 accent === "amber"
                   ? "bg-amber-500 hover:bg-amber-600"
                   : "bg-sky-600 hover:bg-sky-700"
@@ -57,13 +72,19 @@ function CallbackRow({
         }
       />
       <div className="mt-1.5 flex flex-wrap items-center gap-2 px-0.5">
-        {/* The workbench payload carries no SLA thresholds, so only the
-            board's threshold-free callback rule is shown: callbackAt < now. */}
-        {task.callbackAt && Date.parse(task.callbackAt) < Date.now() ? (
-          <SlaChip state="overdue" lang={locale} />
+        {overdueMins !== null ? (
+          <span className="inline-flex items-center gap-1.5">
+            <OverduePulse />
+            <span className="rounded-full bg-danger px-2.5 py-1 text-[11px] font-bold tabular-nums text-white">
+              {interpolate(s.callbackOverdueLabel, { mins: overdueMins })}
+            </span>
+          </span>
         ) : null}
         {task.callbackAt ? (
-          <span className="text-xs text-text-muted">{s.callbackTimePrefix} {bnDateTime(task.callbackAt, locale)}</span>
+          <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+            <Icon name="clock" size={13} className="shrink-0" />
+            {s.callbackTimePrefix} {bnDateTime(task.callbackAt, locale)}
+          </span>
         ) : null}
       </div>
     </li>

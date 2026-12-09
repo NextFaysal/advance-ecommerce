@@ -49,9 +49,10 @@ export function ManualTaskForm({
             type="text"
             required
             minLength={2}
+            autoComplete="name"
             value={mName}
             onChange={(e) => onNameChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           />
         </label>
         <label className="block text-sm">
@@ -59,10 +60,12 @@ export function ManualTaskForm({
           <input
             type="tel"
             required
+            autoComplete="tel"
+            inputMode="tel"
             value={mPhone}
             onChange={(e) => onPhoneChange(e.target.value)}
             placeholder="01XXXXXXXXX"
-            className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           />
         </label>
         <label className="block text-sm">
@@ -72,7 +75,7 @@ export function ManualTaskForm({
             maxLength={500}
             value={mNote}
             onChange={(e) => onNoteChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           />
         </label>
       </div>
@@ -89,7 +92,7 @@ export function ManualTaskForm({
       <Button
         type="submit"
         disabled={mBusy}
-        className="mt-3 w-full"
+        className="mt-3 min-h-11 w-full"
       >
         {s.addTaskBtn}
       </Button>

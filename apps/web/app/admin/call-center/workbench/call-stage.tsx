@@ -11,8 +11,19 @@
  * CANCELLED / WRONG_NUMBER two-step disposition arming, and the
  * outcome buttons themselves. In the idle state the stage shows the
  * claim prompt exactly as the monolith did.
+ *
+ * CD5 (Call Console redesign, presentation only): the stage is the
+ * hero — bigger customer name, a dark timer panel with a CSS-only
+ * waveform while IN_CALL (staggered animate-pulse bars, frozen under
+ * prefers-reduced-motion), order/total/attempts as at-a-glance chips
+ * (the same values the detail list carried — the list keeps the
+ * remaining fields), outcome actions as large colour-coded cards
+ * with icons + visible shortcut hints, and the script rendered as a
+ * checklist (no step state exists, so no step is ever marked done —
+ * the numbering is a reading aid, not tracking).
  */
 import { EmptyState } from "@/components/ui/empty-state";
+import { Icon } from "@/components/ui/icon";
 import { OutcomeBadge, SourceChip } from "@/callcenter/components";
 import { formatBdt } from "@/checkout/pricing";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -69,10 +80,11 @@ export function OutcomeControls({
             disabled={busy}
             aria-keyshortcuts={String(i + 1)}
             onClick={() => onRecordOutcome(b.key)}
-            className={`shrink-0 snap-start rounded-md px-3 py-2.5 text-sm font-medium disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
-              b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-amber-300" : ""
-            } ${armedOutcome === b.key ? "ring-2 ring-slate-400" : ""}`}
+            className={`flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
+              b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-inset ring-sky-200" : ""
+            } ${armedOutcome === b.key ? "ring-2 ring-inset ring-white" : ""}`}
           >
+            <Icon name={b.icon} size={17} className="shrink-0" />
             {b.key === "CALLBACK" && callbackOpen
               ? s.callbackConfirmBtn
               : armedOutcome === b.key
@@ -80,7 +92,7 @@ export function OutcomeControls({
                 : b.label}
             <kbd
               aria-hidden="true"
-              className="ml-1.5 rounded border border-white/50 bg-black/20 px-1 font-mono text-[10px] font-semibold leading-4"
+              className="ml-0.5 rounded border border-white/50 bg-black/20 px-1 font-mono text-[10px] font-semibold leading-4"
             >
               {i + 1}
             </kbd>
@@ -99,7 +111,7 @@ export function OutcomeControls({
           value={note}
           maxLength={500}
           onChange={(e) => onNoteChange(e.target.value)}
-          className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           placeholder={s.notePlaceholder}
         />
       </label>
@@ -111,7 +123,7 @@ export function OutcomeControls({
             type="datetime-local"
             value={callbackAt}
             onChange={(e) => onCallbackAtChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-warning-solid bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-warning-solid bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           />
         </label>
       ) : null}
@@ -122,7 +134,7 @@ export function OutcomeControls({
           <select
             value={disposition}
             onChange={(e) => onDispositionChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           >
             <option value="">{s.dispositionPlaceholder}</option>
             {DISPOSITIONS.map((d) => (
@@ -137,7 +149,7 @@ export function OutcomeControls({
         </label>
       ) : null}
 
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {buttons.map((b, i) => (
           <button
             key={b.key}
@@ -145,20 +157,23 @@ export function OutcomeControls({
             disabled={busy}
             aria-keyshortcuts={String(i + 1)}
             onClick={() => onRecordOutcome(b.key)}
-            className={`rounded-lg px-4 py-3 text-base font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
-              b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-amber-300" : ""
-            } ${armedOutcome === b.key ? "ring-2 ring-slate-400" : ""} ${
+            className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
+              b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-inset ring-sky-200" : ""
+            } ${armedOutcome === b.key ? "ring-2 ring-inset ring-white" : ""} ${
               b.key === "CONFIRMED" ? "sm:col-span-2" : ""
             }`}
           >
-            {b.key === "CALLBACK" && callbackOpen
-              ? s.callbackConfirmBtn
-              : armedOutcome === b.key
-                ? `${b.label}${s.confirmSuffix}`
-                : b.label}
+            <Icon name={b.icon} size={22} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-base font-semibold leading-snug">
+              {b.key === "CALLBACK" && callbackOpen
+                ? s.callbackConfirmBtn
+                : armedOutcome === b.key
+                  ? `${b.label}${s.confirmSuffix}`
+                  : b.label}
+            </span>
             <kbd
               aria-hidden="true"
-              className="ml-1.5 rounded border border-white/50 bg-black/20 px-1 font-mono text-[10px] font-semibold leading-4"
+              className="shrink-0 rounded border border-white/50 bg-black/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-4"
             >
               {i + 1}
             </kbd>
@@ -172,6 +187,24 @@ export function OutcomeControls({
         {s.outcomeKeyboardHelp}
       </p>
     </>
+  );
+}
+
+/** CD5: CSS-only call waveform — staggered opacity pulses on
+ *  emerald bars beside the timer while a call is live. Purely
+ *  decorative (aria-hidden); frozen under prefers-reduced-motion. */
+function Waveform() {
+  const bars = [10, 18, 8, 22, 13, 20, 9, 16];
+  return (
+    <div aria-hidden="true" className="flex h-6 items-end gap-[3px]">
+      {bars.map((h, i) => (
+        <span
+          key={i}
+          className="w-[3px] animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none"
+          style={{ height: `${h}px`, animationDelay: `${i * 140}ms`, animationDuration: "900ms" }}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -220,7 +253,7 @@ export function CallStage({
           <h3 className="text-sm font-semibold uppercase tracking-wide text-brand-ink">
             {s.currentCall}
           </h3>
-          <p className="mt-1 truncate text-2xl font-bold">{current.customerName}</p>
+          <p className="mt-1 truncate text-3xl font-bold tracking-tight">{current.customerName}</p>
           <p className="mt-0.5 text-lg font-medium">
             {current.phoneFull ? (
               <a className="rounded-sm text-brand-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" href={`tel:${current.phoneFull}`}>
@@ -241,32 +274,46 @@ export function CallStage({
           </div>
         </div>
         {current.status === "IN_CALL" ? (
-          <div className="rounded-lg bg-slate-800 px-3.5 py-2 text-center">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-300">
-              {s.callDuration}
-            </p>
-            <p className="font-mono text-2xl font-bold tabular-nums text-white">
-              ⏱ {fmtElapsed(elapsedSec)}
-            </p>
+          <div className="flex items-center gap-3.5 rounded-2xl bg-slate-900 px-4 py-3 shadow-md">
+            <Waveform />
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-300">
+                {s.callDuration}
+              </p>
+              <p className="font-mono text-3xl font-bold tabular-nums leading-none text-white">
+                {fmtElapsed(elapsedSec)}
+              </p>
+            </div>
           </div>
         ) : null}
+      </div>
+
+      {/* CD5: at-a-glance chips — order, total, attempts (the values
+          the detail list below used to repeat; it now keeps only
+          the remaining fields). */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {current.orderNo ? (
+          <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand-ink/15 bg-card px-3 py-1.5 text-sm font-medium shadow-xs">
+            <Icon name="package" size={15} className="shrink-0 text-text-muted" />
+            {s.fieldOrder} {current.orderNo}
+          </span>
+        ) : null}
+        {current.orderTotalPoisha > 0 ? (
+          <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand-ink/15 bg-card px-3 py-1.5 text-sm font-semibold shadow-xs">
+            <Icon name="banknote" size={15} className="shrink-0 text-text-muted" />
+            {s.total} {formatBdt(current.orderTotalPoisha)}
+          </span>
+        ) : null}
+        <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand-ink/15 bg-card px-3 py-1.5 text-sm font-medium shadow-xs">
+          <Icon name="refresh-ccw" size={15} className="shrink-0 text-text-muted" />
+          {s.prevAttempts} {interpolate(s.attemptsText, { n: current.attempts })}
+        </span>
       </div>
 
       <dl className="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-text-muted">{s.fieldType}</dt>
           <dd>{SOURCE_LABEL[current.source][locale]}</dd>
-        </div>
-        <div>
-          <dt className="text-text-muted">{s.fieldOrder}</dt>
-          <dd>
-            {current.orderNo ?? "—"}
-            {current.orderTotalPoisha > 0 ? interpolate(s.orderTotalPart, { total: formatBdt(current.orderTotalPoisha) }) : ""}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-text-muted">{s.prevAttempts}</dt>
-          <dd>{interpolate(s.attemptsText, { n: current.attempts })}</dd>
         </div>
         {current.lastOutcome ? (
           <div>
@@ -293,7 +340,7 @@ export function CallStage({
           href={wa}
           target="_blank"
           rel="noreferrer"
-          className="mt-3 inline-block rounded-md bg-green-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
           {s.whatsappSend}
         </a>
@@ -305,9 +352,19 @@ export function CallStage({
           <summary className="cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
             {s.scriptCardTitle}{current.script ? ` — ${current.script.version}` : ""}
           </summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-            {(current.script?.steps ?? script).map((step) => (
-              <li key={step.key}>{fillScript(locale === "en" && step.promptEn ? step.promptEn : step.promptBn, current)}</li>
+          <ol className="mt-2.5 space-y-2">
+            {(current.script?.steps ?? script).map((step, i) => (
+              <li key={step.key} className="flex gap-2.5 text-sm">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-brand-ink/30 bg-brand-soft font-mono text-[11px] font-semibold tabular-nums text-brand-ink"
+                >
+                  {i + 1}
+                </span>
+                <span className="leading-relaxed">
+                  {fillScript(locale === "en" && step.promptEn ? step.promptEn : step.promptBn, current)}
+                </span>
+              </li>
             ))}
           </ol>
         </details>
@@ -335,6 +392,13 @@ export function CallStage({
  * Identical handler + shared shell state; it hides itself while the
  * CALLBACK picker or a disposition is armed, because confirming those
  * needs the stage's input block (one submit path, no duplicates).
+ *
+ * CD5 fix: below md the admin shell's own mobile bottom nav (fixed,
+ * 65px) occupies the bottom strip — the bar now sits directly above
+ * it (bottom 68px) instead of underneath it, where the nav
+ * intercepted every tap. From md up the shell nav is hidden and the
+ * bar returns to bottom-0. The shell adds the matching bottom
+ * padding to the workbench section while a call is in hand.
  */
 export function MobileOutcomeBar({
   current,
@@ -363,7 +427,7 @@ export function MobileOutcomeBar({
 }) {
   if (!current || callbackOpen || armedOutcome) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur xl:hidden">
+    <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-border bg-surface/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur md:bottom-0 xl:hidden">
       <OutcomeControls
         size="bar"
         busy={busy}

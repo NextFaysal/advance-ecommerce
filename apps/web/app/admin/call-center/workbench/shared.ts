@@ -10,6 +10,7 @@
  * They mirror CallTaskView / CallScriptStep in src/callcenter/types.
  */
 import { formatBdt } from "@/checkout/pricing";
+import type { IconName } from "@/components/ui/icon";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
 
@@ -179,14 +180,22 @@ export const SOURCE_LABEL: Record<CallQueueSource, Record<Locale, string>> = {
   MANUAL: { bn: S.bn.srcManual, en: S.en.srcManual },
 };
 
-export function outcomeButtons(locale: Locale): Array<{ key: CallOutcome; label: string; className: string }> {
+/** CD5 (Call Console): each outcome carries the SAME icon the
+ *  module's visual language assigns it (OUTCOME_VISUAL in
+ *  src/callcenter/components/visuals.ts — check / clock / phone /
+ *  alert / x), and the console colour mapping: CONFIRMED green,
+ *  CALLBACK blue, NO_ANSWER amber, WRONG_NUMBER neutral, CANCELLED
+ *  red. Order is the keyboard-shortcut order (1–5) — do not reorder. */
+export function outcomeButtons(
+  locale: Locale,
+): Array<{ key: CallOutcome; label: string; className: string; icon: IconName }> {
   const s = pick(locale, S);
   return [
-    { key: "CONFIRMED", label: s.outConfirmed, className: "bg-emerald-600 text-white hover:bg-emerald-700" },
-    { key: "CALLBACK", label: s.outCallback, className: "bg-amber-500 text-white hover:bg-amber-600" },
-    { key: "NO_ANSWER", label: s.outNoAnswer, className: "bg-slate-600 text-white hover:bg-slate-700" },
-    { key: "WRONG_NUMBER", label: s.outWrongNumber, className: "bg-slate-600 text-white hover:bg-slate-700" },
-    { key: "CANCELLED", label: s.outCancelled, className: "bg-rose-600 text-white hover:bg-rose-700" },
+    { key: "CONFIRMED", label: s.outConfirmed, icon: "check", className: "bg-emerald-600 text-white hover:bg-emerald-700" },
+    { key: "CALLBACK", label: s.outCallback, icon: "clock", className: "bg-sky-600 text-white hover:bg-sky-700" },
+    { key: "NO_ANSWER", label: s.outNoAnswer, icon: "phone", className: "bg-amber-500 text-white hover:bg-amber-600" },
+    { key: "WRONG_NUMBER", label: s.outWrongNumber, icon: "alert", className: "bg-slate-600 text-white hover:bg-slate-700" },
+    { key: "CANCELLED", label: s.outCancelled, icon: "x", className: "bg-rose-600 text-white hover:bg-rose-700" },
   ];
 }
 
