@@ -44,8 +44,8 @@ export default function BazaarHomeTopSelling({
   return (
     <section className="mt-12" aria-label={s.topSellingAria}>
       <div className="flex items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-extrabold text-text-main sm:text-2xl">
+        <div className="min-w-0">
+          <h2 className="break-words font-display text-xl font-extrabold text-text-main sm:text-2xl">
             {s.topSelling}
           </h2>
           <span aria-hidden="true" className="mt-1.5 block h-[3px] w-10 rounded-full bg-primary" />
@@ -75,7 +75,10 @@ export default function BazaarHomeTopSelling({
         className={`scrollbar-none -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 ${RAIL_FADE_CLASS}`}
       >
         {products.map((p) => (
-          <div key={p.id} className="w-[300px] shrink-0 snap-start sm:w-[360px]">
+          /* Bundle B fix: fluid width on phones (~82vw, capped at
+             the old 300px) so the next card peeks in with its title
+             visible instead of one giant card + a sliver at 320px. */
+          <div key={p.id} className="w-[82vw] max-w-[300px] shrink-0 snap-start sm:w-[360px] sm:max-w-[360px]">
             <BazaarProductCardHorizontal product={p} />
           </div>
         ))}

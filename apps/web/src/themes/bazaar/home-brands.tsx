@@ -49,9 +49,12 @@ export default function BazaarHomeBrands({ brands }: { brands: string[] }) {
           <Link
             key={name}
             href={`/shop?brand=${encodeURIComponent(name)}`}
-            className="flex h-[72px] w-[160px] shrink-0 snap-start items-center justify-center rounded-lg border border-border bg-card px-3 text-center shadow-card transition duration-200 hover:shadow-lift"
+            className="flex min-h-[72px] w-[160px] shrink-0 snap-start items-center justify-center rounded-lg border border-border bg-card px-3 py-3 text-center shadow-card transition duration-200 hover:shadow-lift"
           >
-            <span className="line-clamp-2 break-words text-[15px] font-extrabold leading-snug text-text-main [overflow-wrap:anywhere]">
+            {/* Bundle B fix: min-h + vertical padding + a third
+                clamped line let long brand names fit inside the
+                tile instead of touching its edges. */}
+            <span className="line-clamp-3 break-words text-sm font-extrabold leading-snug text-text-main [overflow-wrap:anywhere]">
               {name}
             </span>
           </Link>

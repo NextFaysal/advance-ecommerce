@@ -85,7 +85,7 @@ export default function BazaarHeader({
   headerMenu,
 }: ThemeHeaderProps) {
   const digits = useDigitText();
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
   const themeView = useThemeView();
   const showFloatingCart = themeView.options.showFloatingCart !== false;
@@ -103,6 +103,39 @@ export default function BazaarHeader({
   // URL is recognised as the buy surface exactly like /product/….
   const barePathname = pathname ? stripLocalePrefix(pathname) : null;
   const onBuySurface = barePathname !== null && (barePathname.startsWith("/product/") || barePathname === "/checkout");
+  // Bundle A (responsive rebuild): the floating cart tab must not
+  // compete with the cart page's own total bar or any checkout
+  // surface — same route-suppression pattern as onBuySurface.
+  const onCartOrCheckout =
+    barePathname !== null &&
+    (barePathname === "/cart" ||
+      barePathname === "/checkout" ||
+      barePathname.startsWith("/checkout/"));
+  // Mobile bottom tab bar suppression list — MUST stay identical to
+  // the spacer predicate in footer.tsx: PDP (its sticky buy bar owns
+  // the bottom edge), checkout, and /cart (its own total bar).
+  const showBottomNav =
+    barePathname !== null &&
+    barePathname !== "/cart" &&
+    barePathname !== "/checkout" &&
+    !barePathname.startsWith("/checkout/") &&
+    !barePathname.startsWith("/product/");
+  // Drawer-open signal: cart-drawer-events exposes only an OPEN
+  // event (no close/state), but every platform drawer (cart,
+  // mobile menu, modal) locks body scroll while open — the shared
+  // Drawer sets `document.body.style.overflow = "hidden"` for its
+  // whole lifetime. Observing that style is the one clean,
+  // already-existing signal that a z-50 drawer is up, so the z-40
+  // floating cart tab can stand down instead of sitting under /
+  // alongside the drawer.
+  const [bodyScrollLocked, setBodyScrollLocked] = useState(false);
+  useEffect(() => {
+    const sync = () => setBodyScrollLocked(document.body.style.overflow === "hidden");
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
 
   // Guest-cart + wishlist counts — SiteHeader's exact data path.
   useEffect(() => {
@@ -168,22 +201,29 @@ export default function BazaarHeader({
               brandName={brandName}
               headerMenu={headerMenu}
               categories={categories}
-              footer={<LanguageSwitcher />}
+              footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
               triggerClassName="rounded-full text-[#102E2A]"
               panelClassName="border-r-4 border-primary"
             />
             <Link
               href={localePath(locale, "/")}
-              className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 lg:flex-none"
               aria-label={brandName}
+              title={brandName}
             >
               <span
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white min-[420px]:h-10 min-[420px]:w-10"
                 style={{ backgroundColor: BAZAAR_COLORS.navGreen }}
               >
                 {brandName.charAt(0)}
               </span>
-              <span className="min-w-0 truncate text-lg font-bold leading-tight text-text-main">
+              {/* Bundle A: no truncation on phones — the name wraps
+                  to two lines at a slightly smaller size (and the
+                  logo tile shrinks below 420px) so a typical store
+                  name stays fully readable at 360px; the `title`
+                  above is the floor. Desktop keeps the old
+                  single-line truncate. */}
+              <span className="min-w-0 text-base font-bold leading-tight text-text-main [overflow-wrap:anywhere] min-[420px]:text-lg lg:truncate">
                 {brandName}
               </span>
             </Link>
@@ -220,7 +260,12 @@ export default function BazaarHeader({
                 the 112px sticky budget. At lg the full row returns,
                 unchanged. */}
             <div className="order-2 ml-auto flex shrink-0 items-start gap-1 sm:gap-2 lg:order-3 lg:ml-0">
-              <LanguageSwitcher className="mr-1 hidden self-center lg:inline-flex" />
+              {/* Bundle A: the shared switcher's buttons are 32px
+                  tall; an invisible ::after halo (+6px above/below)
+                  grows their hit area to 44px without changing the
+                  pill's visual size or the 68px tier-1 height the
+                  tier-2 sticky offset depends on. */}
+              <LanguageSwitcher className="mr-1 hidden self-center lg:inline-flex [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />
               {actions.map((a) => (
                 <Link
                   key={a.href}
@@ -261,40 +306,58 @@ export default function BazaarHeader({
         className="text-white lg:sticky lg:top-[68px] lg:z-30 lg:shadow-card"
         style={{ backgroundColor: BAZAAR_COLORS.navGreen }}
       >
-          <div className="scrollbar-none mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto px-4 sm:px-6">
-            <Link
-              href="/shop"
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-bold transition hover:bg-white/10"
-            >
-              <Icon name="grid" size={16} />
-              {s.allCategories}
-            </Link>
-            {(categories ?? []).map((c) => (
+          <div className="mx-auto flex max-w-[1440px] items-stretch px-4 sm:px-6">
+            {/* Category scroller — categories only. Bundle A: every
+                link is a 44px touch target on mobile (the theme
+                idiom), relaxing at lg. */}
+            <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
               <Link
-                key={c.slug}
-                href={`/shop?category=${c.slug}`}
-                className="shrink-0 whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
+                href="/shop"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-bold transition hover:bg-white/10 lg:min-h-0"
               >
-                {c.name[locale] || c.name.bn}
+                <Icon name="grid" size={16} />
+                {s.allCategories}
               </Link>
-            ))}
-            <span aria-hidden="true" className="mx-1 hidden h-5 w-px shrink-0 bg-white/20 md:block" />
-            {menu.map((item) => (
-              <Link
-                key={item.id}
-                href={item.href}
-                className="hidden shrink-0 whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white md:block"
-              >
-                {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
-              </Link>
-            ))}
+              {(categories ?? []).map((c) => (
+                <Link
+                  key={c.slug}
+                  href={`/shop?category=${c.slug}`}
+                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white lg:min-h-0"
+                >
+                  {c.name[locale] || c.name.bn}
+                </Link>
+              ))}
+            </div>
+            {/* Utility links (track / FAQ / blog / contact …) —
+                Bundle A: at md+ they live OUTSIDE the scroller in a
+                fixed right-hand group, so at 768px they are always
+                visible instead of hiding behind a sideways scroll.
+                Below md they stay hidden here; the MobileMenuDrawer
+                carries them, as before. */}
+            <div className="hidden shrink-0 items-center md:flex">
+              <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-white/20" />
+              {menu.map((item) => (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white lg:min-h-0"
+                >
+                  {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
+                </Link>
+              ))}
+            </div>
           </div>
       </nav>
 
       {/* Floating cart tab — right edge, count + total; opens the
           drawer. Rendered only when the merchant option is on and
-          the cart is non-empty (an empty ৳0 tab is pure noise). */}
-      {showFloatingCart && effectiveCartCount > 0 ? (
+          the cart is non-empty (an empty ৳0 tab is pure noise).
+          Bundle A: suppressed on /cart and checkout routes (their
+          own bars own the edge — at 320–390px the tab covered the
+          checkout hero) and while a drawer/modal holds the body
+          scroll lock (the z-50 drawer sits above this z-40 tab;
+          the tab now stands down instead of showing alongside). */}
+      {showFloatingCart && effectiveCartCount > 0 && !onCartOrCheckout && !bodyScrollLocked ? (
         <button
           type="button"
           onClick={openCartDrawer}
@@ -343,6 +406,83 @@ export default function BazaarHeader({
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      {/* Mobile bottom tab bar (Bundle A, ghorerbazar pattern) —
+          <lg only. Home / Shop / Categories (opens the shared
+          MobileMenuDrawer, whose panel carries the category tree) /
+          Cart (opens the cart drawer, badge mirrors tier 1) /
+          Account. Suppressed via showBottomNav on PDP, checkout and
+          /cart; footer.tsx renders an in-flow spacer of exactly this
+          bar's height (56px + safe-area inset) under the SAME
+          predicate so the bar never covers footer content. Labels
+          come from the common dictionary (useLocale().t) — no new
+          theme strings needed. */}
+      {showBottomNav ? (
+        <nav
+          aria-label={t.menu}
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_12px_rgba(30,42,50,0.08)] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-[560px] items-stretch">
+            <Link
+              href={localePath(locale, "/")}
+              aria-current={barePathname === "/" ? "page" : undefined}
+              className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium transition hover:text-primary ${barePathname === "/" ? "font-semibold text-primary" : "text-text-muted"}`}
+            >
+              <Icon name="home" size={22} />
+              {t.home}
+            </Link>
+            <Link
+              href="/shop"
+              aria-current={barePathname === "/shop" ? "page" : undefined}
+              className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium transition hover:text-primary ${barePathname === "/shop" ? "font-semibold text-primary" : "text-text-muted"}`}
+            >
+              <Icon name="shop" size={22} />
+              {t.shop}
+            </Link>
+            {/* Categories — a second MobileMenuDrawer instance: its
+                44px trigger fills the tab (pb-5 lifts the icon clear
+                of the label), and the label below is
+                pointer-events-none so taps fall through to the
+                trigger. */}
+            <div className="relative flex flex-1">
+              <MobileMenuDrawer
+                brandName={brandName}
+                headerMenu={headerMenu}
+                categories={categories}
+                footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
+                triggerClassName="w-full flex-1 pb-5"
+                panelClassName="border-r-4 border-primary"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center text-[10px] font-medium text-text-muted"
+              >
+                {t.categories}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={openCartDrawer}
+              aria-label={effectiveCartCount > 0 ? interpolate(s.cartDrawerAriaCount, { count: effectiveCartCount }) : s.cartDrawerAria}
+              className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium text-text-muted transition hover:text-primary"
+            >
+              <span className="relative">
+                <Icon name="cart" size={22} />
+                <OrangeBadge count={effectiveCartCount} />
+              </span>
+              {t.cart}
+            </button>
+            <Link
+              href="/account"
+              aria-current={barePathname.startsWith("/account") ? "page" : undefined}
+              className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium transition hover:text-primary ${barePathname.startsWith("/account") ? "font-semibold text-primary" : "text-text-muted"}`}
+            >
+              <Icon name="user" size={22} />
+              {t.account}
+            </Link>
+          </div>
+        </nav>
       ) : null}
     </>
   );

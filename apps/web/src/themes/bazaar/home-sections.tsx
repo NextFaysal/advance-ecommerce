@@ -62,8 +62,8 @@ import { BAZAAR_STRINGS } from "./strings";
 function RailHeading({ title, href, viewAllLabel }: { title: string; href: string; viewAllLabel: string }) {
   return (
     <div className="flex items-end justify-between gap-3">
-      <div className="min-w-0">
-        <h2 className="font-display text-xl font-extrabold text-text-main sm:text-2xl">{title}</h2>
+      <div className="min-w-0 flex-1">
+        <h2 className="break-words font-display text-xl font-extrabold leading-snug text-text-main [overflow-wrap:anywhere] sm:text-2xl">{title}</h2>
         <span aria-hidden="true" className="mt-1.5 block h-[3px] w-10 rounded-full bg-primary" />
       </div>
       <Link href={href} className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-primary hover:underline">
@@ -150,7 +150,11 @@ export default async function BazaarHomeSections({
               <span className="block break-words text-sm font-bold leading-snug text-text-main">
                 {item.title}
               </span>
-              <span className="mt-0.5 hidden break-words text-xs leading-5 text-text-muted sm:block">
+              {/* Bundle B fix: the explanatory line was hidden below
+                  sm — the only real content loss on mobile home. It
+                  now shows at every width, one size smaller on
+                  phones; the 2-col grid rhythm is unchanged. */}
+              <span className="mt-0.5 block break-words text-[11px] leading-4 text-text-muted sm:text-xs sm:leading-5">
                 {item.text}
               </span>
             </span>
@@ -180,7 +184,7 @@ export default async function BazaarHomeSections({
       {rails.map(({ category, items }) => (
         <section key={category.slug} className="mt-12" aria-label={category.name[locale] || category.name.bn}>
           <RailHeading title={category.name[locale] || category.name.bn} href={`/shop?category=${category.slug}`} viewAllLabel={s.viewAllItems} />
-          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 items-stretch gap-3 md:grid-cols-3 xl:grid-cols-4">
             {items.map((p) => (
               <ThemedProductCard key={p.id} product={p} />
             ))}
@@ -192,7 +196,7 @@ export default async function BazaarHomeSections({
       {products.length > 0 ? (
         <section className="mt-12" aria-label={s.justForYouAria}>
           <RailHeading title={s.justForYou} href="/shop" viewAllLabel={s.viewAllItems} />
-          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 items-stretch gap-3 md:grid-cols-3 xl:grid-cols-4">
             {products.map((p) => (
               <ThemedProductCard key={p.id} product={p} />
             ))}

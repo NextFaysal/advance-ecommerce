@@ -2,9 +2,11 @@
 
 /**
  * Bazaar "Featured Categories" (doc 24 wave T3 / doc 25 wave S4b) —
- * client island: a horizontally scrollable row of rounded-square
- * white tiles with orange circular arrow buttons, under a centred
- * heading (the reference layout's category carousel anatomy).
+ * client island: rounded-square white tiles with orange circular
+ * arrow buttons, under a centred heading (the reference layout's
+ * category carousel anatomy). Layout: a 4-column grid on phones
+ * (Bundle B — a snap rail sliced the third tile at 320px), the
+ * horizontally scrollable snap rail from sm up.
  *
  * Tiles carry the category's OWN image when the catalog has one;
  * otherwise a warm initial tile of our own — a coloured rounded
@@ -76,15 +78,21 @@ export default function BazaarHomeCategories({
         </div>
       </div>
 
+      {/* Bundle B fix: below sm this is a 4-column grid (every tile
+          fully visible, nothing sliced mid-tile by a snap rail);
+          from sm up it is the original snap rail. Labels wrap to
+          two lines instead of truncating — "Beauty & Care" /
+          "Home & Living" (and their Bangla equivalents) never clip
+          at any width. */}
       <div
         ref={trackRef}
-        className={`scrollbar-none -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 ${RAIL_FADE_CLASS}`}
+        className={`scrollbar-none -mx-4 mt-5 grid grid-cols-4 gap-2.5 px-4 pb-1 sm:mx-0 sm:flex sm:snap-x sm:gap-3 sm:overflow-x-auto sm:px-0 ${RAIL_FADE_CLASS}`}
       >
         {categories.map((c, i) => (
           <Link
             key={c.slug}
             href={`/shop?category=${c.slug}`}
-            className="group w-[104px] shrink-0 snap-start rounded-lg border border-border bg-card p-2.5 shadow-card transition duration-200 hover:shadow-lift"
+            className="group min-w-0 rounded-lg border border-border bg-card p-2 shadow-card transition duration-200 hover:shadow-lift sm:w-[104px] sm:shrink-0 sm:snap-start sm:p-2.5"
           >
             {c.imageUrl ? (
               <StoreImage
@@ -102,10 +110,10 @@ export default function BazaarHomeCategories({
                 {(c.name[locale] || c.name.bn).charAt(0)}
               </span>
             )}
-            <span className="mt-2 block truncate text-center text-[13px] font-bold leading-snug text-text-main">
+            <span className="mt-2 line-clamp-2 block min-h-[2.6em] break-words text-center text-[11px] font-bold leading-tight text-text-main [overflow-wrap:anywhere] sm:text-[13px] sm:leading-snug">
               {c.name[locale] || c.name.bn}
             </span>
-            <span className="block text-center text-[11px] text-text-subtle">
+            <span className="block break-words text-center text-[10px] leading-tight text-text-subtle sm:text-[11px]">
               {digits(interpolate(s.productCountLine, { count: c.productCount }))}
             </span>
           </Link>

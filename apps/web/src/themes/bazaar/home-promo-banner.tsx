@@ -18,33 +18,42 @@ export default function BazaarHomePromoBanner({ slide }: { slide: HeroSlide }) {
     <section className="mt-12" aria-label={slide.headlineBn}>
       <Link
         href={slide.ctaHref || "/shop"}
-        className="relative block min-h-[160px] overflow-hidden rounded-2xl shadow-card sm:min-h-[200px]"
+        className={`relative block overflow-hidden rounded-2xl shadow-card sm:min-h-[200px] ${
+          slide.imageUrl ? "bg-card" : "brand-soft-gradient"
+        }`}
       >
+        {/* Bundle B fix: below sm the image is an in-flow band and
+            the copy flows under it, so a long CMS headline/subtext
+            grows the banner instead of clipping inside a fixed
+            160px overlay. From sm up the original left-overlay over
+            the full-bleed image is restored. */}
         {slide.imageUrl ? (
-          <StoreImage
-            src={slide.imageUrl}
-            alt={slide.headlineBn}
-            preset="hero"
-            fillParent
-          />
+          <span className="relative block aspect-[21/9] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
+            <StoreImage
+              src={slide.imageUrl}
+              alt={slide.headlineBn}
+              preset="hero"
+              fillParent
+            />
+          </span>
         ) : (
           <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
         )}
         <span
           aria-hidden="true"
-          className={`absolute inset-0 ${slide.imageUrl ? "bg-gradient-to-r from-black/55 via-black/15 to-transparent" : ""}`}
+          className={`absolute inset-0 hidden sm:block ${slide.imageUrl ? "bg-gradient-to-r from-black/55 via-black/15 to-transparent" : ""}`}
         />
-        <span className="absolute inset-y-0 left-0 flex max-w-lg flex-col justify-center p-5 sm:p-8">
+        <span className="relative flex max-w-lg flex-col justify-center p-5 sm:absolute sm:inset-y-0 sm:left-0 sm:p-8">
           <span
             className={`font-display text-xl font-extrabold leading-snug sm:text-2xl ${
-              slide.imageUrl ? "text-white" : "text-text-main"
+              slide.imageUrl ? "text-text-main sm:text-white" : "text-text-main"
             }`}
           >
             {slide.headlineBn}
           </span>
           {slide.subtextBn ? (
             <span
-              className={`mt-1 text-sm leading-6 ${slide.imageUrl ? "text-white/85" : "text-text-muted"}`}
+              className={`mt-1 text-sm leading-6 ${slide.imageUrl ? "text-text-muted sm:text-white/85" : "text-text-muted"}`}
             >
               {slide.subtextBn}
             </span>

@@ -51,8 +51,8 @@ export default function BazaarHomeCombos({
   return (
     <section className="mt-12" aria-label={s.comboDealsAria}>
       <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-display text-xl font-extrabold text-text-main sm:text-2xl">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words font-display text-xl font-extrabold leading-snug text-text-main [overflow-wrap:anywhere] sm:text-2xl">
             {s.comboDeals}
           </h2>
           <span aria-hidden="true" className="mt-1.5 block h-[3px] w-10 rounded-full bg-primary" />

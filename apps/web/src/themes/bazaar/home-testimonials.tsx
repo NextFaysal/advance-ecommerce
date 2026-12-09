@@ -67,7 +67,7 @@ export default function BazaarHomeTestimonials({
               {s.productLabel}{" "}
               <Link
                 href={localePath(locale, `/product/${r.productSlug}`)}
-                className="font-semibold text-primary hover:underline"
+                className="-my-2 inline-flex min-h-[44px] items-center font-semibold text-primary hover:underline"
               >
                 {r.productTitleBn}
               </Link>

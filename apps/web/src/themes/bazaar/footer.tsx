@@ -26,9 +26,10 @@
  * phone/email/address are per-client settings surfaced on /contact,
  * never hardcoded in a theme.
  */
+import { usePathname } from "next/navigation";
 import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick, localePath } from "@/i18n/locale";
+import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
 import {
   DEFAULT_FOOTER_MENU,
@@ -98,15 +99,32 @@ export default function BazaarFooter({
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
+  const pathname = usePathname();
+  const barePathname = pathname ? stripLocalePrefix(pathname) : null;
+  // Bottom-nav spacer predicate — MUST stay identical to
+  // showBottomNav in header.tsx: the fixed mobile tab bar shows
+  // everywhere except PDP, checkout and /cart, and wherever it
+  // shows, the spacer below reserves its exact height (56px +
+  // safe-area inset) so it never covers footer content.
+  const showBottomNavSpacer =
+    barePathname !== null &&
+    barePathname !== "/cart" &&
+    barePathname !== "/checkout" &&
+    !barePathname.startsWith("/checkout/") &&
+    !barePathname.startsWith("/product/");
   const year = new Date().getFullYear();
   const groups: ReadonlyArray<FooterMenuGroup> =
     footerMenu && footerMenu.length > 0 ? footerMenu : DEFAULT_FOOTER_MENU;
   const columns = distributeColumns(groups);
 
   return (
+    <>
     <footer className="border-t border-border bg-card">
-      <div className="mx-auto max-w-[1440px] px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-12 sm:px-6">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr] lg:gap-10">
+      {/* Bundle A: tighter mobile rhythm — smaller section gaps and
+          padding on phones (link rows keep their 44px touch height);
+          desktop spacing is unchanged via the lg: variants. */}
+      <div className="mx-auto max-w-[1440px] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-8 sm:px-6 lg:pb-[max(3rem,env(safe-area-inset-bottom))] lg:pt-12">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr] lg:gap-10">
           {/* Brand column — our own intro copy; contact channels live
               on /contact (per-client settings), linked below. */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
@@ -116,10 +134,10 @@ export default function BazaarFooter({
               </span>
               <span className="text-base font-bold text-text-main">{brandName}</span>
             </a>
-            <p className="mt-3 max-w-xs break-words text-sm leading-6 text-text-muted">
+            <p className="mt-2 max-w-xs break-words text-sm leading-6 text-text-muted lg:mt-3">
               {s.footerIntro}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2 lg:mt-4">
               <a
                 href="/track"
                 className="inline-flex min-h-[44px] items-center rounded-md bg-secondary px-3.5 py-2 text-sm font-semibold text-secondary-foreground transition hover:opacity-90 lg:min-h-0"
@@ -139,7 +157,7 @@ export default function BazaarFooter({
             <nav key={col.headingEn} className="min-w-0" aria-label={locale === "bn" ? col.headingBn : col.headingEn}>
               <p className="text-sm font-bold text-text-main">{locale === "bn" ? col.headingBn : col.headingEn}</p>
               <span aria-hidden="true" className="mt-2 block h-0.5 w-8 rounded-full bg-primary" />
-              <ul className="mt-3.5 space-y-2.5">
+              <ul className="mt-2 space-y-0 lg:mt-3.5 lg:space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.id}>
                     <a
@@ -159,7 +177,7 @@ export default function BazaarFooter({
             Aurora footer renders. */}
         <div
           data-brand-marks-slot="payment-courier"
-          className="mt-10 space-y-3 border-t border-border pt-6"
+          className="mt-6 space-y-3 border-t border-border pt-4 lg:mt-10 lg:pt-6"
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.paymentLabel}</span>
@@ -171,7 +189,7 @@ export default function BazaarFooter({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-border pt-6 text-center text-xs text-text-subtle sm:justify-start sm:text-left">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-border pt-4 text-center text-xs text-text-subtle sm:justify-start sm:text-left lg:mt-6 lg:pt-6">
           <span>
             {interpolate(s.copyrightLine, { year, brand: brandName })}
           </span>
@@ -184,5 +202,13 @@ export default function BazaarFooter({
         </div>
       </div>
     </footer>
+    {/* In-flow spacer for the header's fixed mobile bottom tab bar
+        (see showBottomNavSpacer above): exactly the bar's height —
+        56px tab row + the safe-area inset the bar pads itself with —
+        rendered only on the routes where the bar shows, <lg only. */}
+    {showBottomNavSpacer ? (
+      <div aria-hidden="true" className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" />
+    ) : null}
+    </>
   );
 }

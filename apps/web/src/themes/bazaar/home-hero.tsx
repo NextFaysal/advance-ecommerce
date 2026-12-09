@@ -45,28 +45,35 @@ function SlidePanel({
   headlineAsTitle?: boolean;
 }) {
   const HeadlineTag = headlineAsTitle ? ("h1" as const) : ("span" as const);
+  /* Responsive layout (Bundle B fix): below sm the copy sits IN FLOW
+   * under an in-flow image band, so the panel grows with the CMS
+   * copy and no headline/subtext/CTA can ever be clipped or cover
+   * the image at 320px. From sm up the original absolute bottom
+   * overlay over the full-bleed image is restored. */
   const inner = (
     <>
       {slide.imageUrl ? (
-        <StoreImage
-          src={slide.imageUrl}
-          alt={slide.headlineBn}
-          preset="hero"
-          fillParent
-          priority={priority}
-          sizes="(max-width: 1023px) 100vw, 66vw"
-        />
+        <span className="relative block aspect-[16/9] w-full shrink-0 overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
+          <StoreImage
+            src={slide.imageUrl}
+            alt={slide.headlineBn}
+            preset="hero"
+            fillParent
+            priority={priority}
+            sizes="(max-width: 1023px) 100vw, 66vw"
+          />
+        </span>
       ) : (
         <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
       )}
       <span
         aria-hidden="true"
-        className={`absolute inset-0 ${slide.imageUrl ? "bg-gradient-to-t from-black/65 via-black/15 to-transparent" : ""}`}
+        className={`absolute inset-0 hidden sm:block ${slide.imageUrl ? "bg-gradient-to-t from-black/65 via-black/15 to-transparent" : ""}`}
       />
-      <span className="absolute inset-x-0 bottom-0 block p-5 sm:p-7">
+      <span className="relative block p-5 sm:absolute sm:inset-x-0 sm:bottom-0 sm:p-7">
         <HeadlineTag
-          className={`block max-w-lg font-display text-2xl font-extrabold leading-snug sm:text-3xl ${
-            slide.imageUrl ? "text-white" : "text-text-main"
+          className={`block max-w-lg font-display text-[22px] font-extrabold leading-snug sm:text-3xl ${
+            slide.imageUrl ? "text-text-main sm:text-white" : "text-text-main"
           }`}
         >
           {slide.headlineBn}
@@ -74,7 +81,7 @@ function SlidePanel({
         {slide.subtextBn ? (
           <span
             className={`mt-1.5 block max-w-md text-sm leading-6 ${
-              slide.imageUrl ? "text-white/85" : "text-text-muted"
+              slide.imageUrl ? "text-text-muted sm:text-white/85" : "text-text-muted"
             }`}
           >
             {slide.subtextBn}
@@ -88,8 +95,9 @@ function SlidePanel({
       </span>
     </>
   );
-  const cls =
-    "relative block h-full min-h-[240px] w-full overflow-hidden rounded-2xl shadow-card sm:min-h-[320px]";
+  const cls = `relative block h-full w-full overflow-hidden rounded-2xl shadow-card sm:min-h-[320px] ${
+    slide.imageUrl ? "bg-card" : ""
+  }`;
   return slide.ctaHref ? (
     <Link href={slide.ctaHref} className={cls} aria-label={slide.headlineBn}>
       {inner}
@@ -105,11 +113,13 @@ function StaticPanel() {
   const { locale } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
   return (
-    <div className="brand-soft-gradient relative block h-full min-h-[240px] w-full overflow-hidden rounded-2xl shadow-card sm:min-h-[320px]">
+    <div className="brand-soft-gradient relative block h-full w-full overflow-hidden rounded-2xl shadow-card sm:min-h-[320px]">
       <span aria-hidden="true" className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-primary/10" />
       <span aria-hidden="true" className="absolute -bottom-14 -left-8 h-52 w-52 rounded-full bg-primary/5" />
-      <span className="absolute inset-x-0 bottom-0 block p-5 sm:p-7">
-        <h1 className="block max-w-lg font-display text-2xl font-extrabold leading-snug text-text-main sm:text-3xl">
+      {/* In-flow on mobile (panel grows with the copy — nothing can
+          clip); absolute bottom overlay from sm up. */}
+      <span className="relative block p-5 sm:absolute sm:inset-x-0 sm:bottom-0 sm:p-7">
+        <h1 className="block max-w-lg font-display text-[22px] font-extrabold leading-snug text-text-main sm:text-3xl">
           {s.heroStaticHeadline}
         </h1>
         <span className="mt-1.5 block max-w-md text-sm leading-6 text-text-muted">
@@ -138,7 +148,7 @@ function SideSlot({
   const s = pick(locale, BAZAAR_STRINGS);
   if (slide) {
     return (
-      <div className="relative min-h-[160px] overflow-hidden rounded-2xl shadow-card lg:min-h-full">
+      <div className="relative overflow-hidden rounded-2xl shadow-card lg:min-h-full">
         <SlidePanel slide={slide} />
       </div>
     );
@@ -147,39 +157,48 @@ function SideSlot({
     return (
       <Link
         href={`/shop?category=${category.slug}`}
-        className="group relative block min-h-[160px] overflow-hidden rounded-2xl shadow-card lg:min-h-full"
+        className={`group relative block overflow-hidden rounded-2xl shadow-card lg:min-h-full ${
+          category.imageUrl ? "bg-card" : "brand-soft-gradient"
+        }`}
         aria-label={category.name[locale] || category.name.bn}
       >
         {category.imageUrl ? (
-          <StoreImage
-            src={category.imageUrl}
-            alt={category.name[locale] || category.name.bn}
-            preset="hero"
-            fillParent
-            sizes="(max-width: 1023px) 100vw, 33vw"
-            imgClassName="transition duration-300 group-hover:scale-[1.04]"
-          />
+          /* Mobile: the category's real image shows as an in-flow
+             band above the name (Bundle B: the side slot's imagery
+             was desktop-overlay only); sm+ keeps the full-bleed
+             overlay tile. */
+          <span className="relative block aspect-[16/9] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
+            <StoreImage
+              src={category.imageUrl}
+              alt={category.name[locale] || category.name.bn}
+              preset="hero"
+              fillParent
+              sizes="(max-width: 1023px) 100vw, 33vw"
+              imgClassName="transition duration-300 group-hover:scale-[1.04]"
+            />
+          </span>
         ) : (
           <span aria-hidden="true" className="brand-soft-gradient absolute inset-0" />
         )}
         {/* S4 fix: the photo scrim + white text apply ONLY over a
             real image (Neel's pattern). An imageless category is a
             deliberate text tile — dark text on the soft gradient —
-            never a fake photo placeholder. With an image this is
-            byte-identical to before. */}
+            never a fake photo placeholder. The scrim/white text now
+            start at sm, where the image is full-bleed again; on
+            mobile the copy sits under the image band in dark text. */}
         <span
           aria-hidden="true"
-          className={`absolute inset-0 ${category.imageUrl ? "bg-gradient-to-t from-black/60 via-black/10 to-transparent" : ""}`}
+          className={`absolute inset-0 hidden sm:block ${category.imageUrl ? "bg-gradient-to-t from-black/60 via-black/10 to-transparent" : ""}`}
         />
-        <span className="absolute inset-x-0 bottom-0 block p-4">
+        <span className="relative block p-4 sm:absolute sm:inset-x-0 sm:bottom-0">
           <span
             className={`block font-display text-lg font-extrabold leading-snug ${
-              category.imageUrl ? "text-white" : "text-text-main"
+              category.imageUrl ? "text-text-main sm:text-white" : "text-text-main"
             }`}
           >
             {category.name[locale] || category.name.bn}
           </span>
-          <span className={`mt-0.5 block text-xs ${category.imageUrl ? "text-white/85" : "text-text-muted"}`}>
+          <span className={`mt-0.5 block text-xs ${category.imageUrl ? "text-text-muted sm:text-white/85" : "text-text-muted"}`}>
             {interpolate(s.heroCategoryCountLine, { count: category.productCount })}
           </span>
         </span>
@@ -242,7 +261,7 @@ export default function BazaarHomeHero({
   return (
     <section
       aria-label={s.highlightsAria}
-      className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+      className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -260,7 +279,7 @@ export default function BazaarHomeHero({
               type="button"
               onClick={() => goTo(index - 1)}
               aria-label={s.prevBannerAria}
-              className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+              className="absolute left-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90 sm:top-1/2"
             >
               <Icon name="chevron-right" size={18} className="rotate-180" />
             </button>
@@ -268,14 +287,14 @@ export default function BazaarHomeHero({
               type="button"
               onClick={() => goTo(index + 1)}
               aria-label={s.nextBannerAria}
-              className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+              className="absolute right-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90 sm:top-1/2"
             >
               <Icon name="chevron-right" size={18} />
             </button>
           </>
         ) : null}
         {slides.length > 1 ? (
-          <div className="absolute bottom-4 right-5 flex items-center gap-1.5" role="tablist" aria-label={s.bannerPickerAria}>
+          <div className="absolute right-5 top-4 flex items-center gap-1.5 sm:bottom-4 sm:top-auto" role="tablist" aria-label={s.bannerPickerAria}>
             {slides.map((slide, i) => (
               <button
                 key={slide.id}
