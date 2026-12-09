@@ -351,6 +351,9 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
           {current.variants?.medium ? (
             <CopyField label={s.fieldMediumUrl} value={current.variants.medium.url} copyLabel={s.copy} copiedLabel={s.copied} />
           ) : null}
+          {current.variants?.large ? (
+            <CopyField label={s.fieldLargeUrl} value={current.variants.large.url} copyLabel={s.copy} copiedLabel={s.copied} />
+          ) : null}
 
           <div className="grid gap-3 border-t border-border/60 pt-4">
             <Input

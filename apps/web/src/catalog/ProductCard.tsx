@@ -14,7 +14,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { focalObjectPosition } from "@/storefront-ux/components/StoreImage";
+import { focalObjectPosition, variantImageLoader } from "@/storefront-ux/components/StoreImage";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { toggleWishlistId } from "./wishlist";
 import { useDigitText } from "@/components/ui/numerals";
@@ -119,6 +119,16 @@ export function ProductCard({ product }: { product: PublicProduct }) {
   const focalPosition = focalObjectPosition(
     product.images[0] && imageUrl === product.images[0].url ? product.images[0] : null,
   );
+  // Rendition variants (media wave M2): same first-image guard —
+  // when the displayed image is the first image and it carries
+  // library renditions, next/image serves those files directly
+  // (variantImageLoader); otherwise the optimizer path is kept.
+  const imageLoader = imageUrl
+    ? variantImageLoader(
+        product.images[0] && imageUrl === product.images[0].url ? product.images[0].variants : null,
+        imageUrl,
+      )
+    : undefined;
   // Product-type badge (wave 15): non-SIMPLE types only; SIMPLE —
   // including every product while the module flag is off — renders
   // exactly as before.
@@ -162,6 +172,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
             // renders instead of the full-resolution original.
             <Image
               src={imageUrl}
+              loader={imageLoader}
               style={{ objectPosition: focalPosition }}
               alt={
                 (locale === "bn" ? product.images[0]?.altBn : product.images[0]?.altEn) ??

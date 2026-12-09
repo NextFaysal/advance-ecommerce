@@ -60,7 +60,11 @@ const confirmAssetSchema = z.object({
   caption: z.string().max(1000).nullable().optional(),
   folder: z.string().max(128).nullable().optional(),
   variants: z
-    .object({ thumb: variantSchema.optional(), medium: variantSchema.optional() })
+    .object({
+      thumb: variantSchema.optional(),
+      medium: variantSchema.optional(),
+      large: variantSchema.optional(),
+    })
     .nullable()
     .optional(),
   hash: z.string().max(64).nullable().optional(),

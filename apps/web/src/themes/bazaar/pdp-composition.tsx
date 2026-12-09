@@ -175,7 +175,7 @@ export default async function BazaarPdpComposition({
                 far down the page; lg restores the two-column grid. */}
             <div className="min-w-0 md:mx-auto md:w-full md:max-w-[560px] lg:mx-0 lg:max-w-none">
               <BazaarPdpGallery
-                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn, focalX: img.focalX, focalY: img.focalY }))}
+                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn, focalX: img.focalX, focalY: img.focalY, variants: img.variants }))}
                 titleBn={product.title.bn}
                 titleEn={product.title.en}
               />

@@ -82,6 +82,81 @@ export async function makeRendition(file: File, maxEdge: number): Promise<Prepar
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Media Library originals (wave M2)                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Media Library originals follow a different rule from the product
+ * editor's: the library is an ASSET STORE, so the stored original
+ * should stay the file the merchant actually picked (the M1 editor
+ * derives new assets from it — a pre-downscaled original would cap
+ * every edit). Only a genuinely huge original is re-encoded:
+ * sources over this threshold are re-encoded as WebP (quality
+ * {@link LIBRARY_ORIGINAL_RE_ENCODE_QUALITY}) with the long edge
+ * capped at {@link LIBRARY_ORIGINAL_MAX_EDGE_PX}. 4 MB sits safely
+ * under the 5 MB signed-PUT cap, so a byte-identical upload can
+ * never be rejected for size.
+ */
+export const LIBRARY_ORIGINAL_RE_ENCODE_THRESHOLD_BYTES = 4 * 1024 * 1024;
+export const LIBRARY_ORIGINAL_MAX_EDGE_PX = 2048;
+export const LIBRARY_ORIGINAL_RE_ENCODE_QUALITY = 0.85;
+
+/**
+ * Prepare a Media Library ORIGINAL (wave M2):
+ *  - file at/under the threshold (or not a resizable image type):
+ *    the original bytes, untouched — name/type/size are the file's.
+ *  - file over the threshold: decode, cap the long edge at 2048px,
+ *    re-encode as WebP 0.85 (PNG sources keep PNG when the WebP
+ *    encode fails, same discipline as prepareImageForUpload). The
+ *    name's extension follows the encoded bytes. ANY failure — or a
+ *    re-encode that comes back no smaller than the source — falls
+ *    back to the untouched original, so this can never make an
+ *    upload worse or break one that works today.
+ */
+export async function prepareLibraryOriginal(file: File): Promise<PreparedImageUpload> {
+  const original: PreparedImageUpload = {
+    body: file,
+    name: file.name,
+    contentType: file.type,
+    sizeBytes: file.size,
+  };
+  if (file.size <= LIBRARY_ORIGINAL_RE_ENCODE_THRESHOLD_BYTES) return original;
+  try {
+    if (!IMAGE_RESIZE_TYPES.has(file.type)) return original;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longEdge = Math.max(bitmap.width, bitmap.height);
+      if (longEdge === 0) return original;
+      const scale = Math.min(1, LIBRARY_ORIGINAL_MAX_EDGE_PX / longEdge);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return original;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const encode = (type: string, quality?: number): Promise<Blob | null> =>
+        new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let blob = await encode("image/webp", LIBRARY_ORIGINAL_RE_ENCODE_QUALITY);
+      let contentType = "image/webp";
+      if (!blob && file.type === "image/png") {
+        blob = await encode("image/png");
+        contentType = "image/png";
+      }
+      if (!blob || blob.size >= file.size) return original;
+      const stem = file.name.replace(/\.[^.]+$/, "") || "image";
+      const ext = contentType === "image/png" ? "png" : "webp";
+      return { body: blob, name: `${stem}.${ext}`, contentType, sizeBytes: blob.size };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return original;
+  }
+}
+
 export async function prepareImageForUpload(file: File): Promise<PreparedImageUpload> {
   const original: PreparedImageUpload = {
     body: file,

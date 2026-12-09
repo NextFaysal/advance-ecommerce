@@ -17,6 +17,7 @@
 // injected through GalleryCore's `labels` prop, so wiring real
 // dictionary strings later is a one-line change here.
 import { GalleryCore } from "@/storefront-ux/components/GalleryCore";
+import type { MediaVariantSet } from "@/media/variants";
 
 export interface GalleryImage {
   url: string;
@@ -24,12 +25,14 @@ export interface GalleryImage {
   /** Focal point (media wave M1): 0..1 fractions, when resolved. */
   focalX?: number | null;
   focalY?: number | null;
+  /** Rendition variants (media wave M2), when resolved. */
+  variants?: MediaVariantSet | null;
 }
 
 export function Gallery({ images, titleBn }: { images: GalleryImage[]; titleBn: string }) {
   return (
     <GalleryCore
-      images={images.map((img) => ({ url: img.url, alt: img.altBn, focalX: img.focalX, focalY: img.focalY }))}
+      images={images.map((img) => ({ url: img.url, alt: img.altBn, focalX: img.focalX, focalY: img.focalY, variants: img.variants }))}
       title={titleBn}
       labels={{
         gallery: "পণ্যের ছবি",

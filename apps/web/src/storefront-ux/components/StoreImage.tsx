@@ -24,10 +24,16 @@
  * Presentation only: no fetching, no state. Copy never lives here —
  * alt text arrives as data (catalog fields or the `alt` override).
  */
-import Image from "next/image";
+import Image, { type ImageLoader } from "next/image";
 import type { ReactNode } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { Locale } from "@/i18n/locale";
+import {
+  buildVariantSrcSet,
+  pickVariantUrl,
+  sortedVariantEntries,
+  type MediaVariantSet,
+} from "@/media/variants";
 
 /** The catalog image shape (structural subset of ProductImage). */
 export interface StoreImageSource {
@@ -38,6 +44,29 @@ export interface StoreImageSource {
    *  layer resolved them from the media library. */
   focalX?: number | null;
   focalY?: number | null;
+  /** Rendition variants (media wave M2): pre-generated WebP copies
+   *  (thumb/medium/large) resolved from the media library. When
+   *  present, renders serve those CDN files directly instead of
+   *  routing the original through the Next image optimizer. */
+  variants?: MediaVariantSet | null;
+}
+
+/**
+ * A next/image loader that serves the pre-generated media-library
+ * renditions (media wave M2): each width next/image asks for is
+ * mapped to the closest rendition file (pickVariantUrl), falling
+ * back to the original URL. Returns undefined when the image has
+ * no usable renditions, so callers can pass the result straight to
+ * the `loader` prop and keep the default optimizer path otherwise.
+ * Shared by StoreImage and the theme product cards, which render
+ * next/image directly (same pattern as focalObjectPosition).
+ */
+export function variantImageLoader(
+  variants: MediaVariantSet | null | undefined,
+  fallbackUrl: string,
+): ImageLoader | undefined {
+  if (!variants || sortedVariantEntries(variants).length === 0) return undefined;
+  return ({ width }: { width: number }) => pickVariantUrl(variants, width, fallbackUrl);
 }
 
 /**
@@ -205,10 +234,15 @@ export function StoreImage({
   if (plain) {
     return (
       <span className={wrapperClassName}>
-        {/* Plain mode is the documented escape hatch (see header). */}
+        {/* Plain mode is the documented escape hatch (see header).
+            With library renditions it carries a real srcset over
+            the variant files (media wave M2); sizes mirrors the
+            preset so the browser picks by the same layout rules. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url}
+          srcSet={buildVariantSrcSet(image?.variants)}
+          sizes={buildVariantSrcSet(image?.variants) ? (sizes ?? presetDef.sizes) : undefined}
           alt={resolvedAlt}
           loading={priority ? undefined : "lazy"}
           style={focalStyle}
@@ -227,6 +261,7 @@ export function StoreImage({
         sizes={sizes ?? presetDef.sizes}
         quality={presetDef.quality}
         priority={priority}
+        loader={variantImageLoader(image?.variants, url)}
         style={focalStyle}
         className={`${fitClass} ${imgClassName}`}
       />

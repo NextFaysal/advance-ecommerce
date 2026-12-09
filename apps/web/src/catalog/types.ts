@@ -3,6 +3,8 @@
 // that the real Prisma service (Step 8) must satisfy when it replaces the mock.
 // Money: ALL prices are integer poisha. Never float in storage/calculation.
 
+import type { MediaVariantSet } from "@/media/variants";
+
 export type Locale = "bn" | "en";
 
 export interface LocalizedText {
@@ -97,6 +99,13 @@ export interface ProductImage {
    *  surfaces then crop from the centre as before. */
   focalX?: number | null;
   focalY?: number | null;
+  /** Rendition variants (media wave M2): the slim { url, width }
+   *  set (thumb/medium/large) of the MediaAsset row sharing this
+   *  URL, resolved by the same batched query as the focal point.
+   *  Storage keys are stripped — public payloads never carry them.
+   *  Absent/null when the image is not a library asset or the asset
+   *  has no renditions; surfaces then use the original URL alone. */
+  variants?: MediaVariantSet | null;
 }
 
 /** Size-chart table (wave 14, doc 16 P5): header labels + one string

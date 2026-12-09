@@ -15,6 +15,12 @@ import {
 //          the storage object is intentionally left in the bucket
 //          (no delete signer exists — see src/media/service.ts).
 
+const patchVariantSchema = z.object({
+  key: z.string().min(1).max(512),
+  url: z.string().min(1).max(2048),
+  width: z.number().int().positive(),
+});
+
 const patchSchema = z.object({
   altText: z.string().max(500).nullable().optional(),
   title: z.string().max(500).nullable().optional(),
@@ -23,6 +29,15 @@ const patchSchema = z.object({
   // Focal point (wave M1): 0..1 fractions of width/height, null clears.
   focalX: z.number().min(0).max(1).nullable().optional(),
   focalY: z.number().min(0).max(1).nullable().optional(),
+  // Rendition merge (wave M2): provided kinds replace those kinds;
+  // the service validates key/URL ownership fail-closed.
+  variants: z
+    .object({
+      thumb: patchVariantSchema.optional(),
+      medium: patchVariantSchema.optional(),
+      large: patchVariantSchema.optional(),
+    })
+    .optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {

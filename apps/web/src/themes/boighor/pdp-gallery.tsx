@@ -24,6 +24,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
+import type { MediaVariantSet } from "@/media/variants";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { BOIGHOR_STRINGS } from "./strings";
@@ -35,6 +36,8 @@ export interface BoighorGalleryImage {
   /** Focal point (media wave M1): 0..1 fractions, when resolved. */
   focalX?: number | null;
   focalY?: number | null;
+  /** Rendition variants (media wave M2), when resolved. */
+  variants?: MediaVariantSet | null;
 }
 
 function BookPlaceholder() {

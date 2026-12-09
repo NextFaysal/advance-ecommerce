@@ -65,6 +65,30 @@ export async function createMediaUploadTickets(input: {
   folder?: string | null;
   files: MediaUploadFileRequest[];
 }): Promise<CreateUploadsResult> {
+  // Wave M2: a rendition ticket against an EXISTING original
+  // (variantOfKey — used by variant regeneration) is minted only
+  // when a live MediaAsset actually owns that storage key, so the
+  // minter can never be used to write rendition keys for objects
+  // the library does not track. One batched lookup for the batch.
+  const existingKeys = [
+    ...new Set(input.files.map((f) => f.variantOfKey).filter((k): k is string => typeof k === "string" && k !== "")),
+  ];
+  if (existingKeys.length > 0) {
+    const owned = await prisma.mediaAsset.findMany({
+      where: { storageKey: { in: existingKeys }, deletedAt: null },
+      select: { storageKey: true },
+    });
+    const ownedSet = new Set(owned.map((row) => row.storageKey));
+    for (const key of existingKeys) {
+      if (!ownedSet.has(key)) {
+        return {
+          ok: false,
+          code: "INVALID_FILE",
+          message: "rendition-এর মূল ফাইলটি লাইব্রেরিতে পাওয়া যায়নি।",
+        };
+      }
+    }
+  }
   return createMediaUploads(input);
 }
 
@@ -92,7 +116,7 @@ export interface ConfirmMediaAssetInput {
   title?: string | null;
   caption?: string | null;
   folder?: string | null;
-  variants?: { thumb?: MediaVariantInput; medium?: MediaVariantInput } | null;
+  variants?: { thumb?: MediaVariantInput; medium?: MediaVariantInput; large?: MediaVariantInput } | null;
   /** Client-computed SHA-256 hex of the original file, when the
    *  browser could compute one. Stored as a dedupe hint only — the
    *  server never sees the bytes, so it cannot verify it. */
@@ -238,6 +262,12 @@ export async function updateMediaAsset(
     /** Focal point (wave M1): 0..1 fractions or null to clear. */
     focalX?: number | null;
     focalY?: number | null;
+    /** Rendition merge (wave M2): the provided kinds replace those
+     *  kinds on the asset; kinds not mentioned are preserved. Used
+     *  by variant regeneration to attach a freshly minted rendition
+     *  to an existing asset. Entries pass the SAME fail-closed
+     *  key/URL ownership validation as confirm. */
+    variants?: { thumb?: MediaVariantInput; medium?: MediaVariantInput; large?: MediaVariantInput } | null;
   },
 ): Promise<MediaAssetRow> {
   const existing = await prisma.mediaAsset.findFirst({ where: { id, deletedAt: null } });
@@ -247,6 +277,36 @@ export async function updateMediaAsset(
   if (input.title !== undefined) data.title = input.title;
   if (input.caption !== undefined) data.caption = input.caption;
   if (input.folder !== undefined) data.folder = input.folder;
+  if (input.variants !== undefined && input.variants !== null) {
+    const config = await resolveStorageConfig();
+    if (config === null) {
+      throw new MediaValidationError("Storage is not configured; cannot update media variants.");
+    }
+    const merged: Record<string, MediaVariantInput> = {};
+    const existingVariants = existing.variants;
+    if (typeof existingVariants === "object" && existingVariants !== null) {
+      for (const [name, variant] of Object.entries(existingVariants)) {
+        const v = variant as Partial<MediaVariantInput> | null;
+        if (v && typeof v.key === "string" && typeof v.url === "string" && typeof v.width === "number") {
+          merged[name] = { key: v.key, url: v.url, width: v.width };
+        }
+      }
+    }
+    for (const [name, variant] of Object.entries(input.variants)) {
+      if (!variant) continue;
+      if (
+        !variant.key.startsWith("media/") ||
+        variant.key.includes("..") ||
+        variant.url !== mediaPublicUrl(config, variant.key) ||
+        !Number.isInteger(variant.width) ||
+        variant.width <= 0
+      ) {
+        throw new MediaValidationError(`Invalid ${name} variant for media asset.`);
+      }
+      merged[name] = { key: variant.key, url: variant.url, width: variant.width };
+    }
+    data.variants = merged;
+  }
   for (const key of ["focalX", "focalY"] as const) {
     const value = input[key];
     if (value === undefined) continue;

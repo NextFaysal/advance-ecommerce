@@ -1,13 +1,15 @@
 /**
  * Media Library client upload helper (wave W1) — BROWSER only.
  *
- * Per file: prepare the original (prepareImageForUpload downscale),
- * generate thumb (<=320 long edge) + medium (<=800 long edge) WebP
- * renditions client-side (makeRendition — the server never receives
- * bytes, so renditions cannot be made server-side), request ONE
- * ticket batch covering original + renditions, PUT each part
- * straight to storage with XHR progress, then confirm the asset so
- * the server persists its MediaAsset row.
+ * Per file: prepare the original (prepareLibraryOriginal — the
+ * merchant's bytes untouched at/under 4 MB; over that, a WebP 0.85
+ * re-encode capped at 2048px, wave M2), generate thumb (<=320) +
+ * medium (<=800) + large (<=1600) WebP renditions client-side
+ * (makeRendition — the server never receives bytes, so renditions
+ * cannot be made server-side), request ONE ticket batch covering
+ * original + renditions, PUT each part straight to storage with XHR
+ * progress, then confirm the asset so the server persists its
+ * MediaAsset row.
  *
  * PDFs upload as originals only (no renditions, no dimensions).
  * A failure on one file never kills the batch: every file resolves
@@ -15,9 +17,15 @@
  */
 import {
   makeRendition,
-  prepareImageForUpload,
+  prepareLibraryOriginal,
   type PreparedImageUpload,
 } from "@/lib/prepare-image-upload";
+import {
+  MEDIA_VARIANT_KINDS,
+  MEDIA_VARIANT_MAX_EDGE,
+  type MediaVariantKind,
+  type MediaVariantSet,
+} from "./variants";
 
 export interface MediaLibraryAsset {
   id: string;
@@ -32,7 +40,7 @@ export interface MediaLibraryAsset {
   title: string | null;
   caption: string | null;
   folder: string | null;
-  variants: { thumb?: { key: string; url: string; width: number }; medium?: { key: string; url: string; width: number } } | null;
+  variants: MediaVariantSet | null;
   /** Focal point (wave M1): 0..1 fractions, null = unset (centre). */
   focalX: number | null;
   focalY: number | null;
@@ -117,7 +125,7 @@ function putWithProgress(
 
 interface PreparedPart {
   prepared: PreparedImageUpload;
-  kind: "original" | "thumb" | "medium";
+  kind: "original" | MediaVariantKind;
   /** Rendition width in px (for the variants record); 0 for originals. */
   width: number;
 }
@@ -136,18 +144,21 @@ async function uploadOneFile(
     let height: number | null = null;
 
     if (isImage) {
-      const original = await prepareImageForUpload(file);
+      const original = await prepareLibraryOriginal(file);
       parts.push({ prepared: original, kind: "original", width: 0 });
       // Dimensions describe the PREPARED original (what is actually
       // stored): derive them from its own decode, and rendition
-      // widths from the same numbers with makeRendition's scale rule.
+      // widths from the same numbers with makeRendition's scale rule
+      // (both preparations scale uniformly, so the widths match the
+      // renditions generated from the source file exactly).
       const dims = await imageDimensions(new File([original.body], original.name, { type: original.contentType }));
       if (dims) {
         width = dims.width;
         height = dims.height;
       }
       const stem = original.name.replace(/\.[^.]+$/, "") || "image";
-      for (const [kind, maxEdge] of [["thumb", 320], ["medium", 800]] as const) {
+      for (const kind of MEDIA_VARIANT_KINDS) {
+        const maxEdge = MEDIA_VARIANT_MAX_EDGE[kind];
         const rendition = await makeRendition(file, maxEdge);
         if (!rendition) continue;
         const ext = rendition.contentType === "image/png" ? "png" : "webp";
@@ -231,7 +242,10 @@ async function uploadOneFile(
           {
             storageKey: originalTicket.key,
             url: originalTicket.publicUrl,
-            filename: file.name,
+            // The STORED original's name: the source name when the
+            // bytes are untouched, the .webp name when the >4 MB
+            // re-encode produced them (wave M2).
+            filename: parts[0]?.prepared.name ?? file.name,
             mimeType: parts[0]?.prepared.contentType ?? file.type,
             sizeBytes: parts[0]?.prepared.sizeBytes ?? file.size,
             width,
@@ -278,4 +292,119 @@ export async function uploadFilesToLibrary(
 ): Promise<MediaUploadFileResult[]> {
   const folder = options.folder ?? null;
   return Promise.all(files.map((file) => uploadOneFile(file, folder, options.onProgress, options.meta)));
+}
+
+/* ------------------------------------------------------------------ */
+/* Variant regeneration (wave M2)                                      */
+/* ------------------------------------------------------------------ */
+
+export interface RegenerateVariantsResult {
+  ok: boolean;
+  /** The asset after the variants merge (present on success). */
+  asset?: MediaLibraryAsset;
+  error?: string;
+}
+
+/**
+ * Generate the renditions an EXISTING image asset is missing (in
+ * practice the `large` added in wave M2, for assets uploaded before
+ * it existed): fetch the stored original, re-render the missing
+ * kinds client-side (makeRendition — same generator as uploads),
+ * mint rendition tickets against the asset's own storage key
+ * (variantOfKey; the server verifies the key belongs to a live
+ * asset and derives the rendition keys itself), PUT them, then
+ * PATCH the merged variants onto the asset. Reading the original
+ * cross-origin needs the bucket's CORS to allow GETs from this
+ * origin — the same requirement the M1 editor already has; a
+ * blocked read resolves to an honest error, never a fake success.
+ */
+export async function regenerateMissingVariants(
+  asset: MediaLibraryAsset,
+): Promise<RegenerateVariantsResult> {
+  const fail = (error: string): RegenerateVariantsResult => ({ ok: false, error });
+  try {
+    if (!IMAGE_TYPES.has(asset.mimeType)) return fail("Only image assets have renditions.");
+    const missing = MEDIA_VARIANT_KINDS.filter((kind) => !asset.variants?.[kind]);
+    if (missing.length === 0) return fail("This asset already has every rendition.");
+
+    const originalRes = await fetch(asset.url);
+    if (!originalRes.ok) return fail("The stored original could not be read.");
+    const blob = await originalRes.blob();
+    const file = new File([blob], asset.filename, { type: asset.mimeType });
+    const dims =
+      asset.width && asset.height
+        ? { width: asset.width, height: asset.height }
+        : await imageDimensions(file);
+
+    const parts: PreparedPart[] = [];
+    const stem = asset.filename.replace(/\.[^.]+$/, "") || "image";
+    for (const kind of missing) {
+      const maxEdge = MEDIA_VARIANT_MAX_EDGE[kind];
+      const rendition = await makeRendition(file, maxEdge);
+      if (!rendition) continue;
+      const ext = rendition.contentType === "image/png" ? "png" : "webp";
+      const renditionWidth =
+        dims && Math.max(dims.width, dims.height) > 0
+          ? Math.max(1, Math.round(dims.width * Math.min(1, maxEdge / Math.max(dims.width, dims.height))))
+          : maxEdge;
+      parts.push({
+        prepared: { ...rendition, name: `${stem}-${kind}.${ext}` },
+        kind,
+        width: renditionWidth,
+      });
+    }
+    if (parts.length === 0) return fail("No rendition could be generated for this image.");
+
+    const ticketRes = await fetch("/api/v1/admin/media/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        folder: asset.folder,
+        files: parts.map((part) => ({
+          filename: part.prepared.name,
+          contentType: part.prepared.contentType,
+          sizeBytes: part.prepared.sizeBytes,
+          variantOfKey: asset.storageKey,
+          variant: part.kind,
+        })),
+      }),
+    });
+    const ticketPayload = (await ticketRes.json().catch(() => ({}))) as {
+      data?: { uploads?: UploadTicket[] };
+      error?: { message?: string };
+    };
+    if (!ticketRes.ok) {
+      return fail(ticketPayload.error?.message ?? "Upload could not be started.");
+    }
+    const tickets = ticketPayload.data?.uploads ?? [];
+    if (tickets.length !== parts.length) return fail("Upload ticket mismatch.");
+
+    const putResults = await Promise.all(
+      parts.map((part, idx) => putWithProgress(part.prepared, tickets[idx] as UploadTicket, () => {})),
+    );
+    if (putResults.some((ok) => !ok)) return fail("Storage upload failed for a rendition.");
+
+    const newVariants: MediaVariantSet = {};
+    parts.forEach((part, idx) => {
+      if (part.kind === "original") return;
+      const ticket = tickets[idx] as UploadTicket;
+      newVariants[part.kind] = { key: ticket.key, url: ticket.publicUrl, width: part.width };
+    });
+
+    const patchRes = await fetch(`/api/v1/admin/media/${asset.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variants: newVariants }),
+    });
+    const patchPayload = (await patchRes.json().catch(() => ({}))) as {
+      data?: { asset?: MediaLibraryAsset };
+      error?: { message?: string };
+    };
+    if (!patchRes.ok) {
+      return fail(patchPayload.error?.message ?? "The renditions were uploaded but could not be registered.");
+    }
+    return { ok: true, asset: patchPayload.data?.asset };
+  } catch {
+    return fail("Variant generation failed unexpectedly.");
+  }
 }

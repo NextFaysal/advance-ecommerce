@@ -529,8 +529,8 @@ export function buildMediaKey(folder: string | null | undefined, filename: strin
 
 /** Rendition key derived from an original's key, matching the
  *  buildMediaVariants naming in media.ts: `<stem>-thumb.webp` (320w)
- *  / `<stem>-medium.webp` (800w). */
-export function buildMediaVariantKey(originalKey: string, variant: "thumb" | "medium"): string {
+ *  / `<stem>-medium.webp` (800w) / `<stem>-large.webp` (1600w, M2). */
+export function buildMediaVariantKey(originalKey: string, variant: "thumb" | "medium" | "large"): string {
   const stem = originalKey.replace(/\.[a-z0-9]+$/i, "");
   return `${stem}-${variant}.webp`;
 }
@@ -548,7 +548,14 @@ export interface MediaUploadFileRequest extends UploadFileRequest {
    *  never invents storage keys. */
   variantOf?: string | null;
   /** Which rendition this file is; required when variantOf is set. */
-  variant?: "thumb" | "medium" | null;
+  variant?: "thumb" | "medium" | "large" | null;
+  /** Wave M2 (variant regeneration): the STORAGE KEY of an original
+   *  that already exists in the library, when this file is a
+   *  rendition of it. Mutually exclusive with variantOf — the
+   *  rendition key derives from this key via buildMediaVariantKey,
+   *  so no new original is minted. The service layer verifies a
+   *  live MediaAsset actually owns the key (fail-closed). */
+  variantOfKey?: string | null;
 }
 
 /**
@@ -575,7 +582,7 @@ export async function createMediaUploads(input: {
     };
   }
   const originalNames = new Set(
-    input.files.filter((f) => !f.variantOf).map((f) => f.filename),
+    input.files.filter((f) => !f.variantOf && !f.variantOfKey).map((f) => f.filename),
   );
   for (const file of input.files) {
     if (typeof file.filename !== "string" || file.filename.trim() === "") {
@@ -595,19 +602,36 @@ export async function createMediaUploads(input: {
         message: `${file.filename}: ফাইলের আকার 0-এর বেশি এবং সর্বোচ্চ ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB হতে হবে।`,
       };
     }
-    if (file.variantOf) {
-      if (!originalNames.has(file.variantOf)) {
+    if (file.variantOf && file.variantOfKey) {
+      return {
+        ok: false,
+        code: "INVALID_FILE",
+        message: `${file.filename}: rendition-এর জন্য variantOf ও variantOfKey একসাথে দেওয়া যাবে না।`,
+      };
+    }
+    if (file.variantOf || file.variantOfKey) {
+      if (file.variantOf && !originalNames.has(file.variantOf)) {
         return {
           ok: false,
           code: "INVALID_FILE",
           message: `${file.filename}: rendition-এর মূল ফাইল (${file.variantOf}) একই ব্যাচে নেই।`,
         };
       }
-      if (file.variant !== "thumb" && file.variant !== "medium") {
+      if (
+        file.variantOfKey &&
+        (!file.variantOfKey.startsWith("media/") || file.variantOfKey.includes(".."))
+      ) {
         return {
           ok: false,
           code: "INVALID_FILE",
-          message: `${file.filename}: rendition-এর ধরন thumb বা medium হতে হবে।`,
+          message: `${file.filename}: rendition-এর মূল ফাইলের key সঠিক নয়।`,
+        };
+      }
+      if (file.variant !== "thumb" && file.variant !== "medium" && file.variant !== "large") {
+        return {
+          ok: false,
+          code: "INVALID_FILE",
+          message: `${file.filename}: rendition-এর ধরন thumb, medium বা large হতে হবে।`,
         };
       }
       if ((file.contentType ?? "").toLowerCase() !== "image/webp") {
@@ -633,12 +657,16 @@ export async function createMediaUploads(input: {
   // Mint original keys first so renditions can derive from them.
   const originalKeys = new Map<string, string>();
   for (const file of input.files) {
-    if (!file.variantOf) originalKeys.set(file.filename, buildMediaKey(input.folder, file.filename));
+    if (!file.variantOf && !file.variantOfKey) {
+      originalKeys.set(file.filename, buildMediaKey(input.folder, file.filename));
+    }
   }
   const uploads: PresignedUploadTicket[] = input.files.map((file) => {
     const key = file.variantOf
-      ? buildMediaVariantKey(originalKeys.get(file.variantOf) as string, file.variant as "thumb" | "medium")
-      : (originalKeys.get(file.filename) as string);
+      ? buildMediaVariantKey(originalKeys.get(file.variantOf) as string, file.variant as "thumb" | "medium" | "large")
+      : file.variantOfKey
+        ? buildMediaVariantKey(file.variantOfKey, file.variant as "thumb" | "medium" | "large")
+        : (originalKeys.get(file.filename) as string);
     return {
       filename: file.filename,
       contentType: file.contentType,

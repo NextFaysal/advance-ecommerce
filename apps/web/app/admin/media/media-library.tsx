@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toast } from "@/components/ui/toast";
 import {
+  regenerateMissingVariants,
   uploadFilesToLibrary,
   type MediaLibraryAsset,
   type MediaUploadFileResult,
@@ -100,6 +101,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<MediaLibraryAsset | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   // Upload state
@@ -254,6 +256,35 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
     if (failCount > 0 && !storageHit) {
       setNotice({ tone: "error", text: interpolate(s.uploadErrorCount, { count: failCount }) });
     }
+  }
+
+  // Wave M2: fill in the renditions selected images are missing
+  // (assets uploaded before `large` existed). Sequential on
+  // purpose — each asset fetches its original and mints its own
+  // ticket batch; one failure never stops the rest.
+  async function bulkRegenerateVariants() {
+    const targets = items.filter(
+      (a) => selected.has(a.id) && isImageAsset(a) && !a.variants?.large,
+    );
+    if (targets.length === 0) {
+      setNotice({ tone: "success", text: s.regenerateNone });
+      return;
+    }
+    setRegenerating(true);
+    let okCount = 0;
+    let failCount = 0;
+    for (const asset of targets) {
+      const result = await regenerateMissingVariants(asset);
+      if (result.ok) okCount += 1;
+      else failCount += 1;
+    }
+    setRegenerating(false);
+    if (failCount > 0) {
+      setNotice({ tone: "error", text: interpolate(s.regenerateErrorCount, { count: failCount }) });
+    } else if (okCount > 0) {
+      setNotice({ tone: "success", text: interpolate(s.regenerateSuccessCount, { count: okCount }) });
+    }
+    if (okCount > 0) void load();
   }
 
   async function bulkDelete() {
@@ -451,6 +482,15 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
           <span className="flex-1" />
           <Button type="button" size="sm" variant="secondary" onClick={() => setSelected(new Set())}>
             {s.clearSelection}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={regenerating}
+            onClick={() => void bulkRegenerateVariants()}
+          >
+            {regenerating ? s.regenerateRunning : s.regenerateVariants}
           </Button>
           <Button type="button" size="sm" variant="destructive" onClick={() => setConfirmBulkDelete(true)}>
             {s.bulkDelete}

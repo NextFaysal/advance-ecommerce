@@ -10,10 +10,12 @@ import { createMediaUploadTickets, writeMediaAudit } from "@/media/service";
 //
 // Same transport contract as products/upload: the file BYTES never
 // pass through this route. The client sends file METADATA only
-// (originals plus their client-generated thumb/medium WebP
-// renditions), the server validates type + size and returns one
-// presigned PUT URL per file; the client uploads each file straight
-// to storage, then confirms via POST /api/v1/admin/media.
+// (originals plus their client-generated thumb/medium/large WebP
+// renditions — or, wave M2, a lone rendition against an existing
+// original via variantOfKey for variant regeneration), the server
+// validates type + size and returns one presigned PUT URL per file;
+// the client uploads each file straight to storage, then confirms
+// via POST /api/v1/admin/media.
 //
 // Request  (JSON):
 //   {
@@ -36,7 +38,8 @@ const uploadRequestSchema = z.object({
         contentType: z.string().min(1).max(128),
         sizeBytes: z.number().int().min(0),
         variantOf: z.string().min(1).max(255).nullable().optional(),
-        variant: z.enum(["thumb", "medium"]).nullable().optional(),
+        variantOfKey: z.string().min(1).max(512).nullable().optional(),
+        variant: z.enum(["thumb", "medium", "large"]).nullable().optional(),
       }),
     )
     .min(1)

@@ -24,6 +24,7 @@
  */
 import { useRef, useState } from "react";
 import { StoreImage } from "./StoreImage";
+import type { MediaVariantSet } from "@/media/variants";
 
 export interface GalleryCoreImage {
   url: string;
@@ -33,6 +34,10 @@ export interface GalleryCoreImage {
    *  StoreImage so the cropped stage/thumbs centre on the subject. */
   focalX?: number | null;
   focalY?: number | null;
+  /** Rendition variants (media wave M2): passed through to
+   *  StoreImage so the stage serves the pre-generated large
+   *  rendition instead of an optimizer resize of the original. */
+  variants?: MediaVariantSet | null;
 }
 
 export interface GalleryCoreLabels {
@@ -125,7 +130,7 @@ export function GalleryCore({
               className={`group relative ${aspectClassName} w-full shrink-0 snap-center overflow-hidden`}
             >
               <StoreImage
-                image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY }}
+                image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
                 alt={img.alt || title}
                 preset="gallery"
                 aspectClassName={aspectClassName}
@@ -213,7 +218,7 @@ export function GalleryCore({
                 }`}
               >
                 <StoreImage
-                  image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY }}
+                  image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
                   alt=""
                   preset="thumb"
                   fillParent

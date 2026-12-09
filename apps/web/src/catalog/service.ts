@@ -42,6 +42,7 @@ import type { ProductFilter } from "./search";
 import { applyProductFilter, expandQueryTokens } from "./search";
 import { removeProductFromSearchIndex, syncProductSearchIndex } from "./indexer";
 import { MOCK_CATEGORIES, MOCK_PRODUCTS } from "./mock";
+import { parseMediaVariants, type MediaVariantSet } from "@/media/variants";
 
 // SEO wave (2026-12-06): aligned with slugify() below, which keeps
 // the Bengali Unicode block (U+0980–U+09FF) — generated Bangla slugs
@@ -1176,15 +1177,18 @@ export interface PrismaLikeClient {
    */
   $queryRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
   /**
-   * Media wave M1: optional focal-point lookup — the public read
-   * paths resolve MediaAsset focal points by image URL in ONE
-   * batched query (see attachImageFocalPoints). Optional so a
-   * partial structural client keeps working, minus focal points.
+   * Media waves M1/M2: optional media-asset lookup — the public
+   * read paths resolve MediaAsset focal points (M1) and rendition
+   * variants (M2) by image URL in ONE batched query (see
+   * attachImageFocalPoints). Optional so a partial structural
+   * client keeps working, minus focal points and variants.
    */
   mediaAsset?: {
     findMany: (
       args: Record<string, unknown>,
-    ) => Promise<Array<{ url: string; focalX: number | null; focalY: number | null }>>;
+    ) => Promise<
+      Array<{ url: string; focalX: number | null; focalY: number | null; variants?: unknown }>
+    >;
   };
 }
 
@@ -1609,22 +1613,25 @@ export class PrismaCatalogRepository implements CatalogRepository {
   }
 
   /**
-   * Media wave M1 — focal-point resolution for the PUBLIC read
-   * paths. Product images are URL strings on the product record;
-   * the ones that came from the media library share their URL with
-   * a MediaAsset row, which is where the focal point lives. ONE
-   * batched findMany per repository call resolves every image URL
-   * in the result set (never a query per product or per image),
-   * and the points are attached onto the already-mapped view
-   * models. Images already carrying focal fields are skipped, so
-   * a path that funnels through an already-enriched method (the
-   * salesRank branch of listProductsPublicCards goes through
-   * getProductCardsByIds) never queries twice.
+   * Media waves M1/M2 — focal-point + rendition-variant resolution
+   * for the PUBLIC read paths. Product images are URL strings on
+   * the product record; the ones that came from the media library
+   * share their URL with a MediaAsset row, which is where the
+   * focal point and the rendition set live. ONE batched findMany
+   * per repository call resolves every image URL in the result set
+   * (never a query per product or per image), and the data is
+   * attached onto the already-mapped view models. Images already
+   * carrying resolved fields are skipped, so a path that funnels
+   * through an already-enriched method (the salesRank branch of
+   * listProductsPublicCards goes through getProductCardsByIds)
+   * never queries twice. Variant entries are attached SLIM
+   * ({ url, width }) — storage keys never enter public payloads.
    *
    * Display-only data: ANY failure (a structural client without
    * the mediaAsset delegate, a DB hiccup) leaves the products
-   * untouched — a missing focal point must never fail a catalog
-   * read; surfaces fall back to the centre crop.
+   * untouched — a missing focal point or variant set must never
+   * fail a catalog read; surfaces fall back to the centre crop and
+   * the original URL.
    */
   private async attachImageFocalPoints<T extends { images: ProductImage[] }>(products: T[]): Promise<T[]> {
     try {
@@ -1633,21 +1640,26 @@ export class PrismaCatalogRepository implements CatalogRepository {
       const urls = new Set<string>();
       for (const product of products) {
         for (const image of product.images) {
-          if (image.focalX === undefined && image.focalY === undefined) urls.add(image.url);
+          if (image.focalX === undefined || image.variants === undefined) urls.add(image.url);
         }
       }
       if (urls.size === 0) return products;
       const rows = await findMany({
         where: { url: { in: [...urls] }, deletedAt: null },
-        select: { url: true, focalX: true, focalY: true },
+        select: { url: true, focalX: true, focalY: true, variants: true },
       });
-      const byUrl = new Map<string, { focalX: number; focalY: number }>();
+      const byUrl = new Map<
+        string,
+        { focalX: number | null; focalY: number | null; variants: MediaVariantSet | null }
+      >();
       for (const row of rows) {
-        if (row.focalX !== null && row.focalY !== null) {
-          byUrl.set(row.url, { focalX: row.focalX, focalY: row.focalY });
-        }
+        byUrl.set(row.url, {
+          focalX: row.focalX !== null && row.focalY !== null ? row.focalX : null,
+          focalY: row.focalX !== null && row.focalY !== null ? row.focalY : null,
+          variants: parseMediaVariants(row.variants, { slim: true }),
+        });
       }
-      // Stamp every queried image (hit → the point, miss → null) so
+      // Stamp every queried image (hit → the data, miss → nulls) so
       // a chained second call sees resolved fields and skips its
       // query entirely.
       for (const product of products) {
@@ -1656,10 +1668,12 @@ export class PrismaCatalogRepository implements CatalogRepository {
           const hit = byUrl.get(image.url);
           image.focalX = hit ? hit.focalX : null;
           image.focalY = hit ? hit.focalY : null;
+          image.variants = hit ? hit.variants : null;
         }
       }
     } catch {
-      // Focal points are a display enhancement — see the doc block.
+      // Focal points and variants are display enhancements — see
+      // the doc block.
     }
     return products;
   }

@@ -169,7 +169,7 @@ export default async function CircuitPdpComposition({
             {/* ---------- LEFT: gallery ---------- */}
             <div className="min-w-0">
               <CircuitPdpGallery
-                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn, focalX: img.focalX, focalY: img.focalY }))}
+                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn, focalX: img.focalX, focalY: img.focalY, variants: img.variants }))}
                 titleBn={product.title.bn}
                 titleEn={product.title.en}
               />

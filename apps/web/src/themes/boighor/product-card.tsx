@@ -48,7 +48,7 @@ import { interpolate, pick, localePath } from "@/i18n/locale";
 import { BOIGHOR_STRINGS } from "./strings";
 import Link from "next/link";
 import Image from "next/image";
-import { focalObjectPosition } from "@/storefront-ux/components/StoreImage";
+import { focalObjectPosition, variantImageLoader } from "@/storefront-ux/components/StoreImage";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { useDigitText } from "@/components/ui/numerals";
 import { Icon } from "@/components/ui/icon";
@@ -86,6 +86,15 @@ function useCardData(product: PublicProduct) {
   const focalPosition = focalObjectPosition(
     product.images[0] && imageUrl === product.images[0].url ? product.images[0] : null,
   );
+  // Rendition variants (media wave M2): same first-image guard as
+  // the focal point — when the displayed image carries library
+  // renditions, next/image serves those files directly.
+  const imageLoader = imageUrl
+    ? variantImageLoader(
+        product.images[0] && imageUrl === product.images[0].url ? product.images[0].variants : null,
+        imageUrl,
+      )
+    : undefined;
   const cardType = productTypeOf(product as PublicProductWithTypeFields);
   const typeBadgeLabel =
     cardType !== "SIMPLE" ? PRODUCT_TYPE_BADGE_LABEL[cardType] : null;
@@ -99,6 +108,7 @@ function useCardData(product: PublicProduct) {
     discountPct,
     imageUrl,
     focalPosition,
+    imageLoader,
     typeBadgeLabel,
     priceOnRequest: product.priceOnRequest,
     hasRating,
@@ -228,6 +238,7 @@ export function BoighorProductCard({ product }: ThemeProductCardProps) {
           {data.imageUrl ? (
             <Image
               src={data.imageUrl}
+              loader={data.imageLoader}
               style={{ objectPosition: data.focalPosition }}
               alt={(locale === "en" ? product.images[0]?.altEn || product.images[0]?.altBn : product.images[0]?.altBn) ?? (product.title[locale] || product.title.bn)}
               fill
