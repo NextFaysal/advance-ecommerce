@@ -1,8 +1,7 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { ADMIN_NAV, filterNavForViewer, groupBySection } from "@/admin-nav/config";
 import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
-import { validateSessionToken } from "@/lib/auth";
 import { AdminCommandPaletteLazy } from "./command-palette-lazy";
 import { getRequestLocale } from "@/i18n/server";
 import { Sidebar } from "@/admin-shell/Sidebar";
@@ -14,11 +13,13 @@ import { PresenceHeartbeatGlobal } from "./presence-heartbeat";
 // Navigation comes from src/admin-nav/config.ts (single source).
 // Showing an item here is UX only — every admin API route still enforces
 // its session + permission server-side. Flag-gated add-ons whose flag is
-// OFF are HIDDEN from the nav entirely (client Lite rule, 2026-12-06),
-// except for holders of the developer-only `feature_flags.activate`
-// permission, who still see them with a lock badge — resolved live
-// below from the unified flag store, so enabling a flag in
-// Admin → Feature Flags makes the item appear on the next render.
+// OFF are HIDDEN from the nav entirely for EVERY viewer (dynamic
+// sidebar rule, 2026-12-09 — no lock-badge exception, not even for
+// holders of the developer-only `feature_flags.activate` permission) —
+// resolved live below from the unified flag store, so enabling a flag
+// in Admin → Feature Flags makes the item appear on the next render,
+// and disabling one removes it. The Feature Flags / Modules items are
+// never flag-gated, so the reactivation path always stays visible.
 //
 // Shell composition (doc 31, D2): this layout stays a thin server
 // component — Sidebar / Topbar / MobileNav live in src/admin-shell/,
@@ -50,15 +51,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // session validation one after another (each a Neon round-trip
   // chain at ~224 ms/RTT). They now start together and the render
   // waits for the slowest, not the sum. Results are identical: the
-  // flag list is still computed only after hydration lands, and the
-  // session branch keeps its fail-closed catch.
+  // flag list is still computed only after hydration lands.
   const localePromise = getRequestLocale();
   const offFeatureFlagsPromise = (async (): Promise<string[]> => {
-    // Live add-on lock state: hydrate the DB flag source (TTL-cached,
+    // Live off-flag set: hydrate the DB flag source (TTL-cached,
     // cheap on repeat renders) and collect the nav flags that are
-    // currently OFF. Passed down as a plain serialisable list; the nav
-    // renderers show the lock badge only for items whose flag is in it
-    // (isLockedAddOnNow in src/admin-nav/config.ts).
+    // currently OFF. Passed down as a plain serialisable list; the
+    // layout filters OFF items out of the nav entirely with it
+    // (filterNavForViewer in src/admin-nav/config.ts), and the
+    // renderers additionally receive it for isLockedAddOnNow.
     await ensureDbFeatureFlags();
     return [
       ...new Set(
@@ -69,31 +70,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ),
     ];
   })();
-  // Client Lite visibility (2026-12-06): resolve the viewer's own
-  // permissions from the session cookie (same validateSessionToken
-  // the API guards use). Holders of the developer-only
-  // `feature_flags.activate` permission (the platform developer) see
-  // disabled modules with their lock badge; everyone else does not
-  // see them at all — sidebar, mobile nav and command palette alike.
-  // Fail-closed: an unresolvable session hides the disabled modules.
-  const canActivateModulesPromise = (async (): Promise<boolean> => {
-    try {
-      const token = (await cookies()).get("admin_session")?.value;
-      const session = token ? await validateSessionToken(token) : null;
-      return session?.user.permissions.includes("feature_flags.activate") ?? false;
-    } catch {
-      return false;
-    }
-  })();
-  const [locale, offFeatureFlags, canActivateModules] = await Promise.all([
+  // Dynamic sidebar visibility (2026-12-09): the off-flag set alone
+  // decides nav visibility — no session read is needed here any more,
+  // because the rule has no per-viewer exception (the S5-era
+  // canActivateModules session resolution is gone with it).
+  const [locale, offFeatureFlags] = await Promise.all([
     localePromise,
     offFeatureFlagsPromise,
-    canActivateModulesPromise,
   ]);
   const offFlagSet = new Set(offFeatureFlags);
-  const visibleNavItems = filterNavForViewer(ADMIN_NAV, offFlagSet, canActivateModules);
+  const visibleNavItems = filterNavForViewer(ADMIN_NAV, offFlagSet);
   const navGroups = groupBySection(visibleNavItems);
-  const visibleMobileItems = filterNavForViewer(MOBILE_NAV_ITEMS, offFlagSet, canActivateModules);
+  const visibleMobileItems = filterNavForViewer(MOBILE_NAV_ITEMS, offFlagSet);
 
   return (
     <div className="min-h-screen bg-bg-app text-text-main">
@@ -101,7 +89,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           listener shim in command-palette-lazy.tsx mounts here; the
           palette chunk loads on the first ⌘K / topbar-trigger press,
           which still opens it on that first press. */}
-      <AdminCommandPaletteLazy offFeatureFlags={offFeatureFlags} canActivateModules={canActivateModules} />
+      <AdminCommandPaletteLazy offFeatureFlags={offFeatureFlags} />
       {/* Doc 35 wave 2 (guidelines P1): skip-to-content — the first
           focusable element in the shell, visually hidden until it
           receives keyboard focus, jumping past the sidebar + topbar
@@ -123,7 +111,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Topbar
             pathname={pathname}
             locale={locale}
-            showQuickPos={canActivateModules || !offFlagSet.has("module.pos")}
+            showQuickPos={!offFlagSet.has("module.pos")}
           />
           <main id="main-content" className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8">
             <div className="mx-auto w-full max-w-[1440px]">{children}</div>

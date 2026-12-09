@@ -34,9 +34,11 @@ export function NavGroups({
   pathname: string;
   locale: Locale;
   /** Feature-flag keys currently OFF, resolved live by the admin
-   *  layout from the unified flag store. An add-on item shows its
-   *  lock badge (and mini-mode dot) only while its flag is in this
-   *  list — enabling the flag removes the badge on the next render. */
+   *  layout from the unified flag store. Since the dynamic-sidebar
+   *  rule (2026-12-09) the layout filters OFF items out before they
+   *  reach this component, so the lock badge (and mini-mode dot)
+   *  computed from this list never fires for a rendered item; the
+   *  prop is kept for the isLockedAddOnNow contract. */
   offFeatureFlags: readonly string[];
   /** Doc 35 wave 3: "drawer" (the MobileNav full-nav drawer) renders
    *  rows at the 44px mobile touch minimum; the desktop "sidebar"

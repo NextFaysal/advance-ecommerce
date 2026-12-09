@@ -13,13 +13,18 @@
  *   "any signed-in staff member" (dashboard home only). Nav visibility is
  *   a UX gate only — every API route still enforces its own permission.
  * - `featureFlag` is the seeded `feature_flags` key for paid add-on
- *   modules. All flags seed OFF. Visibility rule (changed 2026-12-06,
- *   client Lite installs): while a flag is OFF, the item is HIDDEN
- *   ENTIRELY from the nav for everyone except holders of the
- *   developer-only `feature_flags.activate` permission (the platform
- *   developer), who still see it with its `badge: "locked-add-on"`
- *   lock badge — see filterNavForViewer(). Direct page access still
- *   renders the page's own lock panel while the flag is off.
+ *   modules. All flags seed OFF. Visibility rule (dynamic sidebar,
+ *   changed 2026-12-09 by Nazmul — supersedes the 2026-12-06
+ *   lock-badge exception): while a flag is OFF, the item is HIDDEN
+ *   ENTIRELY from the nav for EVERYONE — Owner and developer accounts
+ *   included; there is NO badge exception in navigation. Turning the
+ *   flag back ON makes the item reappear automatically on the next
+ *   render — see filterNavForViewer(). The reactivation path is the
+ *   Feature Flags / Modules pages, whose own nav items are never
+ *   flag-gated (featureFlag: null) and always stay visible. Direct
+ *   page access still renders the page's own lock panel while the
+ *   flag is off, and `feature_flags.activate` still controls WHO may
+ *   toggle flags — it just no longer buys nav visibility.
  * - `icon` is a Lucide component name (string) so this file stays free of
  *   component imports; the shell maps names to components when it adopts
  *   this config.
@@ -1038,33 +1043,33 @@ export function filterNavByPermissions(
 }
 
 /**
- * Client Lite visibility (2026-12-06): an item is hidden from the
- * viewer when it is gated by a feature flag that is currently OFF —
- * UNLESS the viewer holds the developer-only `feature_flags.activate`
- * permission (the platform developer, who manages the catalogue and
- * still sees the item with its lock badge). Core items (no flag) are
- * never hidden by this rule. Used by the admin layout for the sidebar
- * and mobile nav, and by the command palette for its page entries, so
- * a disabled module appears NOWHERE in the dashboard for normal
- * admin users. The module's own page still renders its lock panel on
- * direct access — hiding is a nav rule, not a page removal.
+ * Dynamic sidebar visibility (2026-12-09): an item is hidden from
+ * the viewer when it is gated by a feature flag that is currently
+ * OFF — for EVERY viewer, with no exception for holders of the
+ * developer-only `feature_flags.activate` permission (that
+ * permission controls who may toggle flags, not who sees nav
+ * items). Core items (no flag) are never hidden by this rule — in
+ * particular the Feature Flags and Modules items (featureFlag:
+ * null) always stay visible, so a disabled module can always be
+ * switched back on. Used by the admin layout for the sidebar and
+ * mobile nav, and by the command palette for its page entries, so
+ * a disabled module appears NOWHERE in the dashboard navigation.
+ * The module's own page still renders its lock panel on direct
+ * access — hiding is a nav rule, not a page removal.
  */
 export function isNavItemHiddenForViewer(
   item: AdminNavItem,
   offFeatureFlags: ReadonlySet<string>,
-  canActivateModules: boolean,
 ): boolean {
-  if (canActivateModules) return false;
   return item.featureFlag !== null && offFeatureFlags.has(item.featureFlag);
 }
 
 export function filterNavForViewer(
   items: readonly AdminNavItem[],
   offFeatureFlags: ReadonlySet<string>,
-  canActivateModules: boolean,
 ): AdminNavItem[] {
   return items.filter(
-    (item) => !isNavItemHiddenForViewer(item, offFeatureFlags, canActivateModules),
+    (item) => !isNavItemHiddenForViewer(item, offFeatureFlags),
   );
 }
 
@@ -1083,8 +1088,12 @@ export function isLockedAddOn(item: AdminNavItem): boolean {
  * (isLockedAddOn catalogue) AND its feature flag is currently OFF.
  * `offFeatureFlags` is the set of flag keys resolved server-side from
  * the unified flag store (featureFlags.isFeatureEnabled — see
- * app/admin/layout.tsx); when the owner enables the flag, the key
- * leaves the set and the lock badge disappears on the next render.
+ * app/admin/layout.tsx). Since the dynamic-sidebar rule (2026-12-09),
+ * navigation renderers only ever receive items that survived
+ * filterNavForViewer(), so an OFF item never reaches them and this
+ * helper is effectively always false inside the sidebar/palette —
+ * it remains for non-navigation consumers (e.g. the Modules page
+ * catalogue) that list add-ons together with their live state.
  */
 export function isLockedAddOnNow(
   item: AdminNavItem,

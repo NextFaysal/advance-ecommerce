@@ -8,9 +8,9 @@
  *   পেজ (pages) — jump actions filtered locally from the SAME nav config
  *   the sidebar renders (src/admin-nav/config ADMIN_NAV), so palette and
  *   sidebar can never disagree. Disabled modules are hidden entirely
- *   (client Lite rule, 2026-12-06) unless the viewer holds the
- *   developer-only `feature_flags.activate` permission — then they stay
- *   listed with a lock badge, exactly like the sidebar.
+ *   for EVERY viewer (dynamic sidebar rule, 2026-12-09 — no exception
+ *   for holders of the developer-only `feature_flags.activate`
+ *   permission), exactly like the sidebar.
  *
  *   রেকর্ড (records) — live, debounced (250ms) read-only search against
  *   the same admin list endpoints the list pages call:
@@ -128,20 +128,16 @@ function pageEntries(
   query: string,
   locale: Locale,
   offFlags: ReadonlySet<string> | null,
-  canActivateModules: boolean,
 ): PaletteEntry[] {
   const needle = query.trim().toLowerCase();
-  // Client Lite visibility (2026-12-06): disabled modules never appear
-  // here for viewers without the developer-only activation permission.
+  // Dynamic sidebar visibility (2026-12-09): disabled modules never
+  // appear here, for any viewer — no activation-permission exception.
   // FAIL-CLOSED: when the layout could not supply the off-flag set
-  // (offFlags === null), a non-holder sees only core items — unknown
-  // flag state is treated as OFF, never as "show everything". Holders
-  // of feature_flags.activate keep the full catalogue either way.
+  // (offFlags === null), everyone sees only core items — unknown
+  // flag state is treated as OFF, never as "show everything".
   const visible: AdminNavItem[] = offFlags
-    ? ADMIN_NAV.filter((item) => !isNavItemHiddenForViewer(item, offFlags, canActivateModules))
-    : canActivateModules
-      ? [...ADMIN_NAV]
-      : ADMIN_NAV.filter((item) => item.featureFlag === null);
+    ? ADMIN_NAV.filter((item) => !isNavItemHiddenForViewer(item, offFlags))
+    : ADMIN_NAV.filter((item) => item.featureFlag === null);
   const items: AdminNavItem[] =
     needle.length === 0
       ? visible
@@ -236,16 +232,12 @@ async function fetchJson<T>(url: string): Promise<T[]> {
 
 export function AdminCommandPalette({
   offFeatureFlags,
-  canActivateModules = false,
 }: {
   /** Feature-flag keys currently OFF, resolved live by the admin
    *  layout and forwarded through command-palette-lazy; page entries
-   *  show the add-on chip only while the module's flag is OFF. */
+   *  for modules whose flag is OFF are hidden for every viewer
+   *  (dynamic sidebar rule, 2026-12-09). */
   offFeatureFlags?: readonly string[];
-  /** Whether the viewer holds the developer-only
-   *  `feature_flags.activate` permission. Holders see disabled
-   *  modules (with the chip); everyone else never sees them here. */
-  canActivateModules?: boolean;
 } = {}) {
   const { locale } = useLocale();
   const offFlags = offFeatureFlags ? new Set(offFeatureFlags) : null;
@@ -327,13 +319,13 @@ export function AdminCommandPalette({
       ...(query.trim().length === 0
         ? [{ id: "recent" as const, label: s.paletteRecent, entries: recentEntries(recents) }]
         : []),
-      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags, canActivateModules) },
+      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags) },
       { id: "orders", label: s.paletteOrders, entries: orderEntries(records.orders) },
       { id: "products", label: s.paletteProducts, entries: productEntries(records.products, s, locale) },
       { id: "customers", label: s.paletteCustomers, entries: customerEntries(records.customers, s) },
     ];
     return all.filter((g) => g.entries.length > 0);
-  }, [query, records, recents, s, locale, offFlags, canActivateModules]);
+  }, [query, records, recents, s, locale, offFlags]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.entries), [groups]);
 

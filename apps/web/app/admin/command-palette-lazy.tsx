@@ -26,8 +26,8 @@
  * permanently and the palette's own listeners own both triggers.
  *
  * The shim also forwards the layout's live off-feature-flag list to
- * the palette, so its page entries show the add-on chip only while
- * the module's flag is actually OFF (same state as the sidebar).
+ * the palette, so its page entries hide modules whose flag is OFF
+ * (dynamic sidebar rule, 2026-12-09 — same state as the sidebar).
  */
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,9 +45,6 @@ interface PaletteGateProps {
   onReady: () => void;
   /** Feature-flag keys currently OFF (live, from the admin layout). */
   offFeatureFlags?: readonly string[];
-  /** Whether the viewer holds the developer-only
-   *  `feature_flags.activate` permission (sees disabled modules). */
-  canActivateModules?: boolean;
 }
 
 /**
@@ -61,7 +58,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
   () =>
     import("@/admin/command-palette").then((m) => {
       const Palette = m.AdminCommandPalette;
-      return function PaletteGate({ startOpen, onReady, offFeatureFlags, canActivateModules }: PaletteGateProps) {
+      return function PaletteGate({ startOpen, onReady, offFeatureFlags }: PaletteGateProps) {
         const firedRef = useRef(false);
         useEffect(() => {
           if (firedRef.current) return;
@@ -71,7 +68,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
           }
           onReady();
         }, [startOpen, onReady]);
-        return <Palette offFeatureFlags={offFeatureFlags} canActivateModules={canActivateModules} />;
+        return <Palette offFeatureFlags={offFeatureFlags} />;
       };
     }),
   { ssr: false },
@@ -79,15 +76,10 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
 
 export function AdminCommandPaletteLazy({
   offFeatureFlags,
-  canActivateModules,
 }: {
   /** Feature-flag keys currently OFF (live, from the admin layout);
    *  forwarded to the palette once it mounts. */
   offFeatureFlags?: readonly string[];
-  /** Whether the viewer holds the developer-only
-   *  `feature_flags.activate` permission; forwarded to the palette so
-   *  disabled modules stay hidden from its page entries too. */
-  canActivateModules?: boolean;
 }) {
   // null = palette not requested yet; otherwise the open intent
   // captured from the first trigger (⌘K while closed = open).
@@ -140,7 +132,6 @@ export function AdminCommandPaletteLazy({
       startOpen={mount.startOpen}
       onReady={handleReady}
       offFeatureFlags={offFeatureFlags}
-      canActivateModules={canActivateModules}
     />
   );
 }

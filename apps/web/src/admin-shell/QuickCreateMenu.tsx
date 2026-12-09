@@ -51,10 +51,10 @@ export function QuickCreateMenu({ showPos = false }: { showPos?: boolean }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open ]);
 
-  // Client Lite visibility (2026-12-06): the POS item follows the same
-  // rule as the admin nav — it is included only when the `module.pos`
-  // flag is ON or the viewer holds the developer-only
-  // `feature_flags.activate` permission. The decision is resolved
+  // Dynamic sidebar visibility (2026-12-09): the POS item follows
+  // the same rule as the admin nav — it is included only when the
+  // `module.pos` flag is ON, for every viewer (no
+  // `feature_flags.activate` exception). The decision is resolved
   // server-side in app/admin/layout.tsx and arrives via the Topbar as
   // `showPos`; this island never fetches flag state itself.
   const items = [
