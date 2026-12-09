@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
@@ -110,6 +111,9 @@ export function SeoForm({ initialDescBn, initialDescEn, initialOgImage, initialG
             {s.seoFLOgImage}
             <input value={ogImage} onChange={(e) => setOgImage(e.target.value)} className={inputCls} placeholder="https://…" />
           </label>
+          <div className="-mt-2">
+            <MediaFieldButton onSelect={setOgImage} />
+          </div>
           <label className={labelCls}>
             {s.seoFLGsc}
             <input value={gsc} onChange={(e) => setGsc(e.target.value)} className={inputCls} placeholder={s.seoFLGscPh} />

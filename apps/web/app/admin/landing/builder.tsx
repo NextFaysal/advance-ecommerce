@@ -15,6 +15,8 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
+import { MEDIA_PICKER_STRINGS } from "@/media/picker-strings";
 import { Badge } from "@/components/ui/badge";
 import type { Product } from "@/catalog/types";
 import {
@@ -772,6 +774,9 @@ export default function LandingBuilder({
                   <div className="sm:col-span-2">
                     <TextField label={s.ogImageUrl} value={selected.seo?.ogImageUrl ?? ""} onChange={(v) => updateSeo({ ogImageUrl: v.trim() ? v.trim() : null })} placeholder="https://…" />
                     <p className="mt-1 text-xs leading-5 text-text-muted">{s.ogImageHint}</p>
+                    <div className="mt-2">
+                      <MediaFieldButton onSelect={(url) => updateSeo({ ogImageUrl: url })} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -872,6 +877,11 @@ export default function LandingBuilder({
                             placeholder="https://…"
                           />
                           <p className="mt-1 text-xs leading-5 text-text-muted">{s.heroImageHint}</p>
+                          <div className="mt-2">
+                            <MediaFieldButton
+                              onSelect={(url) => updateSection(section.id, (sec) => (sec.type === "hero" ? { ...sec, imageUrl: url } : sec))}
+                            />
+                          </div>
                         </div>
                       </div>
                     ) : null}
@@ -1065,7 +1075,15 @@ export default function LandingBuilder({
                             </div>
                           </div>
                         ))}
-                        <Button type="button" size="sm" variant="outline" onClick={() => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: [...s.images, { url: "", altBn: "", altEn: "" }] } : s))}>{s.addImage}</Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button type="button" size="sm" variant="outline" onClick={() => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: [...s.images, { url: "", altBn: "", altEn: "" }] } : s))}>{s.addImage}</Button>
+                          <MediaFieldButton
+                            mode="multi"
+                            label={pick(locale, MEDIA_PICKER_STRINGS).addFromLibrary}
+                            onSelect={() => {}}
+                            onSelectMulti={(urls) => updateSection(section.id, (sec) => (sec.type === "gallery" ? { ...sec, images: [...sec.images, ...urls.map((url) => ({ url, altBn: "", altEn: "" }))] } : sec))}
+                          />
+                        </div>
                       </div>
                     ) : null}
 
@@ -1075,6 +1093,11 @@ export default function LandingBuilder({
                         <TextField label={s.headingEn} value={section.headingEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, headingEn: v } : s))} />
                         <div className="sm:col-span-2">
                           <TextField label={s.imageUrlLabel} value={section.imageUrl} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, imageUrl: v } : s))} placeholder="https://…" />
+                          <div className="mt-2">
+                            <MediaFieldButton
+                              onSelect={(url) => updateSection(section.id, (sec) => (sec.type === "image_banner" ? { ...sec, imageUrl: url } : sec))}
+                            />
+                          </div>
                         </div>
                         <TextField label={s.altBnLabel} value={section.altBn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, altBn: v } : s))} />
                         <TextField label={s.altEnLabel} value={section.altEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, altEn: v } : s))} />

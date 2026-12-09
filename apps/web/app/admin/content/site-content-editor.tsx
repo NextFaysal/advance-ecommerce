@@ -13,6 +13,7 @@ import { interpolate, pick } from "@/i18n/locale";
 import { CONTENT_STRINGS } from "./strings";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
 import {
   newSiteContentId,
   type FooterMenuGroup,
@@ -280,11 +281,16 @@ export default function SiteContentEditor({
                 <TextField label={s.ctaBn} value={slide.ctaLabelBn} onChange={(v) => patchSlide(i, { ctaLabelBn: v })} />
                 <TextField label={s.ctaEn} value={slide.ctaLabelEn} onChange={(v) => patchSlide(i, { ctaLabelEn: v })} />
                 <TextField label={s.ctaLink} value={slide.ctaHref} onChange={(v) => patchSlide(i, { ctaHref: v })} placeholder="/shop" />
-                <TextField
-                  label={s.imageUrl} value={slide.imageUrl ?? ""}
-                  onChange={(v) => patchSlide(i, { imageUrl: v.trim() === "" ? null : v })}
-                  placeholder="https://…"
-                />
+                <div>
+                  <TextField
+                    label={s.imageUrl} value={slide.imageUrl ?? ""}
+                    onChange={(v) => patchSlide(i, { imageUrl: v.trim() === "" ? null : v })}
+                    placeholder="https://…"
+                  />
+                  <div className="mt-2">
+                    <MediaFieldButton onSelect={(url) => patchSlide(i, { imageUrl: url })} />
+                  </div>
+                </div>
               </div>
             </div>
           ))}

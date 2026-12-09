@@ -71,6 +71,8 @@ import type { Product, ProductAttribute, ProductStatus } from "@/catalog/types";
 import { prepareImageForUpload, type PreparedImageUpload } from "@/lib/prepare-image-upload";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
+import { MEDIA_PICKER_STRINGS } from "@/media/picker-strings";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { PRODUCTS_STRINGS } from "./strings";
 
@@ -2438,6 +2440,17 @@ export function ProductEditor({
               >
                 {s.mediaUploadBtn}
               </button>
+              <MediaFieldButton
+                mode="multi"
+                label={pick(locale, MEDIA_PICKER_STRINGS).addFromLibrary}
+                onSelect={() => {}}
+                onSelectMulti={(urls) =>
+                  setImageRows((prev) => [
+                    ...prev,
+                    ...urls.map((url) => ({ key: nextKey(), url, altBn: "", altEn: "" })),
+                  ])
+                }
+              />
               <span className="max-w-xl text-xs leading-relaxed text-text-subtle">
                 {s.mediaUploadNote}
               </span>
@@ -2758,6 +2771,9 @@ export function ProductEditor({
                     </td>
                     <td className="px-3 py-2">
                       <input value={r.imageUrl} onChange={(e) => updateRow(r.key, { imageUrl: e.target.value })} className={cellInputCls} placeholder="https://…" />
+                      <div className="mt-1.5">
+                        <MediaFieldButton short onSelect={(url) => updateRow(r.key, { imageUrl: url })} />
+                      </div>
                     </td>
                     <td className="px-3 py-2 text-center">
                       <input
@@ -2852,6 +2868,9 @@ export function ProductEditor({
                     {s.colImageUrl}
                     <input value={r.imageUrl} onChange={(e) => updateRow(r.key, { imageUrl: e.target.value })} className={`${cellInputCls} mt-1`} placeholder="https://…" />
                   </label>
+                  <div className="col-span-2">
+                    <MediaFieldButton short onSelect={(url) => updateRow(r.key, { imageUrl: url })} />
+                  </div>
                 </div>
                 <div className="mt-3 flex justify-end border-t border-border/60 pt-2.5">
                   <button
@@ -3135,6 +3154,7 @@ export function ProductEditor({
               <input value={ogImage} onChange={(e) => setOgImage(e.target.value)} className={inputCls} placeholder="https://…" />
             </label>
             <div className="mt-2.5 flex flex-wrap items-center gap-3 rounded-lg border border-border/60 bg-surface-2/50 p-3">
+              <MediaFieldButton onSelect={setOgImage} />
               {ogImage.trim() !== "" && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={ogImage} alt="" className="aspect-[1.91/1] w-32 shrink-0 rounded-md border border-border object-cover shadow-sm" />

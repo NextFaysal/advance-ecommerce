@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
 import type { AdminCategory } from "@/catalog/taxonomy-admin";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
@@ -374,6 +375,9 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                 onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
                 placeholder={s.imagePh}
               />
+              <div>
+                <MediaFieldButton onSelect={(url) => setForm({ ...form, imageUrl: url })} />
+              </div>
               <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                 <Input
                   label={s.sortOrderLabel}

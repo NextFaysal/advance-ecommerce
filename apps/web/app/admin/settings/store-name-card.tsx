@@ -15,6 +15,7 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "./strings";
@@ -213,6 +214,9 @@ export function StoreNameCard({
                 ) : null}
               </div>
             </label>
+            <div className="mt-2">
+              <MediaFieldButton onSelect={setLogoUrl} disabled={saving} />
+            </div>
             <p className="mt-1 text-[11px] text-text-muted">
               {isBn ? "হেডার এবং ফুটারে টেক্সটের বদলে লোগো ছবি দেখাবে।" : "Replaces default text brand with logo in header & footer."}
             </p>
@@ -247,8 +251,14 @@ export function StoreNameCard({
                 ) : null}
               </div>
             </label>
+            <div className="mt-2">
+              <MediaFieldButton onSelect={setFaviconUrl} disabled={saving} />
+            </div>
             <p className="mt-1 text-[11px] text-text-muted">
-              {isBn ? "ব্রাউজার ট্যাবে প্রদর্শিত ছোট আইকন।" : "Icon displayed in browser tabs."}
+              {isBn ? "ব্রাউজার ট্যাবে প্রদর্শিত ছোট আইকন।" : "Icon displayed in browser tabs."}{" "}
+              {isBn
+                ? "লাইব্রেরি থেকে বাছলে ছবির (PNG) URL বসবে — .ico/.svg ফেভিকনের জন্য URL পেস্ট করুন।"
+                : "Picking from the library inserts an image (PNG) URL — paste the URL for .ico/.svg favicons."}
             </p>
           </div>
 

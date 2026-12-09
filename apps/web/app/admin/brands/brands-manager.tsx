@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
+import { MediaFieldButton } from "@/media/MediaFieldButton";
 import type { AdminBrand } from "@/catalog/taxonomy-admin";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
@@ -269,6 +270,9 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
             onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
             placeholder={s.logoPh}
           />
+          <div>
+            <MediaFieldButton onSelect={(url) => setForm({ ...form, logoUrl: url })} />
+          </div>
           {form.logoUrl.trim() !== "" ? (
             <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-surface-2 px-3 py-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
