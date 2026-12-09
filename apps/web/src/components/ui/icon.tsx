@@ -21,7 +21,7 @@ export type IconName =
   | "chart" | "tag" | "log-out" | "eye" | "eye-off" | "filter"
   | "arrow-right" | "sparkles" | "credit-card" | "banknote" | "clock"
   | "alert" | "info" | "trend-up" | "trend-down" | "spinner" | "camera" | "globe"
-  | "map-pin";
+  | "map-pin" | "crop" | "rotate-cw" | "flip-horizontal" | "flip-vertical";
 
 const shopGlyph: ReactNode = (
   <>
@@ -270,6 +270,38 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
       <circle cx="12" cy="10" r="3" />
+    </>
+  ),
+  crop: (
+    <>
+      <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+      <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+    </>
+  ),
+  "rotate-cw": (
+    <>
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </>
+  ),
+  "flip-horizontal": (
+    <>
+      <path d="m3 7 5 5-5 5V7" />
+      <path d="m21 7-5 5 5 5V7" />
+      <path d="M12 20v2" />
+      <path d="M12 14v2" />
+      <path d="M12 8v2" />
+      <path d="M12 2v2" />
+    </>
+  ),
+  "flip-vertical": (
+    <>
+      <path d="m7 3 5 5 5-5H7" />
+      <path d="m7 21 5-5 5 5H7" />
+      <path d="M20 12h2" />
+      <path d="M14 12h2" />
+      <path d="M8 12h2" />
+      <path d="M2 12h2" />
     </>
   ),
 };

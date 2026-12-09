@@ -653,6 +653,13 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
           void load();
           void loadFolders();
         }}
+        onAssetCreated={(created) => {
+          // The editor's derived asset becomes the open detail (its
+          // own row tops the refreshed, newest-first list).
+          setDetail(created);
+          void load();
+          void loadFolders();
+        }}
       />
 
       <Modal open={confirmBulkDelete} onClose={() => setConfirmBulkDelete(false)} title={s.deleteBulkTitle} onConfirm={() => void bulkDelete()}>

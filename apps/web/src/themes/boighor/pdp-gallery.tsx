@@ -32,6 +32,9 @@ export interface BoighorGalleryImage {
   url: string;
   altBn: string;
   altEn: string;
+  /** Focal point (media wave M1): 0..1 fractions, when resolved. */
+  focalX?: number | null;
+  focalY?: number | null;
 }
 
 function BookPlaceholder() {

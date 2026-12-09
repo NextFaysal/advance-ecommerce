@@ -45,6 +45,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { focalObjectPosition } from "@/storefront-ux/components/StoreImage";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick, localePath } from "@/i18n/locale";
@@ -77,6 +78,12 @@ function useCardData(product: PublicProduct) {
       ? Math.round(((compareAt - price) / compareAt) * 100)
       : 0;
   const imageUrl = product.images[0]?.url ?? defaultVariant?.imageUrl ?? null;
+  // Focal point (media wave M1): only when the displayed image IS
+  // the product's first image — the variant fallback is a different
+  // picture and keeps the default centre crop.
+  const focalPosition = focalObjectPosition(
+    product.images[0] && imageUrl === product.images[0].url ? product.images[0] : null,
+  );
   const cardType = productTypeOf(product as PublicProductWithTypeFields);
   const typeBadgeLabel =
     cardType !== "SIMPLE" ? PRODUCT_TYPE_BADGE_LABEL[cardType] : null;
@@ -87,6 +94,7 @@ function useCardData(product: PublicProduct) {
     compareAt,
     discountPct,
     imageUrl,
+    focalPosition,
     typeBadgeLabel,
     priceOnRequest: product.priceOnRequest,
   };
@@ -228,6 +236,7 @@ export function ShobjiProductCard({ product }: ThemeProductCardProps) {
           {data.imageUrl ? (
             <Image
               src={data.imageUrl}
+              style={{ objectPosition: data.focalPosition }}
               alt={(locale === "en" ? product.images[0]?.altEn || product.images[0]?.altBn : product.images[0]?.altBn) ?? (product.title[locale] || product.title.bn)}
               fill
               sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
@@ -303,6 +312,7 @@ export function ShobjiProductCardHorizontal({
         {data.imageUrl ? (
           <Image
             src={data.imageUrl}
+            style={{ objectPosition: data.focalPosition }}
             alt={(locale === "en" ? product.images[0]?.altEn || product.images[0]?.altBn : product.images[0]?.altBn) ?? (product.title[locale] || product.title.bn)}
             fill
             sizes="(max-width: 768px) 40vw, 20vw"

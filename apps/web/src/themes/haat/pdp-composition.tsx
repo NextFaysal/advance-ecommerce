@@ -180,7 +180,7 @@ export default async function HaatPdpComposition({
             {/* ---------- LEFT: gallery ---------- */}
             <div className="min-w-0">
               <HaatPdpGallery
-                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn }))}
+                images={product.images.map((img) => ({ url: img.url, altBn: img.altBn, altEn: img.altEn, focalX: img.focalX, focalY: img.focalY }))}
                 titleBn={product.title.bn}
                 titleEn={product.title.en}
               />

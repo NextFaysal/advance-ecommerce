@@ -89,6 +89,14 @@ export interface ProductImage {
   altBn: string;
   altEn: string;
   sortOrder: number;
+  /** Focal point (media wave M1): 0..1 fractions resolved in the
+   *  catalog data layer from the MediaAsset row sharing this URL
+   *  (one batched query per list/detail read — see
+   *  PrismaCatalogRepository.attachImageFocalPoints). Absent when
+   *  the image is not a library asset or has no focal point set;
+   *  surfaces then crop from the centre as before. */
+  focalX?: number | null;
+  focalY?: number | null;
 }
 
 /** Size-chart table (wave 14, doc 16 P5): header labels + one string

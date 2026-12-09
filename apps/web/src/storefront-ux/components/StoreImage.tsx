@@ -34,6 +34,37 @@ export interface StoreImageSource {
   url: string;
   altBn: string;
   altEn: string;
+  /** Focal point (media wave M1): 0..1 fractions, when the catalog
+   *  layer resolved them from the media library. */
+  focalX?: number | null;
+  focalY?: number | null;
+}
+
+/**
+ * CSS object-position for a focal point, or undefined when there is
+ * no usable point (both fractions must be numbers inside 0..1).
+ * Shared by StoreImage and the theme product cards, which render
+ * next/image directly.
+ */
+export function focalObjectPosition(image?: {
+  focalX?: number | null;
+  focalY?: number | null;
+} | null): string | undefined {
+  if (!image) return undefined;
+  const { focalX, focalY } = image;
+  if (
+    typeof focalX !== "number" ||
+    typeof focalY !== "number" ||
+    !Number.isFinite(focalX) ||
+    !Number.isFinite(focalY) ||
+    focalX < 0 ||
+    focalX > 1 ||
+    focalY < 0 ||
+    focalY > 1
+  ) {
+    return undefined;
+  }
+  return `${Math.round(focalX * 1000) / 10}% ${Math.round(focalY * 1000) / 10}%`;
 }
 
 export type StoreImagePreset = "card" | "gallery" | "thumb" | "hero" | "square";
@@ -167,6 +198,9 @@ export function StoreImage({
   }
 
   const fitClass = fit === "cover" ? "object-cover" : "object-contain";
+  // Focal point only matters when the image is actually cropped.
+  const focalPosition = fit === "cover" ? focalObjectPosition(image) : undefined;
+  const focalStyle = focalPosition ? { objectPosition: focalPosition } : undefined;
 
   if (plain) {
     return (
@@ -177,6 +211,7 @@ export function StoreImage({
           src={url}
           alt={resolvedAlt}
           loading={priority ? undefined : "lazy"}
+          style={focalStyle}
           className={`h-full w-full ${fitClass} ${imgClassName}`}
         />
       </span>
@@ -192,6 +227,7 @@ export function StoreImage({
         sizes={sizes ?? presetDef.sizes}
         quality={presetDef.quality}
         priority={priority}
+        style={focalStyle}
         className={`${fitClass} ${imgClassName}`}
       />
     </span>

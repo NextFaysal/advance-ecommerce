@@ -29,6 +29,10 @@ export interface GalleryCoreImage {
   url: string;
   /** Alt text, already resolved to the active locale by the caller. */
   alt: string;
+  /** Focal point (media wave M1): 0..1 fractions, passed through to
+   *  StoreImage so the cropped stage/thumbs centre on the subject. */
+  focalX?: number | null;
+  focalY?: number | null;
 }
 
 export interface GalleryCoreLabels {
@@ -121,7 +125,7 @@ export function GalleryCore({
               className={`group relative ${aspectClassName} w-full shrink-0 snap-center overflow-hidden`}
             >
               <StoreImage
-                src={img.url}
+                image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY }}
                 alt={img.alt || title}
                 preset="gallery"
                 aspectClassName={aspectClassName}
@@ -208,7 +212,12 @@ export function GalleryCore({
                     : "opacity-70 ring-1 ring-border hover:opacity-100 hover:ring-brand-300"
                 }`}
               >
-                <StoreImage src={img.url} alt="" preset="thumb" fillParent />
+                <StoreImage
+                  image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY }}
+                  alt=""
+                  preset="thumb"
+                  fillParent
+                />
               </button>
             ))}
           </div>

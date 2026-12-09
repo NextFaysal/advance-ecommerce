@@ -230,7 +230,15 @@ export async function listFolders(): Promise<{ folder: string | null; count: num
 
 export async function updateMediaAsset(
   id: string,
-  input: { altText?: string | null; title?: string | null; caption?: string | null; folder?: string | null },
+  input: {
+    altText?: string | null;
+    title?: string | null;
+    caption?: string | null;
+    folder?: string | null;
+    /** Focal point (wave M1): 0..1 fractions or null to clear. */
+    focalX?: number | null;
+    focalY?: number | null;
+  },
 ): Promise<MediaAssetRow> {
   const existing = await prisma.mediaAsset.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new Error("Media asset not found");
@@ -239,6 +247,17 @@ export async function updateMediaAsset(
   if (input.title !== undefined) data.title = input.title;
   if (input.caption !== undefined) data.caption = input.caption;
   if (input.folder !== undefined) data.folder = input.folder;
+  for (const key of ["focalX", "focalY"] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (
+      value !== null &&
+      (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1)
+    ) {
+      throw new MediaValidationError(`${key} must be a fraction between 0 and 1.`);
+    }
+    data[key] = value;
+  }
   return prisma.mediaAsset.update({ where: { id }, data });
 }
 

@@ -21,12 +21,15 @@ import { GalleryCore } from "@/storefront-ux/components/GalleryCore";
 export interface GalleryImage {
   url: string;
   altBn: string;
+  /** Focal point (media wave M1): 0..1 fractions, when resolved. */
+  focalX?: number | null;
+  focalY?: number | null;
 }
 
 export function Gallery({ images, titleBn }: { images: GalleryImage[]; titleBn: string }) {
   return (
     <GalleryCore
-      images={images.map((img) => ({ url: img.url, alt: img.altBn }))}
+      images={images.map((img) => ({ url: img.url, alt: img.altBn, focalX: img.focalX, focalY: img.focalY }))}
       title={titleBn}
       labels={{
         gallery: "পণ্যের ছবি",

@@ -607,6 +607,12 @@ model MediaAsset {
   caption      String?
   folder       String?
   variants     Json?
+  // Focal point (media wave M1): 0..1 fractions of the image's own
+  // width/height marking the subject centre; storefront surfaces that
+  // crop with object-cover render object-position from these. Both
+  // null = no focal point (renderer default, centre).
+  focalX       Float?
+  focalY       Float?
   // Client-supplied SHA-256 hex of the original file, when the browser
   // could compute one. Unverifiable server-side (bytes never pass
   // through the server) — stored for dedupe hints only, never trusted.

@@ -14,6 +14,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
+import { focalObjectPosition } from "@/storefront-ux/components/StoreImage";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { toggleWishlistId } from "./wishlist";
 import { useDigitText } from "@/components/ui/numerals";
@@ -112,6 +113,12 @@ export function ProductCard({ product }: { product: PublicProduct }) {
   const rating = product.ratingAverage ?? 0;
   const fullStars = Math.round(rating);
   const imageUrl = product.images[0]?.url ?? defaultVariant?.imageUrl ?? null;
+  // Focal point (media wave M1): only when the displayed image IS
+  // the product's first image — the variant fallback is a different
+  // picture and keeps the default centre crop.
+  const focalPosition = focalObjectPosition(
+    product.images[0] && imageUrl === product.images[0].url ? product.images[0] : null,
+  );
   // Product-type badge (wave 15): non-SIMPLE types only; SIMPLE —
   // including every product while the module flag is off — renders
   // exactly as before.
@@ -155,6 +162,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
             // renders instead of the full-resolution original.
             <Image
               src={imageUrl}
+              style={{ objectPosition: focalPosition }}
               alt={
                 (locale === "bn" ? product.images[0]?.altBn : product.images[0]?.altEn) ??
                 product.title[locale]

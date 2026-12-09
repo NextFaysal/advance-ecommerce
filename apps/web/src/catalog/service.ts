@@ -1175,6 +1175,17 @@ export interface PrismaLikeClient {
    * partial structural client keeps working, minus the lock.
    */
   $queryRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+  /**
+   * Media wave M1: optional focal-point lookup — the public read
+   * paths resolve MediaAsset focal points by image URL in ONE
+   * batched query (see attachImageFocalPoints). Optional so a
+   * partial structural client keeps working, minus focal points.
+   */
+  mediaAsset?: {
+    findMany: (
+      args: Record<string, unknown>,
+    ) => Promise<Array<{ url: string; focalX: number | null; focalY: number | null }>>;
+  };
 }
 
 /** Returns true only if the runtime client actually has the catalog delegates. */
@@ -1419,7 +1430,9 @@ export class PrismaCatalogRepository implements CatalogRepository {
         const gated = fetched.filter((p) => this.passesListGates(p, filter, resolvedStatus));
         const ranked = applyProductFilter(gated, filter);
         return {
-          products: ranked.slice((page - 1) * pageSize, page * pageSize),
+          // Media wave M1: focal points resolved for this public
+          // full-shape path too (one batched query, fail-soft).
+          products: await this.attachImageFocalPoints(ranked.slice((page - 1) * pageSize, page * pageSize)),
           total: ranked.length,
           page,
           pageSize,
@@ -1595,13 +1608,69 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return rows.map((r) => mapRowToProduct(mapPrismaRowToProductRow(r)));
   }
 
+  /**
+   * Media wave M1 — focal-point resolution for the PUBLIC read
+   * paths. Product images are URL strings on the product record;
+   * the ones that came from the media library share their URL with
+   * a MediaAsset row, which is where the focal point lives. ONE
+   * batched findMany per repository call resolves every image URL
+   * in the result set (never a query per product or per image),
+   * and the points are attached onto the already-mapped view
+   * models. Images already carrying focal fields are skipped, so
+   * a path that funnels through an already-enriched method (the
+   * salesRank branch of listProductsPublicCards goes through
+   * getProductCardsByIds) never queries twice.
+   *
+   * Display-only data: ANY failure (a structural client without
+   * the mediaAsset delegate, a DB hiccup) leaves the products
+   * untouched — a missing focal point must never fail a catalog
+   * read; surfaces fall back to the centre crop.
+   */
+  private async attachImageFocalPoints<T extends { images: ProductImage[] }>(products: T[]): Promise<T[]> {
+    try {
+      const findMany = this.client.mediaAsset?.findMany;
+      if (typeof findMany !== "function" || products.length === 0) return products;
+      const urls = new Set<string>();
+      for (const product of products) {
+        for (const image of product.images) {
+          if (image.focalX === undefined && image.focalY === undefined) urls.add(image.url);
+        }
+      }
+      if (urls.size === 0) return products;
+      const rows = await findMany({
+        where: { url: { in: [...urls] }, deletedAt: null },
+        select: { url: true, focalX: true, focalY: true },
+      });
+      const byUrl = new Map<string, { focalX: number; focalY: number }>();
+      for (const row of rows) {
+        if (row.focalX !== null && row.focalY !== null) {
+          byUrl.set(row.url, { focalX: row.focalX, focalY: row.focalY });
+        }
+      }
+      // Stamp every queried image (hit → the point, miss → null) so
+      // a chained second call sees resolved fields and skips its
+      // query entirely.
+      for (const product of products) {
+        for (const image of product.images) {
+          if (!urls.has(image.url)) continue;
+          const hit = byUrl.get(image.url);
+          image.focalX = hit ? hit.focalX : null;
+          image.focalY = hit ? hit.focalY : null;
+        }
+      }
+    } catch {
+      // Focal points are a display enhancement — see the doc block.
+    }
+    return products;
+  }
+
   async getProductCardsByIds(ids: string[]) {
     if (ids.length === 0) return [];
     const rows = await this.client.product.findMany({
       where: { id: { in: ids }, deletedAt: null },
       select: PUBLIC_CARD_SELECT,
     }) as unknown as PrismaCardProductRow[];
-    return rows.map(mapCardRowToPublicProduct);
+    return this.attachImageFocalPoints(rows.map(mapCardRowToPublicProduct));
   }
 
   async listProductsPublicCards(filter: ProductFilter & { status?: string; page?: number; pageSize?: number; liveOnly?: boolean }) {
@@ -1632,13 +1701,15 @@ export class PrismaCatalogRepository implements CatalogRepository {
         const products = rows.map(mapCardRowToPublicProduct);
         // Predicates-only pass (sort stripped) — see listProducts.
         const filtered = applyProductFilter(products, { ...filter, sort: undefined });
-        return { products: filtered, total, page, pageSize };
+        return { products: await this.attachImageFocalPoints(filtered), total, page, pageSize };
       }
       if (filter.salesRank && filter.salesRank.size > 0) {
         const fetched = await this.getProductCardsByIds(this.rankedIdsFromMap(filter.salesRank));
         const gated = fetched.filter((p) => this.passesListGates(p, filter, resolvedStatus));
         const ranked = applyProductFilter(gated, filter);
         return {
+          // Focal points ride along from getProductCardsByIds
+          // (which resolves them) — no extra query on this path.
           products: ranked.slice((page - 1) * pageSize, page * pageSize),
           total: ranked.length,
           page,
@@ -1670,7 +1741,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
         .map(mapCardRowToPublicProduct);
       // Predicates-only pass (sort stripped) — see listProducts.
       const filtered = applyProductFilter(products, { ...filter, sort: undefined });
-      return { products: filtered, total, page, pageSize };
+      return { products: await this.attachImageFocalPoints(filtered), total, page, pageSize };
     }
     const orderBy =
       filter.sort === "rating"
@@ -1692,7 +1763,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // ride along) — the card DTO carries every field
     // applyProductFilter reads.
     const filtered = applyProductFilter(products, filter);
-    return { products: filtered, total, page, pageSize };
+    return { products: await this.attachImageFocalPoints(filtered), total, page, pageSize };
   }
 
   async getProductBySlug(slug: string) {
@@ -1723,7 +1794,10 @@ export class PrismaCatalogRepository implements CatalogRepository {
     });
     const row = rows[0];
     if (!row || row.deletedAt !== null) return null;
-    return mapRowToProduct(mapPrismaRowToProductRow(row));
+    const [product] = await this.attachImageFocalPoints([
+      mapRowToProduct(mapPrismaRowToProductRow(row)),
+    ]);
+    return product ?? null;
   }
 
   async getProductById(id: string) {

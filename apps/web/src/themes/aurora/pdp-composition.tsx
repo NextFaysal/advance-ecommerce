@@ -189,7 +189,7 @@ export default async function AuroraPdpComposition({
         {/* Gallery + product video (gallery-adjacent, same column) */}
         <div className="min-w-0 space-y-4">
           <Gallery
-            images={product.images.map((img) => ({ url: img.url, altBn: locale === "en" ? img.altEn || img.altBn : img.altBn }))}
+            images={product.images.map((img) => ({ url: img.url, altBn: locale === "en" ? img.altEn || img.altBn : img.altBn, focalX: img.focalX, focalY: img.focalY }))}
             titleBn={title}
           />
           {product.videoUrl ? <ProductVideo videoUrl={product.videoUrl} titleBn={title} /> : null}

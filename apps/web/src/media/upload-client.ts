@@ -33,6 +33,9 @@ export interface MediaLibraryAsset {
   caption: string | null;
   folder: string | null;
   variants: { thumb?: { key: string; url: string; width: number }; medium?: { key: string; url: string; width: number } } | null;
+  /** Focal point (wave M1): 0..1 fractions, null = unset (centre). */
+  focalX: number | null;
+  focalY: number | null;
   hash: string | null;
   createdAt: string;
   updatedAt: string;
@@ -123,6 +126,7 @@ async function uploadOneFile(
   file: File,
   folder: string | null,
   onProgress?: (progress: MediaUploadProgress) => void,
+  meta?: { title?: string | null; altText?: string | null },
 ): Promise<MediaUploadFileResult> {
   const fail = (error: string): MediaUploadFileResult => ({ ok: false, filename: file.name, error });
   try {
@@ -233,6 +237,8 @@ async function uploadOneFile(
             width,
             height,
             folder,
+            ...(meta?.title !== undefined ? { title: meta.title } : {}),
+            ...(meta?.altText !== undefined ? { altText: meta.altText } : {}),
             variants: Object.keys(variants).length > 0 ? variants : null,
             hash,
           },
@@ -264,8 +270,12 @@ export async function uploadFilesToLibrary(
   options: {
     folder?: string | null;
     onProgress?: (progress: MediaUploadProgress) => void;
+    /** Metadata persisted on the confirmed asset(s) — used by the
+     *  image editor (wave M1) so a derived asset is born titled
+     *  "<original> (edited)" instead of untitled. */
+    meta?: { title?: string | null; altText?: string | null };
   } = {},
 ): Promise<MediaUploadFileResult[]> {
   const folder = options.folder ?? null;
-  return Promise.all(files.map((file) => uploadOneFile(file, folder, options.onProgress)));
+  return Promise.all(files.map((file) => uploadOneFile(file, folder, options.onProgress, options.meta)));
 }

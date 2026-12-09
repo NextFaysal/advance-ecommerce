@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, requireAdminSession } from "@/catalog/api";
 import { hasPermission } from "@/lib/rbac";
-import { softDeleteMediaAssets, updateMediaAsset, writeMediaAudit } from "@/media/service";
+import {
+  MediaValidationError,
+  softDeleteMediaAssets,
+  updateMediaAsset,
+  writeMediaAudit,
+} from "@/media/service";
 
 // Media Library single-asset routes (wave W1), permission media.manage.
 //   PATCH  /api/v1/admin/media/[id] — metadata update (media.update audit)
@@ -15,6 +20,9 @@ const patchSchema = z.object({
   title: z.string().max(500).nullable().optional(),
   caption: z.string().max(1000).nullable().optional(),
   folder: z.string().max(128).nullable().optional(),
+  // Focal point (wave M1): 0..1 fractions of width/height, null clears.
+  focalX: z.number().min(0).max(1).nullable().optional(),
+  focalY: z.number().min(0).max(1).nullable().optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -49,6 +57,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     });
     return NextResponse.json({ data: { asset } }, { status: 200 });
   } catch (error) {
+    if (error instanceof MediaValidationError) {
+      return apiError("VALIDATION_ERROR", error.message, 400);
+    }
     if (error instanceof Error && error.message.includes("not found")) {
       return apiError("NOT_FOUND", error.message, 404);
     }

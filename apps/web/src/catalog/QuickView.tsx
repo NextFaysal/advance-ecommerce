@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { Modal } from "@/components/ui/modal";
+import { focalObjectPosition } from "@/storefront-ux/components/StoreImage";
 import { useDigitText } from "@/components/ui/numerals";
 import { AddToCartButton } from "@/cart/components/AddToCartButton";
 import type { PublicProduct, PublicVariant } from "./types";
@@ -99,6 +100,12 @@ export function QuickView({
       : 0;
   const inStock = selected !== null && selected.stock > 0;
   const imageUrl = selected?.imageUrl ?? product.images[0]?.url ?? null;
+  // Focal point (media wave M1): only when the displayed image IS
+  // the product's first image — a variant image is a different
+  // picture and keeps the default centre crop.
+  const focalPosition = focalObjectPosition(
+    product.images[0] && imageUrl === product.images[0].url ? product.images[0] : null,
+  );
   const rating = product.ratingAverage ?? 0;
   const fullStars = Math.round(rating);
 
@@ -111,6 +118,7 @@ export function QuickView({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageUrl}
+              style={{ objectPosition: focalPosition }}
               alt={
                 (locale === "bn" ? product.images[0]?.altBn : product.images[0]?.altEn) ??
                 product.title[locale]

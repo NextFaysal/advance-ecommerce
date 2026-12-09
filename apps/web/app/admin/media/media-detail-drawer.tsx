@@ -12,6 +12,7 @@ import type { MediaLibraryAsset } from "@/media/upload-client";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { MEDIA_STRINGS } from "./strings";
+import { MediaImageEditor } from "./media-image-editor";
 
 // Media detail drawer — preview + metadata + editable
 // altText/title/caption/folder (PATCH /api/v1/admin/media/[id]) and
@@ -78,13 +79,16 @@ function CopyField({ label, value, copyLabel, copiedLabel }: {
   );
 }
 
-export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChanged }: {
+export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChanged, onAssetCreated }: {
   asset: MediaLibraryAsset | null;
   folders: string[];
   canManage: boolean;
   onClose: () => void;
   /** Called after a successful save or delete so the grid refreshes. */
   onChanged: () => void;
+  /** Called when the image editor creates a NEW derived asset, so
+   *  the parent can refresh and open the new asset's details. */
+  onAssetCreated?: (asset: MediaLibraryAsset) => void;
 }) {
   const { locale } = useLocale();
   const s = pick(locale, MEDIA_STRINGS);
@@ -95,6 +99,14 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  // Focal point (wave M1): `focalSaved` mirrors the persisted value,
+  // `focalDraft` is the unsaved click position (null draft = follow
+  // the saved value).
+  const [focalSaved, setFocalSaved] = useState<{ x: number; y: number } | null>(null);
+  const [focalDraft, setFocalDraft] = useState<{ x: number; y: number } | null>(null);
+  const [focalBusy, setFocalBusy] = useState<"save" | "clear" | null>(null);
+  const [focalNotice, setFocalNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     if (asset) {
@@ -104,6 +116,12 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
       setFolder(asset.folder ?? "");
       setNotice(null);
       setConfirmDelete(false);
+      setEditorOpen(false);
+      setFocalSaved(
+        asset.focalX !== null && asset.focalY !== null ? { x: asset.focalX, y: asset.focalY } : null,
+      );
+      setFocalDraft(null);
+      setFocalNotice(null);
     }
   }, [asset]);
 
@@ -150,6 +168,46 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
     }
   }
 
+  const focalShown = focalDraft ?? focalSaved;
+
+  async function patchFocal(body: { focalX: number | null; focalY: number | null }, mode: "save" | "clear") {
+    setFocalBusy(mode);
+    setFocalNotice(null);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(interpolate(s.saveFailed, { status: res.status }));
+      if (mode === "save" && focalDraft) setFocalSaved(focalDraft);
+      if (mode === "clear") {
+        setFocalSaved(null);
+        setFocalDraft(null);
+      } else {
+        setFocalDraft(null);
+      }
+      setFocalNotice({ tone: "success", text: mode === "save" ? s.focalSaved : s.focalCleared });
+      onChanged();
+    } catch (e) {
+      setFocalNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+    } finally {
+      setFocalBusy(null);
+    }
+  }
+
+  function onPreviewClick(e: React.MouseEvent<HTMLSpanElement>) {
+    if (!canManage) return;
+    // The span hugs the rendered image exactly (the img keeps its
+    // natural aspect), so element fractions ARE image fractions.
+    const box = e.currentTarget.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return;
+    const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - box.top) / box.height));
+    setFocalDraft({ x, y });
+    setFocalNotice(null);
+  }
+
   const dims = current.width && current.height ? `${current.width} × ${current.height}` : "—";
   const dateText = new Date(current.createdAt).toLocaleString(locale === "bn" ? "bn-BD" : "en-GB", {
     dateStyle: "medium",
@@ -168,6 +226,11 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
               <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={busy !== null}>
                 {s.deleteBtn}
               </Button>
+              {isImageAsset(current) ? (
+                <Button type="button" variant="secondary" onClick={() => setEditorOpen(true)} disabled={busy !== null}>
+                  <Icon name="crop" size={15} /> {s.editImageBtn}
+                </Button>
+              ) : null}
               <span className="flex-1" />
               <Button type="button" variant="gradient" onClick={save} loading={busy === "save"}>
                 {busy === "save" ? s.saving : s.save}
@@ -178,12 +241,33 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
       >
         <div className="grid gap-4">
           {isImageAsset(current) ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={current.variants?.medium?.url ?? current.url}
-              alt={current.altText ?? current.filename}
-              className="max-h-72 w-full rounded-2xl bg-surface-2 object-contain ring-1 ring-border"
-            />
+            <div className="flex justify-center rounded-2xl bg-surface-2 ring-1 ring-border">
+              <span
+                className={`relative inline-block ${canManage ? "cursor-crosshair" : ""}`}
+                onClick={onPreviewClick}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={current.variants?.medium?.url ?? current.url}
+                  alt={current.altText ?? current.filename}
+                  draggable={false}
+                  className="block max-h-72 w-auto max-w-full rounded-2xl"
+                />
+                {focalShown ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute z-10 flex h-8 w-8 items-center justify-center"
+                    style={{
+                      left: `${focalShown.x * 100}%`,
+                      top: `${focalShown.y * 100}%`,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  >
+                    <span className="block h-4 w-4 rounded-full border-2 border-white bg-brand-600 shadow ring-1 ring-black/30" />
+                  </span>
+                ) : null}
+              </span>
+            </div>
           ) : (
             <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl bg-surface-2 ring-1 ring-border">
               <span className="rounded-md bg-brand-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-brand-600">
@@ -192,6 +276,48 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
               <span className="max-w-full truncate px-4 text-sm text-text-muted">{current.filename}</span>
             </div>
           )}
+
+          {isImageAsset(current) ? (
+            <div className="grid gap-2 rounded-2xl border border-border/60 bg-card px-4 py-3">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-text-main">
+                <Icon name="map-pin" size={15} /> {s.focalTitle}
+                {focalShown ? (
+                  <span className="tnum text-xs font-normal text-text-muted">
+                    {interpolate(s.focalCurrent, {
+                      x: Math.round(focalShown.x * 100),
+                      y: Math.round(focalShown.y * 100),
+                    })}
+                  </span>
+                ) : null}
+              </p>
+              <p className="text-xs leading-relaxed text-text-muted">{s.focalHint}</p>
+              {canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={focalDraft === null || focalBusy !== null}
+                    loading={focalBusy === "save"}
+                    onClick={() => focalDraft && void patchFocal({ focalX: focalDraft.x, focalY: focalDraft.y }, "save")}
+                  >
+                    {s.focalSave}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={focalSaved === null || focalBusy !== null}
+                    loading={focalBusy === "clear"}
+                    onClick={() => void patchFocal({ focalX: null, focalY: null }, "clear")}
+                  >
+                    {s.focalClear}
+                  </Button>
+                </div>
+              ) : null}
+              {focalNotice ? <Toast tone={focalNotice.tone}>{focalNotice.text}</Toast> : null}
+            </div>
+          ) : null}
 
           {notice ? <Toast tone={notice.tone}>{notice.text}</Toast> : null}
 
@@ -276,6 +402,17 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
           </div>
         </div>
       </Drawer>
+
+      {editorOpen ? (
+        <MediaImageEditor
+          asset={current}
+          onClose={() => setEditorOpen(false)}
+          onCreated={(created) => {
+            setEditorOpen(false);
+            onAssetCreated?.(created);
+          }}
+        />
+      ) : null}
 
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title={s.deleteOneTitle} onConfirm={doDelete}>
         <div className="flex gap-3">
