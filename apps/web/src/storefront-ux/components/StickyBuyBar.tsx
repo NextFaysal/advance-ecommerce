@@ -57,6 +57,7 @@ export function StickyBuyBar({
       setState(
         stickyBarState({
           scrollY: window.scrollY,
+          buyBoxTop: boxRect ? boxRect.top + window.scrollY : 0,
           buyBoxBottom: boxRect ? boxRect.bottom + window.scrollY : 0,
           footerTop: footRect ? footRect.top + window.scrollY : null,
           viewportHeight: window.innerHeight,

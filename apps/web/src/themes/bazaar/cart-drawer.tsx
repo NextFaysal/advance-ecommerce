@@ -310,11 +310,11 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                       />
                     }
                     priceLine={
-                      <p className="text-[13px] text-text-muted">
+                      <p className="flex flex-wrap items-baseline gap-x-1 text-[13px] tabular-nums text-text-muted">
                         {digits(
                           `${formatBdt(item.unitPricePoisha)} × ${qtyToString(item.quantity)} = `,
                         )}
-                        <span className="font-bold text-text-main">
+                        <span className="whitespace-nowrap font-bold text-text-main">
                           {digits(formatBdt(lineTotalPoisha(item.unitPricePoisha, item.quantity)))}
                         </span>
                       </p>
@@ -374,7 +374,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                         type="button"
                         onClick={() => addSuggestion(p)}
                         disabled={!addable}
-                        className="mt-1.5 flex h-9 w-full focus-ring items-center justify-center gap-1 rounded-full bg-primary text-xs font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-1.5 flex min-h-[44px] w-full focus-ring items-center justify-center gap-1 rounded-full bg-primary text-xs font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Icon name="plus" size={13} />
                         {addable ? s.addButton : s.outOfStock}

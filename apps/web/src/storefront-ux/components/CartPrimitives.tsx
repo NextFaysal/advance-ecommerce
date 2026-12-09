@@ -7,8 +7,10 @@
  * cart drawers (Bazaar's is the reference implementation).
  *
  * - QtyStepper: the quantity control in both densities — the
- *   drawer's compact 36px form (SVG glyphs) and the cart page's
- *   comfortable 44px form (text glyphs, ≥44px touch targets). The
+ *   drawer's compact form (SVG glyphs) and the cart page's
+ *   comfortable form (text glyphs). Both densities keep ≥44px
+ *   touch targets (Bundle E, 2026-12-09: the compact stepper was
+ *   raised from 36px to 44px tall/wide buttons). The
  *   stepper is purely presentational: quantities, stepping rules
  *   and persistence stay with the caller (src/lib/quantity +
  *   src/cart contracts are untouched).
@@ -57,21 +59,21 @@ export function QtyStepper({
   increaseLabel: string;
   decreaseDisabled?: boolean;
   increaseDisabled?: boolean;
-  /** compact = drawer rows (36px); comfortable = cart page (44px). */
+  /** compact = drawer rows; comfortable = cart page. Both ≥44px targets. */
   density?: "compact" | "comfortable";
   className?: string;
 }) {
   if (density === "compact") {
     return (
       <div
-        className={`flex h-9 items-stretch overflow-hidden rounded-md border border-input bg-card ${className}`}
+        className={`flex h-[46px] items-stretch overflow-hidden rounded-md border border-input bg-card ${className}`}
       >
         <button
           type="button"
           onClick={onDecrease}
           disabled={decreaseDisabled}
           aria-label={decreaseLabel}
-          className="flex w-9 items-center justify-center text-text-main transition hover:bg-muted disabled:opacity-40"
+          className="flex w-11 items-center justify-center text-text-main transition hover:bg-muted disabled:opacity-40"
         >
           <Icon name="minus" size={14} />
         </button>
@@ -86,7 +88,7 @@ export function QtyStepper({
           onClick={onIncrease}
           disabled={increaseDisabled}
           aria-label={increaseLabel}
-          className="flex w-9 items-center justify-center text-text-main transition hover:bg-muted disabled:opacity-40"
+          className="flex w-11 items-center justify-center text-text-main transition hover:bg-muted disabled:opacity-40"
         >
           <Icon name="plus" size={14} />
         </button>
@@ -175,7 +177,7 @@ export function CartLineRow({
               type="button"
               onClick={onRemove}
               aria-label={removeLabel}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-subtle transition hover:bg-destructive/10 hover:text-destructive"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-subtle transition hover:bg-destructive/10 hover:text-destructive"
             >
               <Icon name="x" size={15} />
             </button>
