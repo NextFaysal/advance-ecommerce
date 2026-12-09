@@ -52,6 +52,8 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "products.edit_cost_price", module: "products", action: "edit_cost_price" },
   { key: "products.import", module: "products", action: "import" },
   { key: "products.export", module: "products", action: "export" },
+  { key: "media.view", module: "media", action: "view" },
+  { key: "media.manage", module: "media", action: "manage" },
   { key: "customers.view", module: "customers", action: "view" },
   { key: "customers.edit", module: "customers", action: "edit" },
   { key: "customers.view_full_phone", module: "customers", action: "view_full_phone" },
@@ -110,6 +112,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "orders.view", "orders.create", "orders.update_status", "orders.edit", "orders.export", "orders.print", "orders.override_advance",
     "returns.view", "returns.manage",
     "products.view", "products.create", "products.edit", "products.import", "products.export",
+    "media.view", "media.manage",
     "customers.view", "customers.edit", "customers.view_full_phone",
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
@@ -124,17 +127,17 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   "Order Processor": [
     "orders.view", "orders.create", "orders.update_status", "orders.print",
     "returns.view", "returns.manage",
-    "products.view", "customers.view", "payments.view",
+    "products.view", "media.view", "customers.view", "payments.view",
     "shipments.view", "shipments.book",
     "pos.view", "pos.manage",
   ],
-  Inventory: ["products.view", "inventory.view", "inventory.adjust", "inventory.purchase_order", "orders.view"],
-  Support: ["orders.view", "customers.view", "returns.view", "content.page"],
+  Inventory: ["products.view", "media.view", "inventory.view", "inventory.adjust", "inventory.purchase_order", "orders.view"],
+  Support: ["orders.view", "customers.view", "media.view", "returns.view", "content.page"],
   Accountant: [
     "orders.view", "orders.export", "returns.view", "payments.view", "payments.refund", "payments.export", "payments.remit",
     "shipments.view", "reports.view", "reports.export", "reports.accounting",
   ],
-  "Content Editor": ["products.view", "products.create", "products.edit", "content.page", "content.blog", "content.media"],
+  "Content Editor": ["products.view", "products.create", "products.edit", "media.view", "media.manage", "content.page", "content.blog", "content.media"],
 };
 
 const FEATURE_FLAGS: Array<{ key: string; description: string }> = [

@@ -104,9 +104,18 @@ export async function resolveStorageConfig(): Promise<StorageConfig | null> {
       // can default to the regional AWS endpoint.
       (provider === "s3" ? `https://s3.${region}.amazonaws.com` : ""),
   );
-  const accessKeyId = fromSettings("access_key_id") || clean(process.env.STORAGE_ACCESS_KEY_ID);
+  // Legacy key names (pre-W1): the integrations settings UI used to
+  // save storage.<provider>.access_key / .secret_key while this
+  // resolver read access_key_id / secret_access_key, so values saved
+  // through that UI never took effect. The UI now saves the canonical
+  // names; fall back to the legacy names so already-saved values keep
+  // working without a re-save.
+  const accessKeyId =
+    fromSettings("access_key_id") || fromSettings("access_key") || clean(process.env.STORAGE_ACCESS_KEY_ID);
   const secretAccessKey =
-    fromSettings("secret_access_key") || clean(process.env.STORAGE_SECRET_ACCESS_KEY);
+    fromSettings("secret_access_key") ||
+    fromSettings("secret_key") ||
+    clean(process.env.STORAGE_SECRET_ACCESS_KEY);
   const publicBaseUrl = stripTrailingSlashes(
     clean(await getSetting("storage.cdn_url").catch(() => null)) ||
       fromSettings("public_url") ||
@@ -474,6 +483,186 @@ export async function createDigitalFileUploads(input: {
     };
   });
   return { ok: true, uploads };
+}
+
+/* ------------------------------------------------------------------ */
+/* Media library (wave W1) — presigned PUT tickets under `media/`      */
+/* ------------------------------------------------------------------ */
+
+/** The library accepts the image allowlist plus PDF (tight list —
+ *  images + documents a shop actually publishes; nothing else). */
+export const MEDIA_PDF_MIME = "application/pdf";
+/** One ticket request covers originals AND their renditions, so the
+ *  library batch cap is higher than the product-image cap: 10 files
+ *  with thumb+medium renditions each = 30 tickets worst case. */
+export const MAX_MEDIA_UPLOADS_PER_REQUEST = 30;
+
+export function isAllowedMediaMime(contentType: string): boolean {
+  return isAllowedImageMime(contentType) || (contentType ?? "").toLowerCase() === MEDIA_PDF_MIME;
+}
+
+/** Slugify a library folder name into a single safe path segment
+ *  ("general" when the folder is empty or has no slug-safe chars). */
+export function mediaFolderSlug(folder: string | null | undefined): string {
+  const slug = (folder ?? "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+  return slug || "general";
+}
+
+/** Object key for one library original:
+ *  `media/<folder-slug>/<Date.now()>-<rand>-<safeName>` — the same
+ *  timestamp + random-infix discipline as the digital-file keys, so
+ *  two same-named uploads never collide. */
+export function buildMediaKey(folder: string | null | undefined, filename: string): string {
+  const safeName =
+    filename
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/-\./g, ".")
+      .replace(/^-+|-+$/g, "") || "file";
+  return `media/${mediaFolderSlug(folder)}/${Date.now()}-${randomBytes(4).toString("hex")}-${safeName}`;
+}
+
+/** Rendition key derived from an original's key, matching the
+ *  buildMediaVariants naming in media.ts: `<stem>-thumb.webp` (320w)
+ *  / `<stem>-medium.webp` (800w). */
+export function buildMediaVariantKey(originalKey: string, variant: "thumb" | "medium"): string {
+  const stem = originalKey.replace(/\.[a-z0-9]+$/i, "");
+  return `${stem}-${variant}.webp`;
+}
+
+/** The public URL an object key is served from (same derivation the
+ *  ticket minters use for `publicUrl`). */
+export function mediaPublicUrl(config: StorageConfig, key: string): string {
+  return `${config.publicBaseUrl}/${encodeKeyPath(key)}`;
+}
+
+export interface MediaUploadFileRequest extends UploadFileRequest {
+  /** For a rendition file: the `filename` of the original IN THE SAME
+   *  batch it is a rendition of. The rendition's key is derived from
+   *  that original's minted key (buildMediaVariantKey), so the client
+   *  never invents storage keys. */
+  variantOf?: string | null;
+  /** Which rendition this file is; required when variantOf is set. */
+  variant?: "thumb" | "medium" | null;
+}
+
+/**
+ * Validate a media-library batch and mint one presigned PUT ticket per
+ * file (originals + client-generated renditions). Same honesty rule
+ * as every other minter here: no storage config -> STORAGE_NOT_
+ * CONFIGURED and nothing is signed; any invalid file rejects the
+ * WHOLE batch. Images and renditions obey the 5 MB signed cap; PDFs
+ * (originals only) share the same cap to keep the library contract
+ * uniform.
+ */
+export async function createMediaUploads(input: {
+  folder?: string | null;
+  files: MediaUploadFileRequest[];
+}): Promise<CreateUploadsResult> {
+  if (input.files.length === 0) {
+    return { ok: false, code: "INVALID_FILE", message: "কোনো ফাইল পাঠানো হয়নি।" };
+  }
+  if (input.files.length > MAX_MEDIA_UPLOADS_PER_REQUEST) {
+    return {
+      ok: false,
+      code: "INVALID_FILE",
+      message: `একবারে সর্বোচ্চ ${MAX_MEDIA_UPLOADS_PER_REQUEST}টি ফাইল আপলোড করা যাবে।`,
+    };
+  }
+  const originalNames = new Set(
+    input.files.filter((f) => !f.variantOf).map((f) => f.filename),
+  );
+  for (const file of input.files) {
+    if (typeof file.filename !== "string" || file.filename.trim() === "") {
+      return { ok: false, code: "INVALID_FILE", message: "ফাইলের নাম আবশ্যক।" };
+    }
+    if (!isAllowedMediaMime(file.contentType)) {
+      return {
+        ok: false,
+        code: "INVALID_FILE",
+        message: `অসমর্থিত ফাইলের ধরন: ${file.filename} (${file.contentType || "unknown"}) — JPEG, PNG, WebP, AVIF বা PDF ব্যবহার করুন।`,
+      };
+    }
+    if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0 || file.sizeBytes > MAX_UPLOAD_BYTES) {
+      return {
+        ok: false,
+        code: "INVALID_FILE",
+        message: `${file.filename}: ফাইলের আকার 0-এর বেশি এবং সর্বোচ্চ ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB হতে হবে।`,
+      };
+    }
+    if (file.variantOf) {
+      if (!originalNames.has(file.variantOf)) {
+        return {
+          ok: false,
+          code: "INVALID_FILE",
+          message: `${file.filename}: rendition-এর মূল ফাইল (${file.variantOf}) একই ব্যাচে নেই।`,
+        };
+      }
+      if (file.variant !== "thumb" && file.variant !== "medium") {
+        return {
+          ok: false,
+          code: "INVALID_FILE",
+          message: `${file.filename}: rendition-এর ধরন thumb বা medium হতে হবে।`,
+        };
+      }
+      if ((file.contentType ?? "").toLowerCase() !== "image/webp") {
+        return {
+          ok: false,
+          code: "INVALID_FILE",
+          message: `${file.filename}: rendition অবশ্যই WebP হতে হবে।`,
+        };
+      }
+    }
+  }
+
+  const config = await resolveStorageConfig();
+  if (config === null) {
+    return {
+      ok: false,
+      code: "STORAGE_NOT_CONFIGURED",
+      message:
+        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।",
+    };
+  }
+
+  // Mint original keys first so renditions can derive from them.
+  const originalKeys = new Map<string, string>();
+  for (const file of input.files) {
+    if (!file.variantOf) originalKeys.set(file.filename, buildMediaKey(input.folder, file.filename));
+  }
+  const uploads: PresignedUploadTicket[] = input.files.map((file) => {
+    const key = file.variantOf
+      ? buildMediaVariantKey(originalKeys.get(file.variantOf) as string, file.variant as "thumb" | "medium")
+      : (originalKeys.get(file.filename) as string);
+    return {
+      filename: file.filename,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      key,
+      uploadUrl: presignPutObject({ config, key, contentType: file.contentType, sizeBytes: file.sizeBytes }),
+      publicUrl: mediaPublicUrl(config, key),
+      expiresInSeconds: UPLOAD_EXPIRES_SECONDS,
+    };
+  });
+  return { ok: true, uploads };
+}
+
+/**
+ * True when `url` is a public URL of THIS store's storage under the
+ * media-library prefix — the confirm endpoint runs every submitted
+ * asset/variant URL through this (fail-closed, same discipline as
+ * isStoreReviewImageUrl) so a MediaAsset row can only ever point at
+ * an object the library minter could have issued.
+ */
+export async function isStoreMediaUrl(url: string): Promise<boolean> {
+  const config = await resolveStorageConfig();
+  if (config === null) return false;
+  return url.startsWith(`${config.publicBaseUrl}/media/`);
 }
 
 /**

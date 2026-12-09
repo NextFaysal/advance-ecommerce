@@ -213,6 +213,7 @@ model User {
   statusChanges       OrderStatusHistory[] @relation("StatusChanger")
   orderNotes          OrderNote[] @relation("NoteAuthor")
   stockMovements      StockMovement[] @relation("MovementActor")
+  mediaAssets         MediaAsset[] @relation("MediaUploader")
   @@index([phone])
   @@index([deletedAt])
   @@index([inviteTokenHash])
@@ -579,6 +580,46 @@ model ProductImage {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   @@index([productId])
+}
+
+// ---------------------------------------------------------------------------
+// Media Library (wave W1) — one row per asset uploaded through the admin
+// media library. Bytes live in R2/S3 under the `media/` prefix (presigned
+// direct upload; the server never sees the bytes). This row is metadata
+// only: the public URL, client-generated WebP renditions (variants Json:
+// {thumb:{key,url,width}, medium:{key,url,width}}), and library
+// organisation (folder = plain collection name, no folder table).
+// Deletion is SOFT (deletedAt): storage objects are never deleted by the
+// app — there is no delete signer — so a soft-deleted row's object may
+// still exist in the bucket until an operator cleans it up manually.
+// ---------------------------------------------------------------------------
+model MediaAsset {
+  id           String    @id @default(cuid())
+  storageKey   String    @unique
+  url          String
+  filename     String
+  mimeType     String
+  sizeBytes    Int
+  width        Int?
+  height       Int?
+  altText      String?
+  title        String?
+  caption      String?
+  folder       String?
+  variants     Json?
+  // Client-supplied SHA-256 hex of the original file, when the browser
+  // could compute one. Unverifiable server-side (bytes never pass
+  // through the server) — stored for dedupe hints only, never trusted.
+  hash         String?
+  uploadedById String?
+  uploadedBy   User?     @relation("MediaUploader", fields: [uploadedById], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+  @@index([folder])
+  @@index([mimeType])
+  @@index([createdAt])
+  @@index([deletedAt])
 }
 
 // ---------------------------------------------------------------------------

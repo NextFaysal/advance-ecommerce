@@ -36,6 +36,9 @@ export const PERMISSIONS = [
   "products.edit_cost_price",
   "products.import",
   "products.export",
+  // Media library (wave W1)
+  "media.view",
+  "media.manage",
   // Customers / CRM
   "customers.view",
   "customers.edit",
@@ -144,6 +147,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "orders.view", "orders.create", "orders.update_status", "orders.edit", "orders.export", "orders.print", "orders.override_advance",
     "returns.view", "returns.manage",
     "products.view", "products.create", "products.edit", "products.import", "products.export",
+    "media.view", "media.manage",
     "customers.view", "customers.edit", "customers.view_full_phone",
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
@@ -160,6 +164,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "orders.view", "orders.create", "orders.update_status", "orders.print",
     "returns.view", "returns.manage",
     "products.view",
+    "media.view",
     "customers.view",
     "payments.view",
     "shipments.view", "shipments.book",
@@ -167,12 +172,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
   ],
   Inventory: [
     "products.view",
+    "media.view",
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "orders.view",
   ],
   Support: [
     "orders.view",
     "customers.view",
+    "media.view",
     "returns.view",
     "content.page",
   ],
@@ -185,6 +192,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
   ],
   "Content Editor": [
     "products.view", "products.create", "products.edit",
+    "media.view", "media.manage",
     "content.page", "content.blog", "content.media",
   ],
 };

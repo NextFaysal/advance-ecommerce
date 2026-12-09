@@ -34,6 +34,54 @@ export interface PreparedImageUpload {
 const IMAGE_RESIZE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const IMAGE_MAX_EDGE_PX = 1600;
 
+/**
+ * Media Library rendition (wave W1): render ONE scaled WebP copy of
+ * an image — thumb (maxEdge 320) / medium (maxEdge 800) — for the
+ * library's client-side variant generation. Unlike
+ * prepareImageForUpload this NEVER falls back to the original file:
+ * a rendition that cannot be produced returns null and the caller
+ * simply uploads the asset without that variant. An image already
+ * smaller than maxEdge is still re-encoded at its natural size (the
+ * library wants a real WebP rendition file, not the original bytes
+ * under a variant key). The returned name is `<stem>.webp`; callers
+ * rename per variant before presigning.
+ */
+export async function makeRendition(file: File, maxEdge: number): Promise<PreparedImageUpload | null> {
+  try {
+    if (!IMAGE_RESIZE_TYPES.has(file.type)) return null;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longEdge = Math.max(bitmap.width, bitmap.height);
+      if (longEdge === 0) return null;
+      const scale = Math.min(1, maxEdge / longEdge);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const encode = (type: string, quality?: number): Promise<Blob | null> =>
+        new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let blob = await encode("image/webp", 0.82);
+      let contentType = "image/webp";
+      if (!blob && file.type === "image/png") {
+        blob = await encode("image/png");
+        contentType = "image/png";
+      }
+      if (!blob) return null;
+      const stem = file.name.replace(/\.[^.]+$/, "") || "image";
+      const ext = contentType === "image/png" ? "png" : "webp";
+      return { body: blob, name: `${stem}.${ext}`, contentType, sizeBytes: blob.size };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function prepareImageForUpload(file: File): Promise<PreparedImageUpload> {
   const original: PreparedImageUpload = {
     body: file,

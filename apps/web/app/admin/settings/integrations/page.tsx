@@ -38,6 +38,10 @@ interface IntegrationCardDef {
   descKey: SKey;
   category: string;
   fields: FieldDef[];
+  /** Save even an empty value (the key's resolver treats "" as
+   *  "not configured" and falls back). Redis only: clearing the URL
+   *  must hand control back to the env REDIS_URL fallback. */
+  allowEmptySave?: boolean;
 }
 
 const INTEGRATIONS: IntegrationCardDef[] = [
@@ -50,8 +54,8 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     fields: [
       { key: "storage.r2.endpoint", label: "R2 Endpoint URL", placeholder: "https://<account_id>.r2.cloudflarestorage.com" },
       { key: "storage.r2.bucket", label: "Bucket Name", placeholder: "advance-ecommerce-assets" },
-      { key: "storage.r2.access_key", label: "Access Key ID", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
-      { key: "storage.r2.secret_key", label: "Secret Access Key", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
+      { key: "storage.r2.access_key_id", label: "Access Key ID", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
+      { key: "storage.r2.secret_access_key", label: "Secret Access Key", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
       { key: "storage.cdn_url", label: "Public CDN URL", placeholder: "https://assets.yourstore.com" },
     ],
   },
@@ -107,10 +111,16 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     id: "redis",
     titleKey: "intTitle",
     titleEnText: "Redis Cache & Live Event Bus",
-    descKey: "intRedisDesc",
+    descKey: "intRedisUrlDesc",
     category: "redis",
+    allowEmptySave: true,
     fields: [
-      { key: "general.redis.url", label: "Redis Connection URL", placeholder: "redis://127.0.0.1:6379 or rediss://default:token@..." },
+      // secret: the URL embeds the Redis password. It is stored
+      // AES-256-GCM encrypted (settings.ts EXACT_SECRET_KEYS) and
+      // never returned by the settings API, so this field always
+      // loads empty — saving writes the override that
+      // src/lib/redis-config.ts resolves at boot (env = fallback).
+      { key: "general.redis.url", label: "Redis Connection URL", placeholder: "redis://127.0.0.1:6379 or rediss://default:token@...", secret: true },
     ],
   },
   {
@@ -220,7 +230,7 @@ export default function IntegrationsSettingsPage() {
     let errorMsg = "";
     for (const field of card.fields) {
       const val = formData[field.key];
-      if (val !== undefined && val !== "") {
+      if (val !== undefined && (val !== "" || card.allowEmptySave)) {
         try {
           const res = await fetch("/api/v1/admin/settings", {
             method: "POST",
