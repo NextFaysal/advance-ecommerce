@@ -19,6 +19,7 @@
  */
 import { z } from "zod";
 import { dhakaYmdOf, shiftYmd, todayDhakaYmd } from "@/lib/dhaka-date";
+import { cached, evictCached } from "@/lib/ttl-cache";
 import { TeamError, daysInMonth, readDoc, writeDoc } from "./docs";
 import { listShifts, matchShift } from "./shifts";
 
@@ -97,6 +98,10 @@ export interface CheckInResult {
 export async function checkIn(userId: string, now: Date = new Date()): Promise<CheckInResult> {
   const open = await findOpenEntry(userId, now);
   if (open) {
+    // Another instance may have opened this entry while this one held
+    // a pre-check-in cached /me snapshot — drop it so the card's
+    // refetch re-reads instead of serving the stale state.
+    evictCached(myAttendanceCacheKey(userId, now));
     return { entry: open.doc.entries[open.index] as AttendanceEntry, alreadyOpen: true };
   }
   const date = dhakaYmdOf(now);
@@ -112,6 +117,7 @@ export async function checkIn(userId: string, now: Date = new Date()): Promise<C
   const doc = await readMonthDoc(month);
   doc.entries.push(entry);
   await writeDoc(attendanceKey(month), doc, userId);
+  evictCached(myAttendanceCacheKey(userId, now));
   return { entry, alreadyOpen: false };
 }
 
@@ -127,6 +133,7 @@ export async function checkOut(userId: string, now: Date = new Date()): Promise<
   const entry = open.doc.entries[open.index] as AttendanceEntry;
   entry.checkOutAt = now.toISOString();
   await writeDoc(attendanceKey(open.month), open.doc, userId);
+  evictCached(myAttendanceCacheKey(userId, now));
   return entry;
 }
 
@@ -198,7 +205,40 @@ export interface MyAttendance {
   monthSummary: UserMonthSummary | null;
 }
 
+/* Speed wave S5: the dashboard card's /me read is cached per user
+ * for a few seconds in-process (promise-deduped via lib/ttl-cache, so
+ * concurrent loads share ONE read chain). Why: the authenticated path
+ * is serial Neon round-trips (session validation, then the month
+ * Setting doc, plus yesterday's month doc on month-boundary days),
+ * and on Vercel every reload / manual retry can land on a DIFFERENT
+ * cold instance where nothing is warm — each attempt re-paid the full
+ * chain, which is how one slow reload compounded into 60–90 s of
+ * pending requests. A short cache makes a retry (or the refetch after
+ * a check-in/out on another tab of the same instance) answer from the
+ * completed load instead of re-queueing on the pooler.
+ *
+ * Freshness trade-off (same pattern as the owner-approved 30 s
+ * session memo in lib/auth.ts, with a shorter fuse): another
+ * instance's check-in/out can leave this instance's snapshot stale
+ * for at most MY_ATTENDANCE_CACHE_TTL_MS. That is safe here —
+ * check-in/out re-validate against the DB server-side and are
+ * idempotent (already-open returns the same entry; check-out with no
+ * open entry is a 409), so a stale card can never create a duplicate
+ * or lose a session; it self-corrects on the next load. Mutations on
+ * THIS instance evict immediately (checkIn / checkOut above). */
+const MY_ATTENDANCE_CACHE_TTL_MS = 10_000;
+
+function myAttendanceCacheKey(userId: string, now: Date): string {
+  return `team:attendance:me:${userId}:${todayDhakaYmd(now)}`;
+}
+
 export async function getMyAttendance(userId: string, now: Date = new Date()): Promise<MyAttendance> {
+  return cached(myAttendanceCacheKey(userId, now), MY_ATTENDANCE_CACHE_TTL_MS, () =>
+    loadMyAttendance(userId, now),
+  );
+}
+
+async function loadMyAttendance(userId: string, now: Date): Promise<MyAttendance> {
   const today = todayDhakaYmd(now);
   const month = today.slice(0, 7);
   // S4: read this month's doc ONCE and hand it to findOpenEntry —

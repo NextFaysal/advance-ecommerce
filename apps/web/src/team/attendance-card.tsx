@@ -10,7 +10,7 @@
  * re-fetches after every action and shows exactly what the API
  * returned (including the already-checked-in note).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -48,8 +48,19 @@ interface MyAttendanceData {
  * button disabled — the only exits from the loading state were the
  * fetch resolving or rejecting. An abort now lands in the same error
  * state as a network failure, and the error state offers a retry, so
- * the card can never sit in infinite loading again. */
-const FETCH_TIMEOUT_MS = 20_000;
+ * the card can never sit in infinite loading again.
+ *
+ * Speed wave S5: the timeout drops to 12 s, just above the /me
+ * route's own 10 s server deadline — the server now normally answers
+ * first with an honest 503, and this abort remains only as a backstop
+ * for a wedged connection. Retries are MANUAL only (the error state's
+ * button): nothing in this card re-fires a fetch automatically after
+ * a failure, because each automatic retry re-pays the route's serial
+ * DB chain and queues behind the attempt it is retrying. Loads are
+ * also deduped in-flight, so overlapping triggers (mount effect,
+ * retry click, post-action refetch) can never stack parallel
+ * identical requests. */
+const FETCH_TIMEOUT_MS = 12_000;
 
 async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
@@ -87,7 +98,13 @@ export function AttendanceCard() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
+  /* S5 in-flight dedupe: a second load() while one is already
+   * running is a no-op — the running fetch updates the same state. */
+  const loadInFlight = useRef(false);
+
   const load = useCallback(async () => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
     setLoading(true);
     setError("");
     try {
@@ -106,6 +123,7 @@ export function AttendanceCard() {
           : "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।",
       );
     } finally {
+      loadInFlight.current = false;
       setLoading(false);
     }
   }, []);
@@ -118,8 +136,19 @@ export function AttendanceCard() {
     async (kind: "check-in" | "check-out") => {
       setBusy(true);
       setNote("");
+      /* S5: refetch after the action ONLY when the POST actually
+       * responded (success or a server error — server state is known
+       * either way). On a timeout/network failure the outcome is
+       * unknown and an automatic refetch would just queue a second
+       * full DB chain behind the still-running first one; the note
+       * tells the user to retry manually, and check-in/out are
+       * idempotent server-side (already-open returns the same entry,
+       * no open entry is a 409), so pressing the button again is
+       * always safe. */
+      let responded = false;
       try {
         const res = await fetchWithTimeout(`/api/v1/admin/team/attendance/${kind}`, { method: "POST" });
+        responded = true;
         const json = (await res.json()) as {
           meta?: { note?: string };
           error?: { message: string };
@@ -137,7 +166,7 @@ export function AttendanceCard() {
         );
       } finally {
         setBusy(false);
-        void load();
+        if (responded) void load();
       }
     },
     [load],

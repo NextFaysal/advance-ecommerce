@@ -14,6 +14,11 @@
  */
 const store = new Map<string, { expiresAt: number; promise: Promise<unknown> }>();
 
+/** Drop one cached entry (e.g. after a mutation that entry describes). */
+export function evictCached(key: string): void {
+  store.delete(key);
+}
+
 export function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   const hit = store.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.promise as Promise<T>;
