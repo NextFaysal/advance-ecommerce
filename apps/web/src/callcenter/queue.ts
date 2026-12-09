@@ -22,6 +22,7 @@ import type {
   CallLogEntry,
   CallQueueSource,
   CallTask,
+  CallTaskAddress,
   CallTaskView,
   RecordOutcomeInput,
 } from "./types";
@@ -356,8 +357,19 @@ export function agentPerformance(logs: readonly CallLogEntry[], agentId: string)
 /**
  * Outward view of a task. `phoneMasked` is ALWAYS masked; the full number
  * is added as `phoneFull` only with customers.view_full_phone.
+ *
+ * `opts.includeAddress` attaches the linked order's delivery address
+ * (carried server-side on DbCallTask.orderAddress) as `address` —
+ * null for order-less (MANUAL) tasks. ONLY single-task payloads opt
+ * in (claim response, next-task offers, the context route's current
+ * task); queue LIST rows omit the key entirely so bulk payloads stay
+ * lean.
  */
-export function toQueueItemView(task: CallTask, canViewFullPhone: boolean): CallTaskView {
+export function toQueueItemView(
+  task: CallTask & { orderAddress?: CallTaskAddress | null },
+  canViewFullPhone: boolean,
+  opts?: { includeAddress?: boolean },
+): CallTaskView {
   return {
     id: task.id,
     source: task.source,
@@ -378,5 +390,6 @@ export function toQueueItemView(task: CallTask, canViewFullPhone: boolean): Call
     nextAttemptAt: task.nextAttemptAt,
     note: task.note,
     createdAt: task.createdAt,
+    ...(opts?.includeAddress ? { address: task.orderAddress ?? null } : {}),
   };
 }

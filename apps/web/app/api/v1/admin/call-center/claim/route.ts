@@ -25,7 +25,11 @@ function locked() {
 }
 
 function view(task: DbCallTask, canViewFullPhone: boolean) {
-  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true);
+  // The claim response IS the agent's current task — it carries the
+  // linked order's address for the stage's at-a-glance line.
+  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true, {
+    includeAddress: true,
+  });
 }
 
 /**

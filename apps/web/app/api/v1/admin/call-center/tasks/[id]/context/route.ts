@@ -39,7 +39,11 @@ function dbNotReady() {
 }
 
 function view(task: DbCallTask, canViewFullPhone: boolean) {
-  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true);
+  // Current-task payload — carries the linked order's address for the
+  // stage's at-a-glance line (the order block below is untouched).
+  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true, {
+    includeAddress: true,
+  });
 }
 
 /**

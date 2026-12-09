@@ -20,7 +20,8 @@ export type IconName =
   | "star" | "plus" | "minus" | "x" | "check" | "bell" | "settings"
   | "chart" | "tag" | "log-out" | "eye" | "eye-off" | "filter"
   | "arrow-right" | "sparkles" | "credit-card" | "banknote" | "clock"
-  | "alert" | "info" | "trend-up" | "trend-down" | "spinner" | "camera" | "globe";
+  | "alert" | "info" | "trend-up" | "trend-down" | "spinner" | "camera" | "globe"
+  | "map-pin";
 
 const shopGlyph: ReactNode = (
   <>
@@ -263,6 +264,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="10" />
       <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
       <path d="M2 12h20" />
+    </>
+  ),
+  "map-pin": (
+    <>
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
     </>
   ),
 };

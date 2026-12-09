@@ -74,6 +74,22 @@ export interface CallTask {
 }
 
 /**
+ * Delivery address of a task's linked order (Order columns verbatim).
+ * Attached to SINGLE-task views only — claim, next-task and
+ * current-task (context) payloads — via toQueueItemView's
+ * includeAddress opt; queue LIST rows never carry it, so bulk
+ * payloads stay lean. Null when the task has no linked order
+ * (MANUAL tasks).
+ */
+export interface CallTaskAddress {
+  addressLine: string;
+  union?: string;
+  upazila: string;
+  district: string;
+  division: string;
+}
+
+/**
  * What the agent sees. `phoneMasked` is ALWAYS masked — safe to render
  * anywhere. The full number travels only in `phoneFull`, present solely
  * when the caller holds customers.view_full_phone (canViewFullPhone).
@@ -106,6 +122,10 @@ export interface CallTaskView {
   /** ISO creation time of the task (CallTask.createdAt) — the
    *  workbench queue derives its per-task waiting time from this. */
   createdAt: string;
+  /** Linked order's delivery address — present ONLY on claim /
+   *  next-task / current-task views (toQueueItemView includeAddress);
+   *  null when the task has no linked order. Absent on list rows. */
+  address?: CallTaskAddress | null;
 }
 
 export interface CallLogEntry {

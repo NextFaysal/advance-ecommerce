@@ -77,6 +77,7 @@ import type {
   CallOutcome,
   CallQueueSource,
   CallTask,
+  CallTaskAddress,
   CallTaskStatus,
   RecordOutcomeInput,
 } from "./types";
@@ -86,9 +87,15 @@ import type {
  * available server-side for it — resolved from the linked Order, or the
  * manual task's own stored `customerPhone` (C1). The routes' view gate
  * serves phoneFull only when this is true AND the caller holds
- * customers.view_full_phone.
+ * customers.view_full_phone. `orderAddress` carries the linked order's
+ * delivery address (null when there is no linked order); it reaches a
+ * response ONLY through toQueueItemView's includeAddress opt, which
+ * single-task payloads use — list views never serialize it.
  */
-export type DbCallTask = CallTask & { phoneResolved: boolean };
+export type DbCallTask = CallTask & {
+  phoneResolved: boolean;
+  orderAddress?: CallTaskAddress | null;
+};
 
 type CallTaskRow = NonNullable<Awaited<ReturnType<typeof prisma.callTask.findUnique>>>;
 type CallLogRow = NonNullable<Awaited<ReturnType<typeof prisma.callLogEntry.findUnique>>>;
@@ -121,6 +128,11 @@ interface OrderBits {
   customerName: string;
   customerPhone: string;
   totalPoisha: number;
+  addressLine: string;
+  union: string | null;
+  upazila: string;
+  district: string;
+  division: string;
 }
 
 function rowToTask(
@@ -146,6 +158,17 @@ function rowToTask(
     // stored masked form (masking it again in views is a no-op).
     phone: fullPhone ?? row.customerPhoneMasked,
     phoneResolved: fullPhone !== undefined,
+    // Linked order's delivery address (null for order-less tasks);
+    // serialized only by includeAddress views — see DbCallTask.
+    orderAddress: order
+      ? {
+          addressLine: order.addressLine,
+          union: order.union ?? undefined,
+          upazila: order.upazila,
+          district: order.district,
+          division: order.division,
+        }
+      : null,
     orderTotalPoisha: order?.totalPoisha ?? 0,
     priority: row.priority,
     status: row.status as CallTaskStatus,
@@ -215,7 +238,18 @@ export async function loadCallTasks(): Promise<DbCallTask[]> {
   const orders = orderIds.length
     ? await prisma.order.findMany({
         where: { id: { in: orderIds } },
-        select: { id: true, orderNo: true, customerName: true, customerPhone: true, totalPoisha: true },
+        select: {
+          id: true,
+          orderNo: true,
+          customerName: true,
+          customerPhone: true,
+          totalPoisha: true,
+          addressLine: true,
+          union: true,
+          upazila: true,
+          district: true,
+          division: true,
+        },
       })
     : [];
   const orderById = new Map(orders.map((o) => [o.id, o]));
@@ -257,7 +291,18 @@ export async function loadCallTask(taskId: string): Promise<DbCallTask | null> {
     row.orderId
       ? prisma.order.findUnique({
           where: { id: row.orderId },
-          select: { id: true, orderNo: true, customerName: true, customerPhone: true, totalPoisha: true },
+          select: {
+            id: true,
+            orderNo: true,
+            customerName: true,
+            customerPhone: true,
+            totalPoisha: true,
+            addressLine: true,
+            union: true,
+            upazila: true,
+            district: true,
+            division: true,
+          },
         })
       : Promise.resolve(null),
     prisma.callLogEntry.findFirst({

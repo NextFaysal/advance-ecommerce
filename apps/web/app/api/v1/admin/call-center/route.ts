@@ -81,9 +81,15 @@ async function scriptsBySource() {
 
 /** View gate: full phone only when permitted AND a full number is
  *  available server-side (phoneResolved — from the linked order, or a
- *  manual task's own stored number, C1). */
-function view(task: DbCallTask | (CallTask & { phoneResolved?: boolean }), canViewFullPhone: boolean) {
-  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true);
+ *  manual task's own stored number, C1). `includeAddress` is passed
+ *  ONLY for the nextTask offer below — every LIST row in this payload
+ *  (queue / dueCallbacks / myCallbacks) stays lean without it. */
+function view(
+  task: DbCallTask | (CallTask & { phoneResolved?: boolean }),
+  canViewFullPhone: boolean,
+  opts?: { includeAddress?: boolean },
+) {
+  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true, opts);
 }
 
 /**
@@ -176,7 +182,7 @@ export async function GET() {
       script: scripts.get(t.source),
     }));
     const nextView = next
-      ? { ...view(next, canViewFullPhone), script: scripts.get(next.source) }
+      ? { ...view(next, canViewFullPhone, { includeAddress: true }), script: scripts.get(next.source) }
       : null;
     const dueViews = due.map((t) => ({
       ...view(t, canViewFullPhone),

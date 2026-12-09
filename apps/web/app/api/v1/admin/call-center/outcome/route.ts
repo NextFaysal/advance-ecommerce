@@ -52,7 +52,12 @@ function dbNotReady() {
 }
 
 function view(task: DbCallTask | (CallTask & { phoneResolved?: boolean }), canViewFullPhone: boolean) {
-  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true);
+  // Both callers below are single-task payloads (the task just
+  // recorded + the auto-next offer) — they carry the linked order's
+  // address for the stage's at-a-glance line.
+  return toQueueItemView(task, canViewFullPhone && task.phoneResolved === true, {
+    includeAddress: true,
+  });
 }
 
 export async function GET() {

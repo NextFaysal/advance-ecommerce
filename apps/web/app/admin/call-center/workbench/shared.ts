@@ -43,6 +43,17 @@ export interface TaskView {
    *  claim + queue GET routes — steps are the scripts-store doc shape
    *  (no `outcomes`); `version` is the label stamped on the outcome. */
   script?: { version: string; steps: Array<{ key: string; promptBn: string; promptEn?: string }> };
+  /** Linked order's delivery address (CallTaskView.address mirror) —
+   *  attached by the API ONLY to claim / next-task / current-task
+   *  views, never to queue list rows; null for MANUAL tasks. The
+   *  stage renders it as one muted line under the at-a-glance chips. */
+  address?: {
+    addressLine: string;
+    union?: string;
+    upazila: string;
+    district: string;
+    division: string;
+  } | null;
 }
 
 export interface ScriptStep {

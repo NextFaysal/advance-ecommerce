@@ -245,6 +245,22 @@ export function CallStage({
 
   const wa = whatsAppUrl(current, locale);
 
+  // At-a-glance delivery address (claim / next-task / current-task
+  // views only — list-sourced views carry no address and show no
+  // line). Same comma format as the Customer 360 panel; empty parts
+  // are skipped, and an all-empty address renders nothing.
+  const addressText = current.address
+    ? [
+        current.address.addressLine,
+        current.address.union,
+        current.address.upazila,
+        current.address.district,
+        current.address.division,
+      ]
+        .filter((p): p is string => typeof p === "string" && p.trim() !== "")
+        .join(", ")
+    : "";
+
   return (
     <div className="rounded-2xl border-2 border-brand-ink/25 bg-brand-soft/40 p-4">
       {/* Customer hero + timer */}
@@ -309,6 +325,16 @@ export function CallStage({
           {s.prevAttempts} {interpolate(s.attemptsText, { n: current.attempts })}
         </span>
       </div>
+
+      {/* Delivery address at a glance — one compact muted line,
+          truncated on narrow screens (the full address stays in the
+          Customer 360 panel). Absent when the view carries none. */}
+      {addressText ? (
+        <p className="mt-2 flex items-center gap-1.5 text-sm text-text-muted">
+          <Icon name="map-pin" size={15} className="shrink-0" />
+          <span className="min-w-0 truncate">{addressText}</span>
+        </p>
+      ) : null}
 
       <dl className="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
         <div>
