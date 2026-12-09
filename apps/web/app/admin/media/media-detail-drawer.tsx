@@ -1,0 +1,292 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
+import { Icon } from "@/components/ui/icon";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { Textarea } from "@/components/ui/textarea";
+import { Toast } from "@/components/ui/toast";
+import type { MediaLibraryAsset } from "@/media/upload-client";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { MEDIA_STRINGS } from "./strings";
+
+// Media detail drawer — preview + metadata + editable
+// altText/title/caption/folder (PATCH /api/v1/admin/media/[id]) and
+// soft delete (DELETE same route). The shared Drawer traps focus and
+// returns it to the opener on close.
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = units[0] as string;
+  for (let i = 1; i < units.length && value >= 1024; i += 1) {
+    value /= 1024;
+    unit = units[i] as string;
+  }
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${unit}`;
+}
+
+export function isImageAsset(asset: Pick<MediaLibraryAsset, "mimeType">): boolean {
+  return asset.mimeType.startsWith("image/");
+}
+
+function CopyField({ label, value, copyLabel, copiedLabel }: {
+  label: string;
+  value: string;
+  copyLabel: string;
+  copiedLabel: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      // Clipboard API can be unavailable (permissions/insecure ctx):
+      // fall back to selecting via a temporary textarea.
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  }
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-text-main">{label}</span>
+      <div className="flex gap-2">
+        <input
+          readOnly
+          value={value}
+          aria-label={label}
+          onFocus={(e) => e.target.select()}
+          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-border bg-surface-2 px-3 font-mono text-xs text-text-main"
+        />
+        <Button type="button" variant="secondary" onClick={copy} className="shrink-0">
+          {copied ? <Icon name="check" size={15} /> : null}
+          {copied ? copiedLabel : copyLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChanged }: {
+  asset: MediaLibraryAsset | null;
+  folders: string[];
+  canManage: boolean;
+  onClose: () => void;
+  /** Called after a successful save or delete so the grid refreshes. */
+  onChanged: () => void;
+}) {
+  const { locale } = useLocale();
+  const s = pick(locale, MEDIA_STRINGS);
+  const [altText, setAltText] = useState("");
+  const [title, setTitle] = useState("");
+  const [caption, setCaption] = useState("");
+  const [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (asset) {
+      setAltText(asset.altText ?? "");
+      setTitle(asset.title ?? "");
+      setCaption(asset.caption ?? "");
+      setFolder(asset.folder ?? "");
+      setNotice(null);
+      setConfirmDelete(false);
+    }
+  }, [asset]);
+
+  if (!asset) return null;
+  const current = asset;
+
+  async function save() {
+    setBusy("save");
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          altText: altText.trim() === "" ? null : altText.trim(),
+          title: title.trim() === "" ? null : title.trim(),
+          caption: caption.trim() === "" ? null : caption.trim(),
+          folder: folder.trim() === "" ? null : folder.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.saveFailed, { status: res.status }));
+      setNotice({ tone: "success", text: s.saved });
+      onChanged();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function doDelete() {
+    setBusy("delete");
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(interpolate(s.deleteFailed, { status: res.status }));
+      setConfirmDelete(false);
+      onClose();
+      onChanged();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setConfirmDelete(false);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const dims = current.width && current.height ? `${current.width} × ${current.height}` : "—";
+  const dateText = new Date(current.createdAt).toLocaleString(locale === "bn" ? "bn-BD" : "en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  return (
+    <>
+      <Drawer
+        open
+        onClose={onClose}
+        title={s.detailTitle}
+        footer={
+          canManage ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={busy !== null}>
+                {s.deleteBtn}
+              </Button>
+              <span className="flex-1" />
+              <Button type="button" variant="gradient" onClick={save} loading={busy === "save"}>
+                {busy === "save" ? s.saving : s.save}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        <div className="grid gap-4">
+          {isImageAsset(current) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={current.variants?.medium?.url ?? current.url}
+              alt={current.altText ?? current.filename}
+              className="max-h-72 w-full rounded-2xl bg-surface-2 object-contain ring-1 ring-border"
+            />
+          ) : (
+            <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl bg-surface-2 ring-1 ring-border">
+              <span className="rounded-md bg-brand-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-brand-600">
+                {current.mimeType.split("/")[1] ?? current.mimeType}
+              </span>
+              <span className="max-w-full truncate px-4 text-sm text-text-muted">{current.filename}</span>
+            </div>
+          )}
+
+          {notice ? <Toast tone={notice.tone}>{notice.text}</Toast> : null}
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+            <div className="col-span-2 min-w-0">
+              <dt className="text-xs font-medium text-text-muted">{s.fieldFilename}</dt>
+              <dd className="truncate font-medium text-text-main" title={current.filename}>{current.filename}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-text-muted">{s.fieldMime}</dt>
+              <dd className="font-mono text-xs text-text-main">{current.mimeType}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-text-muted">{s.fieldDims}</dt>
+              <dd className="tnum text-text-main">{dims}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-text-muted">{s.fieldSize}</dt>
+              <dd className="tnum text-text-main">{formatBytes(current.sizeBytes)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-text-muted">{s.fieldUploaded}</dt>
+              <dd className="text-text-main">{dateText}</dd>
+            </div>
+          </dl>
+
+          <CopyField label={s.fieldUrl} value={current.url} copyLabel={s.copy} copiedLabel={s.copied} />
+          {current.variants?.thumb ? (
+            <CopyField label={s.fieldThumbUrl} value={current.variants.thumb.url} copyLabel={s.copy} copiedLabel={s.copied} />
+          ) : null}
+          {current.variants?.medium ? (
+            <CopyField label={s.fieldMediumUrl} value={current.variants.medium.url} copyLabel={s.copy} copiedLabel={s.copied} />
+          ) : null}
+
+          <div className="grid gap-3 border-t border-border/60 pt-4">
+            <Input
+              label={s.altTextLabel}
+              name="altText"
+              value={altText}
+              disabled={!canManage}
+              onChange={(e) => setAltText(e.target.value)}
+              placeholder={s.altTextPh}
+              maxLength={500}
+            />
+            <Input
+              label={s.titleLabel}
+              name="title"
+              value={title}
+              disabled={!canManage}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={s.titlePh}
+              maxLength={500}
+            />
+            <Textarea
+              label={s.captionLabel}
+              name="caption"
+              rows={2}
+              value={caption}
+              disabled={!canManage}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder={s.captionPh}
+              maxLength={1000}
+            />
+            <div>
+              <Input
+                label={s.folderEditLabel}
+                name="folder"
+                value={folder}
+                disabled={!canManage}
+                onChange={(e) => setFolder(e.target.value)}
+                placeholder={s.folderEditPh}
+                helper={s.folderEditHelper}
+                maxLength={128}
+                list="media-folder-options"
+              />
+              <datalist id="media-folder-options">
+                {folders.map((f) => (
+                  <option key={f} value={f} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+        </div>
+      </Drawer>
+
+      <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title={s.deleteOneTitle} onConfirm={doDelete}>
+        <div className="flex gap-3">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger ring-1 ring-inset ring-danger/20">
+            <Icon name="alert" size={20} />
+          </span>
+          <p className="text-sm leading-relaxed text-text-muted">
+            {interpolate(s.deleteBody, { name: current.filename })}
+          </p>
+        </div>
+      </Modal>
+    </>
+  );
+}

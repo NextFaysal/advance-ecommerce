@@ -483,6 +483,20 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   },
 
   {
+    // Media Library (wave W2): uploads, folders, alt text over the
+    // W1 media API. Core module (no flag); the API guards reads on
+    // media.view and writes on media.manage.
+    id: "media",
+    path: "/admin/media",
+    labelBn: "মিডিয়া লাইব্রেরি",
+    labelEn: "Media Library",
+    icon: "Image",
+    section: "catalog",
+    permission: "media.view",
+    featureFlag: null,
+    badge: null,
+  },
+  {
     id: "content",
     path: "/admin/content",
     labelBn: "কন্টেন্ট (CMS)",
