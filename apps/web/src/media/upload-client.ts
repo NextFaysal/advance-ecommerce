@@ -47,6 +47,9 @@ export interface MediaLibraryAsset {
   hash: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Wave M3: soft-delete timestamp; null = live in the library,
+   *  a date = the asset is in the trash. */
+  deletedAt: string | null;
 }
 
 export interface MediaUploadFileResult {

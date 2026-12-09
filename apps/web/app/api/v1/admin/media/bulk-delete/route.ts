@@ -5,9 +5,9 @@ import { hasPermission } from "@/lib/rbac";
 import { softDeleteMediaAssets, writeMediaAudit } from "@/media/service";
 
 // POST /api/v1/admin/media/bulk-delete — SOFT-delete many assets at
-// once (wave W1). Permission: media.manage. Storage objects are
-// intentionally left in the bucket (no delete signer exists — see
-// src/media/service.ts); only the library rows are hidden.
+// once (wave W1). Permission: media.manage. Rows land in the trash;
+// storage objects are removed only by the permanent-delete route
+// (wave M3).
 
 const bulkDeleteSchema = z.object({
   ids: z.array(z.string().min(1).max(64)).min(1).max(100),

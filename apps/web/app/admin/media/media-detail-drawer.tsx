@@ -16,8 +16,9 @@ import { MediaImageEditor } from "./media-image-editor";
 
 // Media detail drawer — preview + metadata + editable
 // altText/title/caption/folder (PATCH /api/v1/admin/media/[id]) and
-// soft delete (DELETE same route). The shared Drawer traps focus and
-// returns it to the opener on close.
+// soft delete (DELETE same route). In trash mode (wave M3) the edit
+// form is replaced by restore / permanent-delete actions. The
+// shared Drawer traps focus and returns it to the opener on close.
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
@@ -79,10 +80,13 @@ function CopyField({ label, value, copyLabel, copiedLabel }: {
   );
 }
 
-export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChanged, onAssetCreated }: {
+export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose, onChanged, onAssetCreated }: {
   asset: MediaLibraryAsset | null;
   folders: string[];
   canManage: boolean;
+  /** Wave M3: the asset is being viewed from the trash — metadata
+   *  editing is replaced by restore / permanent-delete actions. */
+  trashed?: boolean;
   onClose: () => void;
   /** Called after a successful save or delete so the grid refreshes. */
   onChanged: () => void;
@@ -96,9 +100,10 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [folder, setFolder] = useState("");
-  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"save" | "delete" | "restore" | "permanent" | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmPermanent, setConfirmPermanent] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   // Focal point (wave M1): `focalSaved` mirrors the persisted value,
   // `focalDraft` is the unsaved click position (null draft = follow
@@ -116,6 +121,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
       setFolder(asset.folder ?? "");
       setNotice(null);
       setConfirmDelete(false);
+      setConfirmPermanent(false);
       setEditorOpen(false);
       setFocalSaved(
         asset.focalX !== null && asset.focalY !== null ? { x: asset.focalX, y: asset.focalY } : null,
@@ -168,6 +174,62 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
     }
   }
 
+  // Wave M3: trash actions. Restore clears the soft delete;
+  // permanent delete removes the storage objects + the row (the
+  // API reports per-asset outcomes — a failed object delete keeps
+  // the row in the trash and surfaces here as an error).
+  async function doRestore() {
+    setBusy("restore");
+    setNotice(null);
+    try {
+      const res = await fetch("/api/v1/admin/media/restore", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: [current.id] }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.restoreFailed, { status: res.status }));
+      onClose();
+      onChanged();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function doPermanentDelete() {
+    setBusy("permanent");
+    setNotice(null);
+    try {
+      const res = await fetch("/api/v1/admin/media/permanent-delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: [current.id] }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.permanentDeleteFailed, { status: res.status }));
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { results?: { id: string; ok: boolean; failedKeys?: { key: string }[]; error?: string | null }[] };
+      };
+      const outcome = (body.data?.results ?? []).find((r) => r.id === current.id);
+      if (!outcome?.ok) {
+        const failedKeys = outcome?.failedKeys?.map((f) => f.key).join(", ");
+        throw new Error(
+          failedKeys
+            ? `${interpolate(s.permanentDeleteFailedCount, { count: 1 })} ${failedKeys}`
+            : (outcome?.error ?? s.networkError),
+        );
+      }
+      setConfirmPermanent(false);
+      onClose();
+      onChanged();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setConfirmPermanent(false);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const focalShown = focalDraft ?? focalSaved;
 
   async function patchFocal(body: { focalX: number | null; focalY: number | null }, mode: "save" | "clear") {
@@ -197,7 +259,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
   }
 
   function onPreviewClick(e: React.MouseEvent<HTMLSpanElement>) {
-    if (!canManage) return;
+    if (!canManage || trashed) return;
     // The span hugs the rendered image exactly (the img keeps its
     // natural aspect), so element fractions ARE image fractions.
     const box = e.currentTarget.getBoundingClientRect();
@@ -222,20 +284,32 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
         title={s.detailTitle}
         footer={
           canManage ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={busy !== null}>
-                {s.deleteBtn}
-              </Button>
-              {isImageAsset(current) ? (
-                <Button type="button" variant="secondary" onClick={() => setEditorOpen(true)} disabled={busy !== null}>
-                  <Icon name="crop" size={15} /> {s.editImageBtn}
+            trashed ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="destructive" onClick={() => setConfirmPermanent(true)} disabled={busy !== null}>
+                  {s.permanentDelete}
                 </Button>
-              ) : null}
-              <span className="flex-1" />
-              <Button type="button" variant="gradient" onClick={save} loading={busy === "save"}>
-                {busy === "save" ? s.saving : s.save}
-              </Button>
-            </div>
+                <span className="flex-1" />
+                <Button type="button" variant="gradient" onClick={() => void doRestore()} loading={busy === "restore"}>
+                  {s.restore}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={busy !== null}>
+                  {s.deleteBtn}
+                </Button>
+                {isImageAsset(current) ? (
+                  <Button type="button" variant="secondary" onClick={() => setEditorOpen(true)} disabled={busy !== null}>
+                    <Icon name="crop" size={15} /> {s.editImageBtn}
+                  </Button>
+                ) : null}
+                <span className="flex-1" />
+                <Button type="button" variant="gradient" onClick={save} loading={busy === "save"}>
+                  {busy === "save" ? s.saving : s.save}
+                </Button>
+              </div>
+            )
           ) : undefined
         }
       >
@@ -277,7 +351,20 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
             </div>
           )}
 
-          {isImageAsset(current) ? (
+          {trashed ? (
+            <div role="note" className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm leading-relaxed text-text-main">
+              {interpolate(s.trashedNotice, {
+                date: current.deletedAt
+                  ? new Date(current.deletedAt).toLocaleString(locale === "bn" ? "bn-BD" : "en-GB", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })
+                  : "—",
+              })}
+            </div>
+          ) : null}
+
+          {isImageAsset(current) && !trashed ? (
             <div className="grid gap-2 rounded-2xl border border-border/60 bg-card px-4 py-3">
               <p className="flex items-center gap-1.5 text-sm font-medium text-text-main">
                 <Icon name="map-pin" size={15} /> {s.focalTitle}
@@ -355,6 +442,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
             <CopyField label={s.fieldLargeUrl} value={current.variants.large.url} copyLabel={s.copy} copiedLabel={s.copied} />
           ) : null}
 
+          {!trashed ? (
           <div className="grid gap-3 border-t border-border/60 pt-4">
             <Input
               label={s.altTextLabel}
@@ -403,6 +491,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
               </datalist>
             </div>
           </div>
+          ) : null}
         </div>
       </Drawer>
 
@@ -424,6 +513,22 @@ export function MediaDetailDrawer({ asset, folders, canManage, onClose, onChange
           </span>
           <p className="text-sm leading-relaxed text-text-muted">
             {interpolate(s.deleteBody, { name: current.filename })}
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={confirmPermanent}
+        onClose={() => setConfirmPermanent(false)}
+        title={s.permanentDeleteOneTitle}
+        onConfirm={() => void doPermanentDelete()}
+      >
+        <div className="flex gap-3">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger ring-1 ring-inset ring-danger/20">
+            <Icon name="alert" size={20} />
+          </span>
+          <p className="text-sm leading-relaxed text-text-muted">
+            {interpolate(s.permanentDeleteBody, { name: current.filename })}
           </p>
         </div>
       </Modal>

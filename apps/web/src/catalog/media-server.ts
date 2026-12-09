@@ -226,6 +226,257 @@ export function presignPutObject(input: {
 }
 
 /* ------------------------------------------------------------------ */
+/* Delete + list (media wave M3) — presigned DELETE / ListObjectsV2    */
+/*                                                                     */
+/* The media library's permanent delete and orphan sweep need the    */
+/* two operations the PUT/GET signers never covered. Both follow     */
+/* the presignGetObject shape (host-only signed headers — neither     */
+/* request carries content headers to bind). The executors below     */
+/* perform the request server-side with the presigned URL; callers   */
+/* get honest per-call results, never a blanket success.              */
+/* ------------------------------------------------------------------ */
+
+/** Presign a DELETE for one object (media wave M3). */
+export function presignDeleteObject(input: {
+  config: StorageConfig;
+  key: string;
+  expiresInSeconds?: number;
+}): string {
+  const { config, key } = input;
+  const expires = input.expiresInSeconds ?? UPLOAD_EXPIRES_SECONDS;
+
+  const endpointUrl = new URL(config.endpoint);
+  const host = `${config.bucket}.${endpointUrl.host}`;
+  const basePath = endpointUrl.pathname.replace(/\/+$/, "");
+  const canonicalUri = `${basePath}/${encodeKeyPath(key)}`;
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const credentialScope = `${dateStamp}/${config.region}/s3/aws4_request`;
+  const signedHeaders = "host";
+
+  const queryParams: Record<string, string> = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${config.accessKeyId}/${credentialScope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(expires),
+    "X-Amz-SignedHeaders": signedHeaders,
+  };
+  const canonicalQuery = Object.keys(queryParams)
+    .sort()
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(queryParams[k] as string)}`)
+    .join("&");
+
+  const canonicalRequest = [
+    "DELETE",
+    canonicalUri,
+    canonicalQuery,
+    `host:${host}\n`,
+    signedHeaders,
+    "UNSIGNED-PAYLOAD",
+  ].join("\n");
+
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
+  const signature = createHmac("sha256", deriveSigningKey(config.secretAccessKey, dateStamp, config.region))
+    .update(stringToSign, "utf8")
+    .digest("hex");
+
+  const scheme = endpointUrl.protocol.replace(/:$/, "");
+  return `${scheme}://${host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+/**
+ * Presign a ListObjectsV2 GET on the bucket (media wave M3). The
+ * canonical URI is the bucket ROOT (virtual-hosted host + endpoint
+ * path prefix); the list parameters (list-type, prefix, max-keys,
+ * continuation-token) are part of the signed canonical query, sorted
+ * together with the X-Amz-* parameters exactly as S3 requires.
+ */
+export function presignListObjects(input: {
+  config: StorageConfig;
+  prefix?: string;
+  continuationToken?: string;
+  maxKeys?: number;
+  expiresInSeconds?: number;
+}): string {
+  const { config } = input;
+  const expires = input.expiresInSeconds ?? UPLOAD_EXPIRES_SECONDS;
+
+  const endpointUrl = new URL(config.endpoint);
+  const host = `${config.bucket}.${endpointUrl.host}`;
+  const basePath = endpointUrl.pathname.replace(/\/+$/, "");
+  const canonicalUri = `${basePath}/`;
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const credentialScope = `${dateStamp}/${config.region}/s3/aws4_request`;
+  const signedHeaders = "host";
+
+  const queryParams: Record<string, string> = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${config.accessKeyId}/${credentialScope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(expires),
+    "X-Amz-SignedHeaders": signedHeaders,
+    "list-type": "2",
+    "max-keys": String(input.maxKeys ?? 1000),
+  };
+  if (input.prefix) queryParams["prefix"] = input.prefix;
+  if (input.continuationToken) queryParams["continuation-token"] = input.continuationToken;
+  const canonicalQuery = Object.keys(queryParams)
+    .sort()
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(queryParams[k] as string)}`)
+    .join("&");
+
+  const canonicalRequest = [
+    "GET",
+    canonicalUri,
+    canonicalQuery,
+    `host:${host}\n`,
+    signedHeaders,
+    "UNSIGNED-PAYLOAD",
+  ].join("\n");
+
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
+  const signature = createHmac("sha256", deriveSigningKey(config.secretAccessKey, dateStamp, config.region))
+    .update(stringToSign, "utf8")
+    .digest("hex");
+
+  const scheme = endpointUrl.protocol.replace(/:$/, "");
+  return `${scheme}://${host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+export type StorageDeleteResult =
+  | { ok: true }
+  | { ok: false; status: number; message: string };
+
+/** Extract the <Message> from an S3 error body, for honest reports. */
+function s3ErrorMessage(body: string, fallback: string): string {
+  const match = /<Message>([\s\S]*?)<\/Message>/.exec(body);
+  const message = match?.[1]?.trim();
+  return message ? message.slice(0, 300) : fallback;
+}
+
+/**
+ * Delete one object via its presigned DELETE URL. S3 DeleteObject
+ * is idempotent (204 whether or not the key existed); a 404 from an
+ * S3-compatible store means the same goal state — the object is
+ * gone — so both count as success. Anything else is reported with
+ * the store's own error message; the caller decides what an
+ * incomplete deletion means (the media service keeps the DB row).
+ */
+export async function deleteStorageObject(
+  config: StorageConfig,
+  key: string,
+): Promise<StorageDeleteResult> {
+  const url = presignDeleteObject({ config, key });
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "DELETE" });
+  } catch {
+    return { ok: false, status: 0, message: "Storage request failed (network error)." };
+  }
+  if (res.status === 200 || res.status === 204 || res.status === 404) {
+    return { ok: true };
+  }
+  const body = await res.text().catch(() => "");
+  return {
+    ok: false,
+    status: res.status,
+    message: s3ErrorMessage(body, `Storage delete failed (HTTP ${res.status}).`),
+  };
+}
+
+export interface StorageObjectEntry {
+  key: string;
+  sizeBytes: number;
+}
+
+export type StorageListResult =
+  | { ok: true; objects: StorageObjectEntry[] }
+  | { ok: false; status: number; message: string };
+
+function xmlUnescape(value: string): string {
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+/** Parse one ListObjectsV2 page (the response shape is small and
+ *  regular; keys this system mints are slug-safe, but entities are
+ *  still decoded so foreign keys report truthfully). */
+function parseListObjectsPage(xml: string): {
+  objects: StorageObjectEntry[];
+  isTruncated: boolean;
+  nextContinuationToken: string | null;
+} {
+  const objects: StorageObjectEntry[] = [];
+  const contentsRe = /<Contents>([\s\S]*?)<\/Contents>/g;
+  let block: RegExpExecArray | null;
+  while ((block = contentsRe.exec(xml)) !== null) {
+    const inner = block[1] as string;
+    const key = /<Key>([\s\S]*?)<\/Key>/.exec(inner)?.[1];
+    const size = /<Size>(\d+)<\/Size>/.exec(inner)?.[1];
+    if (key !== undefined) {
+      objects.push({ key: xmlUnescape(key), sizeBytes: size ? Number(size) : 0 });
+    }
+  }
+  const isTruncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+  const token = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml)?.[1];
+  return {
+    objects,
+    isTruncated,
+    nextContinuationToken: token ? xmlUnescape(token) : null,
+  };
+}
+
+/**
+ * List EVERY object under `prefix`, following continuation tokens
+ * (1000 keys per page, capped at 200 pages so a pathological bucket
+ * cannot loop forever — hitting the cap is reported as an error,
+ * not a silent partial list).
+ */
+export async function listStorageObjects(
+  config: StorageConfig,
+  prefix: string,
+): Promise<StorageListResult> {
+  const objects: StorageObjectEntry[] = [];
+  let continuationToken: string | undefined;
+  const MAX_PAGES = 200;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const url = presignListObjects({ config, prefix, continuationToken, maxKeys: 1000 });
+    let res: Response;
+    try {
+      res = await fetch(url);
+    } catch {
+      return { ok: false, status: 0, message: "Storage request failed (network error)." };
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      return {
+        ok: false,
+        status: res.status,
+        message: s3ErrorMessage(body, `Storage list failed (HTTP ${res.status}).`),
+      };
+    }
+    const parsed = parseListObjectsPage(await res.text());
+    objects.push(...parsed.objects);
+    if (!parsed.isTruncated) return { ok: true, objects };
+    if (!parsed.nextContinuationToken) {
+      return { ok: false, status: 0, message: "Storage list was truncated without a continuation token." };
+    }
+    continuationToken = parsed.nextContinuationToken;
+  }
+  return { ok: false, status: 0, message: "Storage list exceeded the page cap (200,000 objects)." };
+}
+
+/* ------------------------------------------------------------------ */
 /* Upload tickets for the admin endpoint                               */
 /* ------------------------------------------------------------------ */
 

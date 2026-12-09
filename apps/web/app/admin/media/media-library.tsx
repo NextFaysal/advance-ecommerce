@@ -18,12 +18,15 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { MEDIA_STRINGS } from "./strings";
 import { MediaDetailDrawer, formatBytes, isImageAsset } from "./media-detail-drawer";
+import { MediaOrphanSweep } from "./media-orphan-sweep";
 
 // Media Library (wave W2) — WordPress-style browser over the W1 API:
 //   GET    /api/v1/admin/media?q&type&folder&page&pageSize
 //   GET    /api/v1/admin/media/folders
 //   POST   /api/v1/admin/media/bulk-delete {ids}        (soft delete)
 //   upload via uploadFilesToLibrary() (tickets + direct PUT + confirm)
+// Wave M3 adds the trash view (?trash=1) with restore +
+// permanent-delete, and the orphan sweep (media-orphan-sweep.tsx).
 // Type filter values map onto the API's `type` param: "image" is the
 // prefix filter, "application/pdf" the exact mime; "Other" has no API
 // equivalent, so it is applied client-side over the fetched page
@@ -101,6 +104,9 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<MediaLibraryAsset | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [libraryView, setLibraryView] = useState<"library" | "trash">("library");
+  const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
+  const [sweepOpen, setSweepOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
@@ -138,6 +144,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
       if (typeFilter === TYPE_IMAGES) params.set("type", "image");
       else if (typeFilter === TYPE_PDF) params.set("type", "application/pdf");
       if (folderFilter) params.set("folder", folderFilter);
+      if (libraryView === "trash") params.set("trash", "1");
       const res = await fetch(`/api/v1/admin/media?${params.toString()}`);
       if (!res.ok) throw new Error(interpolate(s.loadFailed, { status: res.status }));
       const body = (await res.json().catch(() => ({}))) as { data?: ListResponse };
@@ -152,7 +159,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [page, debouncedQuery, typeFilter, folderFilter, s]);
+  }, [page, debouncedQuery, typeFilter, folderFilter, libraryView, s]);
 
   useEffect(() => {
     void load();
@@ -307,10 +314,67 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
     }
   }
 
+  // Wave M3: trash view switching + restore / permanent delete.
+  function switchView(next: "library" | "trash") {
+    if (next === libraryView) return;
+    setLibraryView(next);
+    setFolderFilter("");
+    setDetail(null);
+    resetToFirstPage();
+  }
+
+  async function bulkRestore() {
+    const ids = [...selected];
+    try {
+      const res = await fetch("/api/v1/admin/media/restore", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.restoreFailed, { status: res.status }));
+      const body = (await res.json().catch(() => ({}))) as { data?: { restored?: number } };
+      setNotice({ tone: "success", text: interpolate(s.restoredCount, { count: body.data?.restored ?? ids.length }) });
+      setSelected(new Set());
+      void load();
+      void loadFolders();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+    }
+  }
+
+  async function bulkPermanentDelete() {
+    const ids = [...selected];
+    setConfirmPermanentDelete(false);
+    try {
+      const res = await fetch("/api/v1/admin/media/permanent-delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.permanentDeleteFailed, { status: res.status }));
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { results?: { id: string; ok: boolean }[]; deleted?: number };
+      };
+      const results = body.data?.results ?? [];
+      const okCount = results.filter((r) => r.ok).length;
+      const failCount = results.length - okCount;
+      if (okCount > 0) {
+        setNotice({ tone: "success", text: interpolate(s.permanentlyDeletedCount, { count: okCount }) });
+      }
+      if (failCount > 0) {
+        setNotice({ tone: "error", text: interpolate(s.permanentDeleteFailedCount, { count: failCount }) });
+      }
+      setSelected(new Set());
+      void load();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+    }
+  }
+
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
-    if (!canManage) return;
+    if (!canManage || libraryView === "trash") return;
     void startUpload(Array.from(e.dataTransfer.files));
   }
 
@@ -338,6 +402,36 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
           </Button>
         </div>
       ) : null}
+
+      {/* Library / trash view toggle (wave M3) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex gap-1 rounded-xl border border-border bg-card p-1" role="group" aria-label={s.viewLibrary}>
+          <Button
+            type="button"
+            size="sm"
+            variant={libraryView === "library" ? "primary" : "ghost"}
+            onClick={() => switchView("library")}
+            aria-pressed={libraryView === "library"}
+          >
+            {s.viewLibrary}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={libraryView === "trash" ? "primary" : "ghost"}
+            onClick={() => switchView("trash")}
+            aria-pressed={libraryView === "trash"}
+          >
+            {s.viewTrash}
+          </Button>
+        </div>
+        <span className="flex-1" />
+        {canManage ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => setSweepOpen(true)}>
+            <Icon name="search" size={15} /> {s.sweepBtn}
+          </Button>
+        ) : null}
+      </div>
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-end gap-3">
@@ -370,24 +464,26 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
             <option value={TYPE_OTHER}>{s.typeOther}</option>
           </select>
         </label>
-        <label className="grid gap-1.5">
-          <span className="text-sm font-medium text-text-main">{s.folderLabel}</span>
-          <select
-            className={selectClass}
-            value={folderFilter}
-            onChange={(e) => {
-              setFolderFilter(e.target.value);
-              resetToFirstPage();
-            }}
-          >
-            <option value="">{s.folderAll}</option>
-            {folders.map((f) => (
-              <option key={f.folder ?? "__none__"} value={f.folder ?? ""} disabled={f.folder === null}>
-                {f.folder === null ? `${s.folderNone} (${f.count})` : `${f.folder} (${f.count})`}
-              </option>
-            ))}
-          </select>
-        </label>
+        {libraryView === "library" ? (
+          <label className="grid gap-1.5">
+            <span className="text-sm font-medium text-text-main">{s.folderLabel}</span>
+            <select
+              className={selectClass}
+              value={folderFilter}
+              onChange={(e) => {
+                setFolderFilter(e.target.value);
+                resetToFirstPage();
+              }}
+            >
+              <option value="">{s.folderAll}</option>
+              {folders.map((f) => (
+                <option key={f.folder ?? "__none__"} value={f.folder ?? ""} disabled={f.folder === null}>
+                  {f.folder === null ? `${s.folderNone} (${f.count})` : `${f.folder} (${f.count})`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <div className="flex gap-2" role="group" aria-label={s.viewGrid}>
           <Button
             type="button"
@@ -413,8 +509,8 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
         </div>
       </div>
 
-      {/* Upload panel */}
-      {canManage ? (
+      {/* Upload panel (library view only — the trash takes no uploads) */}
+      {canManage && libraryView === "library" ? (
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
           <div className="min-w-[220px] flex-1">
             <Input
@@ -483,18 +579,31 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
           <Button type="button" size="sm" variant="secondary" onClick={() => setSelected(new Set())}>
             {s.clearSelection}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={regenerating}
-            onClick={() => void bulkRegenerateVariants()}
-          >
-            {regenerating ? s.regenerateRunning : s.regenerateVariants}
-          </Button>
-          <Button type="button" size="sm" variant="destructive" onClick={() => setConfirmBulkDelete(true)}>
-            {s.bulkDelete}
-          </Button>
+          {libraryView === "trash" ? (
+            <>
+              <Button type="button" size="sm" variant="secondary" onClick={() => void bulkRestore()}>
+                {s.restoreSelected}
+              </Button>
+              <Button type="button" size="sm" variant="destructive" onClick={() => setConfirmPermanentDelete(true)}>
+                {s.permanentDeleteSelected}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={regenerating}
+                onClick={() => void bulkRegenerateVariants()}
+              >
+                {regenerating ? s.regenerateRunning : s.regenerateVariants}
+              </Button>
+              <Button type="button" size="sm" variant="destructive" onClick={() => setConfirmBulkDelete(true)}>
+                {s.bulkDelete}
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -502,7 +611,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
       <div
         className={`relative rounded-2xl ${dragOver ? "outline-dashed outline-2 outline-offset-4 outline-brand-500" : ""}`}
         onDragOver={(e) => {
-          if (!canManage) return;
+          if (!canManage || libraryView === "trash") return;
           e.preventDefault();
           setDragOver(true);
         }}
@@ -526,7 +635,9 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
             {loadError}
           </div>
         ) : visibleItems.length === 0 ? (
-          hasFilters || total > 0 ? (
+          libraryView === "trash" && !hasFilters ? (
+            <EmptyState title={s.trashEmptyTitle} description={s.trashEmptyDesc} />
+          ) : hasFilters || total > 0 ? (
             <EmptyState title={s.noResultsTitle} description={s.noResultsDesc} />
           ) : (
             <EmptyState
@@ -539,7 +650,9 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
         ) : view === "grid" ? (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-4">
-              <p className="text-sm text-text-muted">{interpolate(s.totalLabel, { count: total })}</p>
+              <p className="text-sm text-text-muted">
+                {interpolate(libraryView === "trash" ? s.trashTotalLabel : s.totalLabel, { count: total })}
+              </p>
               {canManage ? (
                 <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text-main">
                   <input
@@ -585,6 +698,11 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                         {formatBytes(asset.sizeBytes)}
                         {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ""}
                       </span>
+                      {libraryView === "trash" && asset.deletedAt ? (
+                        <span className="block text-xs text-danger">
+                          {interpolate(s.deletedAtLabel, { date: dateFmt(asset.deletedAt) })}
+                        </span>
+                      ) : null}
                     </span>
                   </button>
                 </li>
@@ -646,7 +764,9 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                     </td>
                     <td className="tnum px-4 py-2.5 text-text-muted">{formatBytes(asset.sizeBytes)}</td>
                     <td className="px-4 py-2.5 text-text-muted">{asset.folder ?? "—"}</td>
-                    <td className="px-4 py-2.5 text-text-muted">{dateFmt(asset.createdAt)}</td>
+                    <td className="px-4 py-2.5 text-text-muted">
+                      {dateFmt(libraryView === "trash" && asset.deletedAt ? asset.deletedAt : asset.createdAt)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -688,6 +808,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
         asset={detail}
         folders={folderNames}
         canManage={canManage}
+        trashed={libraryView === "trash"}
         onClose={() => setDetail(null)}
         onChanged={() => {
           void load();
@@ -712,6 +833,24 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
           </p>
         </div>
       </Modal>
+
+      <Modal
+        open={confirmPermanentDelete}
+        onClose={() => setConfirmPermanentDelete(false)}
+        title={s.permanentDeleteBulkTitle}
+        onConfirm={() => void bulkPermanentDelete()}
+      >
+        <div className="flex gap-3">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger ring-1 ring-inset ring-danger/20">
+            <Icon name="alert" size={20} />
+          </span>
+          <p className="text-sm leading-relaxed text-text-muted">
+            {interpolate(s.permanentDeleteBulkBody, { count: selected.size })}
+          </p>
+        </div>
+      </Modal>
+
+      {canManage ? <MediaOrphanSweep open={sweepOpen} onClose={() => setSweepOpen(false)} /> : null}
     </div>
   );
 }

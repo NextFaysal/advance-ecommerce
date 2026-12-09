@@ -12,15 +12,22 @@
  *      `media/` prefix (fail-closed, same discipline as review photos).
  *   4. list / update / soft-delete / folders for the admin library UI.
  *
- * Deletion is SOFT (deletedAt) and deliberately does NOT delete the
- * storage object: no delete signer exists in media-server.ts, so the
- * object stays in the bucket until an operator removes it manually.
- * A soft-deleted row disappears from every list immediately.
+ * Deletion starts SOFT (deletedAt): the row disappears from every
+ * list immediately but the storage object stays. Wave M3 adds the
+ * second half — a trash view with restore, PERMANENT delete (the
+ * signed-DELETE signer now exists in media-server.ts: the original
+ * object + every variant object are deleted first and the DB row is
+ * hard-deleted ONLY when every object delete succeeded, so the
+ * library never claims a deletion storage did not perform), and an
+ * orphan sweep comparing bucket objects under `media/` against the
+ * keys the DB tracks.
  */
 import { prisma } from "@advance-ecommerce/db";
 import {
   createMediaUploads,
+  deleteStorageObject,
   isStoreMediaUrl,
+  listStorageObjects,
   mediaPublicUrl,
   resolveStorageConfig,
   type CreateUploadsResult,
@@ -41,7 +48,14 @@ type MediaAssetUpdateData = NonNullable<Parameters<typeof prisma.mediaAsset.upda
 
 export async function writeMediaAudit(input: {
   actorId: string | null;
-  action: "media.upload" | "media.update" | "media.delete";
+  action:
+    | "media.upload"
+    | "media.update"
+    | "media.delete"
+    | "media.restore"
+    | "media.permanent_delete"
+    | "media.orphan_sweep"
+    | "media.orphan_delete";
   entityId?: string | null;
   beforeJson?: Record<string, unknown> | null;
   afterJson?: Record<string, unknown> | null;
@@ -197,6 +211,9 @@ export interface ListMediaAssetsInput {
   folder?: string | null;
   page?: number;
   pageSize?: number;
+  /** Wave M3: list the trash (soft-deleted rows) instead of the
+   *  live library. Trash rows sort by deletion time, newest first. */
+  trash?: boolean;
 }
 
 export async function listMediaAssets(input: ListMediaAssetsInput): Promise<{
@@ -207,7 +224,7 @@ export async function listMediaAssets(input: ListMediaAssetsInput): Promise<{
 }> {
   const page = Math.max(1, Math.floor(input.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 24)));
-  const where: MediaAssetWhere = { deletedAt: null };
+  const where: MediaAssetWhere = input.trash ? { deletedAt: { not: null } } : { deletedAt: null };
   if (input.folder) where.folder = input.folder;
   if (input.type) {
     // "image/png" = exact mime; "image", "image/" = prefix filter.
@@ -227,7 +244,7 @@ export async function listMediaAssets(input: ListMediaAssetsInput): Promise<{
   const [items, total] = await Promise.all([
     prisma.mediaAsset.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: input.trash ? { deletedAt: "desc" } : { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -323,8 +340,8 @@ export async function updateMediaAsset(
 
 /**
  * Soft-delete assets (sets deletedAt). Storage objects are NOT
- * deleted — no delete signer exists (see the module header) — so the
- * bytes remain in the bucket for manual operator cleanup.
+ * deleted at this step — the row lands in the trash, from where it
+ * can be restored or permanently deleted (wave M3, below).
  * Returns how many rows were newly soft-deleted.
  */
 export async function softDeleteMediaAssets(ids: string[]): Promise<number> {
@@ -334,4 +351,263 @@ export async function softDeleteMediaAssets(ids: string[]): Promise<number> {
     data: { deletedAt: new Date() },
   });
   return result.count;
+}
+
+/* ------------------------------------------------------------------ */
+/* Trash: restore + permanent delete (wave M3)                         */
+/* ------------------------------------------------------------------ */
+
+/** Restore soft-deleted assets (clears deletedAt). Only rows that
+ *  are actually in the trash are touched. Returns how many rows
+ *  were restored. */
+export async function restoreMediaAssets(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const result = await prisma.mediaAsset.updateMany({
+    where: { id: { in: ids }, deletedAt: { not: null } },
+    data: { deletedAt: null },
+  });
+  return result.count;
+}
+
+/** Storage keys of an asset's renditions, parsed from the variants
+ *  Json (same defensive shape check as the M2 merge in
+ *  updateMediaAsset). */
+function variantKeysOf(variants: unknown): string[] {
+  if (typeof variants !== "object" || variants === null) return [];
+  const keys: string[] = [];
+  for (const variant of Object.values(variants as Record<string, unknown>)) {
+    const key = (variant as { key?: unknown } | null)?.key;
+    if (typeof key === "string" && key !== "") keys.push(key);
+  }
+  return keys;
+}
+
+export interface PermanentDeleteOutcome {
+  id: string;
+  filename: string | null;
+  ok: boolean;
+  /** Storage keys actually deleted (or already absent) this call. */
+  deletedKeys: string[];
+  /** Keys whose storage delete FAILED — the DB row is kept. */
+  failedKeys: { key: string; status: number; message: string }[];
+  /** Row-level failure (not found, not in trash, storage
+   *  unconfigured) — no storage delete was attempted for the row. */
+  error: string | null;
+}
+
+/**
+ * Permanently delete TRASHED assets: for each, delete the original
+ * object + every variant object from storage, then hard-delete the
+ * DB row — but ONLY when every object delete succeeded. A partial
+ * storage failure keeps the DB row (the outcome lists exactly which
+ * keys failed), so the library never claims a deletion storage did
+ * not perform; re-running the call retries just the remaining keys
+ * (deletes are idempotent). Live (non-trashed) rows are refused:
+ * permanent deletion always goes through the trash first.
+ */
+export async function permanentlyDeleteMediaAssets(
+  ids: string[],
+): Promise<PermanentDeleteOutcome[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const rows = await prisma.mediaAsset.findMany({ where: { id: { in: unique } } });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const config = await resolveStorageConfig();
+
+  const outcomes: PermanentDeleteOutcome[] = [];
+  for (const id of unique) {
+    const row = byId.get(id);
+    if (!row) {
+      outcomes.push({
+        id,
+        filename: null,
+        ok: false,
+        deletedKeys: [],
+        failedKeys: [],
+        error: "Media asset not found.",
+      });
+      continue;
+    }
+    if (row.deletedAt === null) {
+      outcomes.push({
+        id,
+        filename: row.filename,
+        ok: false,
+        deletedKeys: [],
+        failedKeys: [],
+        error: "Asset is not in the trash — soft-delete it first.",
+      });
+      continue;
+    }
+    if (config === null) {
+      outcomes.push({
+        id,
+        filename: row.filename,
+        ok: false,
+        deletedKeys: [],
+        failedKeys: [],
+        error:
+          "Storage is not configured; the stored files cannot be deleted, so the library row was kept.",
+      });
+      continue;
+    }
+    const keys = [row.storageKey, ...variantKeysOf(row.variants).filter((k) => k !== row.storageKey)];
+    const deletedKeys: string[] = [];
+    const failedKeys: PermanentDeleteOutcome["failedKeys"] = [];
+    for (const key of keys) {
+      const result = await deleteStorageObject(config, key);
+      if (result.ok) deletedKeys.push(key);
+      else failedKeys.push({ key, status: result.status, message: result.message });
+    }
+    if (failedKeys.length > 0) {
+      outcomes.push({ id, filename: row.filename, ok: false, deletedKeys, failedKeys, error: null });
+      continue;
+    }
+    await prisma.mediaAsset.delete({ where: { id } });
+    outcomes.push({ id, filename: row.filename, ok: true, deletedKeys, failedKeys: [], error: null });
+  }
+  return outcomes;
+}
+
+/* ------------------------------------------------------------------ */
+/* Orphan sweep (wave M3)                                              */
+/* ------------------------------------------------------------------ */
+
+export interface MediaOrphanSweepReport {
+  /** Bucket objects under `media/` that no DB row (live or trashed)
+   *  tracks as an original or a variant. */
+  orphanedObjects: { key: string; sizeBytes: number }[];
+  /** DB rows whose ORIGINAL object is absent from the bucket. */
+  missingObjects: { assetId: string; filename: string; storageKey: string; trashed: boolean }[];
+  counts: {
+    bucketObjects: number;
+    trackedKeys: number;
+    liveAssets: number;
+    trashedAssets: number;
+    orphaned: number;
+    missing: number;
+  };
+}
+
+export type MediaOrphanSweepResult =
+  | { ok: true; report: MediaOrphanSweepReport }
+  | { ok: false; code: "STORAGE_NOT_CONFIGURED" | "STORAGE_ERROR"; message: string };
+
+/**
+ * Compare the bucket's `media/` prefix against every key the DB
+ * tracks (originals + variant keys, live + trashed rows). Report
+ * ONLY — this function deletes nothing. Other prefixes (products/,
+ * reviews/, digital/) belong to other pipelines and are out of
+ * scope here. Fail-closed: unconfigured storage or a failed list
+ * returns an honest error, never an empty "all clean" report.
+ */
+export async function sweepMediaOrphans(): Promise<MediaOrphanSweepResult> {
+  const config = await resolveStorageConfig();
+  if (config === null) {
+    return {
+      ok: false,
+      code: "STORAGE_NOT_CONFIGURED",
+      message:
+        "Storage is not configured; the bucket cannot be checked. Set up R2/S3 storage in Admin > Settings first.",
+    };
+  }
+  const listed = await listStorageObjects(config, "media/");
+  if (!listed.ok) {
+    return { ok: false, code: "STORAGE_ERROR", message: listed.message };
+  }
+  const rows = await prisma.mediaAsset.findMany({
+    select: { id: true, filename: true, storageKey: true, variants: true, deletedAt: true },
+  });
+  const tracked = new Set<string>();
+  for (const row of rows) {
+    tracked.add(row.storageKey);
+    for (const key of variantKeysOf(row.variants)) tracked.add(key);
+  }
+  const bucketKeys = new Set(listed.objects.map((o) => o.key));
+  const orphanedObjects = listed.objects.filter((o) => !tracked.has(o.key));
+  const missingObjects = rows
+    .filter((row) => !bucketKeys.has(row.storageKey))
+    .map((row) => ({
+      assetId: row.id,
+      filename: row.filename,
+      storageKey: row.storageKey,
+      trashed: row.deletedAt !== null,
+    }));
+  return {
+    ok: true,
+    report: {
+      orphanedObjects,
+      missingObjects,
+      counts: {
+        bucketObjects: listed.objects.length,
+        trackedKeys: tracked.size,
+        liveAssets: rows.filter((r) => r.deletedAt === null).length,
+        trashedAssets: rows.filter((r) => r.deletedAt !== null).length,
+        orphaned: orphanedObjects.length,
+        missing: missingObjects.length,
+      },
+    },
+  };
+}
+
+export interface OrphanDeleteOutcome {
+  key: string;
+  ok: boolean;
+  status: number;
+  message: string | null;
+}
+
+export type DeleteOrphanedObjectsResult =
+  | { ok: true; outcomes: OrphanDeleteOutcome[] }
+  | { ok: false; code: "STORAGE_NOT_CONFIGURED" | "STORAGE_ERROR"; message: string };
+
+/** Hard cap per call — the UI sends the keys the admin confirmed
+ *  from a fresh sweep report. */
+export const MAX_ORPHAN_DELETE_KEYS = 200;
+
+/**
+ * Delete bucket objects the admin confirmed from a sweep report.
+ * The orphan set is RE-COMPUTED server-side at delete time: a key
+ * is deleted only if it is STILL untracked (a row created since
+ * the report, or a key that was never orphaned, is refused — the
+ * report alone never authorises a deletion). Keys outside the
+ * `media/` prefix are refused outright.
+ */
+export async function deleteOrphanedObjects(keys: string[]): Promise<DeleteOrphanedObjectsResult> {
+  const unique = [...new Set(keys)].slice(0, MAX_ORPHAN_DELETE_KEYS);
+  const sweep = await sweepMediaOrphans();
+  if (!sweep.ok) return sweep;
+  const config = await resolveStorageConfig();
+  if (config === null) {
+    return {
+      ok: false,
+      code: "STORAGE_NOT_CONFIGURED",
+      message:
+        "Storage is not configured; the stored files cannot be deleted.",
+    };
+  }
+  const stillOrphaned = new Set(sweep.report.orphanedObjects.map((o) => o.key));
+  const outcomes: OrphanDeleteOutcome[] = [];
+  for (const key of unique) {
+    if (!key.startsWith("media/") || key.includes("..")) {
+      outcomes.push({ key, ok: false, status: 0, message: "Key is outside the media prefix — refused." });
+      continue;
+    }
+    if (!stillOrphaned.has(key)) {
+      outcomes.push({
+        key,
+        ok: false,
+        status: 0,
+        message: "Key is no longer orphaned (tracked by the library or already absent) — skipped.",
+      });
+      continue;
+    }
+    const result = await deleteStorageObject(config, key);
+    outcomes.push(
+      result.ok
+        ? { key, ok: true, status: 204, message: null }
+        : { key, ok: false, status: result.status, message: result.message },
+    );
+  }
+  return { ok: true, outcomes };
 }

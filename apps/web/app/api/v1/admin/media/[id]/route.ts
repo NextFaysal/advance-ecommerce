@@ -12,8 +12,9 @@ import {
 // Media Library single-asset routes (wave W1), permission media.manage.
 //   PATCH  /api/v1/admin/media/[id] — metadata update (media.update audit)
 //   DELETE /api/v1/admin/media/[id] — SOFT delete (media.delete audit);
-//          the storage object is intentionally left in the bucket
-//          (no delete signer exists — see src/media/service.ts).
+//          the row lands in the trash — restore and permanent delete
+//          (which removes the storage objects too) live in the
+//          restore / permanent-delete routes (wave M3).
 
 const patchVariantSchema = z.object({
   key: z.string().min(1).max(512),

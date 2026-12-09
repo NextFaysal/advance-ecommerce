@@ -10,7 +10,8 @@ import {
 } from "@/media/service";
 
 // Media Library collection routes (wave W1).
-//   GET  /api/v1/admin/media — list/search assets (media.view)
+//   GET  /api/v1/admin/media — list/search assets (media.view);
+//        ?trash=1 lists the trash instead (wave M3)
 //   POST /api/v1/admin/media — confirm uploaded asset(s) after the
 //        client's direct-to-storage PUTs succeed (media.manage)
 // Responses use the house envelope: { data: ... } /
@@ -32,6 +33,7 @@ export async function GET(req: Request) {
       folder: params.get("folder"),
       page: Number.isFinite(pageParam) ? pageParam : 1,
       pageSize: Number.isFinite(pageSizeParam) ? pageSizeParam : 24,
+      trash: params.get("trash") === "1",
     });
     return NextResponse.json({ data: result }, { status: 200 });
   } catch (error) {
