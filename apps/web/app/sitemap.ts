@@ -21,6 +21,10 @@
  * unprefixed standalone entries for those surfaces are gone (the
  * cluster's x-default covers them); non-v1 routes (/shop, /lp, /kb,
  * policy pages…) keep their single unprefixed entries, unchanged.
+ *
+ * Brand experience wave (2026-12-09): the map gained the /brands
+ * index and the brand landings (/brand/<slug>, live-gated exactly
+ * like the brand page itself).
  */
 import type { MetadataRoute } from "next";
 import { prisma } from "@advance-ecommerce/db";
@@ -35,6 +39,7 @@ export const dynamic = "force-dynamic";
 const V1_STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/blog", priority: 0.8 },
+  { path: "/brands", priority: 0.6 },
   { path: "/faq", priority: 0.5 },
   { path: "/stores", priority: 0.5 },
 ];
@@ -126,6 +131,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {
     // DB not ready — categories simply omit, like products above.
+  }
+
+  try {
+    // Brand landings (brand experience wave, 2026-12-09): only
+    // brands the /brand/[slug] page itself would resolve — the
+    // listPublicBrands live gate (non-deleted brand with ≥1 ACTIVE,
+    // non-deleted, already-published product) — so the map never
+    // advertises a 404.
+    const now = new Date();
+    const brands = await prisma.brand.findMany({
+      where: {
+        deletedAt: null,
+        products: {
+          some: {
+            deletedAt: null,
+            status: "ACTIVE",
+            OR: [{ publishAt: null }, { publishAt: { lte: now } }],
+          },
+        },
+      },
+      select: { slug: true, updatedAt: true },
+      orderBy: { name: "asc" },
+    });
+    for (const brand of brands) {
+      entries.push(
+        ...localizedEntries(baseUrl, `/brand/${brand.slug}`, {
+          lastModified: brand.updatedAt,
+          priority: 0.7,
+        }),
+      );
+    }
+  } catch {
+    // DB not ready — brands simply omit, like categories above.
   }
 
   try {

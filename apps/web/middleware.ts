@@ -130,8 +130,9 @@ async function fetchDefaultLocale(origin: string): Promise<Locale> {
 /* ------------------------------------------------------------------ */
 /* Locale-prefixed storefront (SEO wave 2, 2026-12-06)                 */
 /*                                                                     */
-/* The indexable "v1" surfaces — home, PDP, category landings, blog, */
-/* CMS pages, FAQ, stores — also live under /bn/... and /en/... so   */
+/* The indexable "v1" surfaces — home, PDP, category landings,       */
+/* brand landings + /brands index (2026-12-09), blog, CMS pages,     */
+/* FAQ, stores — also live under /bn/... and /en/... so              */
 /* each language version is crawlable with its own canonical +       */
 /* hreflang cluster. The rules, applied AFTER the admin branches     */
 /* and the maintenance-gate decision (which is always made on the    */
@@ -154,8 +155,10 @@ function isV1Surface(path: string): boolean {
     path === "/blog" ||
     path === "/faq" ||
     path === "/stores" ||
+    path === "/brands" ||
     path.startsWith("/product/") ||
     path.startsWith("/category/") ||
+    path.startsWith("/brand/") ||
     path.startsWith("/blog/") ||
     path.startsWith("/pages/")
   );
