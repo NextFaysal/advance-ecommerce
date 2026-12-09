@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   navItemLabel,
   type AdminNavGroup,
@@ -43,11 +44,19 @@ export function MobileNav({
   const s = pick(locale, ADMIN_STRINGS);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // A tapped drawer link navigates — the new pathname prop lands here
+  // Speed wave S5: the `pathname` prop comes from the admin layout,
+  // which is preserved across soft navigations, so it froze on the
+  // first page (same defect as the header crumb / sidebar highlight).
+  // This component is already a client component — read the live path
+  // from usePathname() (the prop is only the null fallback, so the
+  // initial render is unchanged).
+  const livePathname = usePathname() ?? pathname;
+
+  // A tapped drawer link navigates — the live pathname changes here
   // and the drawer must not stay open over the new page.
   useEffect(() => {
     setDrawerOpen(false);
-  }, [pathname]);
+  }, [livePathname]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -71,7 +80,7 @@ export function MobileNav({
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-pop backdrop-blur md:hidden"
       >
         {mobileItems.map((item) => {
-          const active = isActiveItem(pathname, item);
+          const active = isActiveItem(livePathname, item);
           return (
             <Link
               key={item.id}
@@ -136,7 +145,7 @@ export function MobileNav({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 pb-[env(safe-area-inset-bottom)]">
-            <NavGroups groups={groups} pathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} variant="drawer" />
+            <NavGroups groups={groups} pathname={livePathname} locale={locale} offFeatureFlags={offFeatureFlags} variant="drawer" />
           </div>
         </div>
       ) : null}

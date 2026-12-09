@@ -96,39 +96,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang={defaultLocale} suppressHydrationWarning>
-      {/* Language bootstrap (doc 30): apply the visitor's stored language
-          to <html lang> BEFORE first paint, mirroring the theme bootstrap
-          below. Keys must stay in sync with src/i18n/locale.ts. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            '(function(){try{var l=localStorage.getItem("advance-ecommerce:locale");if(l!=="bn"&&l!=="en"){var m=document.cookie.match(/(?:^|; )ae-locale=([^;]*)/);l=m?decodeURIComponent(m[1]):null}if(l==="bn"||l==="en"){document.documentElement.lang=l}}catch(e){}})();',
-        }}
-      />
-      {/* Theme bootstrap (Design v3): apply the stored/system dark-mode
-          preference BEFORE first paint so the ThemeToggle never flashes
-          light. Must stay in sync with src/components/ui/theme-toggle.tsx
-          (same localStorage key "theme", same .dark class on <html>). */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            '(function(){try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark")}}catch(e){}})();',
-        }}
-      />
-      {/* Selected-theme bootstrap: inject the cached theme CSS BEFORE
-          first paint so a themed visitor never flashes the default
-          tokens. The CSS text is computed by ThemeStyleSync /
-          ThemeProvider and cached in localStorage under "ae-theme-css"
-          (keys must stay in sync with
-          src/components/ui/theme-style-sync.tsx). The injected <style>
-          lands in <head> after globals.css, so it overrides default
-          tokens without !important. No cache entry = default theme. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            '(function(){try{var css=localStorage.getItem("ae-theme-css");if(css){var s=document.createElement("style");s.setAttribute("data-theme-override","true");s.textContent=css;(document.head||document.documentElement).appendChild(s);}}catch(e){}})();',
-        }}
-      />
       {/* Brand fonts are SELF-HOSTED (Wave D, 2026-12-06): the
           @font-face rules are imported at the top of this layout from
           src/styles/fonts.css and the woff2 files are served from
@@ -138,6 +105,49 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           PDFs are unaffected — src/pdf embeds Hind Siliguri from
           base64 data. */}
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-ring selection:text-white">
+        {/* Speed wave S5: the three bootstrap scripts below used to be
+            direct children of <html> (before <body>). <script> is not
+            valid there — the browser HTML parser relocates them, the
+            served DOM no longer matches React's tree, and hydration of
+            the ENTIRE root failed on every page load (React #418/#423),
+            leaving shell client islands (admin breadcrumb, sidebar…)
+            dependent on whole-root error recovery. They now sit as the
+            first children of <body>: valid nesting, and they still run
+            during parsing, before any visible content is painted, so
+            the no-flash guarantees below are unchanged. */}
+        {/* Language bootstrap (doc 30): apply the visitor's stored language
+            to <html lang> BEFORE first paint, mirroring the theme bootstrap
+            below. Keys must stay in sync with src/i18n/locale.ts. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{var l=localStorage.getItem("advance-ecommerce:locale");if(l!=="bn"&&l!=="en"){var m=document.cookie.match(/(?:^|; )ae-locale=([^;]*)/);l=m?decodeURIComponent(m[1]):null}if(l==="bn"||l==="en"){document.documentElement.lang=l}}catch(e){}})();',
+          }}
+        />
+        {/* Theme bootstrap (Design v3): apply the stored/system dark-mode
+            preference BEFORE first paint so the ThemeToggle never flashes
+            light. Must stay in sync with src/components/ui/theme-toggle.tsx
+            (same localStorage key "theme", same .dark class on <html>). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark")}}catch(e){}})();',
+          }}
+        />
+        {/* Selected-theme bootstrap: inject the cached theme CSS BEFORE
+            first paint so a themed visitor never flashes the default
+            tokens. The CSS text is computed by ThemeStyleSync /
+            ThemeProvider and cached in localStorage under "ae-theme-css"
+            (keys must stay in sync with
+            src/components/ui/theme-style-sync.tsx). The injected <style>
+            lands in <head> after globals.css, so it overrides default
+            tokens without !important. No cache entry = default theme. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{var css=localStorage.getItem("ae-theme-css");if(css){var s=document.createElement("style");s.setAttribute("data-theme-override","true");s.textContent=css;(document.head||document.documentElement).appendChild(s);}}catch(e){}})();',
+          }}
+        />
         <RegisterSW />
         <ThemeStyleSync />
         {/* ThemeShell (S3a): resolves the store theme server-side

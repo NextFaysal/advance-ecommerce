@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { AdminNavGroup } from "@/admin-nav/config";
 import { pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
-import { NavGroups } from "./NavGroups";
+import { SidebarNav } from "./SidebarNav";
 import { SidebarToggle } from "./SidebarToggle";
 import { ShellIdentity } from "./ShellIdentity";
 
@@ -70,7 +70,7 @@ export function Sidebar({
       {/* Nav groups — the global thin themed scrollbar (globals.css)
           styles this scroll area in both modes. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <NavGroups groups={groups} pathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} />
+        <SidebarNav groups={groups} initialPathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} />
       </div>
 
       {/* Sidebar footer — collapse toggle + session chip */}
