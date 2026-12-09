@@ -7,8 +7,11 @@
  * A Developer account can never be invited through the staff API by a
  * non-holder, so the FIRST one on an install is created here, by the
  * platform developer (Nazmul) with server access — the same trust
- * level as create-first-owner.ts. This script is deliberately NOT
- * wired into scripts/bootstrap.mjs.
+ * level as create-first-owner.ts. It can be run locally (usage
+ * below) OR via the CREATE_DEVELOPER=1 gate in scripts/bootstrap.mjs
+ * on a sanctioned deploy (e.g. Vercel), where the build supplies the
+ * FIRST_DEVELOPER_* env — turn that gate off and remove the env
+ * after the deploy that creates the account.
  *
  * Usage (local only, password from env, never commit it, never pass it in chat):
  *   FIRST_DEVELOPER_EMAIL=dev@example.com FIRST_DEVELOPER_PHONE=+8801XXXXXXXXX \

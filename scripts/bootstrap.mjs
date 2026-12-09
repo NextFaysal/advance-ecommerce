@@ -1,9 +1,14 @@
 // One-time production bootstrap steps, chained at the end of the web
-// build. Five gates (project env):
+// build. Six gates (project env):
 //   RUN_BOOTSTRAP=1 — seed the database + create the first Owner.
 //   RESET_OWNER=1   — replace the Owner's email+password from
 //                     FIRST_OWNER_* (login recovery), or create the
 //                     Owner if none exists.
+//   CREATE_DEVELOPER=1 — create the first Developer staff account
+//                     from FIRST_DEVELOPER_* (the only role holding
+//                     the developer-only feature_flags.activate
+//                     permission). Refuses if a Developer already
+//                     exists; that refusal fails the build loudly.
 //   RUN_DEMO_SEED=1 — seed clearly-marked DEMO store data (products,
 //                     customers, orders, invited staff, one live
 //                     flash sale) via packages/db/scripts/seed-demo.ts.
@@ -28,9 +33,13 @@
 // The seed step may fail the build (a broken seed must be visible);
 // the create-owner step may not (it refuses to run twice); the reset
 // step MAY fail the build (a failed reset must not look successful);
-// the demo-seed and demo-clean steps MAY fail the build for the
+// the create-developer step MAY fail the build for the same reason
+// (including its already-exists refusal — the build log then states
+// a Developer already exists, which is the achieved end state); the
+// demo-seed and demo-clean steps MAY fail the build for the
 // same reason.
-// Turn all gates off (set to 0) after use. Each gate guards ONLY its
+// Turn all gates off (set to 0) after use — CREATE_DEVELOPER and
+// FIRST_DEVELOPER_* included. Each gate guards ONLY its
 // own step — never let one gate's early-exit skip another step
 // (RUN_DEMO_CLEAN's documented precedence over the demo seeds is a
 // deliberate replacement, not an early-exit).
@@ -63,6 +72,17 @@ if (process.env.RESET_OWNER === "1") {
   run("pnpm --filter @advance-ecommerce/db exec tsx scripts/reset-owner.ts");
 } else {
   console.log("[bootstrap] RESET_OWNER != 1 — reset skipped");
+}
+
+if (process.env.CREATE_DEVELOPER === "1") {
+  console.log("[bootstrap] creating first developer from FIRST_DEVELOPER_* env");
+  // Same failure contract as RESET_OWNER: no try/catch — a failed
+  // creation (missing/invalid FIRST_DEVELOPER_* env, no Developer
+  // role seeded, DB unreachable, or the already-exists refusal)
+  // fails the build loudly instead of looking successful.
+  run("pnpm --filter @advance-ecommerce/db exec tsx scripts/create-first-developer.ts");
+} else {
+  console.log("[bootstrap] CREATE_DEVELOPER != 1 — developer creation skipped");
 }
 
 // RUN_DEMO_CLEAN is resolved once, before the demo-seed steps: when

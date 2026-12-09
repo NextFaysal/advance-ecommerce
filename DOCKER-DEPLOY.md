@@ -93,6 +93,25 @@ docker compose -f docker-compose.prod.yml exec \
   `FIRST_OWNER_*` in the Dokploy stack env does nothing by itself:
   nothing reads them at container runtime.
 
+First Developer (optional, same pattern): the Developer role is the
+only one holding the developer-only `feature_flags.activate`
+permission (module activation). The first Developer account is
+created the same way, with its own gate — on Vercel it can instead
+be created by setting `CREATE_DEVELOPER=1` for one deploy:
+
+```bash
+docker compose -f docker-compose.prod.yml exec \
+  -e CREATE_DEVELOPER=1 \
+  -e FIRST_DEVELOPER_EMAIL=you@example.com \
+  -e FIRST_DEVELOPER_PHONE=+8801XXXXXXXXX \
+  -e FIRST_DEVELOPER_PASSWORD='set-a-strong-one-here' \
+  web node ../../scripts/bootstrap.mjs
+```
+
+The script refuses if a Developer already exists, and under the
+gate that refusal fails the build loudly. Set `CREATE_DEVELOPER=0`
+and remove the `FIRST_DEVELOPER_*` env after use.
+
 ## 4. Neon migration — skipped
 
 Fresh start was chosen (2026-10-29): the Neon database is **not**
