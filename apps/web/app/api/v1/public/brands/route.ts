@@ -8,9 +8,12 @@ import { catalogCacheHeaders } from "@/lib/http-cache";
 // brand edits show within ~5 minutes; display data only).
 
 // GET /api/v1/public/brands — every live brand with ≥1 ACTIVE product:
-// { name, slug, productCount }. The /shop sidebar facet reads the same
-// helper server-side; this route is the public contract for any other
-// consumer (mobile app, headless storefront).
+// { name, slug, logoUrl, description, productCount } (logoUrl /
+// description added 2026-12-09 for the brand experience wave — the
+// fields are additive; name/slug/productCount are unchanged). The
+// /shop sidebar facet reads the same helper server-side; this route
+// is the public contract for any other consumer (mobile app,
+// headless storefront).
 export async function GET() {
   try {
     const brands = await listPublicBrands();

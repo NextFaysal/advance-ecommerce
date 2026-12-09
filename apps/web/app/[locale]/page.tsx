@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { listActiveBundleProducts, listActivePublicProducts, listCategories, listTopSellingPublicProducts } from "@/catalog/server-read";
+import { listPublicBrands } from "@/catalog/public-brands";
 import { CountUp } from "@/components/ui/count-up";
 import { getActiveHeroSlides } from "@/cms/site-content";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
@@ -86,7 +87,7 @@ export async function generateMetadata({
 export default async function Home({ params }: { params: { locale: string } }) {
   const locale = pageLocale(params);
   const s = pick(locale, STORE_STRINGS);
-  const [products, topSellingProducts, bundleProducts, categories, heroSlides, customerReviews] = await Promise.all([
+  const [products, topSellingProducts, bundleProducts, categories, heroSlides, customerReviews, brands] = await Promise.all([
     listActivePublicProducts(8),
     // Wave B: the "Top Selling" rails' real sales ranking (90-day
     // units sold, newest-backfilled) — packages without such a rail
@@ -105,6 +106,11 @@ export default async function Home({ params }: { params: { locale: string } }) {
     // never written-in quotes. Fail-safe to [] — and [] renders no
     // section at all, exactly like the other data-driven sections.
     listHomepageReviews(6).catch(() => []),
+    // Live Brand ENTITIES for the brands rails (Bazaar, Shobji) —
+    // the rails render from Brand rows (logo, slug, count), never
+    // from raw product brandName strings. Fail-safe [] renders no
+    // rail, like every other data-driven section.
+    listPublicBrands().catch(() => []),
   ]);
   // A/B hero experiment (ADV-18B): the per-visitor resolution now
   // happens client-side (HeroExperiment fetches
@@ -159,6 +165,7 @@ export default async function Home({ params }: { params: { locale: string } }) {
     products,
     topSellingProducts,
     bundleProducts,
+    brands,
     categories,
     heroSlides,
     customerReviews,

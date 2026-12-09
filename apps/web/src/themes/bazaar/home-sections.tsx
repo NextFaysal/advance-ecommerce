@@ -24,8 +24,10 @@
  *   is never invented. The page fetches a flat featured list (8
  *   products), so rails are necessarily thin — the closing
  *   "Just For You" grid always carries the full list + LOAD MORE.
- * - "Our Brands" derives from the products' real `brandName`
- *   values (no brand-logo assets exist; tiles are text tiles).
+ * - "Our Brands" renders the live Brand ENTITIES the page passes
+ *   in (HomeSectionsProps.brands — listPublicBrands): recorded
+ *   logos where Admin → Brands has one, monogram tiles otherwise;
+ *   tiles link to the /brand/<slug> landings.
  * - Combo Deals are the catalogue's real BUNDLE-type products
  *   (HomeSectionsProps.bundleProducts); an empty fetch renders no
  *   rail.
@@ -78,6 +80,7 @@ export default async function BazaarHomeSections({
   products,
   topSellingProducts,
   bundleProducts,
+  brands: brandsProp,
   categories,
   heroSlides,
   customerReviews,
@@ -105,10 +108,11 @@ export default async function BazaarHomeSections({
     .slice(0, 3)
     .map((c) => ({ category: c, items: byCategory.get(c.slug)! }));
 
-  // Our Brands: distinct real brand names on the fetched products.
-  const brands = Array.from(
-    new Set(products.map((p) => p.brandName).filter((b): b is string => Boolean(b))),
-  );
+  // Our Brands: live Brand ENTITIES from the page's
+  // listPublicBrands() (brand experience wave, 2026-12-09) — the
+  // rail renders logos/slugs/counts from Brand rows, never raw
+  // product brandName strings. Absent prop (older callers) = no rail.
+  const brands = brandsProp ?? [];
 
   // Full-width banner slot: a third CMS slide, when the merchant
   // has one, sits right after the Combo Deals rail.

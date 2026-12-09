@@ -18,6 +18,12 @@ import { prisma } from "@advance-ecommerce/db";
 export interface PublicBrand {
   name: string;
   slug: string;
+  /** Brand logo as recorded in Admin → Brands; null renders a
+   *  monogram tile on storefront surfaces (never a drawn logo). */
+  logoUrl: string | null;
+  /** Merchant-written brand description (Admin → Brands); null when
+   *  the merchant has not written one. */
+  description: string | null;
   productCount: number;
 }
 
@@ -42,6 +48,8 @@ export async function listPublicBrands(): Promise<PublicBrand[]> {
     select: {
       name: true,
       slug: true,
+      logoUrl: true,
+      description: true,
       _count: {
         select: { products: { where: liveProduct() } },
       },
@@ -49,6 +57,12 @@ export async function listPublicBrands(): Promise<PublicBrand[]> {
     orderBy: [{ name: "asc" }],
   });
   return rows
-    .map((r) => ({ name: r.name, slug: r.slug, productCount: r._count.products }))
+    .map((r) => ({
+      name: r.name,
+      slug: r.slug,
+      logoUrl: r.logoUrl,
+      description: r.description,
+      productCount: r._count.products,
+    }))
     .filter((b) => b.productCount > 0);
 }

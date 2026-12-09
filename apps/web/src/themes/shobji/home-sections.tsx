@@ -84,6 +84,7 @@ export default async function ShobjiHomeSections({
   locale,
   products,
   topSellingProducts,
+  brands: brandsProp,
   categories,
   heroSlides,
   customerReviews,
@@ -106,10 +107,11 @@ export default async function ShobjiHomeSections({
     .slice(0, 3)
     .map((c) => ({ category: c, items: byCategory.get(c.slug)! }));
 
-  // Our Brands: distinct real brand names on the fetched products.
-  const brands = Array.from(
-    new Set(products.map((p) => p.brandName).filter((b): b is string => Boolean(b))),
-  );
+  // Our Brands: live Brand ENTITIES from the page's
+  // listPublicBrands() (brand experience wave, 2026-12-09) — the
+  // rail renders logos/slugs/counts from Brand rows, never raw
+  // product brandName strings. Absent prop (older callers) = no rail.
+  const brands = brandsProp ?? [];
 
   // Full-width banner slot: a third CMS slide, when the merchant
   // has one, sits between the rails and the closing grid.

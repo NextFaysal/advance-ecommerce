@@ -105,6 +105,7 @@ const bn = {
   ourBrandsAria: "আমাদের ব্র্যান্ড",
   ourBrands: "আমাদের ব্র্যান্ড",
   seeAll: "সব দেখুন →",
+  brandProductCount: "{count}টি পণ্য",
 
   // Home testimonials
   testimonialsAria: "কাস্টমারদের মতামত",
@@ -321,6 +322,7 @@ const en: BazaarStrings = {
   ourBrandsAria: "Our brands",
   ourBrands: "Our Brands",
   seeAll: "SEE ALL →",
+  brandProductCount: "{count} products",
 
   // Home testimonials
   testimonialsAria: "Customer reviews",

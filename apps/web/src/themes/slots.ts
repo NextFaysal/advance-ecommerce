@@ -113,6 +113,16 @@ export interface HomeSectionsProps {
    */
   topSellingProducts?: PublicProduct[];
   /**
+   * Live Brand entities with ≥1 ACTIVE product (page's
+   * `listPublicBrands()`, brand experience wave 2026-12-09): name,
+   * slug, logoUrl, description, productCount. Optional: only
+   * packages with a brands rail (Bazaar, Shobji) read it; every
+   * other package ignores the prop entirely. The rails render from
+   * these ENTITIES — never from raw product brandName strings — so
+   * a brand only appears once it exists as a Brand row.
+   */
+  brands?: PublicBrand[];
+  /**
    * ACTIVE bundle (combo) products (page's
    * `listActiveBundleProducts(10)`), card-shaped. Optional: only
    * packages with a combo rail (Bazaar) read it; every other

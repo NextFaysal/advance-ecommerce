@@ -83,6 +83,7 @@ const bn = {
 
   // Home brands
   ourBrands: "আমাদের ব্র্যান্ড",
+  brandProductCount: "{count}টি পণ্য",
 
   // Home testimonials
   customerOpinionsAria: "কাস্টমারদের মতামত",
@@ -288,6 +289,7 @@ const en: ShobjiStrings = {
 
   // Home brands
   ourBrands: "Our Brands",
+  brandProductCount: "{count} products",
 
   // Home testimonials
   customerOpinionsAria: "Customer opinions",
