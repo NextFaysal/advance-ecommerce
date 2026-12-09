@@ -19,6 +19,7 @@
  * getRequestLocale(); order/payment badges receive lang={locale}.
  */
 import type { Metadata } from "next";
+import Image from "next/image";
 import {
   getCurrentCustomer,
   listCustomerAddresses,
@@ -37,6 +38,7 @@ import AddressManager from "@/customer-auth/components/AddressManager";
 import LogoutButton from "@/customer-auth/components/LogoutButton";
 import PushSubscribeToggle from "@/pwa/push-subscribe";
 import { isFeatureEnabled } from "@/lib/feature-flags";
+import { getPublicSettings } from "@/lib/settings";
 import { getB2bProfileByPhone } from "@/b2b/portal";
 import { coursesEnabled } from "@/courses/flags";
 import { listCustomerCourses } from "@/courses/service";
@@ -231,41 +233,128 @@ export default async function AccountPage({
       isGoogleLoginConfigured(),
       isFacebookLoginConfigured(),
     ]);
+    // Brand panel identity: the same public settings the storefront
+    // shell renders in its header (store name + logo). Fail-safe to
+    // the platform default — a settings read problem must never
+    // break the sign-in page.
+    let storeName = "Advance Ecommerce";
+    let logoUrl = "";
+    try {
+      const settings = await getPublicSettings();
+      storeName = settings["general.store_name"] || storeName;
+      logoUrl = settings["branding.logo_url"] || "";
+    } catch {
+      // Keep the defaults above.
+    }
+    const storeInitial = [...storeName][0] ?? "A";
+    const trustPoints = [
+      { icon: "package", title: s.authTrustTrackTitle, desc: s.authTrustTrackDesc },
+      { icon: "banknote", title: s.authTrustCodTitle, desc: s.authTrustCodDesc },
+      { icon: "truck", title: s.authTrustDeliveryTitle, desc: s.authTrustDeliveryDesc },
+    ] as const;
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-8 sm:py-12">
-        {/* OTP login surface (doc 32, P6): the AuthForms block sits in
-            the same card panel language as the rest of the account —
-            composition only; the forms and their flow are untouched. */}
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-7">
-          <span
-            aria-hidden="true"
-            className="brand-gradient flex h-11 w-11 items-center justify-center rounded-xl text-lg font-extrabold text-white shadow-md"
-          >
-            A
-          </span>
-          <h1 className="mt-4 font-display text-2xl font-bold text-text-main">{common.myAccount}</h1>
-          <p className="mt-1.5 text-sm leading-6 text-text-muted">
-            {s.loginIntro}
-          </p>
-          {searchParams.authError === "facebook_no_email" ? (
-            <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-              {s.facebookNoEmail}
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12">
+        {/* Sign-in split layout: brand panel + auth card in one shell.
+            On mobile the panel collapses to a compact band above the
+            form; from lg up it becomes the left column with the trust
+            points. The AuthForms flows themselves are untouched. */}
+        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-lift lg:grid lg:grid-cols-[1fr_1.08fr]">
+          <aside className="brand-gradient relative overflow-hidden p-6 text-white sm:p-8 lg:flex lg:flex-col lg:justify-between lg:p-10">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 opacity-60"
+              style={{
+                backgroundImage:
+                  "radial-gradient(rgba(255,255,255,0.16) 1px, transparent 1.5px)",
+                backgroundSize: "22px 22px",
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl"
+            />
+            <div className="relative flex items-center gap-3.5">
+              {logoUrl ? (
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-md">
+                  <Image
+                    src={logoUrl}
+                    alt={storeName}
+                    width={48}
+                    height={48}
+                    className="h-full w-full object-contain"
+                    unoptimized
+                  />
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-xl font-extrabold shadow-md ring-1 ring-white/25"
+                >
+                  {storeInitial}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="truncate font-display text-xl font-bold leading-tight">
+                  {storeName}
+                </p>
+                <p className="mt-0.5 text-sm leading-5 text-white/85">
+                  {s.authPanelTagline}
+                </p>
+              </div>
+            </div>
+            <ul className="relative mt-10 hidden space-y-5 lg:block">
+              {trustPoints.map((point) => (
+                <li key={point.title} className="flex items-start gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25"
+                  >
+                    <Icon name={point.icon} size={20} />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold leading-5">{point.title}</span>
+                    <span className="mt-0.5 block text-sm leading-5 text-white/85">
+                      {point.desc}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </aside>
+
+          <section className="p-6 sm:p-8 lg:p-10">
+            <h1 className="font-display text-2xl font-bold text-text-main sm:text-[1.7rem]">
+              {common.myAccount}
+            </h1>
+            <p className="mt-1.5 text-sm leading-6 text-text-muted">
+              {s.loginIntro}
             </p>
-          ) : searchParams.authError ? (
-            <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-              {searchParams.authError === "facebook"
-                ? s.facebookFailed
-                : s.googleFailed}
+            {searchParams.authError === "facebook_no_email" ? (
+              <p role="alert" className="mt-4 flex items-start gap-2.5 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+                <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
+                {s.facebookNoEmail}
+              </p>
+            ) : searchParams.authError ? (
+              <p role="alert" className="mt-4 flex items-start gap-2.5 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+                <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
+                {searchParams.authError === "facebook"
+                  ? s.facebookFailed
+                  : s.googleFailed}
+              </p>
+            ) : null}
+            <div className="mt-6">
+              <AuthForms googleEnabled={googleEnabled} facebookEnabled={facebookEnabled} />
+            </div>
+            <p className="mt-6 border-t border-border pt-4 text-sm leading-6 text-text-muted">
+              {s.guestTrackBefore}{" "}
+              <a href="/track" className="font-semibold text-brand-700 hover:underline">{s.guestTrackLink}</a>{" "}
+              {s.guestTrackAfter}
             </p>
-          ) : null}
-          <div className="mt-5">
-            <AuthForms googleEnabled={googleEnabled} facebookEnabled={facebookEnabled} />
-          </div>
-          <p className="mt-5 border-t border-border pt-4 text-sm leading-6 text-text-muted">
-            {s.guestTrackBefore}{" "}
-            <a href="/track" className="font-semibold text-brand-700 hover:underline">{s.guestTrackLink}</a>{" "}
-            {s.guestTrackAfter}
-          </p>
+            <p className="mt-3 flex items-center gap-2 text-xs leading-5 text-text-muted">
+              <Icon name="shield" size={14} className="shrink-0" />
+              {s.authSecureNote}
+            </p>
+          </section>
         </div>
       </main>
     );

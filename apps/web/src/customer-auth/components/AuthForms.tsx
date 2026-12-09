@@ -24,13 +24,26 @@
  *    from any Page/WhatsApp configuration.
  * Errors shown are the API's generic messages — the API never
  * reveals whether a phone number is registered.
+ *
+ * Presentation (2026-12-09 redesign): the three methods are one
+ * segmented tab control (OTP / password / create account — a thin
+ * mapping over the same mode+method state), the OTP code is entered
+ * in segmented digit boxes over the same otpCode state, notices use
+ * the semantic soft tokens (dark-safe), and submit buttons carry a
+ * spinner while busy. Flows, endpoints, payloads and copy are
+ * unchanged from the previous layout.
  */
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { Icon, type IconName } from "@/components/ui/icon";
 
 const inputCls =
-  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-base text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 sm:text-sm";
 const labelCls = "mb-1.5 block text-sm font-medium text-text-main";
+const tabBaseCls =
+  "flex h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-[13px] font-semibold transition sm:text-sm";
+const tabActiveCls = "bg-card text-brand-700 shadow-sm ring-1 ring-border";
+const tabIdleCls = "text-text-muted hover:text-text-main";
 
 interface ApiResult {
   ok: boolean;
@@ -68,6 +81,158 @@ async function postJson(path: string, payload: unknown): Promise<{ ok: boolean; 
   return { ok: r.ok, message: r.message };
 }
 
+/** Inline notice in the semantic soft-token palette (flips with
+ *  dark mode, unlike the raw emerald/amber/rose classes used
+ *  before). Errors keep role="alert", as before. */
+function Notice({
+  tone,
+  children,
+}: {
+  tone: "success" | "warning" | "error";
+  children: ReactNode;
+}) {
+  const styles = {
+    success: "bg-success-soft text-success-solid",
+    warning: "bg-warning-soft text-warning-solid",
+    error: "bg-danger-soft text-danger",
+  } as const;
+  const icons: Record<typeof tone, IconName> = {
+    success: "check",
+    warning: "info",
+    error: "alert",
+  };
+  return (
+    <p
+      role={tone === "error" ? "alert" : undefined}
+      className={`flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm font-medium ${styles[tone]}`}
+    >
+      <Icon name={icons[tone]} size={18} className="mt-0.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** Gradient submit button with the busy spinner; the busy label is
+ *  the same "অপেক্ষা করুন…" copy every form used before. */
+function PrimaryButton({
+  busy,
+  disabled,
+  onClick,
+  type = "submit",
+  children,
+}: {
+  busy: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  type?: "submit" | "button";
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={busy || disabled}
+      aria-busy={busy}
+      className="brand-gradient flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-60 motion-safe:active:scale-[0.99]"
+    >
+      {busy ? (
+        <>
+          <Icon name="spinner" size={18} className="animate-spin motion-reduce:animate-none" />
+          অপেক্ষা করুন…
+        </>
+      ) : (
+        children
+      )}
+    </button>
+  );
+}
+
+/**
+ * Segmented 6-digit code entry over a single string state — the
+ * boxes are a presentation layer only: typing, backspace,
+ * arrow keys and paste all write the same `value` the single
+ * field held before, and the first box keeps the form label's
+ * htmlFor target + the one-time-code autocomplete.
+ */
+function OtpBoxes({
+  value,
+  onChange,
+  firstInputId,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  firstInputId: string;
+}) {
+  const refs = useRef<Array<HTMLInputElement | null>>([]);
+  const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
+
+  function focusBox(i: number) {
+    refs.current[Math.max(0, Math.min(5, i))]?.focus();
+  }
+
+  function handleChange(i: number, raw: string) {
+    const d = raw.replace(/[^\d]/g, "");
+    if (d.length > 1) {
+      // A multi-digit write into one box (fast typing / autofill):
+      // spread the digits forward from this box.
+      onChange((value.slice(0, i) + d).slice(0, 6));
+      focusBox(i + d.length);
+      return;
+    }
+    const next = digits.slice();
+    next[i] = d;
+    onChange(next.join(""));
+    if (d) focusBox(i + 1);
+  }
+
+  function handleKeyDown(i: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Backspace" && !digits[i] && i > 0) focusBox(i - 1);
+    else if (e.key === "ArrowLeft") focusBox(i - 1);
+    else if (e.key === "ArrowRight") focusBox(i + 1);
+  }
+
+  function handlePaste(e: React.ClipboardEvent) {
+    const text = e.clipboardData.getData("text").replace(/[^\d]/g, "").slice(0, 6);
+    if (text) {
+      e.preventDefault();
+      onChange(text);
+      focusBox(text.length);
+    }
+  }
+
+  return (
+    <div className="flex gap-2 sm:gap-2.5" onPaste={handlePaste} role="group" aria-label="৬ সংখ্যার কোড">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          id={i === 0 ? firstInputId : undefined}
+          aria-label={`কোডের ${i + 1} নম্বর সংখ্যা`}
+          className="h-14 min-w-0 flex-1 rounded-xl border border-border bg-bg-app text-center font-display text-xl font-bold text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+          value={d}
+          onChange={(e) => handleChange(i, e.target.value)}
+          onKeyDown={(e) => handleKeyDown(i, e)}
+          onFocus={(e) => e.target.select()}
+          type="text"
+          inputMode="numeric"
+          autoComplete={i === 0 ? "one-time-code" : "off"}
+          required
+        />
+      ))}
+    </div>
+  );
+}
+
+type AuthTab = "otp" | "password" | "register";
+
+const AUTH_TABS: Array<{ id: AuthTab; label: string; icon: IconName }> = [
+  { id: "otp", label: "মোবাইল OTP", icon: "phone" },
+  { id: "password", label: "পাসওয়ার্ড", icon: "shield" },
+  { id: "register", label: "নতুন অ্যাকাউন্ট", icon: "user" },
+];
+
 export default function AuthForms({
   googleEnabled = false,
   facebookEnabled = false,
@@ -98,6 +263,19 @@ export default function AuthForms({
   const [regOtpCode, setRegOtpCode] = useState("");
   const [regOtpNotice, setRegOtpNotice] = useState<string | null>(null);
   const [regOtpSimulated, setRegOtpSimulated] = useState(false);
+
+  // The segmented control is a view over mode+method: "register"
+  // is its own tab, OTP/password are the two login methods.
+  const activeTab: AuthTab = mode === "register" ? "register" : method;
+  function selectTab(tab: AuthTab) {
+    setError(null);
+    if (tab === "register") {
+      setMode("register");
+    } else {
+      setMode("login");
+      setMethod(tab);
+    }
+  }
 
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
@@ -183,58 +361,32 @@ export default function AuthForms({
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="tablist" aria-label="লগইন বা নতুন অ্যাকাউন্ট">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "login"}
-          onClick={() => { setMode("login"); setError(null); }}
-          className={`h-11 rounded-lg text-sm font-semibold transition ${mode === "login" ? "bg-card text-text-main shadow-sm" : "text-text-muted"}`}
-        >
-          লগইন
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "register"}
-          onClick={() => { setMode("register"); setError(null); }}
-          className={`h-11 rounded-lg text-sm font-semibold transition ${mode === "register" ? "bg-card text-text-main shadow-sm" : "text-text-muted"}`}
-        >
-          নতুন অ্যাকাউন্ট
-        </button>
+    <div>
+      <div className="mb-6 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label="লগইনের মাধ্যম বা নতুন অ্যাকাউন্ট">
+        {AUTH_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => selectTab(tab.id)}
+            className={`${tabBaseCls} ${activeTab === tab.id ? tabActiveCls : tabIdleCls}`}
+          >
+            <Icon name={tab.icon} size={16} className="shrink-0 max-[399px]:hidden" />
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {mode === "login" ? (
         <>
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="tablist" aria-label="লগইনের মাধ্যম">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === "otp"}
-              onClick={() => { setMethod("otp"); setError(null); }}
-              className={`h-10 rounded-lg text-sm font-semibold transition ${method === "otp" ? "bg-card text-text-main shadow-sm" : "text-text-muted"}`}
-            >
-              মোবাইল OTP
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === "password"}
-              onClick={() => { setMethod("password"); setError(null); }}
-              className={`h-10 rounded-lg text-sm font-semibold transition ${method === "password" ? "bg-card text-text-main shadow-sm" : "text-text-muted"}`}
-            >
-              পাসওয়ার্ড
-            </button>
-          </div>
-
           {method === "otp" ? (
             <div className="space-y-4">
               <div>
                 <label className={labelCls} htmlFor="acc-phone-otp">মোবাইল নম্বর *</label>
                 <input
                   id="acc-phone-otp"
-                  className={inputCls}
+                  className={`${inputCls} disabled:opacity-70`}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   type="tel"
@@ -253,42 +405,24 @@ export default function AuthForms({
                 <form onSubmit={verifyOtp} className="space-y-4">
                   <div>
                     <label className={labelCls} htmlFor="acc-otp-code">৬ সংখ্যার কোড *</label>
-                    <input
-                      id="acc-otp-code"
-                      className={inputCls}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      placeholder="------"
-                      required
-                    />
+                    <OtpBoxes value={otpCode} onChange={setOtpCode} firstInputId="acc-otp-code" />
                   </div>
-                  {otpNotice ? (
-                    <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{otpNotice}</p>
-                  ) : null}
+                  {otpNotice ? <Notice tone="success">{otpNotice}</Notice> : null}
                   {otpSimulated ? (
-                    <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+                    <Notice tone="warning">
                       ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
-                    </p>
+                    </Notice>
                   ) : null}
-                  {error ? (
-                    <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p>
-                  ) : null}
-                  <button
-                    type="submit"
-                    disabled={busy || otpCode.length !== 6}
-                    className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
-                  >
-                    {busy ? "অপেক্ষা করুন…" : "কোড যাচাই করে লগইন করুন"}
-                  </button>
+                  {error ? <Notice tone="error">{error}</Notice> : null}
+                  <PrimaryButton busy={busy} disabled={otpCode.length !== 6}>
+                    কোড যাচাই করে লগইন করুন
+                  </PrimaryButton>
                   <div className="flex items-center justify-between text-sm">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => { setOtpStep("phone"); setError(null); setOtpNotice(null); }}
-                      className="font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
                     >
                       নম্বর বদলান
                     </button>
@@ -296,7 +430,7 @@ export default function AuthForms({
                       type="button"
                       disabled={busy}
                       onClick={requestOtp}
-                      className="font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
                     >
                       আবার কোড পাঠান
                     </button>
@@ -304,17 +438,10 @@ export default function AuthForms({
                 </form>
               ) : (
                 <>
-                  {error ? (
-                    <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p>
-                  ) : null}
-                  <button
-                    type="button"
-                    disabled={busy || phone.trim() === ""}
-                    onClick={requestOtp}
-                    className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
-                  >
-                    {busy ? "অপেক্ষা করুন…" : "OTP কোড পাঠান"}
-                  </button>
+                  {error ? <Notice tone="error">{error}</Notice> : null}
+                  <PrimaryButton type="button" busy={busy} disabled={phone.trim() === ""} onClick={requestOtp}>
+                    OTP কোড পাঠান
+                  </PrimaryButton>
                 </>
               )}
             </div>
@@ -328,16 +455,8 @@ export default function AuthForms({
                 <label className={labelCls} htmlFor="acc-password">পাসওয়ার্ড *</label>
                 <input id="acc-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="current-password" placeholder="আপনার পাসওয়ার্ড" />
               </div>
-              {error ? (
-                <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p>
-              ) : null}
-              <button
-                type="submit"
-                disabled={busy}
-                className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
-              >
-                {busy ? "অপেক্ষা করুন…" : "লগইন করুন"}
-              </button>
+              {error ? <Notice tone="error">{error}</Notice> : null}
+              <PrimaryButton busy={busy}>লগইন করুন</PrimaryButton>
             </form>
           )}
 
@@ -352,7 +471,7 @@ export default function AuthForms({
                 {googleEnabled ? (
                   <a
                     href="/api/v1/public/account/auth/google/start"
-                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2"
+                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
                   >
                     <span aria-hidden="true" className="text-base font-bold text-brand-700">G</span>
                     Google দিয়ে লগইন করুন
@@ -361,7 +480,7 @@ export default function AuthForms({
                 {facebookEnabled ? (
                   <a
                     href="/api/v1/public/account/auth/facebook/start"
-                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2"
+                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
                   >
                     <span aria-hidden="true" className="text-base font-bold" style={{ color: "#1877F2" }}>f</span>
                     Facebook দিয়ে লগইন করুন
@@ -397,7 +516,7 @@ export default function AuthForms({
             <div className="flex gap-2">
               <input
                 id="acc-otp-reg"
-                className={inputCls}
+                className={`${inputCls} text-center font-display text-lg font-bold tracking-[0.35em]`}
                 value={regOtpCode}
                 onChange={(e) => setRegOtpCode(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
                 type="text"
@@ -409,7 +528,7 @@ export default function AuthForms({
                 type="button"
                 disabled={busy || phone.trim() === ""}
                 onClick={requestRegisterOtp}
-                className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 disabled:opacity-60"
+                className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-60"
               >
                 কোড পাঠান
               </button>
@@ -420,26 +539,22 @@ export default function AuthForms({
               কোড ছাড়াই অ্যাকাউন্ট তৈরি হবে।
             </p>
             {regOtpNotice ? (
-              <p className="mt-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{regOtpNotice}</p>
+              <div className="mt-2">
+                <Notice tone="success">{regOtpNotice}</Notice>
+              </div>
             ) : null}
             {regOtpSimulated ? (
-              <p className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
-                ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
-              </p>
+              <div className="mt-2">
+                <Notice tone="warning">
+                  ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
+                </Notice>
+              </div>
             ) : null}
           </div>
 
-          {error ? (
-            <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p>
-          ) : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
-          >
-            {busy ? "অপেক্ষা করুন…" : "অ্যাকাউন্ট তৈরি করুন"}
-          </button>
+          <PrimaryButton busy={busy}>অ্যাকাউন্ট তৈরি করুন</PrimaryButton>
           <p className="text-xs leading-5 text-text-muted">
             পাসওয়ার্ড ছাড়া অ্যাকাউন্ট চাইলে <span className="font-semibold text-text-main">লগইন</span> ট্যাব থেকে
             মোবাইল OTP দিয়ে ঢুকুন — প্রথমবারেই অ্যাকাউন্ট তৈরি হয়ে যাবে।
@@ -447,7 +562,7 @@ export default function AuthForms({
         </form>
       )}
 
-      <p className="mt-4 text-xs leading-5 text-text-muted">
+      <p className="mt-5 text-xs leading-5 text-text-muted">
         পাসওয়ার্ড ভুলে গেলে মোবাইল OTP দিয়ে লগইন করুন — একই অ্যাকাউন্টেই ঢুকতে পারবেন।
         সহায়তার জন্য <a href="/contact" className="font-semibold text-brand-700 hover:underline">যোগাযোগ</a> পেজে লিখুন।
       </p>
