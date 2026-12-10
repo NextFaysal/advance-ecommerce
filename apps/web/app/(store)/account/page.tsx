@@ -49,6 +49,7 @@ import {
   type OrderWarrantyItem,
 } from "@/business-modules/electronics-warranty";
 import PrivacySection from "./privacy-section";
+import SecuritySection from "./security-section";
 import ApiTokensSection from "./api-tokens-section";
 import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import BirthDateField from "./birth-date-field";
@@ -443,6 +444,10 @@ export default async function AccountPage({
           </li>
         </ul>
       </section>
+
+      {/* Password set/change (E1): first set for OTP/Google accounts,
+          current-password-verified change for password accounts. */}
+      <SecuritySection hasPassword={customer.hasPassword} />
 
       {isFeatureEnabled("module.marketing_mechanics") ? (
         <MembershipTierCard customerId={customer.id} />

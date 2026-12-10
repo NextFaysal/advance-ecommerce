@@ -109,6 +109,26 @@ const bn = {
   descriptionHeading: "পণ্যের বিবরণ",
   descriptionLanguageLabel: "বিবরণের ভাষা",
 
+  // Password reset on the sign-in form (E1) — AuthForms lives in
+  // src/customer-auth, so its copy lives here in the common
+  // dictionary rather than the account page's own slice.
+  forgotPassword: "পাসওয়ার্ড ভুলে গেছেন?",
+  resetPasswordTitle: "OTP দিয়ে নতুন পাসওয়ার্ড সেট করুন",
+  resetPasswordDesc:
+    "আপনার মোবাইল নম্বরে একটি ৬ সংখ্যার কোড পাঠানো হবে। কোডটি দিয়ে নতুন পাসওয়ার্ড সেট করলেই লগইন হয়ে যাবে।",
+  resetPhoneLabel: "মোবাইল নম্বর",
+  resetSendCode: "কোড পাঠান",
+  resetCodeSent: "কোড পাঠানোর অনুরোধ কিউতে দেওয়া হয়েছে। ৬ সংখ্যার কোডটি ১০ মিনিট বৈধ।",
+  resetSimulated: "ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।",
+  resetCodeLabel: "৬ সংখ্যার কোড",
+  resetNewPasswordLabel: "নতুন পাসওয়ার্ড",
+  resetPolicyHint: "কমপক্ষে ৮ অক্ষর।",
+  resetSubmit: "নতুন পাসওয়ার্ড সেট করে লগইন করুন",
+  resetBack: "পাসওয়ার্ড লগইনে ফিরুন",
+  resetChangeNumber: "নম্বর বদলান",
+  resetResend: "আবার কোড পাঠান",
+  resetGenericError: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+
   // Footer
   aboutUs: "আমাদের সম্পর্কে",
   contactUs: "যোগাযোগ",
@@ -215,6 +235,23 @@ const en: CommonStrings = {
   ageGateContinue: "Confirm & continue",
   descriptionHeading: "Product description",
   descriptionLanguageLabel: "Description language",
+
+  forgotPassword: "Forgot your password?",
+  resetPasswordTitle: "Set a new password with OTP",
+  resetPasswordDesc:
+    "We'll send a 6-digit code to your mobile number. Set a new password with it and you'll be logged in.",
+  resetPhoneLabel: "Mobile number",
+  resetSendCode: "Send code",
+  resetCodeSent: "Your code request has been queued. The 6-digit code is valid for 10 minutes.",
+  resetSimulated: "Demo mode: no SMS gateway is configured — no real SMS was sent; the code is only queued.",
+  resetCodeLabel: "6-digit code",
+  resetNewPasswordLabel: "New password",
+  resetPolicyHint: "At least 8 characters.",
+  resetSubmit: "Set new password & log in",
+  resetBack: "Back to password login",
+  resetChangeNumber: "Change number",
+  resetResend: "Resend code",
+  resetGenericError: "Something went wrong. Please try again.",
 
   aboutUs: "About Us",
   contactUs: "Contact",

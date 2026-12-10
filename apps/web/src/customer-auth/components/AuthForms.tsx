@@ -11,6 +11,11 @@
  *    the form says no real SMS was sent (ডেমো মোড).
  *  - Password stays as the secondary method (and the only
  *    registration form — it claims the guest row for the phone).
+ *    Its tab also hosts the forgot-password flow (E1): phone →
+ *    the same login OTP → new password, via
+ *    /auth/password/reset; the reset copy comes from COMMON_STRINGS
+ *    (useLocale().t), the rest of this file's copy predates the
+ *    dictionary wiring and is unchanged.
  *    Since audit wave F1b the claim needs phone-ownership proof:
  *    when the phone already has a guest row, the register form's
  *    OTP code (requested through the same OTP endpoint) must
@@ -36,6 +41,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { useLocale } from "@/i18n/LocaleProvider";
 
 const inputCls =
   "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-base text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 sm:text-sm";
@@ -241,6 +247,7 @@ export default function AuthForms({
   facebookEnabled?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [method, setMethod] = useState<"otp" | "password">("otp");
   const [name, setName] = useState("");
@@ -256,6 +263,17 @@ export default function AuthForms({
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [otpSimulated, setOtpSimulated] = useState(false);
 
+  // Forgot-password reset state (E1): a sub-view of the password
+  // tab. The code is the ordinary login OTP (same request endpoint,
+  // same verify machinery server-side); only the final submit
+  // differs — it sets a new password instead of just logging in.
+  const [pwView, setPwView] = useState<"login" | "reset">("login");
+  const [resetStep, setResetStep] = useState<"phone" | "code">("phone");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetSimulated, setResetSimulated] = useState(false);
+
   // Register-claim OTP state (F1b): only needed when the register
   // phone already has a guest row — the form cannot know that (the
   // API never reveals it), so the code field is offered to everyone
@@ -269,6 +287,7 @@ export default function AuthForms({
   const activeTab: AuthTab = mode === "register" ? "register" : method;
   function selectTab(tab: AuthTab) {
     setError(null);
+    setPwView("login");
     if (tab === "register") {
       setMode("register");
     } else {
@@ -360,6 +379,45 @@ export default function AuthForms({
     );
   }
 
+  async function requestResetOtp() {
+    setError(null);
+    setResetNotice(null);
+    setBusy(true);
+    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message ?? t.resetGenericError);
+      return;
+    }
+    if (result.data?.sent !== true) {
+      setError(t.resetGenericError);
+      return;
+    }
+    // Same honest delivery meta as the login OTP flow: queued is
+    // queued, and simulated mode means no real SMS left.
+    setResetSimulated(result.meta?.deliveryMode === "simulated");
+    setResetNotice(t.resetCodeSent);
+    setResetCode("");
+    setResetStep("code");
+  }
+
+  async function submitReset(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    const result = await postJsonDetailed("/api/v1/public/account/auth/password/reset", {
+      phone,
+      code: resetCode,
+      newPassword: resetPassword,
+    });
+    setBusy(false);
+    if (result.ok) {
+      router.refresh();
+    } else {
+      setError(result.message ?? t.resetGenericError);
+    }
+  }
+
   return (
     <div>
       <div className="mb-6 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label="লগইনের মাধ্যম বা নতুন অ্যাকাউন্ট">
@@ -445,6 +503,90 @@ export default function AuthForms({
                 </>
               )}
             </div>
+          ) : pwView === "reset" ? (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-text-main">{t.resetPasswordTitle}</h3>
+                <p className="mt-1 text-sm leading-6 text-text-muted">{t.resetPasswordDesc}</p>
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="acc-phone-reset">{t.resetPhoneLabel} *</label>
+                <input
+                  id="acc-phone-reset"
+                  className={`${inputCls} disabled:opacity-70`}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="01XXXXXXXXX"
+                  disabled={resetStep === "code"}
+                />
+              </div>
+
+              {resetStep === "code" ? (
+                <form onSubmit={submitReset} className="space-y-4">
+                  <div>
+                    <label className={labelCls} htmlFor="acc-reset-code">{t.resetCodeLabel} *</label>
+                    <OtpBoxes value={resetCode} onChange={setResetCode} firstInputId="acc-reset-code" />
+                  </div>
+                  <div>
+                    <label className={labelCls} htmlFor="acc-reset-password">{t.resetNewPasswordLabel} *</label>
+                    <input
+                      id="acc-reset-password"
+                      className={inputCls}
+                      value={resetPassword}
+                      onChange={(e) => setResetPassword(e.target.value)}
+                      required
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="••••••••"
+                    />
+                    <p className="mt-1.5 text-xs leading-5 text-text-muted">{t.resetPolicyHint}</p>
+                  </div>
+                  {resetNotice ? <Notice tone="success">{resetNotice}</Notice> : null}
+                  {resetSimulated ? <Notice tone="warning">{t.resetSimulated}</Notice> : null}
+                  {error ? <Notice tone="error">{error}</Notice> : null}
+                  <PrimaryButton busy={busy} disabled={resetCode.length !== 6 || resetPassword.length < 8}>
+                    {t.resetSubmit}
+                  </PrimaryButton>
+                  <div className="flex items-center justify-between text-sm">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { setResetStep("phone"); setError(null); setResetNotice(null); }}
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                    >
+                      {t.resetChangeNumber}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={requestResetOtp}
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                    >
+                      {t.resetResend}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {error ? <Notice tone="error">{error}</Notice> : null}
+                  <PrimaryButton type="button" busy={busy} disabled={phone.trim() === ""} onClick={requestResetOtp}>
+                    {t.resetSendCode}
+                  </PrimaryButton>
+                </>
+              )}
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => { setPwView("login"); setError(null); }}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline disabled:opacity-60"
+              >
+                {t.resetBack}
+              </button>
+            </div>
           ) : (
             <form onSubmit={submitPassword} className="space-y-4">
               <div>
@@ -457,6 +599,16 @@ export default function AuthForms({
               </div>
               {error ? <Notice tone="error">{error}</Notice> : null}
               <PrimaryButton busy={busy}>লগইন করুন</PrimaryButton>
+              <div className="text-right">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => { setPwView("reset"); setError(null); setResetStep("phone"); setResetNotice(null); }}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                >
+                  {t.forgotPassword}
+                </button>
+              </div>
             </form>
           )}
 

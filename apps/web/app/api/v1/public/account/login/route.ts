@@ -8,9 +8,9 @@
  * lockout (5 failed attempts → 30 minutes, enforced in
  * authenticateCustomer — untouched by the rate-limit migration).
  * Success sets the httpOnly `customer_session` cookie and returns
- * { data: { customer } }. There is NO password-reset flow yet (no live
- * SMS/email channel to deliver a reset code), and this API does not
- * pretend otherwise.
+ * { data: { customer } }. A forgotten password is reset through
+ * auth/password/reset (E1), which reuses the login-OTP challenge as
+ * its proof — this route itself stays exactly as it was.
  */
 import { NextResponse } from "next/server";
 import {
