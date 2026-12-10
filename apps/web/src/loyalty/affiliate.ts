@@ -15,7 +15,9 @@ import {
   type LoyaltyConfig,
 } from "./types";
 
-/** Commission in poisha: floor(total * bps / 10000). */
+/** Commission in poisha: floor(base * bps / 10000). Phase 1: the
+ *  base is MERCHANDISE ONLY (programme.ts merchandiseBasePoisha) —
+ *  callers pass the base, never the order total with shipping/tax. */
 export function computeAffiliateCommission(orderTotalPoisha: number, commissionBps: number): number {
   if (orderTotalPoisha <= 0 || commissionBps <= 0) return 0;
   return Math.floor((orderTotalPoisha * commissionBps) / 10_000);
@@ -74,6 +76,12 @@ export function buildCommissionEntry(input: {
   };
 }
 
+// Phase-1 lifecycle/adjustment/attribution helpers live in
+// ./programme.ts (canTransitionCommission, commissionAdjustmentTarget,
+// isAffiliateSelfPurchase, isClickAttributionValid, payoutEligibility,
+// resolveAttributionSource) — imported from there, not re-exported
+// here, so index.ts has exactly one export surface per name.
+
 export interface AffiliatePayoutSummary {
   partnerId: string;
   pendingPoisha: number;
@@ -86,8 +94,12 @@ export interface AffiliatePayoutSummary {
 /** Payout summary for one partner from their commission entries. */
 export function summarizeAffiliatePayout(entries: readonly AffiliateCommissionEntry[], partnerId: string): AffiliatePayoutSummary {
   const mine = entries.filter((e) => e.partnerId === partnerId);
+  // Payable value of a row is amount + signed adjustment (partial
+  // returns reduce adjustmentPoisha; PAID corrections arrive as
+  // negative PAYABLE rows). Summing amount alone would overpay.
   const sum = (status: AffiliateCommissionStatus) =>
-    mine.filter((e) => e.status === status).reduce((s, e) => s + e.commissionPoisha, 0);
+    mine.filter((e) => e.status === status)
+      .reduce((s, e) => s + e.commissionPoisha + (e.adjustmentPoisha ?? 0), 0);
   return {
     partnerId,
     pendingPoisha: sum("PENDING"),

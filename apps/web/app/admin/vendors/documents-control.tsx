@@ -25,7 +25,7 @@ import { pick } from "@/i18n/locale";
 import { VENDORS_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
 
-export default function VendorDocumentsControl({ vendorId }: { vendorId: string }) {
+export default function VendorDocumentsControl({ vendorId, canManage = true }: { vendorId: string; canManage?: boolean }) {
   const { locale } = useLocale();
   const s = pick(locale, VENDORS_STRINGS);
   const [docs, setDocs] = useState<VendorDocumentView[]>([]);
@@ -52,7 +52,7 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
     } catch {
       setError(s.docsLoadFailed);
     }
-  }, [vendorId]);
+  }, [vendorId, locale, s.docsLoadFailed]);
 
   useEffect(() => {
     void load();
@@ -141,7 +141,7 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
     }
   }
 
-  const inputCls = "rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs";
+  const inputCls = "min-h-11 rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs";
 
   return (
     <div>
@@ -171,16 +171,17 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
                     href={`/api/v1/media/private/${doc.mediaAssetId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs font-semibold text-text-main shadow-xs ring-1 ring-border"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-surface-2 px-3 py-2 text-xs font-semibold text-text-main shadow-xs ring-1 ring-border"
                   >
                     {s.docsDownload}
                   </a>
                 ) : null}
+                {canManage ? (<>
                 <button
                   type="button"
                   disabled={busy || doc.status === "VERIFIED"}
                   onClick={() => void decide(doc, "VERIFIED")}
-                  className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-50"
                 >
                   {s.verify}
                 </button>
@@ -188,15 +189,17 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
                   type="button"
                   disabled={busy || doc.status === "REJECTED"}
                   onClick={() => void decide(doc, "REJECTED")}
-                  className="rounded-lg bg-danger px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs disabled:opacity-50 dark:bg-rose-600"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-danger px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-50 dark:bg-rose-600"
                 >
                   {s.reject}
                 </button>
+                </>) : null}
               </span>
             </li>
           ))}
         </ul>
       )}
+      {canManage ? (<>
       <form onSubmit={record} className="mt-3 flex flex-wrap items-end gap-2">
         <label className="block">
           <span className="text-xs font-medium text-text-main">{s.kindLabel}</span>
@@ -231,7 +234,7 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
         <button
           type="submit"
           disabled={busy}
-          className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60"
         >
           {s.recordBtn}
         </button>
@@ -253,12 +256,13 @@ export default function VendorDocumentsControl({ vendorId }: { vendorId: string 
             type="button"
             disabled={uploading || busy}
             onClick={() => uploadInputRef.current?.click()}
-            className="mt-1 block rounded-xl bg-surface-2 px-3 py-2 text-xs font-semibold text-text-main shadow-xs ring-1 ring-border disabled:opacity-60"
+            className="mt-1 inline-flex min-h-11 items-center rounded-xl bg-surface-2 px-4 py-2 text-sm font-semibold text-text-main shadow-xs ring-1 ring-border disabled:opacity-60"
           >
             {uploading ? s.docsUploading : s.docsUploadBtn}
           </button>
         </label>
       </div>
+      </>) : null}
     </div>
   );
 }

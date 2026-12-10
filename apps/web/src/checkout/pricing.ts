@@ -71,6 +71,16 @@ export type PricingInput = {
    */
   tierDiscountPoisha?: number;
   /**
+   * Loyalty points redemption (programme Phase 1): a merchandise
+   * discount in the same stage as coupon/tier, sized by the caller
+   * (src/checkout/programme-allocation.sizeLoyaltyRedemption) against
+   * the post-coupon/tier base and re-validated under a customer row
+   * lock inside the order-create transaction, where the REDEEM ledger
+   * entry is written. It never discounts shipping/COD/tax. Defaults
+   * to 0 — existing callers are unaffected.
+   */
+  loyaltyDiscountPoisha?: number;
+  /**
    * Gift-card amount applied to this order (ADV-18): a stored-value
    * tender applied AFTER tax, reducing the amount due — never below
    * 0. Defaults to 0.
@@ -107,6 +117,7 @@ export type PricingBreakdown = {
   subtotalPoisha: number;
   couponDiscountPoisha: number;
   tierDiscountPoisha: number;
+  loyaltyDiscountPoisha: number;
   shippingPoisha: number;
   codFeePoisha: number;
   taxPoisha: number;
@@ -143,7 +154,17 @@ export function computePricing(input: PricingInput): PricingBreakdown {
     .subtract(couponDiscount)
     .max(zero)
     .min(Money.fromPoisha(Math.max(0, input.tierDiscountPoisha ?? 0)));
-  const taxable = subtotal.subtract(couponDiscount).subtract(tierDiscount).max(zero);
+  // Loyalty redemption clamps to the post-coupon/tier remainder.
+  const loyaltyDiscount = subtotal
+    .subtract(couponDiscount)
+    .subtract(tierDiscount)
+    .max(zero)
+    .min(Money.fromPoisha(Math.max(0, input.loyaltyDiscountPoisha ?? 0)));
+  const taxable = subtotal
+    .subtract(couponDiscount)
+    .subtract(tierDiscount)
+    .subtract(loyaltyDiscount)
+    .max(zero);
   // Integer-only tax: basis points keep this exact without floats
   // (percentBps half-up is the legacy Math.round(x * bps / 10000)).
   const tax = taxable.percentBps(taxBps);
@@ -165,6 +186,7 @@ export function computePricing(input: PricingInput): PricingBreakdown {
     subtotalPoisha: subtotal.toPoisha(),
     couponDiscountPoisha: couponDiscount.toPoisha(),
     tierDiscountPoisha: tierDiscount.toPoisha(),
+    loyaltyDiscountPoisha: loyaltyDiscount.toPoisha(),
     shippingPoisha: shipping.toPoisha(),
     codFeePoisha: codFee.toPoisha(),
     taxPoisha: tax.toPoisha(),

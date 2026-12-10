@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
+import { writeAudit } from "@/lib/audit";
 import { vendorApiStore } from "../../store";
 
 // Vendor refund chargebacks — VendorRefund rows. A recorded refund
@@ -48,6 +49,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     vendorId: vendor.id,
     orderId: parsed.data.orderId ?? null,
     amountPoisha: parsed.data.amountPoisha,
+    reason: parsed.data.reason,
+  });
+  await writeAudit({
+    actorId: guard.userId,
+    action: "vendors.refund.record",
+    entityType: "VendorRefund",
+    entityId: refund.id,
+    afterJson: {
+      vendorId: vendor.id, orderId: refund.orderId,
+      amountPoisha: refund.amountPoisha,
+    },
     reason: parsed.data.reason,
   });
   return NextResponse.json(

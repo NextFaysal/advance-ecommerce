@@ -571,6 +571,42 @@ export const workerDeps: WorkerRuntimeDeps = {
   // ADV-15: customer-login OTP SMS jobs (sms queue, jobKind
   // "auth-otp") delegate here. Lazy import for the same reason as
   // orderOtpSmsSend above.
+  // Phase 3: programme sweep — points expiry + 30/7-day warnings,
+  // referral / affiliate / vendor commission maturation, bounded
+  // claim-per-row batches with deduped notices
+  // (src/jobs/programme-sweeps.ts). Lazy import as above.
+  programmeSweepRunner: async () => {
+    const { processProgrammeSweeps } = await import("./programme-sweeps");
+    const out = await processProgrammeSweeps(new Date());
+    return {
+      processedRef:
+        `expired:${out.pointsExpiry.expiredPoints} warnings:${out.expiryWarnings.notices} ` +
+        `referrals:${out.referralMaturation.matured} affiliates:${out.affiliateMaturation.matured} ` +
+        `vendorLines:${out.vendorMaturation.matured}`,
+      detail: "programme sweep complete",
+    };
+  },
+  // Phase 3: programme-notice SMS send path (jobKind
+  // "programme-notice") — recipient/locale/store name resolved at
+  // send time in src/jobs/programme-notice.ts. Lazy import as above.
+  programmeSmsSend: async (job) => {
+    const programmeNotice = await import("./programme-notice");
+    return programmeNotice.processProgrammeSmsJob(job, {
+      smsProvider: resolveSmsProvider,
+    });
+  },
+  // Phase 3: programme_notice email send path — same module, real
+  // transport from Settings exactly like emailSend below.
+  programmeEmailSend: async (job) => {
+    const programmeNotice = await import("./programme-notice");
+    const emailConfig = await import("../email/config");
+    return programmeNotice.processProgrammeEmailJob(job, {
+      emailTransport: async () => {
+        const loaded = await emailConfig.loadEmailTransport();
+        return loaded.configured ? loaded.provider : null;
+      },
+    });
+  },
   authOtpSmsSend: async (job) => {
     const authOtp = await import("../customer-auth/otp");
     return authOtp.processAuthOtpSmsJob(job, { smsProvider: resolveSmsProvider });

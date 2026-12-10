@@ -1,12 +1,17 @@
 /**
- * Membership tiers — ADV-18 (doc 22), marketing mechanics pack.
+ * Pricing groups — ADV-18 (doc 22), marketing mechanics pack.
+ * (Renamed Phase 3 from "membership tiers": the ONE customer tier
+ * is lifetime-points based — src/loyalty/tier.ts. This ladder is
+ * NOT a tier; it only prices checkout. Behaviour, thresholds,
+ * discounts and the loyalty.tiers.config settings document are
+ * unchanged; legacy export names remain as deprecated aliases.)
  *
- * Customer loyalty tiers (distinct from the reseller tiers of
- * ADV-12 and from the points ledger in src/loyalty): a customer's
- * tier is DERIVED from lifetime spend — the sum of totalPoisha over
- * their DELIVERED orders — never stored, so it can never go stale.
+ * A customer's pricing group is DERIVED from lifetime spend — the
+ * sum of totalPoisha over their DELIVERED orders — never stored, so
+ * it can never go stale.
  *
- * The ladder + benefits live in ONE Settings document,
+ * The ladder + benefits live in ONE Settings document (legacy key
+ * name kept for stored-config compatibility),
  * `loyalty.tiers.config` (JSON):
  *   { "tiers": [ { key, labelBn, labelEn, thresholdPoisha,
  *                  discountBps, freeShipping }, ... ] }
@@ -172,3 +177,18 @@ export async function getCustomerMembershipState(customerId: string): Promise<Me
   ]);
   return deriveMembershipTier(agg._sum.totalPoisha ?? 0, tiers);
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Pricing-group names (Phase 3 canonical) — legacy Membership* names  */
+/* above are deprecated aliases of these; identical behaviour.        */
+/* ------------------------------------------------------------------ */
+
+export type PricingGroup = MembershipTier;
+export type PricingGroupState = MembershipTierState;
+export const DEFAULT_PRICING_GROUPS: readonly PricingGroup[] = DEFAULT_MEMBERSHIP_TIERS;
+export const parsePricingGroupConfig = parseMembershipTierConfig;
+export const loadPricingGroupConfig = loadMembershipTierConfig;
+export const derivePricingGroup = deriveMembershipTier;
+export const pricingGroupDiscountForBasePoisha = tierDiscountForBasePoisha;
+export const getCustomerPricingGroupState = getCustomerMembershipState;

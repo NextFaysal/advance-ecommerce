@@ -25,6 +25,7 @@ export default function CouponForm() {
   const [type, setType] = useState<CouponTypeChoice>("percent");
   const [value, setValue] = useState("10");
   const [minCart, setMinCart] = useState("");
+  const [affiliateCode, setAffiliateCode] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -46,6 +47,12 @@ export default function CouponForm() {
       endsAt: null,
       stackable: false,
       isActive: true,
+      // Phase 6 affiliate link: stored as the customerGroup marker
+      // `affiliate:<CODE>` (schema-free; see src/loyalty/attribution.ts).
+      // The admin API validates the partner exists. Empty = unlinked.
+      customerGroup: affiliateCode.trim()
+        ? `affiliate:${affiliateCode.trim().toUpperCase()}`
+        : null,
     };
     try {
       const res = await fetch("/api/v1/admin/coupons", {
@@ -60,6 +67,7 @@ export default function CouponForm() {
       if (res.ok) {
         setStatus(interpolate(s.couponCreated, { code: data.data?.coupon?.code ?? body.code }));
         setCode("");
+        setAffiliateCode("");
         router.refresh();
       } else {
         setStatus(apiErrorText(data.error, locale, interpolate(s.failedNothingSaved, { status: res.status })));
@@ -119,6 +127,16 @@ export default function CouponForm() {
             onChange={(e) => setMinCart(e.target.value)}
             placeholder={s.noCondition}
           />
+        </label>
+        <label className="text-sm sm:col-span-2">
+          {s.couponAffiliateLabel}
+          <input
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
+            value={affiliateCode}
+            onChange={(e) => setAffiliateCode(e.target.value)}
+            placeholder={s.couponAffiliatePlaceholder}
+          />
+          <span className="mt-1 block text-xs text-text-muted">{s.couponAffiliateNote}</span>
         </label>
         <div className="sm:col-span-2">
           <Button type="submit" disabled={sending}>

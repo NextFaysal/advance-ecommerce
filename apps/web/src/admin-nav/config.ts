@@ -683,7 +683,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     labelEn: "Loyalty & Referral",
     icon: "Gift",
     section: "marketing",
-    permission: "marketing.coupon",
+    permission: "loyalty.view",
     featureFlag: "module.loyalty",
     badge: "locked-add-on",
   },
@@ -926,6 +926,23 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     labelBn: "গোপনীয়তা ও মেইনটেন্যান্স",
     labelEn: "Privacy & Maintenance",
     icon: "Lock",
+    section: "system",
+    permission: "settings.view",
+    featureFlag: null,
+    badge: null,
+  },
+  {
+    // Phase 2 programme settings: loyalty/referral/affiliate +
+    // marketplace rates (the 21 programme-config keys). No
+    // featureFlag gate on purpose — rates must stay editable while
+    // module.loyalty / module.multi_vendor are OFF (the page shows
+    // flag state and links to Feature Flags; activation stays
+    // developer-only), and the page spans three flags, not one.
+    id: "settings-programme",
+    path: "/admin/settings/programme",
+    labelBn: "প্রোগ্রাম সেটিংস",
+    labelEn: "Programme Settings",
+    icon: "Gift",
     section: "system",
     permission: "settings.view",
     featureFlag: null,

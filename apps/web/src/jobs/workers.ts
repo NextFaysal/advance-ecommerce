@@ -72,6 +72,7 @@ export const RETRY_POLICY_BY_QUEUE: Record<QueueName, JobRetryPolicy> = {
   [QUEUE_NAMES.webPush]: DEFAULT_RETRY,
   [QUEUE_NAMES.cmsScheduledPublish]: DEFAULT_RETRY,
   [QUEUE_NAMES.inventoryAutoReorder]: DEFAULT_RETRY,
+  [QUEUE_NAMES.programmeSweep]: DEFAULT_RETRY,
 };
 
 export const CONCURRENCY_BY_QUEUE: Record<QueueName, number> = {
@@ -92,6 +93,7 @@ export const CONCURRENCY_BY_QUEUE: Record<QueueName, number> = {
   [QUEUE_NAMES.webPush]: 5,
   [QUEUE_NAMES.cmsScheduledPublish]: 1,
   [QUEUE_NAMES.inventoryAutoReorder]: 1,
+  [QUEUE_NAMES.programmeSweep]: 1,
 };
 
 /**

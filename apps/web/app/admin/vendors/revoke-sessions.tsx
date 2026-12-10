@@ -74,7 +74,7 @@ export default function RevokeVendorSessions() {
         <label className="min-w-[280px] flex-1 text-small font-semibold">
           {s.reasonLabel}
           <input
-            className="mt-1 block w-full rounded-xl border border-border bg-card px-3 py-2 text-sm font-normal text-text-main shadow-xs"
+            className="mt-1 block w-full rounded-xl border border-border bg-card px-4 py-2 text-sm font-normal text-text-main shadow-xs min-h-11"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={s.reasonPlaceholder}
@@ -86,7 +86,7 @@ export default function RevokeVendorSessions() {
             type="button"
             disabled={reason.trim().length === 0}
             onClick={() => setConfirming(true)}
-            className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50 min-h-11"
           >
             {s.revokeBtn}
           </button>
@@ -99,7 +99,7 @@ export default function RevokeVendorSessions() {
               type="button"
               disabled={busy}
               onClick={onRevoke}
-              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-50"
+              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-50 min-h-11"
             >
               {busy ? s.revoking : s.yesRevoke}
             </button>
@@ -107,7 +107,7 @@ export default function RevokeVendorSessions() {
               type="button"
               disabled={busy}
               onClick={() => setConfirming(false)}
-              className="rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-text-main shadow-xs transition hover:bg-surface-2"
+              className="rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-text-main shadow-xs transition hover:bg-surface-2 min-h-11"
             >
               {s.goBack}
             </button>

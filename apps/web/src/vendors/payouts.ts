@@ -4,19 +4,26 @@
  * same balance model, the same state machine, the same honesty.
  * Integer poisha only.
  *
- * Balance model (COMPUTED, no hold-ledger entries):
- *   available = netPayable − Σ PAID requests − Σ (PENDING + APPROVED) requests
- * where netPayable is the commission read model's outstanding amount
- * (Σ commission-line vendor earnings − Σ refund chargebacks, never
- * below zero — see payout-store.ts). A PENDING or APPROVED request
- * HOLDS its amount; a PAID request has left the balance for good; a
- * REJECTED request frees its amount.
+ * Balance model (COMPUTED, no hold-ledger entries; Phase 1
+ * single-counting model in money-core.summarizeVendorMoney):
+ *   available = matured payable earnings − debt clawbacks
+ *               − Σ (PENDING + APPROVED) requests − unsettled PAID
+ * A PENDING or APPROVED request HOLDS its amount; PAID requests are
+ * settled (subtracted only when not already represented by PAID
+ * commission lines); a REJECTED request frees its amount. Available
+ * may be NEGATIVE: paid commission later clawed back is vendor debt
+ * carried against future earnings, never silently forgiven.
  *
  * PAID is a RECORD, not a transfer: it means a staff member recorded
  * that they paid the vendor externally (bKash/Nagad/bank). No money
  * moves through this module automatically.
  */
 import { z } from "zod";
+import { kycGateSatisfied } from "./lifecycle";
+import {
+  DEFAULT_MARKETPLACE_CONFIG, normalizeMarketplaceConfig,
+  type MarketplaceConfigInput, type MarketplaceProgrammeConfig,
+} from "./policy";
 
 export type VendorPayoutMethod = "BKASH" | "NAGAD" | "BANK";
 export type VendorPayoutStatus = "PENDING" | "APPROVED" | "PAID" | "REJECTED";
@@ -46,8 +53,14 @@ export interface VendorPayoutBalances {
   paidOutPoisha: number;
   /** Σ PENDING + APPROVED payout requests — committed, not yet paid. */
   heldPoisha: number;
-  /** netPayable − paidOut − held. Never negative by construction of the guards. */
+  /** Signed available balance. Negative = vendor debt (clawback of
+   *  already-paid commission); new requests are blocked until future
+   *  earnings cover it. */
   availablePoisha: number;
+  /** max(0, availablePoisha) — what a new request may draw on. */
+  withdrawablePoisha: number;
+  /** max(0, -availablePoisha). */
+  debtPoisha: number;
 }
 
 export function computeVendorPayoutBalances(
@@ -60,28 +73,69 @@ export function computeVendorPayoutBalances(
     if (r.status === "PAID") paidOutPoisha += r.amountPoisha;
     else if (r.status === "PENDING" || r.status === "APPROVED") heldPoisha += r.amountPoisha;
   }
+  const availablePoisha = netPayablePoisha - paidOutPoisha - heldPoisha;
   return {
     netPayablePoisha,
     paidOutPoisha,
     heldPoisha,
-    availablePoisha: netPayablePoisha - paidOutPoisha - heldPoisha,
+    availablePoisha,
+    withdrawablePoisha: Math.max(0, availablePoisha),
+    debtPoisha: Math.max(0, -availablePoisha),
   };
 }
 
-/** Validate a new payout request against the computed balances. */
+export interface VendorPayoutValidationOptions {
+  /** Programme config (min payout + KYC gate). Defaults preserve the
+   *  legacy ৳500 minimum and no KYC gate. */
+  config?: MarketplaceConfigInput | MarketplaceProgrammeConfig | null;
+  /** Vendor's current KYC status (row column or kyc-store record). */
+  kycStatus?: string | null;
+  vendorStatus?: string;
+}
+
+export type VendorPayoutValidation =
+  | { ok: true }
+  | { ok: false; error: string; code: "INVALID_AMOUNT" | "BELOW_MINIMUM" | "EXCEEDS_AVAILABLE" | "KYC_REQUIRED" | "VENDOR_NOT_ACTIVE" | "IN_DEBT" };
+
+/** Validate a new payout request against balances + programme policy. */
 export function validateVendorPayoutAmount(
   amountPoisha: number,
   balances: VendorPayoutBalances,
-): { ok: true } | { ok: false; error: string } {
-  if (!Number.isInteger(amountPoisha) || amountPoisha <= 0) {
-    return { ok: false, error: "Payout amount must be a positive integer (poisha)." };
+  options: VendorPayoutValidationOptions = {},
+): VendorPayoutValidation {
+  // No config supplied = legacy behaviour (no KYC gate, ৳500 floor);
+  // programme defaults (KYC required) apply only when the caller
+  // passes the resolved config — routes must pass it.
+  const config = options.config
+    ? normalizeMarketplaceConfig(options.config)
+    : { ...DEFAULT_MARKETPLACE_CONFIG, requireKycForPayout: false };
+  if (options.vendorStatus !== undefined && options.vendorStatus !== "ACTIVE") {
+    return {
+      ok: false, code: "VENDOR_NOT_ACTIVE",
+      error: `Vendor status is ${options.vendorStatus}: payout requests are blocked until the vendor is ACTIVE.`,
+    };
   }
-  if (amountPoisha < VENDOR_MIN_PAYOUT_POISHA) {
-    return { ok: false, error: `Minimum payout request is ${VENDOR_MIN_PAYOUT_POISHA} poisha (৳500).` };
+  const kyc = kycGateSatisfied("PAYOUT", options.kycStatus, config);
+  if (!kyc.ok) return { ok: false, code: "KYC_REQUIRED", error: kyc.error ?? "KYC verification required." };
+  if (!Number.isInteger(amountPoisha) || amountPoisha <= 0) {
+    return { ok: false, code: "INVALID_AMOUNT", error: "Payout amount must be a positive integer (poisha)." };
+  }
+  if (balances.availablePoisha < 0) {
+    return {
+      ok: false, code: "IN_DEBT",
+      error: `Vendor has an outstanding clawback debt of ${-balances.availablePoisha} poisha; payout requests resume once future earnings cover it.`,
+    };
+  }
+  const minPoisha = options.config ? config.minPayoutPoisha : VENDOR_MIN_PAYOUT_POISHA;
+  if (amountPoisha < minPoisha) {
+    return {
+      ok: false, code: "BELOW_MINIMUM",
+      error: `Minimum payout request is ${minPoisha} poisha.`,
+    };
   }
   if (amountPoisha > balances.availablePoisha) {
     return {
-      ok: false,
+      ok: false, code: "EXCEEDS_AVAILABLE",
       error: `Requested ${amountPoisha} poisha exceeds the available balance of ${balances.availablePoisha} poisha.`,
     };
   }

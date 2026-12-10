@@ -102,6 +102,19 @@
 //                                                                    Setting inventory.auto_reorder_enabled;
 //                                                                    runs runAutoReorder -> DRAFT POs only)
 //
+//  programme-sweeps       worker entrypoint repeatable job         handlers.ts programmeSweep ->          LIVE
+//                         (scripts/worker.ts, every 6 hours)       worker-deps programmeSweepRunner ->
+//                                                                    src/jobs/programme-sweeps.ts
+//                                                                    processProgrammeSweeps (points
+//                                                                    expiry + 30/7-day warnings,
+//                                                                    referral / affiliate / vendor
+//                                                                    commission maturation; bounded,
+//                                                                    claim-per-row, notices deduped)
+//  sms-send / email-send  programme notices (Phase 3): producers   handlers.ts programme-notice branches  LIVE
+//  (programme-notice      src/loyalty/notifications.ts +           -> src/jobs/programme-notice.ts
+//   flavour)              src/vendors/notifications.ts via         send paths (recipient + locale +
+//                         src/jobs/programme-notice.ts             store name resolved at send time)
+//
 // Cross-cutting honesty notes:
 //  - Notification failure recording (notification-retry's input)
 //    covers the DIRECT send seams in handlers.ts only. The delegated
@@ -134,6 +147,7 @@ export const QUEUE_NAMES = {
   webPush: "web-push",
   cmsScheduledPublish: "cms-scheduled-publish",
   inventoryAutoReorder: "inventory-auto-reorder",
+  programmeSweep: "programme-sweeps",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -161,7 +175,18 @@ export interface SmsJob {
    * to HandlerDeps.orderOtpSmsSend (src/orders/otp.ts). Their payload
    * is ids-only EXCEPT otpCode below — see its comment.
    */
-  jobKind?: "callcenter-automation" | "order-otp" | "return-update" | "back-in-stock" | "auth-otp" | "vendor-login-otp" | "pickup-otp";
+  jobKind?: "callcenter-automation" | "order-otp" | "return-update" | "back-in-stock" | "auth-otp" | "vendor-login-otp" | "pickup-otp" | "programme-notice";
+  /** Programme-notice flavour (jobKind === "programme-notice",
+   *  Phase 3): loyalty / affiliate / vendor notices produced by
+   *  src/jobs/programme-notice.ts. Ids + display vars only — the
+   *  recipient phone/email and locale are resolved from the DB at
+   *  send time, never carried on the job. `noticeVars` holds only
+   *  customer-facing display values (points, poisha amounts, dates,
+   *  order/sub-order numbers, product name, decision + reason);
+   *  never log it. */
+  noticeKind?: string;
+  recipientType?: "customer" | "affiliate" | "vendor" | "admin";
+  noticeVars?: Record<string, string | number>;
   /** Vendor-login OTP flavour marker (jobKind === "vendor-login-otp",
    *  ADV-13): the Vendor row id; the phone is resolved from the DB at
    *  send time (src/vendors/portal-otp.ts). */
@@ -291,6 +316,13 @@ export interface EmailJob {
    */
   noticeSubjectEn?: string;
   noticeTextEn?: string;
+  /** Programme-notice flavour (templateKey === "programme_notice",
+   *  Phase 3): same contract as SmsJob.noticeKind above — rendered
+   *  at send time by src/jobs/programme-notice.ts, recipient
+   *  resolved from the DB. Never logged. */
+  noticeKind?: string;
+  recipientType?: "customer" | "affiliate" | "vendor" | "admin";
+  noticeVars?: Record<string, string | number>;
 }
 export interface WebhookJob { event: string; payloadId: string; }
 
@@ -380,3 +412,16 @@ export interface CmsScheduledPublishJob { sweepKey: string; }
  * idempotency ref, same convention as the other sweeps.
  */
 export interface InventoryAutoReorderJob { sweepKey: string; }
+
+/**
+ * Programme sweep (Phase 3): ONE job asks the worker to run the
+ * loyalty/affiliate/vendor scheduled sweeps — points expiry,
+ * expiry warnings (30/7 days), referral maturation, affiliate
+ * commission maturation, vendor commission maturation
+ * (src/jobs/programme-sweeps.ts processProgrammeSweeps). Bounded
+ * batches + per-row status claims make a repeated sweep a no-op
+ * for work already done. `sweepKey` is the job idempotency ref,
+ * same convention as the other sweeps. Scheduled repeatable
+ * (every 6h) by the worker entrypoint.
+ */
+export interface ProgrammeSweepJob { sweepKey: string; }

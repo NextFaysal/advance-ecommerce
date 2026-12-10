@@ -1,72 +1,80 @@
-import { cookies } from "next/headers";
-import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+/**
+ * Vendor portal products (Phase 4 rich self-service).
+ * GET  — own listings (rich fields, approval + rejection reason,
+ *        published state + catalog link). Portal flag only (read).
+ * POST — create + submit for review (PENDING_REVIEW). Money/product
+ *        write: BOTH flags. SKU must be unique across live vendor
+ *        listings and the catalog. Category, when given, must exist
+ *        and be active (publish needs it; a bogus id is rejected
+ *        here instead of failing at approval time).
+ */
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { vendorStore } from "@/vendors/db-store";
-import { isVendorPortalEnabled, VENDOR_SESSION_COOKIE, verifyVendorSessionToken } from "@/vendors/portal-auth";
+import { prisma } from "@advance-ecommerce/db";
+import {
+  ERR, requireVendor, serializeVendorProduct, serializeVendorProducts,
+  skuConflict, SKU_CONFLICT,
+} from "../_lib";
+import { parseVendorProductInput } from "../_product-input";
 
-// Vendor product submission (ADV-13) — a signed-in vendor submits a
-// listing into the staff approval queue (VendorProduct with
-// approval PENDING_REVIEW — the same queue the admin vendors page
-// and PATCH /api/v1/admin/vendors/[id] decide on). Portal
-// submissions are FREE-STANDING listings (no catalog product/variant
-// link): staff link them to the catalog during approval, which is
-// also when stock starts being tracked via the variant.
 export const dynamic = "force-dynamic";
 
-const submitSchema = z.object({
-  productName: z.string().min(2).max(120),
-  sku: z.string().min(1).max(64),
-  pricePoisha: z.number().int().positive().max(100_000_000),
-});
+export async function GET() {
+  const gate = await requireVendor();
+  if (!gate.ok) return gate.response;
+  const rows = await prisma.vendorProduct.findMany({
+    where: { vendorId: gate.vendorId, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+  });
+  return NextResponse.json({
+    data: { products: await serializeVendorProducts(rows) },
+    meta: { persistence: "database" },
+  });
+}
 
 export async function POST(req: Request) {
-  await ensureDbFeatureFlags().catch(() => {});
-  if (!isVendorPortalEnabled()) {
-    return NextResponse.json(
-      { error: { code: "FEATURE_LOCKED", message: "Vendor portal is locked for this install (module.vendor_portal is OFF)." } },
-      { status: 403 },
+  const gate = await requireVendor({ money: true });
+  if (!gate.ok) return gate.response;
+  const parsed = parseVendorProductInput(await req.json().catch(() => ({})));
+  if (!parsed.ok) {
+    return ERR.invalid(
+      "পণ্যের নাম (বাংলা ও ইংরেজি), SKU ও সঠিক দাম দিন।",
+      "Provide the product name (Bangla and English), SKU and a valid price.",
+      parsed.issues,
     );
   }
-  const store = await cookies();
-  const vendorId = await verifyVendorSessionToken(store.get(VENDOR_SESSION_COOKIE)?.value);
-  if (!vendorId) {
-    return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "আগে লগইন করুন।" } },
-      { status: 401 },
-    );
+  const input = parsed.data;
+  if (input.categoryId) {
+    const category = await prisma.category.findFirst({
+      where: { id: input.categoryId, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!category) {
+      return ERR.invalid("নির্বাচিত ক্যাটাগরি পাওয়া যায়নি।", "The selected category does not exist.");
+    }
   }
-  const vendor = await vendorStore.getVendor(vendorId);
-  if (!vendor) {
-    return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "আগে লগইন করুন।" } },
-      { status: 401 },
-    );
-  }
-  const body = await req.json().catch(() => ({}));
-  const parsed = submitSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: { code: "VALIDATION_ERROR", message: "পণ্যের নাম, SKU ও সঠিক দাম দিন।", details: parsed.error.issues } },
-      { status: 400 },
-    );
-  }
-  const saved = await vendorStore.addProduct({
-    id: `vproduct_${Date.now()}`,
-    vendorId,
-    productName: parsed.data.productName,
-    sku: parsed.data.sku,
-    pricePoisha: parsed.data.pricePoisha,
-    approval: "PENDING_REVIEW",
+  if (await skuConflict(input.sku)) return SKU_CONFLICT();
+  const now = new Date();
+  const row = await prisma.vendorProduct.create({
+    data: {
+      vendorId: gate.vendorId,
+      productName: input.nameBn,
+      sku: input.sku,
+      pricePoisha: input.pricePoisha,
+      compareAtPoisha: input.compareAtPoisha ?? null,
+      stock: input.stock,
+      weightGrams: input.weightGrams ?? null,
+      descriptionBn: input.descriptionBn ?? null,
+      descriptionEn: input.descriptionEn ?? null,
+      categoryId: input.categoryId ?? null,
+      imageUrls: input.imageUrls,
+      attributes: { nameBn: input.nameBn, nameEn: input.nameEn },
+      approval: "PENDING_REVIEW",
+      rejectionReason: null,
+      submittedAt: now,
+    },
   });
   return NextResponse.json(
-    {
-      data: { product: saved },
-      meta: {
-        persistence: "database",
-        note: "Free-standing listing in the staff approval queue; staff link it to a catalog variant during approval.",
-      },
-    },
+    { data: { product: serializeVendorProduct(row) }, meta: { persistence: "database" } },
     { status: 201 },
   );
 }

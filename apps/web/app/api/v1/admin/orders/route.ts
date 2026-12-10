@@ -296,6 +296,11 @@ async function handleBulkAction(req: Request, session: AdminSession, body: unkno
 const manualCreateSchema = manualOrderSchema.extend({
   idempotencyKey: z.string().uuid().optional(),
   resellerCode: z.string().max(32).optional(),
+  // Programme Phase 1: affiliate attribution forwarding (same
+  // zod-strip reason as restaurant below); stacking/self-purchase
+  // re-validation happens in createOrderRecord.
+  affiliateCode: z.string().max(32).optional(),
+  affiliateClickId: z.string().max(64).optional(),
   // ADV-23 (wave 56): the restaurant selection must be declared here
   // too — this route safeParses the body and passes parsed.data to
   // createManualOrder, and zod strips undeclared keys, so without
@@ -378,6 +383,8 @@ async function handleManualCreate(req: Request, session: AdminSession, body: unk
         createdVia: "admin-manual",
         fraudScored: true,
         resellerAttributed: result.resellerAttributed,
+        affiliateAttributed: result.affiliateAttributed,
+        commissionChannel: result.commissionChannel,
         advanceRequired: result.advance !== null,
         // Wave 21: the persisted advance block (same shape as public
         // checkout): amount, winning-rule label, one-time link.

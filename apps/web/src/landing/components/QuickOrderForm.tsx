@@ -121,6 +121,17 @@ import {
   type CheckoutFieldsConfig,
 } from "@/checkout/fields";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
+import {
+  normalizeReferralCode,
+  readStoredReferralCode,
+  storeReferralCode,
+} from "@/loyalty/referral-capture";
+import {
+  normalizeAffiliateCode,
+  readStoredAffiliateClickId,
+  readStoredAffiliateCode,
+  storeAffiliateCode,
+} from "@/loyalty/attribution";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { LANDING_STRINGS, type LandingStrings } from "../strings";
 import type { ResolvedOrderProduct } from "../render";
@@ -254,6 +265,25 @@ export function QuickOrderForm({
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Programme attribution (Phase 3): funnel/landing pages are where
+  // invite + affiliate links actually land, so capture ?referral= /
+  // ?aff= HERE into the same localStorage the storefront shell uses
+  // (the shell's capture components may not run on every funnel
+  // surface), and read them back at submit below. Each programme
+  // keeps its own param: ?referral= loyalty, ?aff= affiliate,
+  // ?ref= reseller (not this form's concern).
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const referral = normalizeReferralCode(params.get("referral"));
+      if (referral) storeReferralCode(referral);
+      const aff = normalizeAffiliateCode(params.get("aff"));
+      if (aff) storeAffiliateCode(aff);
+    } catch {
+      // Attribution is best-effort — never break the order form.
+    }
   }, []);
 
   const selected = product.variants.find((v) => v.variantId === variantId) ?? product.variants[0];
@@ -461,6 +491,35 @@ export function QuickOrderForm({
           // form's locale prop) — the orders route persists it on
           // Order.locale so comms follow the language shopped in.
           locale,
+          // Programme attribution (Phase 3): the same codes the
+          // storefront checkout submits — a fresh URL param on this
+          // page wins, else the stored code inside its window. The
+          // orders route binds the referral inside the create
+          // transaction and resolves the affiliate partner; absent/
+          // expired codes simply omit the fields. Not cleared after
+          // ordering (checkout parity: repeat orders in-window keep
+          // attributing; referral binding itself is once-only).
+          referralCode:
+            normalizeReferralCode(
+              new URLSearchParams(window.location.search).get("referral"),
+            ) ??
+            readStoredReferralCode() ??
+            undefined,
+          affiliateCode: (() => {
+            const code =
+              normalizeAffiliateCode(new URLSearchParams(window.location.search).get("aff")) ??
+              readStoredAffiliateCode();
+            return code ?? undefined;
+          })(),
+          // Stored click proof for that same code (Phase 3 storage;
+          // minted by the click-recording path when it lands — until
+          // then nothing writes it and this omits, code-only as
+          // before). Server re-validates window/partner/conversion.
+          affiliateClickId:
+            readStoredAffiliateClickId(
+              normalizeAffiliateCode(new URLSearchParams(window.location.search).get("aff")) ??
+                readStoredAffiliateCode(),
+            ) ?? undefined,
           ...(Object.keys(fieldAnswers).length > 0 ? { fieldAnswers } : {}),
           ...(funnel ? { funnel: { token: funnel.claim } } : {}),
           ...(funnel?.bump && bumpAccepted ? { bump: { token: funnel.bump.claim } } : {}),

@@ -11,11 +11,14 @@
  *     never leaves through the portal;
  *   - earnings: VendorCommissionLine rows (written exactly-once by
  *     the delivered-order hook) + VendorRefund chargebacks;
- *   - payout summary: the same arithmetic as summarizePayout()
- *     (src/vendors/service.ts) — gross − commission − refunds,
- *     never below zero — computed inline because the service
- *     function asserts the module.multi_vendor flag, while this
- *     portal is gated by its own module.vendor_portal flag.
+ *   - payout summary: money-core.summarizeVendorMoney (single-
+ *     counting: matured lines only, holds reserved, PAID counted
+ *     once, clawback debt negative) — called directly because
+ *     summarizePayout asserts module.multi_vendor, while this portal
+ *     is gated by module.vendor_portal for access. Note the flag
+ *     policy: portal payout/product ACTIONS additionally require
+ *     multi_vendor (isVendorPortalMoneyEnabled); this read model
+ *     only displays.
  *
  * PAYOUT RECORDS (schema wave 2): VendorPayoutRequest now exists.
  * The summary reports the outstanding net payable MINUS what payout
@@ -33,10 +36,9 @@ import { maskPhone } from "../checkout/validation";
 import { getVendorKyc } from "./kyc-store";
 import { isVendorPortalStatusAllowed } from "./portal-auth";
 import type { VendorKycRecord } from "./kyc";
-import {
-  computeVendorPayoutBalances,
-  type VendorPayoutRequest,
-} from "./payouts";
+import type { VendorPayoutRequest } from "./payouts";
+import { summarizeVendorMoney } from "./money-core";
+import { rowToCommissionLine, rowToVendorRefund } from "./db-store";
 import { listVendorPayoutRequests } from "./payout-store";
 import { listVendorDocuments, type VendorDocumentView } from "./documents";
 
@@ -81,6 +83,11 @@ export interface VendorPortalOrder {
 
 export interface VendorPortalLedgerLine {
   orderId: string;
+  subOrderId: string | null;
+  status: string;
+  basePoisha: number;
+  adjustmentPoisha: number;
+  payableAt: string | null;
   orderNo: string | null;
   grossPoisha: number;
   commissionBps: number;
@@ -110,8 +117,13 @@ export interface VendorPortalPayoutSummary {
   paidOutPoisha: number;
   /** Σ PENDING + APPROVED requests — committed, not yet paid. */
   heldPoisha: number;
-  /** netPayable − paidOut − held: what a new request may draw on. */
+  /** Signed available: what a new request may draw on (negative =
+   *  clawback debt owed to the platform). */
   availablePoisha: number;
+  /** Earnings credited but not yet matured (PENDING lines). */
+  pendingPoisha: number;
+  /** max(0, -availablePoisha). */
+  debtPoisha: number;
 }
 
 export interface VendorDocumentStatus {
@@ -222,15 +234,23 @@ export async function buildVendorPortalDashboard(
     for (const o of orders) orderNoById.set(o.id, o.orderNo);
   }
   const lineByOrder = new Map(lineRows.map((l) => [l.orderId, l]));
-  const ledger: VendorPortalLedgerLine[] = lineRows.map((l) => ({
+  const ledger: VendorPortalLedgerLine[] = lineRows.map((row) => {
+    const l = rowToCommissionLine(row as Record<string, unknown>);
+    return {
     orderId: l.orderId,
+    subOrderId: l.subOrderId ?? null,
+    status: l.status ?? "PAYABLE",
+    basePoisha: l.basePoisha ?? l.grossPoisha,
+    adjustmentPoisha: l.adjustmentPoisha ?? 0,
+    payableAt: l.payableAt ?? null,
     orderNo: orderNoById.get(l.orderId) ?? null,
     grossPoisha: l.grossPoisha,
     commissionBps: l.commissionBps,
     commissionPoisha: l.commissionPoisha,
     vendorEarningPoisha: l.vendorEarningPoisha,
-    createdAt: l.createdAt.toISOString(),
-  }));
+    createdAt: l.createdAt ?? new Date(0).toISOString(),
+    };
+  });
 
   /* Orders containing this vendor's products (their lines only). */
   let orders: VendorPortalOrder[] = [];
@@ -302,10 +322,6 @@ export async function buildVendorPortalDashboard(
     createdAt: r.createdAt.toISOString(),
   }));
 
-  const grossPoisha = lineRows.reduce((s, l) => s + l.grossPoisha, 0);
-  const commissionPoisha = lineRows.reduce((s, l) => s + l.commissionPoisha, 0);
-  const refundsPoisha = refundRows.reduce((s, r) => s + r.amountPoisha, 0);
-
   const [kyc, documentUpload, payoutRequests, documents] = await Promise.all([
     getVendorKyc(vendorId),
     getVendorDocumentStatus(),
@@ -313,8 +329,12 @@ export async function buildVendorPortalDashboard(
     listVendorDocuments(vendorId),
   ]);
 
-  const netPayablePoisha = Math.max(0, grossPoisha - commissionPoisha - refundsPoisha);
-  const balances = computeVendorPayoutBalances(netPayablePoisha, payoutRequests);
+  const summary = summarizeVendorMoney({
+    vendorId,
+    lines: lineRows.map((r) => rowToCommissionLine(r as Record<string, unknown>)),
+    refunds: refundRows.map((r) => rowToVendorRefund(r as Record<string, unknown>)),
+    payoutRequests,
+  });
 
   return {
     vendorId: vendor.id,
@@ -332,15 +352,17 @@ export async function buildVendorPortalDashboard(
     ledger,
     refunds,
     payout: {
-      orderCount: lineRows.length,
-      grossPoisha,
-      commissionPoisha,
-      refundsPoisha,
-      netPayablePoisha,
+      orderCount: summary.orderCount,
+      grossPoisha: summary.grossPoisha,
+      commissionPoisha: summary.commissionPoisha,
+      refundsPoisha: summary.refundsPoisha,
+      netPayablePoisha: summary.netPayablePoisha,
       hasPayoutRecords: true,
-      paidOutPoisha: balances.paidOutPoisha,
-      heldPoisha: balances.heldPoisha,
-      availablePoisha: balances.availablePoisha,
+      paidOutPoisha: summary.paidOutPoisha,
+      heldPoisha: summary.heldPoisha,
+      availablePoisha: summary.availablePoisha,
+      pendingPoisha: summary.pendingPoisha,
+      debtPoisha: summary.debtPoisha,
     },
     payoutRequests,
     documents,

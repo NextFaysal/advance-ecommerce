@@ -12,6 +12,8 @@ import {
   vendorDocumentDecisionSchema,
 } from "@/vendors/documents";
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
+import { getVendorKyc, setVendorKyc } from "@/vendors/kyc-store";
+import { syncVendorKycColumn } from "../../admin-helpers";
 import { vendorApiStore } from "../../store";
 
 // Vendor KYC documents — admin side (schema wave 2).
@@ -130,6 +132,31 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   });
   if (document === null || document.vendorId !== params.id) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Document not found for this vendor." } }, { status: 404 });
+  }
+  // KYC sync: rejecting a document of a VERIFIED vendor withdraws
+  // verification (DOCUMENTS_REQUESTED) in both the kyc-store record
+  // and the Vendor columns — a verified badge must not survive a
+  // rejected document. Verifying documents never auto-verifies the
+  // vendor; staff still make the KYC decision explicitly.
+  if (document.status === "REJECTED") {
+    const kyc = await getVendorKyc(params.id);
+    if (kyc.status === "VERIFIED") {
+      const note = `Document rejected (${document.kind}) — KYC re-verification required.`;
+      await setVendorKyc(
+        { ...kyc, status: "DOCUMENTS_REQUESTED", note, updatedById: guard.userId, updatedAt: new Date().toISOString() },
+        guard.userId,
+      );
+      await syncVendorKycColumn(params.id, "DOCUMENTS_REQUESTED", null);
+      await writeAudit({
+        actorId: guard.userId,
+        action: "vendors.kyc.update",
+        entityType: "Vendor",
+        entityId: params.id,
+        beforeJson: { kycStatus: "VERIFIED" },
+        afterJson: { kycStatus: "DOCUMENTS_REQUESTED", kycNote: note },
+        reason: note,
+      });
+    }
   }
   await writeAudit({
     actorId: guard.userId,

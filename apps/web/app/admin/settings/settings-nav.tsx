@@ -36,6 +36,7 @@ const ITEMS: RailItem[] = [
   { href: "/admin/settings/orders", icon: "cart", label: (s) => s.cardOrdersTitle },
   { href: "/admin/settings/checkout-fields", icon: "package", label: (s) => s.cardCheckoutTitle },
   { href: "/admin/settings/call-center", icon: "phone", label: (s) => s.cardCallCenterTitle },
+  { href: "/admin/settings/programme", icon: "star", label: (s) => s.cardProgrammeTitle },
   { href: "/admin/settings/privacy", icon: "shield", label: (s) => s.cardPrivacyTitle },
   { href: "/admin/settings/templates", icon: "tag", label: (s) => s.cardTemplatesTitle },
 ];
@@ -59,7 +60,7 @@ export function SettingsNav() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm transition duration-fast ease-smooth ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm transition duration-fast ease-smooth ${
               active
                 ? "bg-brand-soft font-semibold text-brand-ink"
                 : "font-medium text-text-muted hover:bg-surface-2 hover:text-text-main"

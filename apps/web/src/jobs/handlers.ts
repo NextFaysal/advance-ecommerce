@@ -45,6 +45,7 @@ import {
   type WebhookSweepJob,
   type CmsScheduledPublishJob,
   type InventoryAutoReorderJob,
+  type ProgrammeSweepJob,
 } from "./queues";
 import type { NotificationFailureInput } from "./notification-failures";
 import type { EmailProvider, EmailSendInput } from "../integrations/email";
@@ -322,6 +323,26 @@ export interface HandlerDeps {
   inventoryAutoReorderRunner?: (
     job: InventoryAutoReorderJob,
   ) => Promise<{ processedRef: string; detail?: string }>;
+  /** Phase 3: programme sweep (points expiry + warnings, referral /
+   *  affiliate / vendor maturation) — wired by the worker deps
+   *  assembly to src/jobs/programme-sweeps.ts. Unwired deployments
+   *  skip honestly; maturation then waits for a wired worker. */
+  programmeSweepRunner?: (
+    job: ProgrammeSweepJob,
+  ) => Promise<{ processedRef: string; detail?: string }>;
+  /** Phase 3: send path for programme-notice SMS jobs (jobKind
+   *  "programme-notice"), wired to src/jobs/programme-notice.ts.
+   *  Recipient + locale + store name resolve at send time; the
+   *  generic SMS path must never process these payloads (empty
+   *  message to an entity id = phantom success). */
+  programmeSmsSend?: (job: SmsJob) => Promise<HandlerResult>;
+  /** Phase 3: send path for programme_notice email jobs, wired to
+   *  src/jobs/programme-notice.ts. Delegated BEFORE the emailSend
+   *  lifecycle path (processEmailJob skips unknown template keys)
+   *  and, like the delegated SMS flavours, its failures are not
+   *  recorded for notification-retry (recipientRef is an entity id,
+   *  not a sendable address — BullMQ retry/dead-letter owns it). */
+  programmeEmailSend?: (job: EmailJob) => Promise<HandlerResult>;
   /** C4: send path for call-center automation SMS jobs (payloads with
    *  jobKind === "callcenter-automation" on the SMS queue), wired by
    *  the worker deps assembly to src/callcenter/automation.ts. The
@@ -677,6 +698,23 @@ export function createHandlers(
         sendBackInStock(envelope.payload),
       );
     }
+    // Phase 3: programme-notice jobs delegate to their own send
+    // path (recipient/locale/store-name resolution + template
+    // render at send time). Without the dep wired they are SKIPPED
+    // — never fall through to the generic send below.
+    if (envelope.payload.jobKind === "programme-notice") {
+      if (!deps.programmeSmsSend) {
+        return Promise.resolve({
+          status: "skipped" as const,
+          ref: envelope.payload.recipientRef,
+          detail: "programme notice send not wired in this deployment",
+        });
+      }
+      const sendProgramme = deps.programmeSmsSend;
+      return runIdempotent(store, envelope, envelope.payload.recipientRef, () =>
+        sendProgramme(envelope.payload),
+      );
+    }
     return runIdempotent(store, envelope, envelope.payload.recipientRef, async () => {
       const provider = deps.smsProvider
         ? await deps.smsProvider(null)
@@ -754,6 +792,23 @@ export function createHandlers(
   };
 
   const email: (e: JobEnvelope<EmailJob>) => Promise<HandlerResult> = (envelope) => {
+    // Phase 3: programme_notice jobs delegate to their own send
+    // path BEFORE the lifecycle emailSend delegation —
+    // processEmailJob would skip the unknown template key and the
+    // notice would silently never send.
+    if (envelope.payload.templateKey === "programme_notice") {
+      if (!deps.programmeEmailSend) {
+        return Promise.resolve({
+          status: "skipped" as const,
+          ref: envelope.payload.recipientRef,
+          detail: "programme notice email send not wired in this deployment",
+        });
+      }
+      const sendProgrammeEmail = deps.programmeEmailSend;
+      return runIdempotent(store, envelope, envelope.payload.recipientRef, () =>
+        sendProgrammeEmail(envelope.payload),
+      );
+    }
     // ADV-3: lifecycle email jobs delegate to their own send path
     // (template rendered at send time, real transport from Settings,
     // honest SKIP when unconfigured). The generic path below is the
@@ -1162,10 +1217,31 @@ export function createHandlers(
       return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
     });
 
+  const programmeSweep: (e: JobEnvelope<ProgrammeSweepJob>) => Promise<HandlerResult> = (
+    envelope,
+  ) =>
+    runIdempotent(store, envelope, envelope.payload.sweepKey, async () => {
+      if (!deps.programmeSweepRunner) {
+        return {
+          status: "skipped",
+          ref: envelope.payload.sweepKey,
+          detail: "programme sweep runner not configured in this deployment",
+        };
+      }
+      const out = await deps.programmeSweepRunner(envelope.payload);
+      logger.info("programme.sweep", {
+        jobId: envelope.jobId,
+        sweepKey: envelope.payload.sweepKey,
+        processedRef: out.processedRef,
+      });
+      return { status: "succeeded", ref: out.processedRef, detail: out.detail ?? "sweep complete" };
+    });
+
   return {
     [QUEUE_NAMES.bulkActions]: bulkActions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.cmsScheduledPublish]: cmsScheduledPublish as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.inventoryAutoReorder]: inventoryAutoReorder as (e: JobEnvelope<never>) => Promise<HandlerResult>,
+    [QUEUE_NAMES.programmeSweep]: programmeSweep as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.subscriptions]: subscriptions as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.orderAutoCancel]: orderAutoCancel as (e: JobEnvelope<never>) => Promise<HandlerResult>,
     [QUEUE_NAMES.reportSchedules]: reportSchedules as (e: JobEnvelope<never>) => Promise<HandlerResult>,

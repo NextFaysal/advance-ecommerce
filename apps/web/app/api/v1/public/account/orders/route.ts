@@ -8,6 +8,11 @@
 import { NextResponse } from "next/server";
 import { listCustomerOrders } from "@/customer-auth/auth";
 import { methodNotAllowed, requireCustomer, unauthorized } from "@/customer-auth/http";
+import {
+  customerParcelView,
+  getSubOrderParcelsForOrders,
+  parcelsWorthShowing,
+} from "@/orders/suborder-lifecycle";
 
 export async function GET(req: Request) {
   const customer = await requireCustomer();
@@ -21,8 +26,23 @@ export async function GET(req: Request) {
     Number.isFinite(pageSizeRaw) && pageSizeRaw >= 1 ? Math.min(Math.floor(pageSizeRaw), 50) : 10;
 
   const { orders, total } = await listCustomerOrders(customer.id, page, pageSize);
+  // Phase 5: per-seller parcels ride along only for orders that
+  // have them worth showing (multi-parcel / vendor parcel);
+  // ordinary orders keep the exact summary shape.
+  const parcelsByOrder = await getSubOrderParcelsForOrders(orders.map((o) => o.id));
+  const enriched = orders.map((order) => {
+    const result = parcelsByOrder.get(order.id);
+    if (!result || !parcelsWorthShowing(result.parcels)) return order;
+    return {
+      ...order,
+      sellerParcels: {
+        parcels: customerParcelView(result.parcels),
+        derivation: result.derivation,
+      },
+    };
+  });
   return NextResponse.json({
-    data: { orders },
+    data: { orders: enriched },
     meta: {
       db: "PRISMA",
       pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },

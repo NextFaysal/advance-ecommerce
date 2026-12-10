@@ -174,6 +174,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
   const [couponCode, setCouponCode] = useState("");
   const [note, setNote] = useState("");
   const [resellerCode, setResellerCode] = useState("");
+  const [affiliateCode, setAffiliateCode] = useState("");
   // Delivery slot + gift (doc 17 batch O9-2): same options as the
   // storefront checkout, from GET /api/v1/public/delivery-slots.
   const [slots, setSlots] = useState<{ id: string; labelBn: string; labelEn: string }[]>([]);
@@ -453,6 +454,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           couponCode?: string;
           note?: string;
           resellerCode?: string;
+          affiliateCode?: string;
           deliverySlotId?: string;
           giftMessage?: string;
         };
@@ -500,6 +502,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
         if (typeof p.couponCode === "string") setCouponCode(p.couponCode);
         if (typeof p.note === "string") setNote(p.note);
         if (typeof p.resellerCode === "string") setResellerCode(p.resellerCode);
+        if (typeof p.affiliateCode === "string") setAffiliateCode(p.affiliateCode);
         if (typeof p.deliverySlotId === "string") setDeliverySlotId(p.deliverySlotId);
         if (typeof p.giftMessage === "string") {
           setGiftOn(true);
@@ -556,6 +559,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
       ...(couponCode.trim() ? { couponCode: couponCode.trim() } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(resellerCode.trim() ? { resellerCode: resellerCode.trim() } : {}),
+      ...(affiliateCode.trim() ? { affiliateCode: affiliateCode.trim() } : {}),
       ...(deliverySlotId ? { deliverySlotId } : {}),
       ...(giftOn ? { giftMessage } : {}),
     };
@@ -734,6 +738,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
     }
     if (!idemRef.current) idemRef.current = newIdempotencyKey();
     const reseller = resellerCode.trim();
+    const affiliate = affiliateCode.trim();
     setBusy(true);
     try {
       const res = await fetch("/api/v1/admin/orders", {
@@ -743,6 +748,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           ...parsed.data,
           idempotencyKey: idemRef.current,
           ...(reseller ? { resellerCode: reseller } : {}),
+          ...(affiliate ? { affiliateCode: affiliate } : {}),
         }),
       });
       const body = (await res.json().catch(() => null)) as
@@ -1122,6 +1128,17 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                 placeholder={s.mobResellerPlaceholder}
                 className={inputCls}
               />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="mob-affiliate">{s.mobAffiliateLabel}</label>
+              <input
+                id="mob-affiliate"
+                value={affiliateCode}
+                onChange={(e) => setAffiliateCode(e.target.value)}
+                placeholder={s.mobAffiliatePlaceholder}
+                className={inputCls}
+              />
+              <p className="mt-1 text-caption text-text-subtle">{s.mobAffiliateNote}</p>
             </div>
             {slots.length > 0 && (
               <div>

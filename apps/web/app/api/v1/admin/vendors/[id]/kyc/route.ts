@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { maskPhone } from "@/checkout/validation";
 import { writeAudit } from "@/lib/audit";
-import { canStaffSetKyc, STAFF_KYC_TARGETS } from "@/vendors/kyc";
+import { planKycTransition, STAFF_KYC_TARGETS } from "@/vendors/kyc";
+import { syncVendorKycColumn } from "../../admin-helpers";
 import { getVendorKyc, setVendorKyc } from "@/vendors/kyc-store";
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
 import { vendorApiStore } from "../../store";
@@ -56,22 +57,25 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     );
   }
   const current = await getVendorKyc(vendor.id);
-  if (!canStaffSetKyc(current.status, parsed.data.status)) {
+  // Domain planner validates the transition + note rule and yields
+  // the Vendor-row column sync (kycStatus / kycVerifiedAt).
+  const plan = planKycTransition({
+    current, to: parsed.data.status, actorId: guard.userId,
+    actor: "staff", note,
+  });
+  if (!plan.ok || !plan.record) {
     return NextResponse.json(
-      { error: { code: "INVALID_TRANSITION", message: `KYC cannot move ${current.status} -> ${parsed.data.status}.` } },
+      { error: { code: "INVALID_TRANSITION", message: plan.error } },
       { status: 422 },
     );
   }
   const record = await setVendorKyc(
-    {
-      ...current,
-      status: parsed.data.status,
-      note: note ?? current.note,
-      updatedById: guard.userId,
-      updatedAt: new Date().toISOString(),
-    },
+    { ...plan.record, note: note ?? current.note },
     guard.userId,
   );
+  if (plan.vendorUpdate) {
+    await syncVendorKycColumn(vendor.id, plan.vendorUpdate.kycStatus, plan.vendorUpdate.kycVerifiedAt);
+  }
   await writeAudit({
     actorId: guard.userId,
     action: "vendors.kyc.update",

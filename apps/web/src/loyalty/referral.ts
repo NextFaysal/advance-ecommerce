@@ -92,10 +92,16 @@ export function createReferral(input: {
 }
 
 const REFERRAL_TRANSITIONS: Record<ReferralStatus, readonly ReferralStatus[]> = {
-  PENDING: ["QUALIFIED", "REJECTED"],
-  QUALIFIED: ["REWARDED", "REJECTED"],
+  // QUALIFIED = reward granted but inside its hold period; REWARDED
+  // once the hold matures. VOID = qualified liability cancelled by a
+  // return/fraud verdict before payout (clawback entries carry the
+  // money side; a REWARDED referral is never flipped back, so a
+  // re-delivery can never pay twice).
+  PENDING: ["QUALIFIED", "REJECTED", "VOID"],
+  QUALIFIED: ["REWARDED", "REJECTED", "VOID"],
   REWARDED: [],
   REJECTED: [],
+  VOID: [],
 };
 
 export function transitionReferral(referral: Referral, next: ReferralStatus): { ok: boolean; message: string } {

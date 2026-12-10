@@ -1,93 +1,276 @@
 /**
- * Reversal hooks — the mirror image of delivered-hooks.ts (plan doc 17,
- * batch O0). Delivered hooks credit loyalty points, the reseller wallet
- * and vendor commission lines exactly once when an order lands in
- * DELIVERED; NOTHING used to claw those credits back, so a returned or
- * refunded order kept them all — and reseller credits are withdrawable,
- * which made a return a potential cash leak. This module is the single
- * place that reverses them.
+ * Reversal hooks — Phase 1 programme money lifecycle, mirror image of
+ * delivered-hooks.ts. Every credit the delivered/collection hooks can
+ * write (loyalty earn, referral reward, affiliate commission, reseller
+ * wallet, vendor commission, redeemed points) is clawed back /
+ * restored here, proportionally for partial returns and in full for a
+ * full return / refund / cancel.
  *
- * Call sites (the same two funnels that persist Order.status — kept in
- * lockstep with the delivered-hooks wiring in src/orders/repository.ts):
- *  - applyOrderTransition() — after its transaction commits, when the
- *    state machine moved the order INTO CANCELLED / RETURNED / REFUNDED.
- *  - saveOrder() — when a bulk-actions save moved the stored status
- *    INTO one of those states.
+ * ENTRY POINTS (all never-throw, sections isolated + logged):
+ *  - runReversalHooks(orderId): order transitioned INTO CANCELLED /
+ *    RETURNED / REFUNDED (repository funnels). Full reversal.
+ *  - runProgrammeReversalHooks(orderId, trigger): a partial-return
+ *    completion/close (src/orders/returns.ts), a refund-workbench
+ *    SENT/CONFIRMED transition (src/orders/refunds.ts), or any
+ *    money-moved refund observed by markOrderPayment. The order may
+ *    still be DELIVERED; the cumulative target below decides how much
+ *    reverses.
  *
- * SEMANTICS PER TARGET STATE:
- *  - CANCELLED: the order's CouponUsage row is deleted. usedCount and
- *    the per-user counts are DERIVED from CouponUsage rows (see
- *    src/marketing/repository.ts), so deleting the row restores both
- *    the global limit and the customer's per-user slot. A gift-card
- *    redemption on the order is likewise restored (REFUND_RESTORE,
- *    ADV-18 — see the gift-card section below). (Bundle stock
- *    release on cancel lives in product-types and is NOT duplicated
- *    here.) Credits are not touched on cancel: the state machine only
- *    allows cancelling from pre-delivery states, where the delivered
- *    hooks never ran.
- *  - RETURNED / REFUNDED: every credit the delivered hooks wrote for
- *    this order is reversed exactly once (details per section below).
- *    Detection is the credits themselves — the same persisted markers
- *    the delivered hooks key on. If no credit rows exist for the order,
- *    the delivered hooks never ran (or wrote nothing) and every section
- *    is a no-op.
- *  - REFUNDED additionally restores the coupon, but ONLY on a FULL
- *    refund of an order that had been DELIVERED: the Refund sum for
- *    the order (all rows, the markOrderPayment funnel's own math) must
- *    cover the order total. A partial refund keeps the coupon consumed
- *    — the customer kept part of the discount's value.
+ * CUMULATIVE TARGET — THE CONVERGENCE RULE: reversal amounts are
+ * never computed from the triggering event alone. Each run recomputes
+ * the CUMULATIVE returned merchandise base from persisted rows:
+ *   Σ net base of lines on COMPLETED returns (qty-prorated against
+ *     the item merchandise-base snapshot)
+ *   + net-base equivalent of money-moved refunds NOT linked to a
+ *     return (sent × earnBase/total; return-linked refunds are
+ *     already counted by their return, so return-completion and the
+ *     later refund SENT converge on the same target instead of
+ *     double-counting)
+ * capped at the earn base. Order RETURNED/REFUNDED/CANCELLED, a
+ * money-moved refund covering the order total, or returned base
+ * covering the earn base all force the full target. Domain clawback
+ * functions take this cumulative figure and move only the delta to
+ * their cumulative target under deterministic sourceKeys
+ * (loyalty:earn-clawback:…:cum:<n>, referral:clawback:…,
+ * affiliate:commission-adjustment:…), so replays and double-fires
+ * (return completion + refund SENT + RETURNED transition) are no-ops.
+ * Reseller and vendor sections implement the same cumulative-target
+ * discipline locally (aggregate wallet target; per-line adjustment
+ * target with a cum-keyed VendorRefund audit row).
  *
- * EXACTLY-ONCE: every reversal is keyed to its original credit row and
- * checks for its own marker before writing, so re-running this hook
- * (or a second RETURNED/REFUNDED transition attempt) is a strict no-op:
- *  - Loyalty: reversal entry id is `<original entry id>_reversal`.
- *  - Reseller: kind "REVERSAL" wallet rows with refId = orderId; the
- *    section writes all of an order's debits in ONE transaction, so
- *    "any REVERSAL row for this order" is a sound section marker.
- *  - Vendor: a VendorRefund chargeback whose reason carries
- *    VENDOR_REVERSAL_REASON_PREFIX, one per commission line.
- *  - Affiliate: the order's AffiliateCommission rows in PENDING /
- *    PAYABLE flip to VOID (the status the affiliate status engine in
- *    loyalty/affiliate.ts assigns a returned/refunded order anyway);
- *    a replay finds no flippable row. PAID rows are never touched —
- *    money already paid out is a staff recovery decision, not a
- *    silent clawback.
- *  - Coupon: deleting an absent row is naturally a no-op.
+ * DAMAGED-only closed returns do not claw back partial amounts: no
+ * refund is sent and the shop keeps the revenue. A close that leaves
+ * the order fully returned still walks the order to RETURNED, which
+ * forces the full reversal through runReversalHooks.
  *
- * NEVER-THROW RULE (same contract as delivered-hooks): a reversal
- * failure must never fail the transition itself. Every section is
- * isolated in its own try/catch and logs server-side.
+ * FLAGS: reversals of existing liability run regardless of module
+ * flags — turning a programme off must never strand a live credit.
+ * Nothing here creates new liability; redeemed-points restoration is
+ * the return of the customer's own points.
+ *
+ * PAID money is never rewritten: a PAID affiliate commission gets a
+ * negative adjustment row, a PAID vendor line gets a debt VendorRefund,
+ * reseller debits may take the wallet negative (recorded debt).
+ *
+ * PHASE 5 (per-slice partial cancel/return): merchandise on a
+ * CANCELLED or RETURNED VendorSubOrder slice counts toward the
+ * cumulative returned base in full (per item, max with any RMA
+ * return-line attribution — never double-counted), so cancelling or
+ * force-returning ONE parcel claws back exactly that parcel's
+ * vendor/loyalty/reseller/affiliate share while sibling parcels keep
+ * theirs. Refunds the slice intervention created carry a
+ * `[suborder:<id>]` reason marker and are excluded from the
+ * unlinked-refund merchandise conversion (their merchandise is
+ * already counted via the slice), so refund SENT converges instead
+ * of double-clawing. After syncing slice statuses the parent status
+ * is reconciled from the slices (all cancelled -> CANCELLED walk).
  */
 import { prisma } from "@advance-ecommerce/db";
-import { availableBalance } from "../loyalty/points";
 import { refreshCouponSnapshot } from "../marketing/repository";
-import { vendorStore } from "../vendors/db-store";
+import {
+  adjustAffiliateCommissionForReturn,
+  clawbackEarnedPointsForReturn,
+  clawbackReferralRewardForReturn,
+  restoreRedeemedPointsForReturn,
+} from "../loyalty/money-db";
+import { qtyToMilli } from "../lib/quantity";
+import {
+  allocateCollectedToSubOrders,
+  loadOrderMoneyContext,
+  type OrderMoneyContext,
+} from "./delivered-hooks";
 
-/** Wallet kind for reversal debits. The reseller wallet's TS kind union
- *  has no REVERSAL member (it predates this engine); the schema column
- *  is a free String and rowToWalletEntry passes kinds through verbatim,
- *  so the value is stored and read back as-is. A dedicated kind (rather
- *  than ADJUSTMENT) keeps the exactly-once probe precise: a manual
- *  adjustment can never be mistaken for a reversal or vice versa. */
+/** Wallet kind for reversal debits (free String column; a dedicated
+ *  kind keeps the already-clawed probe precise). */
 const RESELLER_REVERSAL_KIND = "REVERSAL";
 
-/** Marker prefix on the VendorRefund rows this engine writes, so a
- *  replay finds its own chargeback instead of writing a second one.
- *  VendorRefund has no idempotency key column; (vendorId, orderId,
- *  reason prefix) is the durable marker. */
-const VENDOR_REVERSAL_REASON_PREFIX = "Commission reversal (order returned/refunded):";
+/** Marker prefix on pre-Phase-1 full vendor chargebacks. A line with
+ *  such a row was already reversed in full under the old engine and
+ *  must never be clawed again. */
+const VENDOR_LEGACY_REVERSAL_PREFIX = "Commission reversal (order returned/refunded):";
+
+/** Reason marker on refunds created by the sub-order intervention
+ *  (cancel/return one slice). Their merchandise is counted via the
+ *  terminal slice itself, so the unlinked-refund conversion below
+ *  must skip them. Exported for suborder-lifecycle.ts. */
+export const SUBORDER_REFUND_MARKER = "[suborder:";
 
 function logReversalError(section: string, orderId: string, err: unknown): void {
   console.error(`[reversal-hooks] ${section} failed for order ${orderId}:`, err);
 }
 
 /* ------------------------------------------------------------------ */
-/* Coupon                                                              */
+/* Cumulative returned merchandise                                     */
 /* ------------------------------------------------------------------ */
 
-/** Delete the order's CouponUsage row (at most one exists — the schema
- *  is @@unique([couponId, orderId])) and refresh the checkout coupon
- *  snapshot so the restored usage counts are evaluable immediately. */
+export interface CumulativeReturn {
+  /** Cumulative returned merchandise base, poisha (≤ earn base). */
+  cumulativeReturnedPoisha: number;
+  /** Full reversal target reached. */
+  full: boolean;
+  /** Net returned base per order item id. */
+  perItemReturnedPoisha: Map<string, number>;
+  /** Net returned base per vendor id (item snapshot attribution). */
+  perVendorReturnedPoisha: Map<string, number>;
+  /** Money-moved refunds (SENT/CONFIRMED/COMPLETED), poisha. */
+  sentRefundPoisha: number;
+  /** Net base attributed to completed-return lines (all items). */
+  returnNetPoisha: number;
+  /** Item ids whose full ordered quantity is on completed returns. */
+  fullyReturnedItemIds: Set<string>;
+}
+
+async function computeCumulativeReturn(
+  ctx: OrderMoneyContext,
+): Promise<CumulativeReturn> {
+  const order = ctx.order;
+  const [returnItems, sentRefundRows, linkedRefunds] = await Promise.all([
+    prisma.returnItem.findMany({
+      where: {
+        return: {
+          orderId: order.id,
+          deletedAt: null,
+          status: { in: ["COMPLETED", "RETURNED", "REFUNDED"] },
+        },
+      },
+      select: { orderItemId: true, quantity: true },
+    }),
+    prisma.refund.findMany({
+      where: { orderId: order.id, status: { in: ["SENT", "CONFIRMED", "COMPLETED"] } },
+      select: { id: true, amountPoisha: true, reason: true },
+    }),
+    // Refunds a return completion created: their merchandise is
+    // counted via the return lines, never again via the refund sum.
+    prisma.return.findMany({
+      where: { orderId: order.id, deletedAt: null, refundId: { not: null } },
+      select: { refundId: true },
+    }),
+  ]);
+  const sentRefundPoisha = sentRefundRows.reduce((sum, r) => sum + r.amountPoisha, 0);
+  const linkedRefundIds = new Set(
+    linkedRefunds.map((r) => r.refundId).filter((id): id is string => id !== null),
+  );
+  // Unlinked = not RMA-linked and not a slice-intervention refund
+  // (Phase 5 marker): both are counted via their merchandise rows.
+  const unlinkedSentPoisha = sentRefundRows
+    .filter((r) => !linkedRefundIds.has(r.id) && !r.reason.includes(SUBORDER_REFUND_MARKER))
+    .reduce((sum, r) => sum + r.amountPoisha, 0);
+
+  // Returned quantity per item (milli-exact), then net base prorated
+  // by returned fraction of the item's merchandise-base snapshot.
+  const returnedMilliByItem = new Map<string, number>();
+  for (const row of returnItems) {
+    returnedMilliByItem.set(
+      row.orderItemId,
+      (returnedMilliByItem.get(row.orderItemId) ?? 0) + qtyToMilli(row.quantity),
+    );
+  }
+  const perItemReturnedPoisha = new Map<string, number>();
+  const perVendorReturnedPoisha = new Map<string, number>();
+  const fullyReturnedItemIds = new Set<string>();
+  let returnNetPoisha = 0;
+  // Vendor attribution per item: snapshot first, APPROVED-listing
+  // match second (legacy orders — same rule as delivered-hooks).
+  const vendorByItem = new Map<string, string>();
+  for (const item of ctx.items) {
+    if (item.vendorId) vendorByItem.set(item.id, item.vendorId);
+  }
+  const terminalSliceIdsForVendor = new Set(
+    ctx.subOrders
+      .filter((sub) => sub.status === "CANCELLED" || sub.status === "RETURNED")
+      .map((sub) => sub.id),
+  );
+  const unresolvedReturned = ctx.items.filter(
+    (item) =>
+      !vendorByItem.has(item.id) &&
+      ((returnedMilliByItem.get(item.id) ?? 0) > 0 ||
+        (item.subOrderId !== null && terminalSliceIdsForVendor.has(item.subOrderId))),
+  );
+  if (unresolvedReturned.length > 0) {
+    const listings = await prisma.vendorProduct.findMany({
+      where: {
+        variantId: { in: [...new Set(unresolvedReturned.map((i) => i.variantId))] },
+        approval: "APPROVED",
+        deletedAt: null,
+      },
+      orderBy: { createdAt: "asc" },
+      select: { variantId: true, vendorId: true },
+    });
+    const vendorByVariant = new Map<string, string>();
+    for (const listing of listings) {
+      if (listing.variantId && !vendorByVariant.has(listing.variantId)) {
+        vendorByVariant.set(listing.variantId, listing.vendorId);
+      }
+    }
+    for (const item of unresolvedReturned) {
+      const vendorId = vendorByVariant.get(item.variantId);
+      if (vendorId) vendorByItem.set(item.id, vendorId);
+    }
+  }
+  // Phase 5: items on a CANCELLED/RETURNED slice are fully
+  // un-kept merchandise even without RMA lines (slice cancel /
+  // force-return). Max with the RMA attribution below per item.
+  const terminalSliceIds = new Set(
+    ctx.subOrders
+      .filter((sub) => sub.status === "CANCELLED" || sub.status === "RETURNED")
+      .map((sub) => sub.id),
+  );
+  for (const item of ctx.items) {
+    const returnedMilli = returnedMilliByItem.get(item.id) ?? 0;
+    const onTerminalSlice = item.subOrderId !== null && terminalSliceIds.has(item.subOrderId);
+    if (returnedMilli <= 0 && !onTerminalSlice) continue;
+    const orderedMilli = qtyToMilli(item.quantity);
+    const rmaNet =
+      returnedMilli <= 0
+        ? 0
+        : orderedMilli > 0 && returnedMilli >= orderedMilli
+          ? item.basePoisha
+          : Math.floor((item.basePoisha * returnedMilli) / Math.max(1, orderedMilli));
+    const net = onTerminalSlice ? item.basePoisha : rmaNet;
+    perItemReturnedPoisha.set(item.id, net);
+    returnNetPoisha += net;
+    if (onTerminalSlice || (orderedMilli > 0 && returnedMilli >= orderedMilli)) {
+      fullyReturnedItemIds.add(item.id);
+    }
+    const vendorId = vendorByItem.get(item.id);
+    if (vendorId) {
+      perVendorReturnedPoisha.set(
+        vendorId,
+        (perVendorReturnedPoisha.get(vendorId) ?? 0) + net,
+      );
+    }
+  }
+
+  // Unlinked money-moved refunds (goodwill / shipping / manual):
+  // convert cash refunded to its merchandise-base equivalent.
+  const unlinkedNetPoisha =
+    order.totalPoisha > 0
+      ? Math.floor((unlinkedSentPoisha * ctx.earnBasePoisha) / order.totalPoisha)
+      : 0;
+
+  const statusFull = ["RETURNED", "REFUNDED", "CANCELLED"].includes(order.status);
+  const refundFull = order.totalPoisha > 0 && sentRefundPoisha >= order.totalPoisha;
+  const cumulative = Math.min(
+    ctx.earnBasePoisha,
+    returnNetPoisha + unlinkedNetPoisha,
+  );
+  const full =
+    statusFull || refundFull || (ctx.earnBasePoisha > 0 && cumulative >= ctx.earnBasePoisha);
+  return {
+    cumulativeReturnedPoisha: full ? ctx.earnBasePoisha : cumulative,
+    full,
+    perItemReturnedPoisha,
+    perVendorReturnedPoisha,
+    sentRefundPoisha,
+    returnNetPoisha,
+    fullyReturnedItemIds,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Coupon / gift card                                                  */
+/* ------------------------------------------------------------------ */
+
 async function restoreCouponUsage(orderId: string): Promise<void> {
   const deleted = await prisma.couponUsage.deleteMany({ where: { orderId } });
   if (deleted.count > 0) {
@@ -95,265 +278,423 @@ async function restoreCouponUsage(orderId: string): Promise<void> {
   }
 }
 
-/** Coupon restore for the REFUNDED path: full refund only, and only
- *  when the order had actually been DELIVERED (a refund of a
- *  never-delivered prepaid order is the workbench's concern, and the
- *  coupon semantics there follow the cancel rule instead). "Full" uses
- *  the Refund sum over money-moved rows (SENT/CONFIRMED/COMPLETED) —
- *  the same aggregate markOrderPayment derives paymentStatus from, so
- *  the two can never disagree about what "refunded in full" means. */
-async function restoreCouponOnFullRefund(order: { id: string; totalPoisha: number }): Promise<void> {
-  if (order.totalPoisha <= 0) return;
-  const delivered = await prisma.orderStatusHistory.findFirst({
-    where: { orderId: order.id, to: "DELIVERED" },
-    select: { id: true },
-  });
-  if (!delivered) return;
-  const agg = await prisma.refund.aggregate({
-    where: { orderId: order.id, status: { in: ["SENT", "CONFIRMED", "COMPLETED"] } },
-    _sum: { amountPoisha: true },
-  });
-  if ((agg._sum.amountPoisha ?? 0) >= order.totalPoisha) {
-    await restoreCouponUsage(order.id);
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Gift card (ADV-18)                                                  */
-/* ------------------------------------------------------------------ */
-
-/**
- * Restore the order's gift-card redemption on cancel: the REDEEM row
- * the create transaction wrote gets its REFUND_RESTORE mirror
- * (+redeemed amount) from src/marketing/gift-cards, exactly once
- * (the service keys on its own marker row). Cancel-only by design in
- * this slice: a pre-delivery cancel means the stored value was never
- * really spent, while a RETURNED/REFUNDED order's gift-card value is
- * a staff refund decision in the refund workbench (see the ADV-18
- * report). Dynamic import, same cycle discipline as loyalty below.
- */
+/** Gift-card redemption restore on cancel (ADV-18, unchanged). */
 async function restoreGiftCard(orderId: string): Promise<void> {
   const giftCards = await import("../marketing/gift-cards");
   await giftCards.restoreGiftCardForCancelledOrder(orderId);
 }
 
 /* ------------------------------------------------------------------ */
-/* Loyalty                                                             */
+/* Loyalty earn / redeem / referral / affiliate (domain cumulative)    */
 /* ------------------------------------------------------------------ */
 
-/**
- * Reverse every EARN ledger entry the delivered hooks wrote for this
- * order — the order earn (id pts_earn_<orderId>) and any referral
- * rewards (ids pts_ref_<referralId>_referrer / _referee, which carry
- * this order's id as their orderId) — with one ADJUST entry per
- * original, id `<original id>_reversal`, so a replay finds the marker
- * and skips.
- *
- * Shortfall rule (never throws, never invents points): the reversal
- * debits at most the customer's CURRENT available balance (the FIFO
- * fold in loyalty/points, unexpired lots only). Points already spent
- * or expired cannot be clawed back out of thin air; the undebited
- * remainder is recorded as the shortfall in the entry's reason — the
- * ledger's only free-text field — so the gap is auditable, never
- * silent. A fully-spent earn still gets its (zero-point) reversal
- * entry: the entry IS the durable record that the credit was addressed.
- *
- * The Referral row itself is deliberately left REWARDED: the clawback
- * lives in the ledger, and flipping the referral back to PENDING would
- * let a later re-delivery pay the reward a second time.
- */
-async function reverseLoyalty(order: { id: string }): Promise<void> {
-  // Dynamic import: src/loyalty/db-store.ts imports getOrderByIdOrNo
-  // from src/orders/repository.ts, and repository.ts imports the hook
-  // entry point below — a static import here would close that cycle
-  // (same reason delivered-hooks loads loyalty dynamically).
-  const loyalty = await import("../loyalty/db-store");
-  const earnRows = await prisma.pointsLedgerEntry.findMany({
-    where: { orderId: order.id, kind: "EARN", points: { gt: 0 } },
-    orderBy: { createdAt: "asc" },
-  });
-  if (earnRows.length === 0) return;
-  const byCustomer = new Map<string, typeof earnRows>();
-  for (const row of earnRows) {
-    const list = byCustomer.get(row.customerId) ?? [];
-    list.push(row);
-    byCustomer.set(row.customerId, list);
-  }
-  const nowIso = new Date().toISOString();
-  for (const [customerId, rows] of byCustomer) {
-    let entries = await loyalty.loyaltyStore.listEntries(customerId);
-    for (const orig of rows) {
-      const reversalId = `${orig.id}_reversal`;
-      if (entries.some((e) => e.id === reversalId)) continue;
-      const available = Math.max(0, availableBalance(entries, nowIso));
-      const debit = Math.min(orig.points, available);
-      const shortfall = orig.points - debit;
-      const saved = await loyalty.loyaltyStore.appendEntry({
-        id: reversalId,
-        customerId,
-        type: "ADJUST",
-        points: -debit,
-        orderId: order.id,
-        reason:
-          `REVERSAL of ${orig.id}: earned ${orig.points} pts on a delivered order that was returned/refunded; ` +
-          `debited ${debit} pts` +
-          (shortfall > 0 ? `; shortfall ${shortfall} pts already spent or expired before reversal` : ""),
-        expiresAt: null,
-        createdAt: nowIso,
-      });
-      entries = [...entries, saved];
-    }
-  }
-}
+async function reverseLoyaltyFamily(
+  ctx: OrderMoneyContext,
+  cum: CumulativeReturn,
+): Promise<void> {
+  const orderId = ctx.order.id;
+  const cumulative = cum.cumulativeReturnedPoisha;
+  if (cumulative <= 0 && !cum.full) return;
 
-/* ------------------------------------------------------------------ */
-/* Reseller wallet                                                     */
-/* ------------------------------------------------------------------ */
-
-/**
- * Debit back every wallet credit the delivered hooks wrote for this
- * order (COMMISSION_CREDIT + MARGIN_CREDIT rows with refId = orderId),
- * one REVERSAL row per original credit, amount = −credit, written in
- * one transaction with balanceAfterPoisha recomputed along the way.
- *
- * DELIBERATE RULE BREAK: the pure wallet logic (reseller/wallet.ts)
- * refuses any entry that would take the balance negative, because no
- * SPEND may exceed the balance. A reversal is not a spend — the money
- * was credited for a sale that has now un-happened. Per plan O0 the
- * debit ALWAYS lands, even when the reseller has already withdrawn the
- * money: the wallet goes negative and the negative balance is the
- * recorded debt, visible in every balance read (balances are the sum
- * of entries). Skipping the debit silently would keep the cash leak
- * this engine exists to close. That is why this section writes rows
- * directly instead of going through creditDeliveredOrder's pure-logic
- * counterpart.
- *
- * Lifetime-sales / tier derivation reads CREDIT kinds only, so a
- * reversal does not rewrite the reseller's tier history.
- */
-async function reverseReseller(orderId: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const credits = await tx.resellerWalletEntry.findMany({
-      where: { refId: orderId, kind: { in: ["COMMISSION_CREDIT", "MARGIN_CREDIT"] } },
-      orderBy: { createdAt: "asc" },
-    });
-    if (credits.length === 0) return;
-    const already = await tx.resellerWalletEntry.findFirst({
-      where: { refId: orderId, kind: RESELLER_REVERSAL_KIND },
-      select: { id: true },
-    });
-    if (already) return;
-    const resellerIds = [...new Set(credits.map((c) => c.resellerId))];
-    for (const resellerId of resellerIds) {
-      const all = await tx.resellerWalletEntry.findMany({
-        where: { resellerId },
-        orderBy: { createdAt: "asc" },
-      });
-      let balance = all.reduce((sum, e) => sum + e.amountPoisha, 0);
-      for (const credit of credits.filter((c) => c.resellerId === resellerId)) {
-        balance -= credit.amountPoisha;
-        await tx.resellerWalletEntry.create({
-          data: {
-            resellerId,
-            kind: RESELLER_REVERSAL_KIND,
-            amountPoisha: -credit.amountPoisha,
-            balanceAfterPoisha: balance,
-            refId: orderId,
-          },
-        });
-      }
-    }
-  });
-}
-
-/* ------------------------------------------------------------------ */
-/* Vendor commission                                                   */
-/* ------------------------------------------------------------------ */
-
-/**
- * Reverse the order's vendor commission lines. The lines were written
- * as VendorCommissionLine rows (one per (order, vendor), unique); the
- * codebase's existing mirror-image write is the VendorRefund chargeback
- * — payout summaries (vendors/service summarizePayout) subtract the
- * SUM of a vendor's VendorRefund rows from gross − commission, so a
- * chargeback of exactly the line's vendorEarningPoisha zeroes the
- * line's payout effect while keeping the delivered credit on the
- * record. The commission line itself is NOT deleted: the ledger stays
- * append-only and auditable.
- *
- * Not flag-gated: lines can only exist if the delivered hook wrote
- * them (flag was on at delivery). Turning the module off later must
- * not strand a live credit un-reversed.
- */
-async function reverseVendors(orderId: string): Promise<void> {
-  const lines = await prisma.vendorCommissionLine.findMany({ where: { orderId } });
-  for (const line of lines) {
-    if (line.vendorEarningPoisha <= 0) continue;
-    const already = await prisma.vendorRefund.findFirst({
-      where: {
-        vendorId: line.vendorId,
-        orderId,
-        reason: { startsWith: VENDOR_REVERSAL_REASON_PREFIX },
-      },
-      select: { id: true },
-    });
-    if (already) continue;
-    await vendorStore.addRefund({
-      vendorId: line.vendorId,
-      orderId,
-      amountPoisha: line.vendorEarningPoisha,
-      reason:
-        `${VENDOR_REVERSAL_REASON_PREFIX} reverses the delivered-order commission line ` +
-        `(gross ${line.grossPoisha} poisha, platform commission ${line.commissionPoisha} poisha, ` +
-        `vendor earning ${line.vendorEarningPoisha} poisha).`,
-    });
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Affiliate commission                                                */
-/* ------------------------------------------------------------------ */
-
-/**
- * VOID the order's affiliate commission (wave 3B): the delivered hook
- * recorded it as PENDING (PAYABLE once the return window passed) on
- * an AffiliateCommission row keyed by orderId. Flipping PENDING /
- * PAYABLE rows to VOID removes the amount from every payout summary
- * (loyalty/db-store's summarizeAffiliatePayout counts by status), so
- * a returned/refunded order can never be paid out. PAID rows are
- * deliberately left alone — see the header. Exactly-once: VOID is
- * terminal here, so a replay finds nothing to flip.
- */
-async function reverseAffiliate(orderId: string): Promise<void> {
-  // Dynamic import: same cycle discipline as the loyalty section.
-  const loyalty = await import("../loyalty/db-store");
-  const rows = await prisma.affiliateCommission.findMany({
-    where: { orderId, status: { in: ["PENDING", "PAYABLE"] } },
+  // Earn clawback only when an earn entry actually exists — the
+  // domain target math would otherwise debit points never earned
+  // (e.g. cancel before delivery, or COLLECTED basis never met).
+  const earnEntry = await prisma.pointsLedgerEntry.findFirst({
+    where: {
+      OR: [
+        { id: `pts_earn_${orderId}` },
+        { sourceKey: `loyalty:earn:order:${orderId}` },
+      ],
+    },
     select: { id: true },
   });
-  for (const row of rows) {
-    await loyalty.loyaltyStore.setCommissionStatus(row.id, "VOID");
+  if (earnEntry) {
+    await clawbackEarnedPointsForReturn({
+      orderId,
+      customerId: ctx.order.customerId,
+      originalBasePoisha: ctx.earnBasePoisha,
+      cumulativeReturnedPoisha: cumulative,
+      config: ctx.loyaltyConfig,
+    });
+  }
+
+  // Redeemed points restore proportionally, in full on a full
+  // return/refund/cancel. Guarded on an actual redemption.
+  const redeemEntry = await prisma.pointsLedgerEntry.findFirst({
+    where: {
+      OR: [
+        { id: `pts_redeem_${orderId}` },
+        { sourceKey: `loyalty:redeem:order:${orderId}` },
+      ],
+    },
+    select: { points: true },
+  });
+  const redeemedPoints =
+    ctx.order.loyaltyRedeemedPoints > 0
+      ? ctx.order.loyaltyRedeemedPoints
+      : Math.abs(redeemEntry?.points ?? 0);
+  if (redeemedPoints > 0) {
+    await restoreRedeemedPointsForReturn({
+      orderId,
+      customerId: ctx.order.customerId,
+      redeemedPoints,
+      originalBasePoisha: ctx.earnBasePoisha,
+      cumulativeReturnedPoisha: cumulative,
+      config: ctx.loyaltyConfig,
+    });
+  }
+
+  // Referral: whole reward clawed once kept merchandise falls below
+  // the qualifying minimum (domain decides; no-op without a
+  // qualified referral on this order).
+  await clawbackReferralRewardForReturn({
+    orderId,
+    originalBasePoisha: ctx.earnBasePoisha,
+    cumulativeReturnedPoisha: cumulative,
+    config: ctx.loyaltyConfig,
+  });
+
+  // Affiliate: cumulative adjustment; VOID at zero kept, negative
+  // adjustment row when already PAID (domain decides).
+  await adjustAffiliateCommissionForReturn({
+    orderId,
+    cumulativeReturnedPoisha: cumulative,
+    config: ctx.loyaltyConfig,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Reseller wallet (aggregate cumulative target)                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Debit the reseller wallet toward the cumulative clawback target:
+ * total credits × cumulativeReturned/earnBase (full credits on a full
+ * reversal), minus REVERSAL rows already written for the order. The
+ * debit always lands, even past a withdrawn balance — the negative
+ * balance is the recorded debt. Serialised per reseller row.
+ */
+async function reverseReseller(
+  ctx: OrderMoneyContext,
+  cum: CumulativeReturn,
+): Promise<void> {
+  const orderId = ctx.order.id;
+  const credits = await prisma.resellerWalletEntry.findMany({
+    where: { refId: orderId, kind: { in: ["COMMISSION_CREDIT", "MARGIN_CREDIT"] } },
+    select: { resellerId: true, amountPoisha: true },
+  });
+  if (credits.length === 0) return;
+  const byReseller = new Map<string, number>();
+  for (const credit of credits) {
+    byReseller.set(
+      credit.resellerId,
+      (byReseller.get(credit.resellerId) ?? 0) + credit.amountPoisha,
+    );
+  }
+  for (const [resellerId, totalCredits] of byReseller) {
+    const target =
+      cum.full || ctx.earnBasePoisha <= 0
+        ? totalCredits
+        : Math.floor((totalCredits * cum.cumulativeReturnedPoisha) / ctx.earnBasePoisha);
+    if (target <= 0) continue;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Reseller" WHERE "id" = ${resellerId} FOR UPDATE`;
+      const alreadyAgg = await tx.resellerWalletEntry.aggregate({
+        where: { refId: orderId, resellerId, kind: RESELLER_REVERSAL_KIND },
+        _sum: { amountPoisha: true },
+      });
+      const alreadyClawed = Math.abs(alreadyAgg._sum.amountPoisha ?? 0);
+      const delta = target - alreadyClawed;
+      if (delta <= 0) return;
+      const balanceAgg = await tx.resellerWalletEntry.aggregate({
+        where: { resellerId },
+        _sum: { amountPoisha: true },
+      });
+      await tx.resellerWalletEntry.create({
+        data: {
+          resellerId,
+          kind: RESELLER_REVERSAL_KIND,
+          amountPoisha: -delta,
+          balanceAfterPoisha: (balanceAgg._sum.amountPoisha ?? 0) - delta,
+          refId: orderId,
+        },
+      });
+    });
   }
 }
 
 /* ------------------------------------------------------------------ */
-/* Entry point                                                         */
+/* Vendor commission (per-line cumulative target)                      */
 /* ------------------------------------------------------------------ */
 
 /**
- * Run every reversal for an order that has JUST been persisted as
- * CANCELLED, RETURNED or REFUNDED. Loads the order row itself so call
- * sites stay one line, exactly like runDeliveredOrderHooks. Never
- * throws.
+ * Adjust each commission line toward its cumulative target:
+ * kept earning = keptBase − commission(keptBase at the line's frozen
+ * effective rate), where keptBase = line base − cumulative returned
+ * base for that vendor slice. Unpaid lines move via adjustmentPoisha
+ * (VOID when nothing is kept, PENDING stays PENDING so a partial
+ * return never makes a line payable early); PAID lines are never
+ * rewritten — the delta lands as a debt VendorRefund. Every delta
+ * writes a cum-keyed VendorRefund audit row (commissionLineId set, so
+ * summarizeVendorMoney counts adjustment-mode rows once via the line
+ * and debt rows once via the refund). Serialised per line row; the
+ * absolute adjustment target makes replays converge even if a prior
+ * run crashed between the refund row and the line update.
+ */
+async function reverseVendors(
+  ctx: OrderMoneyContext,
+  cum: CumulativeReturn,
+): Promise<void> {
+  const orderId = ctx.order.id;
+  const lines = await prisma.vendorCommissionLine.findMany({
+    where: { orderId },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const line of lines) {
+    if (line.status === "VOIDED") continue;
+    const basePoisha = line.basePoisha > 0 ? line.basePoisha : line.grossPoisha;
+    // Returned base for this slice: per-vendor return attribution,
+    // plus this slice's share of any unlinked-refund merchandise
+    // (cumulative minus return-attributed), pro-rata by line base.
+    const unlinkedNet = Math.max(
+      0,
+      cum.cumulativeReturnedPoisha - Math.min(cum.returnNetPoisha, cum.cumulativeReturnedPoisha),
+    );
+    const totalLineBase = lines.reduce(
+      (s, l) => s + (l.basePoisha > 0 ? l.basePoisha : l.grossPoisha),
+      0,
+    );
+    const sliceUnlinked =
+      totalLineBase > 0 ? Math.floor((unlinkedNet * basePoisha) / totalLineBase) : 0;
+    const returnedBase = cum.full
+      ? basePoisha
+      : Math.min(
+          basePoisha,
+          (cum.perVendorReturnedPoisha.get(line.vendorId) ?? 0) + sliceUnlinked,
+        );
+    if (returnedBase <= 0) continue;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "VendorCommissionLine" WHERE "id" = ${line.id} FOR UPDATE`;
+      const fresh = await tx.vendorCommissionLine.findUnique({ where: { id: line.id } });
+      if (!fresh || fresh.status === "VOIDED") return;
+      // Pre-Phase-1 full chargeback already reversed this line.
+      const legacy = await tx.vendorRefund.findFirst({
+        where: {
+          vendorId: fresh.vendorId,
+          orderId,
+          commissionLineId: null,
+          reason: { startsWith: VENDOR_LEGACY_REVERSAL_PREFIX },
+        },
+        select: { id: true },
+      });
+      if (legacy) return;
+
+      const keptBase = Math.max(0, basePoisha - returnedBase);
+      const keptCommission = Math.floor((keptBase * fresh.commissionBps) / 10_000);
+      const keptEarning = Math.max(0, keptBase - keptCommission);
+      const targetClawed = Math.max(0, fresh.vendorEarningPoisha - keptEarning);
+      const refundRows = await tx.vendorRefund.findMany({
+        where: { commissionLineId: fresh.id },
+        select: { amountPoisha: true },
+      });
+      const refundSum = refundRows.reduce((s, r) => s + r.amountPoisha, 0);
+      // Adjustment-mode rows are already inside adjustmentPoisha;
+      // debt rows (after PAID) push the refund sum past it. The max
+      // is the true already-clawed figure in both regimes.
+      const alreadyClawed = Math.max(-Math.min(0, fresh.adjustmentPoisha), refundSum);
+      const delta = targetClawed - alreadyClawed;
+
+      if (delta > 0) {
+        const sourceKey =
+          `vendor-refund:cum:order:${orderId}:line:${fresh.id}:cum:${returnedBase}`;
+        const existingRow = await tx.vendorRefund.findUnique({
+          where: { sourceKey },
+          select: { id: true },
+        });
+        if (!existingRow) {
+          await tx.vendorRefund.create({
+            data: {
+              vendorId: fresh.vendorId,
+              orderId,
+              amountPoisha: delta,
+              reason:
+                `Commission clawback (cumulative returned base ${returnedBase} of ${basePoisha} poisha; ` +
+                `kept earning ${keptEarning} poisha) — order ${orderId}.`,
+              commissionLineId: fresh.id,
+              sourceKey,
+            },
+          });
+        }
+      }
+
+      if (fresh.status === "PAID") return; // debt row above is the clawback
+      const targetAdjustment = keptEarning - fresh.vendorEarningPoisha;
+      const nextStatus =
+        keptEarning <= 0
+          ? "VOIDED"
+          : fresh.status === "PENDING"
+            ? "PENDING"
+            : "PAYABLE";
+      if (
+        fresh.adjustmentPoisha !== targetAdjustment ||
+        fresh.status !== nextStatus
+      ) {
+        await tx.vendorCommissionLine.update({
+          where: { id: fresh.id },
+          data: { adjustmentPoisha: targetAdjustment, status: nextStatus },
+        });
+      }
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sub-order status sync                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Keep VendorSubOrder rows truthful on parent cancel/return and
+ * restamp codCollectedPoisha. Phase 5 collected discipline: a slice
+ * ending CANCELLED/RETURNED restamps to its allocation share (net
+ * of refunds); a surviving slice never drops below its parcel COD
+ * stamp just because a sibling was refunded (the pro-rata
+ * allocation would spread the sibling's refund across every parcel).
+ * A slice whose items are all on completed returns moves to
+ * RETURNED even when the parent order stays DELIVERED (partial
+ * return); terminal slices are never moved backwards. The in-memory
+ * ctx rows are mutated to match the writes.
+ */
+async function syncSubOrdersOnReversal(
+  ctx: OrderMoneyContext,
+  cum: CumulativeReturn,
+): Promise<void> {
+  if (ctx.subOrders.length === 0) return;
+  const allocation = allocateCollectedToSubOrders(ctx);
+  const parentStatus = ctx.order.status;
+  for (const sub of ctx.subOrders) {
+    let nextStatus: string | null = null;
+    if (parentStatus === "CANCELLED" && sub.status !== "CANCELLED" && sub.status !== "RETURNED") {
+      nextStatus = "CANCELLED";
+    } else if (
+      (parentStatus === "RETURNED" || parentStatus === "REFUNDED") &&
+      sub.status !== "RETURNED" &&
+      sub.status !== "CANCELLED"
+    ) {
+      nextStatus = "RETURNED";
+    } else if (sub.status === "DELIVERED" || sub.status === "SHIPPED") {
+      const sliceItems = ctx.items.filter(
+        (item) =>
+          item.subOrderId === sub.id ||
+          (item.subOrderId === null && sub.vendorId !== null && item.vendorId === sub.vendorId),
+      );
+      const allReturned =
+        sliceItems.length > 0 &&
+        sliceItems.every((item) => cum.fullyReturnedItemIds.has(item.id));
+      if (allReturned) nextStatus = "RETURNED";
+    }
+    const endingStatus = nextStatus ?? sub.status;
+    const collected =
+      endingStatus === "CANCELLED" || endingStatus === "RETURNED"
+        ? (allocation.get(sub.id) ?? 0)
+        : Math.max(
+            allocation.get(sub.id) ?? 0,
+            Math.min(sub.codCollectedPoisha, sub.totalPoisha),
+          );
+    if (!nextStatus && collected === sub.codCollectedPoisha) continue;
+    await prisma.vendorSubOrder.update({
+      where: { id: sub.id },
+      data: {
+        codCollectedPoisha: collected,
+        ...(nextStatus
+          ? {
+              status: nextStatus,
+              ...(nextStatus === "CANCELLED" ? { cancelledAt: new Date() } : {}),
+            }
+          : {}),
+      },
+    });
+    sub.codCollectedPoisha = collected;
+    if (nextStatus) sub.status = nextStatus;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Entry points                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Programme reversal for a return/refund event on an order in ANY
+ * status (partial return completion, refund SENT/CONFIRMED, gateway
+ * refund observed by markOrderPayment). Cumulative-target, exactly
+ * once, never throws.
+ */
+export async function runProgrammeReversalHooks(
+  orderId: string,
+  trigger: string,
+): Promise<void> {
+  try {
+    const ctx = await loadOrderMoneyContext(orderId);
+    if (!ctx) return;
+    const cum = await computeCumulativeReturn(ctx);
+    const sections: Array<[string, () => Promise<void>]> = [
+      ["loyalty-family", () => reverseLoyaltyFamily(ctx, cum)],
+      ["reseller", () => reverseReseller(ctx, cum)],
+      ["vendors", () => reverseVendors(ctx, cum)],
+      ["sub-order-sync", () => syncSubOrdersOnReversal(ctx, cum)],
+    ];
+    // Coupon usage restores only on a genuinely full money reversal:
+    // parent RETURNED/REFUNDED/CANCELLED, or money-moved refunds
+    // covering the order total. A partial return keeps the coupon
+    // consumed (the customer kept part of its value).
+    const couponRestore =
+      ["RETURNED", "REFUNDED", "CANCELLED"].includes(ctx.order.status) ||
+      (ctx.order.totalPoisha > 0 && cum.sentRefundPoisha >= ctx.order.totalPoisha);
+    if (couponRestore) {
+      sections.push(["coupon", () => restoreCouponUsage(orderId)]);
+    }
+    // Phase 5: slices may now justify a parent move the triggering
+    // event did not make itself (last slice cancelled -> parent
+    // CANCELLED; all returned -> RETURNED walk). The reconcile only
+    // walks forward through the funnel and no-ops when the parent
+    // already matches, so parent-cancel/return replays converge.
+    if (ctx.subOrders.length > 0) {
+      sections.push([
+        "parent-reconcile",
+        async () => {
+          const lifecycle = await import("./suborder-lifecycle");
+          await lifecycle.reconcileParentOrderFromSubOrders(orderId, "system");
+        },
+      ]);
+    }
+    for (const [section, run] of sections) {
+      try {
+        await run();
+      } catch (err) {
+        logReversalError(`${section} (${trigger})`, orderId, err);
+      }
+    }
+  } catch (err) {
+    logReversalError(`load (${trigger})`, orderId, err);
+  }
+}
+
+/**
+ * Full reversal for an order that has JUST been persisted as
+ * CANCELLED, RETURNED or REFUNDED. Never throws.
  */
 export async function runReversalHooks(orderId: string): Promise<void> {
   try {
     const row = await prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
-      select: { id: true, status: true, totalPoisha: true },
+      select: { id: true, status: true },
     });
     if (!row) return;
     if (row.status === "CANCELLED") {
+      // Coupon + gift card restore (pre-delivery cancel semantics),
+      // then the programme reversal: redeemed points come back in
+      // full; earn/referral/affiliate/reseller/vendor sections no-op
+      // unless a credit somehow exists.
       try {
         await restoreCouponUsage(row.id);
       } catch (err) {
@@ -364,36 +705,11 @@ export async function runReversalHooks(orderId: string): Promise<void> {
       } catch (err) {
         logReversalError("gift-card", row.id, err);
       }
+      await runProgrammeReversalHooks(row.id, "order-cancelled");
       return;
     }
     if (row.status !== "RETURNED" && row.status !== "REFUNDED") return;
-    try {
-      await reverseLoyalty(row);
-    } catch (err) {
-      logReversalError("loyalty", row.id, err);
-    }
-    try {
-      await reverseReseller(row.id);
-    } catch (err) {
-      logReversalError("reseller", row.id, err);
-    }
-    try {
-      await reverseVendors(row.id);
-    } catch (err) {
-      logReversalError("vendors", row.id, err);
-    }
-    try {
-      await reverseAffiliate(row.id);
-    } catch (err) {
-      logReversalError("affiliate", row.id, err);
-    }
-    if (row.status === "REFUNDED") {
-      try {
-        await restoreCouponOnFullRefund(row);
-      } catch (err) {
-        logReversalError("coupon-refund", row.id, err);
-      }
-    }
+    await runProgrammeReversalHooks(row.id, `order-${row.status.toLowerCase()}`);
   } catch (err) {
     logReversalError("load", orderId, err);
   }

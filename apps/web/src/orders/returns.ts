@@ -51,8 +51,9 @@
  *    applyOrderTransition, so the O0 reversal engine (loyalty,
  *    reseller wallet, vendor commission) fires exactly once on the
  *    RETURNED step. A PARTIAL return never moves the order — it stays
- *    DELIVERED with a timeline note, and no reversal fires for goods
- *    the customer kept.
+ *    DELIVERED with a timeline note; Phase 1 programme credits for the
+ *    returned portion are clawed back at completion by cumulative
+ *    target (src/orders/reversal-hooks.ts), goods kept keep theirs.
  *  - Idempotency: completing a COMPLETED return returns its recorded
  *    state (refundId included) without creating a second refund; the
  *    RECEIVED → COMPLETED flip is a guarded updateMany so a racing
@@ -74,6 +75,7 @@ import { writeAudit } from "@/lib/audit";
 import { notifyBackInStockForVariant } from "../storefront-ux/back-in-stock-notify";
 import { applyOrderTransition } from "./repository";
 import { createRefund, type RefundMethod } from "./refunds";
+import { runProgrammeReversalHooks } from "./reversal-hooks";
 import {
   addQty,
   cmpQty,
@@ -1049,6 +1051,9 @@ export async function completeReturn(
   return asResult(async () => {
     const row = await loadForTransition(returnId);
     if (row.status === "COMPLETED") {
+      // Replay/heal: cumulative programme reversal is exactly-once,
+      // so re-running it here converges a crashed first attempt.
+      await runProgrammeReversalHooks(row.orderId, "return-completed-replay");
       const refundAmount = row.items
         .filter((i) => i.condition === "RESTOCKABLE")
         .reduce((s, i) => s + lineTotalPoisha(i.orderItem.unitPricePoisha, i.quantity), 0);
@@ -1135,6 +1140,12 @@ export async function completeReturn(
       { status: "COMPLETED", refundId: refund.value.refund.id, refundAmountPoisha: refundAmount },
     );
 
+    // Phase 1: partial/full return completion claws back programme
+    // credits by cumulative returned base (loyalty/referral/affiliate/
+    // vendor/reseller + redeemed-points restore). The refund is still
+    // PENDING; when staff mark it SENT the same cumulative target
+    // re-runs and converges instead of double-counting.
+    await runProgrammeReversalHooks(row.orderId, "return-completed");
     const walk = await maybeTransitionOrderToReturned(row.orderId, actor);
     return {
       view: toView((await loadReturnRow(returnId))!),
@@ -1199,6 +1210,11 @@ export async function closeReturn(
       { status: "CLOSED", refundAmountPoisha: 0 },
       trimmed || undefined,
     );
+    // Phase 1: a damaged-only close sends no refund and claws back
+    // nothing partial (revenue kept); if this close completes a full
+    // return the RETURNED walk below forces the full reversal. The
+    // cumulative hook also restamps sub-order status/collected data.
+    await runProgrammeReversalHooks(row.orderId, "return-closed");
     const walk = await maybeTransitionOrderToReturned(row.orderId, actor);
     return {
       view: toView((await loadReturnRow(returnId))!),

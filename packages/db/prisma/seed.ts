@@ -69,6 +69,8 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "shipments.cancel", module: "shipments", action: "cancel" },
   { key: "marketing.coupon", module: "marketing", action: "coupon" },
   { key: "marketing.campaign", module: "marketing", action: "campaign" },
+  { key: "loyalty.view", module: "loyalty", action: "view" },
+  { key: "loyalty.manage", module: "loyalty", action: "manage" },
   { key: "content.page", module: "content", action: "page" },
   { key: "reports.view", module: "reports", action: "view" },
   { key: "reports.export", module: "reports", action: "export" },
@@ -115,7 +117,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign",
+    "marketing.coupon", "marketing.campaign", "loyalty.view", "loyalty.manage",
     "content.page",
     "reports.view", "reports.export", "reports.manage",
     "staff.view", "audit.view", "audit.manage",
@@ -141,7 +143,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   Support: ["orders.view", "customers.view", "media.view", "returns.view", "content.page"],
   Accountant: [
     "orders.view", "orders.export", "returns.view", "payments.view", "payments.refund", "payments.remit",
-    "shipments.view", "reports.view", "reports.export", "reports.accounting",
+    "shipments.view", "loyalty.view", "reports.view", "reports.export", "reports.accounting",
   ],
   "Content Editor": ["products.view", "products.create", "products.edit", "media.view", "media.manage", "content.page"],
 };

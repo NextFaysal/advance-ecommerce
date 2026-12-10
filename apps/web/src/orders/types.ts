@@ -49,6 +49,21 @@ export type OrderItem = {
   /** Purchase-time snapshot price, integer poisha. */
   unitPricePoisha: number;
   quantity: number;
+  /** Marketplace snapshot (programme Phase 1), populated by the
+   *  repository mapper when the order was created with
+   *  module.multi_vendor ON: the vendor this line was attributed to
+   *  (null/absent = house/own stock), the approved VendorProduct it
+   *  resolved through, the vendor commission rate frozen at create,
+   *  this line's allocated share of the order merchandise discount,
+   *  the merchandise base (line total − discount share) commission
+   *  math runs on, and the VendorSubOrder fulfilment slice. Absent
+   *  on pre-programme orders and client fixtures. */
+  vendorId?: string | null;
+  vendorProductId?: string | null;
+  vendorCommissionBpsSnapshot?: number | null;
+  discountPoisha?: number;
+  merchandiseBasePoisha?: number | null;
+  subOrderId?: string | null;
 };
 
 export type OrderStatusHistoryEntry = {
@@ -80,6 +95,21 @@ export type Order = {
    *  recorded as a reseller sale. The delivered-order hook credits
    *  this reseller's wallet (commission + margin) on DELIVERED. */
   resellerId?: string;
+  /** Programme snapshot (Phase 1), populated by the repository
+   *  mapper: which commission channel won attribution
+   *  (RESELLER | AFFILIATE | NONE — reseller XOR affiliate, reseller
+   *  wins; null/absent on pre-programme orders), the affiliate
+   *  partner + rate + click frozen at create, the loyalty points
+   *  actually redeemed on this order and their poisha value, and
+   *  the merchandise base loyalty earning is computed on (subtotal
+   *  − merchandise discounts; shipping/COD/tax excluded). */
+  commissionChannel?: string | null;
+  affiliatePartnerId?: string | null;
+  affiliateCommissionBpsSnapshot?: number | null;
+  affiliateClickId?: string | null;
+  loyaltyRedeemedPoints?: number;
+  loyaltyRedeemPoisha?: number;
+  loyaltyEarnBasePoisha?: number | null;
   customerName: string;
   /** Normalized +8801XXXXXXXXX. Display must be masked unless the viewer has customers.view_full_phone. */
   customerPhone: string;

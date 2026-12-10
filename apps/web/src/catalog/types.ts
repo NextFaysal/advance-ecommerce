@@ -245,6 +245,16 @@ export type PublicProduct = Omit<
    * the compare-at "sale" presentation applies.
    */
   saleActive: boolean;
+  /**
+   * Marketplace attribution (Phase 7): the ACTIVE vendor whose
+   * APPROVED listing publishes this product — shop name/slug/logo
+   * only, the same public projection as the PDP sold-by strip.
+   * Attached by catalog list surfaces ONLY when module.multi_vendor
+   * is ON (src/vendors/public-presence attachSoldByToProducts);
+   * absent otherwise, so flag-OFF payloads are byte-identical.
+   * ThemedProductCard renders it under the card when present.
+   */
+  soldBy?: { name: string; slug: string; logoUrl: string | null } | null;
 };
 
 /** Pure sale-window derivation shared by toPublicProduct and tests. */

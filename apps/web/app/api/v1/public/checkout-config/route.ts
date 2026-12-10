@@ -54,6 +54,15 @@ export async function GET() {
     rental: isRentalEnabled(),
     pod: isPodEnabled(),
     giftCards: isFeatureEnabled("module.marketing_mechanics"),
+    // Programme Phase 3: loyalty points redemption section. Display
+    // gate only — the loyalty-quote route and order create both
+    // re-check the flag (hydrated, fail-closed) server-side.
+    loyalty: isFeatureEnabled("module.loyalty"),
+    // Programme Phase 5: per-vendor shipping quote + breakdown.
+    // Display gate only — the shipping-quote route and order create
+    // both re-check flag + marketplace.shippingMode server-side;
+    // PER_ORDER still quotes through the same endpoint shape.
+    multiVendor: isFeatureEnabled("module.multi_vendor"),
   };
   return NextResponse.json(
     { data: config, meta: { modules } },

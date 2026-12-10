@@ -126,7 +126,7 @@ async function loadCoverageRows(orderId: string) {
       status: true,
       paymentMethod: true,
       items: {
-        select: { id: true, productName: true, sku: true, quantity: true, unitPricePoisha: true, variantId: true },
+        select: { id: true, productName: true, sku: true, quantity: true, unitPricePoisha: true, variantId: true, subOrderId: true },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -394,6 +394,32 @@ export async function createSplitShipment(
     weightGrams += roundHalfUpDiv((weightByVariant.get(line.variantId) ?? 0) * qtyToMilli(item.quantity), QTY_MILLI);
   }
 
+  // Marketplace slice parcel (Phase 7 pilot finding): when the
+  // allocation is exactly one sub-order's full lines, COD is the
+  // slice total (goods + its shipping/COD/tax shares), not goods
+  // only — otherwise collected cash lands short by the shipping
+  // share and COLLECTED-basis credits strand. Link the shipment.
+  let linkedSubOrderId: string | null = null;
+  const sliceIds = new Set(input.items.map((i) => itemById.get(i.orderItemId)!.subOrderId));
+  if (sliceIds.size === 1 && !sliceIds.has(null)) {
+    const sliceId = [...sliceIds][0] as string;
+    const sliceItems = order.items.filter((i) => i.subOrderId === sliceId);
+    const coversAll = sliceItems.every((line) => {
+      const alloc = input.items.find((i) => i.orderItemId === line.id);
+      return alloc !== undefined && cmpQty(alloc.quantity, qtyNumber(line.quantity)) === 0;
+    });
+    if (coversAll) {
+      const slice = await prisma.vendorSubOrder.findUnique({
+        where: { id: sliceId },
+        select: { totalPoisha: true },
+      });
+      if (slice) {
+        linkedSubOrderId = sliceId;
+        if (order.paymentMethod === "COD") codAmountPoisha = slice.totalPoisha;
+      }
+    }
+  }
+
   const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const idempotencyKey = `split:${orderId}:${stamp}`;
   const shipmentId = sandboxShipmentId(provider, idempotencyKey);
@@ -405,6 +431,7 @@ export async function createSplitShipment(
       trackingId: sandboxTrackingId(provider, idempotencyKey),
       status: "CREATED",
       codAmountPoisha,
+      subOrderId: linkedSubOrderId,
       chargePoisha: courierChargePoisha("district", weightGrams > 0 ? weightGrams : 1000),
       weightGrams: weightGrams > 0 ? weightGrams : null,
       lineItemsJson: input.items.map((i) => ({ orderItemId: i.orderItemId, quantity: i.quantity })),

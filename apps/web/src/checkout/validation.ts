@@ -131,6 +131,28 @@ export const checkoutFormSchema = z.object({
    */
   affiliateCode: z.string().max(32).optional(),
   /**
+   * Optional affiliate click id (programme Phase 1): the
+   * AffiliateClick row minted when the ?aff= link was captured. When
+   * present, the server validates it inside the order-create
+   * transaction (partner match, attribution window still open, not
+   * already converted) and freezes it on Order.affiliateClickId; an
+   * invalid/expired click drops the affiliate attribution entirely
+   * (the window proof failed) but never fails the order. Absent =
+   * legacy code-only attribution.
+   */
+  affiliateClickId: z.string().max(64).optional(),
+  /**
+   * Optional loyalty points to redeem (programme Phase 1): a
+   * REQUEST, never an amount — the server sizes it against the
+   * signed-in customer's available balance, the programme caps and
+   * the merchandise base, and only an authenticated customer whose
+   * account phone matches the checkout phone may redeem (guest
+   * checkout cannot spend points). Ignored entirely while
+   * module.loyalty is OFF; the applied outcome rides in response
+   * meta.loyalty.
+   */
+  loyaltyPoints: z.number().int().min(0).max(1_000_000).optional(),
+  /**
    * Optional loyalty referral code (wave 4B): captured client-side
    * from a ?referral=CODE link into localStorage (the referral
    * programme's own param — ?ref= is reseller, ?aff= is affiliate;

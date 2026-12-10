@@ -58,7 +58,7 @@ import {
   fraudEnforcement,
 } from "./order-enrichment";
 import { computePricing } from "./pricing";
-import { computeOrderShipping } from "./shipping";
+import { parcelShippingByKey, quoteCheckoutShipping } from "./vendor-shipping";
 import { maskPhone, normalizeBdPhone, type BdAddress } from "./validation";
 
 /* ------------------------------------------------------------------ */
@@ -370,23 +370,27 @@ export async function captureAbandonedCheckout(
     });
 
     // Audit F2b: the recorded totals come from the REAL shipping
-    // engine — the same computeOrderShipping the conversion path
-    // below runs (district from the captured address; an unknown or
+    // quote — the same quoteCheckoutShipping the conversion path
+    // below runs (Phase 5: per-vendor parcels when multi_vendor +
+    // PER_VENDOR; district from the captured address; an unknown or
     // missing district prices as outside-Dhaka, the established
     // fallback) — never the old hardcoded flat ৳60, which recorded
     // an outside-Dhaka cart at half its real delivery charge.
-    let totalWeightGrams = 0;
-    for (const i of items) {
-      const s = snapshots.get(i.variantId);
-      if (s) {
-        totalWeightGrams += roundHalfUpDiv(s.weightGrams * qtyToMilli(i.quantity), QTY_MILLI);
-      }
-    }
-    const shipping = await computeOrderShipping({
+    const shipping = await quoteCheckoutShipping({
       district: address?.district?.trim() || existingOrder?.district || "",
       shippingMethod: "outside_dhaka",
-      totalWeightGrams,
-      subtotalPoisha,
+      lines: items.flatMap((i) => {
+        const s = snapshots.get(i.variantId);
+        return s
+          ? [
+              {
+                variantId: i.variantId,
+                subtotalPoisha: lineTotalPoisha(s.unitPricePoisha, i.quantity),
+                weightGrams: roundHalfUpDiv(s.weightGrams * qtyToMilli(i.quantity), QTY_MILLI),
+              },
+            ]
+          : [];
+      }),
     });
     const recordedShippingPoisha = shipping.shippingPoisha;
     const recordedCodFeePoisha = shipping.codFeePoisha;
@@ -759,7 +763,7 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
   const typesOn = await productTypesEnabledInDb();
   const items: Order["items"] = [];
   let subtotalPoisha = 0;
-  let totalWeightGrams = 0;
+  const lineWeightsGrams: number[] = [];
   for (const line of capturedItems) {
     const server = snapshots.get(line.variantId);
     if (!server) {
@@ -790,7 +794,9 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
       quantity: line.quantity,
     });
     subtotalPoisha += lineTotalPoisha(server.unitPricePoisha, line.quantity);
-    totalWeightGrams += roundHalfUpDiv(server.weightGrams * qtyToMilli(line.quantity), QTY_MILLI);
+    lineWeightsGrams.push(
+      roundHalfUpDiv(server.weightGrams * qtyToMilli(line.quantity), QTY_MILLI),
+    );
   }
 
   // Address: whatever the shopper had typed. Missing district → the
@@ -805,11 +811,17 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
     union: capturedAddress?.union?.trim() || undefined,
     addressLine: capturedAddress?.addressLine?.trim() ?? "",
   };
-  const shipping = await computeOrderShipping({
+  // Phase 5: same server quote as public checkout — per-vendor
+  // parcels under multi_vendor + PER_VENDOR, legacy single quote
+  // otherwise. Staff converting a capture charge the real total.
+  const shipping = await quoteCheckoutShipping({
     district,
     shippingMethod: "outside_dhaka",
-    totalWeightGrams,
-    subtotalPoisha,
+    lines: items.map((item, index) => ({
+      variantId: item.variantId,
+      subtotalPoisha: lineTotalPoisha(item.unitPricePoisha, item.quantity),
+      weightGrams: lineWeightsGrams[index] ?? 0,
+    })),
   });
   const pricing = computePricing({
     itemsSubtotalPoisha: subtotalPoisha,
@@ -888,6 +900,9 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
       advanceReason: advanceRequirement.advanceReason ?? undefined,
       requiresOtp: enforcement.requiresOtp,
       appliedCoupon: null,
+      ...(shipping.perVendorApplied
+        ? { parcelShippingPoisha: parcelShippingByKey(shipping) }
+        : {}),
       note: noteParts.join("\n"),
       source: "manual",
     });

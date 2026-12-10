@@ -44,6 +44,13 @@ import { coursesEnabled } from "@/courses/flags";
 import { listCustomerCourses } from "@/courses/service";
 import MembershipTierCard from "./membership-tier-card";
 import ReferralCard from "./referral-card";
+import LoyaltySection from "./loyalty-section";
+import {
+  getAccountLoyalty,
+  getAccountReferral,
+  type AccountLoyalty,
+  type AccountReferral,
+} from "./loyalty-model";
 import {
   getOrderWarrantyCards,
   type OrderWarrantyItem,
@@ -64,6 +71,12 @@ import {
   PAYMENT_STATUS_VISUAL,
 } from "@/orders/components/labels";
 import type { OrderStatus, PaymentStatus } from "@/orders/types";
+import { CustomerParcels } from "@/orders/components/CustomerParcels";
+import {
+  customerParcelView,
+  getSubOrderParcelsForOrders,
+  type SubOrderParcelsResult,
+} from "@/orders/suborder-lifecycle";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDate } from "@/lib/format-date";
@@ -105,10 +118,13 @@ function OrderCard({
   locale,
   s,
   warrantyItems = [],
+  parcelsResult,
 }: {
   order: AccountOrderSummary;
   locale: Locale;
   s: AccountStrings;
+  /** Phase 5 per-seller parcels (empty for ordinary orders). */
+  parcelsResult?: SubOrderParcelsResult;
   /** ADV-22 (electronics pack): recorded serials + warranty window
    *  per electronics item of this order; empty unless the pack is on
    *  and the order has electronics items. */
@@ -164,6 +180,14 @@ function OrderCard({
       </div>
 
       <CustomerTrackingStepper status={order.status} />
+
+      {parcelsResult && parcelsResult.parcels.length > 0 ? (
+        <CustomerParcels
+          parcels={customerParcelView(parcelsResult.parcels)}
+          derivation={parcelsResult.derivation}
+          locale={locale}
+        />
+      ) : null}
 
       {warrantyItems.length > 0 ? (
         <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2.5 text-sm leading-6">
@@ -370,6 +394,9 @@ export default async function AccountPage({
   // recorded serials + warranty window per electronics item. The
   // service self-gates on module.electronics; empty map when off.
   const warrantyByOrder = await getOrderWarrantyCards(orders.map((o) => o.id));
+  // Phase 5: per-seller parcels for the listed orders (one batch
+  // read; empty map entries for ordinary orders render nothing).
+  const parcelsByOrder = await getSubOrderParcelsForOrders(orders.map((o) => o.id));
 
   // B2B buyer portal entry (ADV-14): shown only when the portal module
   // is on AND this account's phone carries a B2B company profile.
@@ -381,6 +408,27 @@ export default async function AccountPage({
   // is on AND this customer currently has access to at least one
   // course (access is order-derived — see src/courses/service).
   const myCourses = coursesEnabled() ? await listCustomerCourses(customer.id) : [];
+
+  // Loyalty + referral (programme Phase 3): one shared read model
+  // with the account APIs. Fail-soft — a loyalty read problem must
+  // never break the account page. Flag OFF still shows earned
+  // balances/history/stats (liability stays visible); a customer
+  // with no history on an OFF install sees no loyalty surface.
+  let loyalty: AccountLoyalty | null = null;
+  let referral: AccountReferral | null = null;
+  try {
+    [loyalty, referral] = await Promise.all([
+      getAccountLoyalty(customer.id),
+      getAccountReferral(customer.id),
+    ]);
+  } catch {
+    loyalty = null;
+    referral = null;
+  }
+  const showLoyalty = loyalty !== null && (loyalty.enabled || loyalty.historyTotal > 0);
+  const showReferral =
+    referral !== null &&
+    (referral.enabled || referral.stats.invited > 0 || referral.boundAsReferee !== null);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
@@ -453,10 +501,14 @@ export default async function AccountPage({
         <MembershipTierCard customerId={customer.id} />
       ) : null}
 
-      {/* Loyalty referral (wave 4B): the customer's own referral code
-          + share link. Viewing this card is also the lazy-backfill
-          point for customers created before referral codes existed. */}
-      <ReferralCard customerId={customer.id} />
+      {/* Loyalty points (programme Phase 3): the ONE customer-facing
+          tier + balances/history/rules. The member pricing group
+          above is labelled as a group, never a second tier. */}
+      {showLoyalty && loyalty ? <LoyaltySection data={loyalty} /> : null}
+
+      {/* Referral (wave 4B + Phase 3): own code/link on this
+          install's domain, stats, manual code entry. */}
+      {showReferral && referral ? <ReferralCard data={referral} /> : null}
 
       {b2bProfile ? (
         <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.b2bPortal}>
@@ -500,7 +552,7 @@ export default async function AccountPage({
         ) : (
           <ul className="mt-2 divide-y divide-border pb-2">
             {orders.map((o) => (
-              <OrderCard key={o.id} order={o} locale={locale} s={s} warrantyItems={warrantyByOrder.get(o.id) ?? []} />
+              <OrderCard key={o.id} order={o} locale={locale} s={s} warrantyItems={warrantyByOrder.get(o.id) ?? []} parcelsResult={parcelsByOrder.get(o.id)} />
             ))}
           </ul>
         )}

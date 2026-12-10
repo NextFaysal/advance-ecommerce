@@ -4,6 +4,7 @@ import { searchPublicProducts } from "@/catalog/search-service";
 import { PRODUCT_TYPES } from "@/catalog/service";
 import type { ProductType } from "@/catalog/types";
 import { catalogCacheHeaders } from "@/lib/http-cache";
+import { attachSoldByToProducts } from "@/vendors/public-presence";
 
 // GET /api/v1/public/products — public list + search. With ?q= the
 // search service answers Meilisearch-first and degrades to Postgres;
@@ -67,9 +68,13 @@ export async function GET(req: Request) {
       page: Number.isFinite(page) ? page : 1,
       pageSize: Number.isFinite(pageSize) ? pageSize : 20,
     });
+    // Phase 7: sold-by attribution on the list payload — present
+    // only when module.multi_vendor is ON and the product is
+    // vendor-published; otherwise the payload is unchanged.
+    const products = await attachSoldByToProducts(result.products);
     return NextResponse.json(
       {
-        data: result.products,
+        data: products,
         meta: {
           total: result.total,
           page: result.page,

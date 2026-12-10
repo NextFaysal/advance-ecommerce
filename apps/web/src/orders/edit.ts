@@ -28,9 +28,12 @@
  * recreate instead. With the flag OFF, bundle variants reserve like
  * ordinary lines (create semantics) and edit normally.
  *
- * SHIPPING: recomputed with computeOrderShipping (district-derived
- * zone, new line weight, new merchandise subtotal — the free-above
- * threshold applies exactly as at create). Two deliberate
+ * SHIPPING: recomputed with quoteCheckoutShipping (district-derived
+ * zone, new line weights, new merchandise subtotals — Phase 7:
+ * PER_VENDOR orders re-quote per parcel and the sub-order slices'
+ * shipping follows when the parcel composition is unchanged;
+ * flag OFF / PER_ORDER is the historical single quote, free-above
+ * threshold exactly as at create). Two deliberate
  * preservations:
  *  - A staff shipping OVERRIDE on a manual order is persisted only
  *    as an order note ("ডেলিভারি চার্জ কর্মীর নির্ধারিত X পয়সা …",
@@ -77,7 +80,11 @@
  */
 import { prisma } from "@advance-ecommerce/db";
 import { productTypesEnabledInDb, type ProductTypesTx } from "../catalog/product-types";
-import { computeOrderShipping, zoneForDistrict } from "../checkout/shipping";
+import { zoneForDistrict } from "../checkout/shipping";
+import {
+  parcelShippingByKey,
+  quoteCheckoutShipping,
+} from "../checkout/vendor-shipping";
 import {
   evaluateOrderCoupon,
   findOrderCoupon,
@@ -654,15 +661,20 @@ export async function editOrderItems(
 
       /* ---- pricing: subtotal + shipping engine ---- */
       const subtotalPoisha = lines.reduce((sum, l) => sum + lineTotalPoisha(l.unitPricePoisha, l.quantity), 0);
-      const totalWeightGrams = lines.reduce(
-        (sum, l) => sum + roundHalfUpDiv((snapshots.get(l.variantId)?.weightGrams ?? 0) * qtyToMilli(l.quantity), QTY_MILLI),
-        0,
-      );
-      const engine = await computeOrderShipping({
+      // Phase 7: per-line quote through the shared seam — PER_VENDOR
+      // re-prices each seller parcel on its own subtotal/weight;
+      // PER_ORDER / flag OFF sums to the historical single quote.
+      const engine = await quoteCheckoutShipping({
         district: row.district,
         shippingMethod: zoneForDistrict(row.district),
-        totalWeightGrams,
-        subtotalPoisha,
+        lines: lines.map((l) => ({
+          variantId: l.variantId,
+          subtotalPoisha: lineTotalPoisha(l.unitPricePoisha, l.quantity),
+          weightGrams: roundHalfUpDiv(
+            (snapshots.get(l.variantId)?.weightGrams ?? 0) * qtyToMilli(l.quantity),
+            QTY_MILLI,
+          ),
+        })),
       });
       const overridePoisha = detectStaffShippingOverride(row.notes);
       const baseShippingPoisha =
@@ -761,6 +773,40 @@ export async function editOrderItems(
           vatPoisha,
         },
       });
+
+      // Phase 7: keep the frozen per-parcel shipping in step when
+      // the charged shipping IS the per-vendor quote (no staff
+      // override / deliberate zero / coupon waiver moved it) and
+      // the parcel composition still matches the minted slices
+      // exactly. Composition changes (a vendor's last line removed,
+      // a new vendor added) leave slices untouched — slice
+      // re-minting on edit is a separate, larger contract; the
+      // order total above is still the correct per-parcel quote.
+      if (engine.perVendorApplied && shippingPoisha === engine.shippingPoisha) {
+        const parcelByKey = parcelShippingByKey(engine);
+        const slices = await tx.vendorSubOrder.findMany({
+          where: { orderId: row.id },
+          select: { id: true, vendorId: true, shippingPoisha: true, totalPoisha: true },
+        });
+        const sliceKeys = slices.map((slice) => slice.vendorId ?? "__house__");
+        const compositionMatches =
+          slices.length > 0 &&
+          sliceKeys.length === Object.keys(parcelByKey).length &&
+          sliceKeys.every((key) => Number.isInteger(parcelByKey[key]));
+        if (compositionMatches) {
+          for (const slice of slices) {
+            const nextShipping = parcelByKey[slice.vendorId ?? "__house__"] ?? 0;
+            if (nextShipping === slice.shippingPoisha) continue;
+            await tx.vendorSubOrder.update({
+              where: { id: slice.id },
+              data: {
+                shippingPoisha: nextShipping,
+                totalPoisha: slice.totalPoisha + (nextShipping - slice.shippingPoisha),
+              },
+            });
+          }
+        }
+      }
 
       /* ---- timeline note ---- */
       const changeBits: string[] = [];

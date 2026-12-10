@@ -27,6 +27,11 @@ import { getTrackingShipmentsForOrder } from "@/shipments/tracking";
 import { getKitchenTicketView } from "@/restaurant/tickets";
 import { getOrderWorkflowStageView } from "@/orders/stages";
 import { lookupTracking } from "@/storefront-ux/order-tracking";
+import {
+  customerParcelView,
+  getSubOrderParcels,
+  parcelsWorthShowing,
+} from "@/orders/suborder-lifecycle";
 import { getRequestLocale } from "@/i18n/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -74,8 +79,25 @@ export async function POST(req: Request) {
       { status: 404 },
     );
   }
+  // Phase 5: per-seller parcels + derivation, attached ONLY past
+  // the phone check (same no-leak discipline as shipments/kitchen)
+  // and only when worth showing (multi-parcel or vendor parcel) —
+  // ordinary orders keep the exact pre-marketplace payload.
+  const parcelsResult = order ? await getSubOrderParcels(order.id) : null;
+  const sellerParcels =
+    parcelsResult && parcelsWorthShowing(parcelsResult.parcels)
+      ? {
+          parcels: customerParcelView(parcelsResult.parcels),
+          derivation: parcelsResult.derivation,
+        }
+      : null;
   return NextResponse.json({
-    data: { tracking: result.view },
+    data: {
+      tracking: {
+        ...result.view,
+        ...(sellerParcels ? { sellerParcels } : {}),
+      },
+    },
     meta: {
       source: "DATABASE",
       shipmentSource: result.view.shipmentSource,

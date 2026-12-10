@@ -33,6 +33,9 @@
 import { prisma } from "@advance-ecommerce/db";
 import { validateReferralSignup } from "./referral";
 import { normalizeReferralCode } from "./referral-capture";
+import { isLoyaltyEnabled } from "./flag";
+import { loadProgrammeConfig } from "./config";
+import { referralBindingVelocityVerdict } from "./programme";
 
 type PrismaTx = Parameters<Parameters<(typeof prisma)["$transaction"]>[0]>[0];
 
@@ -48,6 +51,9 @@ export async function bindReferralInTx(
 ): Promise<string | null> {
   const code = normalizeReferralCode(input.rawCode);
   if (!code) return null;
+  // Phase 1: flag OFF = no new binding (existing referrals keep
+  // their state; rewards are separately flag-gated at qualify time).
+  if (!(await isLoyaltyEnabled())) return null;
   try {
     const referrer = await tx.customer.findUnique({
       where: { referralCode: code },
@@ -67,6 +73,29 @@ export async function bindReferralInTx(
       existingForReferee: [],
     });
     if (!validation.ok) return null;
+    // Old-customer guard: a referee who already has a DELIVERED
+    // order is an existing customer, not an acquisition — binding
+    // them would pay a reward for a customer the store already had.
+    // (Qualify time re-checks this against the binding timestamp.)
+    const priorDelivered = await tx.order.count({
+      where: { customerId: input.referee.id, status: "DELIVERED", deletedAt: null },
+    });
+    if (priorDelivered > 0) return null;
+    // Velocity guard: cap new bindings per referrer (rolling
+    // 24h / 30d) so a leaked code cannot farm rewards at scale.
+    const config = await loadProgrammeConfig();
+    const now = Date.now();
+    const [last24h, last30d] = await Promise.all([
+      tx.referral.count({
+        where: { referrerId: referrer.id, createdAt: { gte: new Date(now - 86_400_000) } },
+      }),
+      tx.referral.count({
+        where: { referrerId: referrer.id, createdAt: { gte: new Date(now - 30 * 86_400_000) } },
+      }),
+    ]);
+    if (!referralBindingVelocityVerdict({
+      bindingsLast24h: last24h, bindingsLast30d: last30d, config,
+    }).ok) return null;
     // The insert runs under a SAVEPOINT: a concurrent order create
     // for the same referee can still win the refereeId unique race
     // between the check above and this insert, and a bare P2002

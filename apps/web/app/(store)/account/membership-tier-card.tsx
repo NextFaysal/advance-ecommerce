@@ -5,7 +5,11 @@ import { interpolate, pick } from "@/i18n/locale";
 import { ACCOUNT_STRINGS } from "./strings";
 
 /**
- * Membership tier card (ADV-18A) — server component on the account
+ * Member pricing group card (ADV-18A; Phase 3 relabel) — server
+ * component on the account. This is a SPEND-based discount group,
+ * deliberately never called a "tier" customer-facing: the account's
+ * one tier is the loyalty lifetime-points tier (loyalty-section).
+ * Original doc:
  * page, rendered only when module.marketing_mechanics is on (the
  * page checks the flag). Every figure is the REAL derived state:
  * the tier comes from lifetime DELIVERED spend (src/marketing/
@@ -29,6 +33,7 @@ export default async function MembershipTierCard({ customerId }: { customerId: s
       aria-label={s.membershipTier}
     >
       <h2 className="text-base font-bold text-text-main">{s.membershipTier}</h2>
+      <p className="mt-1.5 text-sm leading-6 text-text-muted">{s.memberPricingNote}</p>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-lg font-bold text-brand-700">{tierLabel}</span>
         <span className="text-sm text-text-muted">

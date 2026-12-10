@@ -11,6 +11,7 @@ import { getSalesRanking } from "./sales-rank";
 import type { CatalogRepository } from "./service";
 import type { Category, Product, PublicProduct } from "./types";
 import { toPublicProduct } from "./types";
+import { attachSoldByToProducts } from "../vendors/public-presence";
 
 /* ------------------------------------------------------------------ */
 /* Speed wave (2026-10-26): short in-process TTL cache for the PUBLIC */
@@ -127,7 +128,7 @@ export async function listActivePublicProducts(pageSize = 100): Promise<PublicPr
   const repo = await tryCatalogRepository();
   if (!repo) return [];
   try {
-    return await cachedPublicRead(`active-public:${pageSize}`, async () => {
+    const products = await cachedPublicRead(`active-public:${pageSize}`, async () => {
       // Perf wave (2026-12-06): the card projection — rows arrive
       // already PUBLIC-shaped with exactly the fields the cards,
       // rails and cart resolver read (see PUBLIC_CARD_SELECT in
@@ -141,6 +142,9 @@ export async function listActivePublicProducts(pageSize = 100): Promise<PublicPr
       });
       return result.products;
     });
+    // Phase 7 sold-by: attached AFTER the cache so a flag flip is
+    // honoured immediately (attach strips stale soldBy when OFF).
+    return attachSoldByToProducts(products);
   } catch {
     return [];
   }
@@ -179,7 +183,7 @@ export async function listActiveBundleProducts(pageSize = 10): Promise<PublicPro
   const repo = await tryCatalogRepository();
   if (!repo) return [];
   try {
-    return await cachedPublicRead(`active-bundles:${pageSize}`, async () => {
+    const products = await cachedPublicRead(`active-bundles:${pageSize}`, async () => {
       const result = await repo.listProductsPublicCards({
         status: "ACTIVE",
         type: "BUNDLE",
@@ -189,6 +193,7 @@ export async function listActiveBundleProducts(pageSize = 10): Promise<PublicPro
       });
       return result.products;
     });
+    return attachSoldByToProducts(products);
   } catch {
     return [];
   }
@@ -211,7 +216,7 @@ export async function listTopSellingPublicProducts(pageSize = 8): Promise<Public
   const repo = await tryCatalogRepository();
   if (!repo) return [];
   try {
-    return await cachedPublicRead(`top-selling:${pageSize}`, async () => {
+    const products = await cachedPublicRead(`top-selling:${pageSize}`, async () => {
       const rankedIds = await getSalesRanking();
       const out: PublicProduct[] = [];
       if (rankedIds.length > 0) {
@@ -242,6 +247,7 @@ export async function listTopSellingPublicProducts(pageSize = 8): Promise<Public
       }
       return out;
     });
+    return attachSoldByToProducts(products);
   } catch {
     return [];
   }
@@ -254,11 +260,12 @@ export async function listPublicProducts(
   const repo = await tryCatalogRepository();
   if (!repo) return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100 };
   try {
-    return await cachedPublicRead(publicListCacheKey(filter), async () => {
+    const result = await cachedPublicRead(publicListCacheKey(filter), async () => {
       // Perf wave (2026-12-06): card projection, already PUBLIC-shaped.
       const result = await repo.listProductsPublicCards({ ...filter, status: "ACTIVE", liveOnly: true });
       return result;
     });
+    return { ...result, products: await attachSoldByToProducts(result.products) };
   } catch {
     return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100 };
   }
@@ -277,7 +284,8 @@ export async function searchPublicProductsForPage(
   const repo = await tryCatalogRepository();
   if (!repo) return { products: [], total: 0, page: 1, pageSize: filter.pageSize ?? 100, engine: "postgres" };
   const { searchPublicProducts } = await import("./search-service");
-  return searchPublicProducts(repo, filter);
+  const result = await searchPublicProducts(repo, filter);
+  return { ...result, products: await attachSoldByToProducts(result.products) };
 }
 
 /**

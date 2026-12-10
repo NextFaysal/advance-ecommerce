@@ -29,6 +29,8 @@ import { isFeatureEnabled } from "@/lib/feature-flags";
 import { resolvePdpPackSizeChart } from "@/business-modules/fashion-wiring";
 import { getAgeRestrictionForCategorySlug } from "@/catalog/age-restrictions";
 import { getWeightedInfosForProduct } from "@/business-modules/grocery-pricing";
+import { getSoldByForProduct } from "@/vendors/public-presence";
+import { SoldByStrip } from "@/vendors/SoldByStrip";
 import { getThemeSlots, AURORA_SLOTS } from "@/themes/slot-registry";
 import { resolveStorefrontThemeFromStore } from "@/themes/resolution-server";
 import { ThemeBoundary } from "@/themes/theme-boundary";
@@ -189,7 +191,7 @@ export default async function ProductPage({
   // is only fetched when the product has no chart of its own, and
   // the pack/grocery resolvers return null/[] at ~zero cost while
   // their module flag is off.
-  const [ageRestriction, packSizeChart, weightedInfos, related, boxPdpData, podPdpNote, courseOutline] = await Promise.all([
+  const [ageRestriction, packSizeChart, weightedInfos, related, boxPdpData, podPdpNote, courseOutline, soldByVendor] = await Promise.all([
     priceOnRequest ? null : getAgeRestrictionForCategorySlug(product.categorySlug),
     sizeChart ? null : resolvePdpPackSizeChart(product.categorySlug),
     getWeightedInfosForProduct(product.id),
@@ -208,6 +210,10 @@ export default async function ProductPage({
     // product is a listed course variant, and content exists
     // (same ~zero-cost contract).
     priceOnRequest ? null : getCoursePdpData(product.id, product.variants.map((v) => v.id)),
+    // Phase 4 vendor presence: "Sold by" attribution — null unless
+    // module.multi_vendor is ON and an ACTIVE vendor's APPROVED
+    // listing publishes this product (~zero cost otherwise).
+    getSoldByForProduct(product.id),
   ]);
   // ADV-22 (fashion pack): when the product has NO chart of its own,
   // the pack chart for its category is the fallback (per-category
@@ -417,13 +423,20 @@ export default async function ProductPage({
   };
 
   return (
-    <ThemeBoundary
-      slotName="PdpComposition"
-      packageId={themeView.packageId}
-      fallback={<AuroraPdpComposition {...compositionProps} />}
-    >
-      <PdpComposition {...compositionProps} />
-    </ThemeBoundary>
+    <>
+      {soldByVendor ? (
+        <div className="mx-auto min-w-0 max-w-[1440px] px-4 pt-6 sm:px-6 lg:pt-8">
+          <SoldByStrip vendor={soldByVendor} locale={locale} />
+        </div>
+      ) : null}
+      <ThemeBoundary
+        slotName="PdpComposition"
+        packageId={themeView.packageId}
+        fallback={<AuroraPdpComposition {...compositionProps} />}
+      >
+        <PdpComposition {...compositionProps} />
+      </ThemeBoundary>
+    </>
   );
 }
 

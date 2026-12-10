@@ -161,6 +161,14 @@ interface AcceptContext {
     /** The original order's recorded locale (language wave L1) —
      *  the fallback companion order inherits it. */
     locale: string;
+    /** Programme attribution (Phase 3): the original order's affiliate
+     *  partner + winning commission channel — the fallback
+     *  companion order inherits the affiliate attribution (it is the
+     *  same customer's same funnel session). Referral needs no
+     *  inheritance: binding is customer-level and already happened
+     *  (or not) at the original order's create. */
+    affiliatePartnerId: string | null;
+    commissionChannel: string | null;
   };
 }
 
@@ -673,6 +681,22 @@ async function createFallbackOrder(
       appliedCoupon: null,
       note,
       source: "funnel",
+      // Programme attribution inheritance (Phase 3): the companion
+      // order carries the original order's affiliate partner + click
+      // so commission follows the whole funnel session, not just the
+      // first parcel. Skipped when the reseller channel won the
+      // original order (commissionChannel RESELLER): the affiliate
+      // was recorded but unpaid there, and paying it here would
+      // break the channel-stacking verdict. createOrderRecord
+      // re-validates ACTIVE/self-purchase in its transaction, so a
+      // stale inheritance attributes nothing. The click id is
+      // deliberately NOT inherited: it already converted on the
+      // original order, and createOrderRecord drops the WHOLE
+      // affiliate attribution for an already-converted click — the
+      // companion rides the code-only attribution path instead.
+      ...(order.affiliatePartnerId && order.commissionChannel !== "RESELLER"
+        ? { affiliatePartnerId: order.affiliatePartnerId }
+        : {}),
     });
   } catch (e) {
     if (e instanceof BundleStockError) {
@@ -756,6 +780,9 @@ export async function acceptFunnelOffer(input: {
       totalPoisha: true,
       // Language wave L1: the fallback companion order inherits it.
       locale: true,
+      // Programme Phase 3: affiliate attribution the companion inherits.
+      affiliatePartnerId: true,
+      commissionChannel: true,
       createdAt: true,
     },
   });
@@ -883,6 +910,8 @@ export async function acceptFunnelOffer(input: {
       addressLine: order.addressLine,
       totalPoisha: order.totalPoisha,
       locale: order.locale,
+      affiliatePartnerId: order.affiliatePartnerId,
+      commissionChannel: order.commissionChannel,
     },
   };
 

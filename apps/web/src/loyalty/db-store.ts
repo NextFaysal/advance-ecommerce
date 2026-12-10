@@ -19,7 +19,15 @@
  *    PENDING on delivery, PAYABLE only after the return window, VOID
  *    when the order is returned / refunded / cancelled (refresh pass).
  *
- * SCHEMA DRIFT (reported, worked around — schema.prisma NOT changed):
+ * Phase 1 (2026-12-11): flag-gated (module.loyalty OFF = no new
+ * liability/binding/commission; reads/reversals still work), hooks
+ * delegate to the money core in ./money-db.ts (merchandise-only
+ * bases, programme config/snapshots, sourceKey exactly-once, atomic
+ * referral reward). Foundation schema columns (sourceKey,
+ * availableAt, qualifiedOrderId, reward split, commission
+ * base/bps/adjustment) are now read/written for real.
+ *
+ * SCHEMA DRIFT (historical, resolved by the foundation schema):
  *  - Referral.qualifyingOrderId and Referral.rewardedAt have no exact
  *    columns: reward time persists in qualifiedAt; the qualifying
  *    order id does NOT persist (the reward EARN entries carry it as
@@ -45,9 +53,16 @@ import {
   type PointsLedgerEntry,
   type Referral,
 } from "./types";
-import { availableBalanceWithShield, buildEarnEntry } from "./points";
-import { qualifyReferral } from "./referral";
-import { affiliateCommissionStatus, buildCommissionEntry } from "./affiliate";
+import { availableBalanceWithShield } from "./points";
+import { affiliateCommissionStatus } from "./affiliate";
+import { assertLoyaltyEnabled, isLoyaltyEnabled, LoyaltyDisabledError } from "./flag";
+import {
+  accrueLoyaltyForOrder,
+  qualifyReferralReward,
+  recordAffiliateCommission,
+  rowToPointsEntry,
+} from "./money-db";
+import { canTransitionCommission } from "./programme";
 
 type PointsRow = Awaited<ReturnType<typeof prisma.pointsLedgerEntry.findMany>>[number];
 type ReferralRow = Awaited<ReturnType<typeof prisma.referral.findMany>>[number];
@@ -55,18 +70,7 @@ type PartnerRow = Awaited<ReturnType<typeof prisma.affiliatePartner.findMany>>[n
 type CommissionRow = Awaited<ReturnType<typeof prisma.affiliateCommission.findMany>>[number];
 
 function rowToEntry(row: PointsRow): PointsLedgerEntry {
-  return {
-    id: row.id,
-    customerId: row.customerId,
-    type: (["EARN", "REDEEM", "EXPIRE", "ADJUST"].includes(row.kind)
-      ? row.kind
-      : "ADJUST") as PointsLedgerEntry["type"],
-    points: row.points,
-    orderId: row.orderId,
-    reason: row.reason,
-    expiresAt: row.expiresAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-  };
+  return rowToPointsEntry(row);
 }
 
 function rowToReferral(row: ReferralRow): Referral {
@@ -75,12 +79,16 @@ function rowToReferral(row: ReferralRow): Referral {
     referrerCustomerId: row.referrerId,
     refereeCustomerId: row.refereeId,
     code: row.code,
-    status: (["PENDING", "QUALIFIED", "REWARDED", "REJECTED"].includes(row.status)
+    status: (["PENDING", "QUALIFIED", "REWARDED", "REJECTED", "VOID"].includes(row.status)
       ? row.status
       : "PENDING") as Referral["status"],
-    qualifyingOrderId: null, // not persisted — see header
+    qualifyingOrderId: row.qualifiedOrderId,
     createdAt: row.createdAt.toISOString(),
     rewardedAt: row.qualifiedAt?.toISOString() ?? null,
+    holdUntil: row.holdUntil?.toISOString() ?? null,
+    voidReason: row.voidReason,
+    referrerRewardPoints: row.referrerRewardPoints,
+    refereeRewardPoints: row.refereeRewardPoints,
   };
 }
 
@@ -90,8 +98,11 @@ function rowToPartner(row: PartnerRow): AffiliatePartner {
     name: row.name,
     code: row.code,
     commissionBps: row.commissionBps,
-    status: row.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
+    status: (["ACTIVE", "SUSPENDED", "PENDING", "REJECTED", "DISABLED"].includes(row.status)
+      ? row.status
+      : "PENDING") as AffiliatePartner["status"],
     createdAt: row.createdAt.toISOString(),
+    phone: row.phone,
   };
 }
 
@@ -100,9 +111,14 @@ function rowToCommission(row: CommissionRow): AffiliateCommissionEntry {
     id: row.id,
     partnerId: row.partnerId,
     orderId: row.orderId,
-    orderTotalPoisha: 0, // not persisted — see header
-    commissionBps: 0, // not persisted — see header
+    orderTotalPoisha: row.basePoisha,
+    commissionBps: row.commissionBpsSnapshot ?? 0,
     commissionPoisha: row.amountPoisha,
+    basePoisha: row.basePoisha,
+    adjustmentPoisha: row.adjustmentPoisha,
+    sourceKey: row.sourceKey,
+    payableAt: row.payableAt?.toISOString() ?? null,
+    paidAt: row.paidAt?.toISOString() ?? null,
     status: (["PENDING", "PAYABLE", "PAID", "VOID"].includes(row.status)
       ? row.status
       : "PENDING") as AffiliateCommissionEntry["status"],
@@ -210,7 +226,16 @@ export class PrismaLoyaltyStore {
     return availableBalanceWithShield(shield, windowRows.map(rowToEntry), nowIso);
   }
 
+  /**
+   * Append a ledger entry. Positive entries create liability and are
+   * flag-gated (module.loyalty OFF ⇒ LoyaltyDisabledError); negative
+   * entries (reversals, expiry, corrections) always land so existing
+   * balances stay reversible while the module is off.
+   */
   async appendEntry(entry: PointsLedgerEntry): Promise<PointsLedgerEntry> {
+    if (entry.points > 0 && !(await isLoyaltyEnabled())) {
+      throw new LoyaltyDisabledError("points credit");
+    }
     const row = await prisma.pointsLedgerEntry.create({
       data: {
         ...(entry.id ? { id: entry.id } : {}),
@@ -221,6 +246,9 @@ export class PrismaLoyaltyStore {
         reason: entry.reason,
         orderId: entry.orderId,
         expiresAt: entry.expiresAt ? new Date(entry.expiresAt) : null,
+        availableAt: entry.availableAt ? new Date(entry.availableAt) : null,
+        sourceKey: entry.sourceKey ?? null,
+        metadata: (entry.metadata ?? undefined) as never,
       },
     });
     return rowToEntry(row);
@@ -260,6 +288,7 @@ export class PrismaLoyaltyStore {
   }
 
   async createReferral(r: Referral): Promise<Referral> {
+    await assertLoyaltyEnabled("referral binding");
     const row = await prisma.referral.create({
       data: {
         ...(r.id ? { id: r.id } : {}),
@@ -275,12 +304,20 @@ export class PrismaLoyaltyStore {
   }
 
   async replaceReferral(r: Referral, rewardPoints: number): Promise<void> {
+    // Granting a reward (QUALIFIED/REWARDED) creates liability;
+    // voiding/rejecting is a safety write and always allowed.
+    if (r.status === "QUALIFIED" || r.status === "REWARDED") {
+      await assertLoyaltyEnabled("referral reward");
+    }
     await prisma.referral.update({
       where: { id: r.id },
       data: {
         status: r.status,
         rewardPoints,
         qualifiedAt: r.rewardedAt ? new Date(r.rewardedAt) : null,
+        qualifiedOrderId: r.qualifyingOrderId,
+        holdUntil: r.holdUntil ? new Date(r.holdUntil) : null,
+        voidReason: r.voidReason ?? null,
       },
     });
   }
@@ -293,6 +330,7 @@ export class PrismaLoyaltyStore {
   }
 
   async createAffiliate(partner: AffiliatePartner, phone: string): Promise<AffiliatePartner> {
+    await assertLoyaltyEnabled("affiliate partner creation");
     const row = await prisma.affiliatePartner.create({
       data: {
         ...(partner.id ? { id: partner.id } : {}),
@@ -318,22 +356,43 @@ export class PrismaLoyaltyStore {
     entry: AffiliateCommissionEntry,
     payableAtIso: string | null,
   ): Promise<AffiliateCommissionEntry> {
+    await assertLoyaltyEnabled("affiliate commission");
     const row = await prisma.affiliateCommission.create({
       data: {
         ...(entry.id ? { id: entry.id } : {}),
         partnerId: entry.partnerId,
         orderId: entry.orderId,
         amountPoisha: entry.commissionPoisha,
+        basePoisha: entry.basePoisha ?? entry.orderTotalPoisha,
+        commissionBpsSnapshot: entry.commissionBps || null,
+        adjustmentPoisha: entry.adjustmentPoisha ?? 0,
+        sourceKey: entry.sourceKey ?? null,
         status: entry.status,
         payableAt: payableAtIso ? new Date(payableAtIso) : null,
       },
     });
-    // Write echo for the non-persisted fields (see header).
-    return { ...rowToCommission(row), orderTotalPoisha: entry.orderTotalPoisha, commissionBps: entry.commissionBps, deliveredAt: entry.deliveredAt };
+    return { ...rowToCommission(row), deliveredAt: entry.deliveredAt };
   }
 
+  /**
+   * Lifecycle transition on EXISTING commission liability — allowed
+   * while the flag is OFF (VOID/maturation/payout of money already
+   * earned), but illegal transitions (e.g. PAID → VOID) are refused:
+   * paid money is corrected by adjustment rows, never rewritten.
+   */
   async setCommissionStatus(id: string, status: AffiliateCommissionEntry["status"]): Promise<void> {
-    await prisma.affiliateCommission.update({ where: { id }, data: { status } });
+    const row = await prisma.affiliateCommission.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!row) throw new Error(`Affiliate commission ${id} not found`);
+    if (row.status !== status && !canTransitionCommission(row.status, status)) {
+      throw new Error(`Commission cannot move ${row.status} -> ${status}`);
+    }
+    await prisma.affiliateCommission.update({
+      where: { id },
+      data: { status, ...(status === "PAID" ? { paidAt: new Date() } : {}) },
+    });
   }
 }
 
@@ -346,83 +405,85 @@ export const loyaltyStore = new PrismaLoyaltyStore();
 /* as pointsToDiscountPoisha).                                         */
 /* ------------------------------------------------------------------ */
 
-/** EARN points for a delivered order. Idempotent per order (entry id is
- *  derived from the order id — a replay returns the existing entry). */
+/**
+ * EARN points for a delivered/collected order. Phase 1: delegates to
+ * accrueLoyaltyForOrder — flag-gated, merchandise-only base (order's
+ * frozen loyaltyEarnBasePoisha, else subtotal − discounts), programme
+ * config/snapshot pricing, credit-basis checked, sourceKey
+ * exactly-once. `orderTotalPoisha` is kept for signature compatibility
+ * and is NO LONGER the earn base (shipping/tax never earn).
+ * Coordinator: also call on collection events with collectedPoisha
+ * when creditBasis is COLLECTED.
+ */
 export async function creditLoyaltyForDeliveredOrder(input: {
   customerId: string;
   orderId: string;
   orderTotalPoisha: number;
   nowIso: string;
-  config?: LoyaltyConfig;
+  config?: LoyaltyConfig | unknown;
+  merchandiseBasePoisha?: number;
+  collectedPoisha?: number;
 }): Promise<PointsLedgerEntry | null> {
-  const entry = buildEarnEntry({
-    id: `pts_earn_${input.orderId}`,
+  const result = await accrueLoyaltyForOrder({
     customerId: input.customerId,
     orderId: input.orderId,
-    orderTotalPoisha: input.orderTotalPoisha,
+    merchandiseBasePoisha: input.merchandiseBasePoisha,
+    collectedPoisha: input.collectedPoisha,
     nowIso: input.nowIso,
     config: input.config,
   });
-  if (!entry) return null;
-  const existing = await prisma.pointsLedgerEntry.findUnique({ where: { id: entry.id } });
-  if (existing) return rowToEntry(existing);
-  return loyaltyStore.appendEntry(entry);
+  return result.status === "CREDITED" || result.status === "ALREADY_CREDITED"
+    ? result.entry
+    : null;
 }
 
-/** Fire the referral reward for the referee's first DELIVERED order.
- *  Returns null when there is nothing to pay (no referral, not first,
- *  or already rewarded) — the reward can only ever fire once. */
+/**
+ * Fire the referral reward for the referee's first QUALIFYING
+ * delivered order (atomic status + both ledger entries, hold period,
+ * monthly cap, min-order and old-customer guards in money-db).
+ * `isRefereeFirstOrder` is kept for signature compatibility; the
+ * first-qualifying computation now happens inside the domain core,
+ * so a cancelled first order no longer kills the referral.
+ */
 export async function qualifyReferralForDeliveredOrder(input: {
   refereeCustomerId: string;
   orderId: string;
   isRefereeFirstOrder: boolean;
   nowIso: string;
-  config?: LoyaltyConfig;
+  config?: LoyaltyConfig | unknown;
+  collectedPoisha?: number;
 }): Promise<{ referral: Referral; referrerRewardPoints: number; refereeRewardPoints: number } | null> {
-  const config = input.config ?? DEFAULT_LOYALTY_CONFIG;
+  const result = await qualifyReferralReward({
+    refereeCustomerId: input.refereeCustomerId,
+    orderId: input.orderId,
+    collectedPoisha: input.collectedPoisha,
+    nowIso: input.nowIso,
+    config: input.config,
+  });
+  if (
+    result.status !== "REWARDED" &&
+    result.status !== "QUALIFIED_HELD" &&
+    result.status !== "ALREADY_REWARDED"
+  ) {
+    return null;
+  }
   const referral = await loyaltyStore.getReferralByReferee(input.refereeCustomerId);
   if (!referral) return null;
-  const result = qualifyReferral({
+  return {
     referral,
-    orderId: input.orderId,
-    orderStatus: "DELIVERED",
-    isRefereeFirstOrder: input.isRefereeFirstOrder,
-    nowIso: input.nowIso,
-    config,
-  });
-  if (!result) return null;
-  const expiresAt = new Date(new Date(input.nowIso).getTime() + config.pointsExpiryDays * 86_400_000).toISOString();
-  await loyaltyStore.replaceReferral(
-    result.referral,
-    result.referrerRewardPoints + result.refereeRewardPoints,
-  );
-  // Reward lots are EARN entries (they join the FIFO fold and expire
-  // like earned points). Ids are referral-derived: a replay hits the
-  // primary key instead of paying twice.
-  await loyaltyStore.appendEntry({
-    id: `pts_ref_${referral.id}_referrer`,
-    customerId: referral.referrerCustomerId,
-    type: "EARN",
-    points: result.referrerRewardPoints,
-    orderId: input.orderId,
-    reason: "Referral reward (referrer)",
-    expiresAt,
-    createdAt: input.nowIso,
-  });
-  await loyaltyStore.appendEntry({
-    id: `pts_ref_${referral.id}_referee`,
-    customerId: referral.refereeCustomerId,
-    type: "EARN",
-    points: result.refereeRewardPoints,
-    orderId: input.orderId,
-    reason: "Referral reward (referee)",
-    expiresAt,
-    createdAt: input.nowIso,
-  });
-  return result;
+    referrerRewardPoints: result.referrerRewardPoints,
+    refereeRewardPoints: result.refereeRewardPoints,
+  };
 }
 
-/** Record the (PENDING) affiliate commission for a delivered order. */
+/**
+ * Record the affiliate commission for a delivered/collected order.
+ * Phase 1: merchandise-only base, order-time rate snapshot, partner
+ * ACTIVE + self-purchase + channel-stacking guards, flag-gated.
+ * Returns null when nothing was recorded (flag OFF, inactive partner,
+ * self-purchase, basis not met, zero commission). `orderTotalPoisha`
+ * is signature-compat only — never the commission base.
+ */
 export async function recordAffiliateCommissionForDelivery(input: {
   partnerId: string;
   orderId: string;
@@ -430,31 +491,41 @@ export async function recordAffiliateCommissionForDelivery(input: {
   commissionBps: number;
   deliveredAt: string;
   nowIso: string;
-  config?: LoyaltyConfig;
-}): Promise<AffiliateCommissionEntry> {
-  const config = input.config ?? DEFAULT_LOYALTY_CONFIG;
-  const entry = buildCommissionEntry({
-    id: `com_${input.orderId}_${input.partnerId}`,
+  config?: LoyaltyConfig | unknown;
+  merchandiseBasePoisha?: number;
+  collectedPoisha?: number;
+}): Promise<AffiliateCommissionEntry | null> {
+  const result = await recordAffiliateCommission({
     partnerId: input.partnerId,
     orderId: input.orderId,
-    orderTotalPoisha: input.orderTotalPoisha,
-    commissionBps: input.commissionBps,
-    orderStatus: "DELIVERED",
-    deliveredAt: input.deliveredAt,
+    merchandiseBasePoisha: input.merchandiseBasePoisha,
+    commissionBpsSnapshot: input.commissionBps > 0 ? input.commissionBps : undefined,
+    collectedPoisha: input.collectedPoisha,
     nowIso: input.nowIso,
-    config,
+    config: input.config,
   });
-  const payableAt = new Date(
-    new Date(input.deliveredAt).getTime() + config.affiliateReturnWindowDays * 86_400_000,
-  ).toISOString();
-  return loyaltyStore.appendCommission(entry, payableAt);
+  if (result.status !== "RECORDED" && result.status !== "ALREADY_RECORDED") return null;
+  const rows = await loyaltyStore.listCommissions(input.partnerId);
+  return rows.find((r) => r.id === result.commissionId) ?? {
+    id: result.commissionId,
+    partnerId: input.partnerId,
+    orderId: input.orderId,
+    orderTotalPoisha: result.basePoisha,
+    commissionBps: result.commissionBps,
+    commissionPoisha: result.amountPoisha,
+    basePoisha: result.basePoisha,
+    adjustmentPoisha: 0,
+    status: "PENDING",
+    deliveredAt: input.deliveredAt,
+    createdAt: input.nowIso,
+  };
 }
 
 /** Re-evaluate PENDING / PAYABLE commissions against live order state:
  *  VOID when the order was returned / refunded / cancelled, PAYABLE
  *  once the return window has passed with the order still DELIVERED.
- *  PAID rows are never touched. Order state is read through the orders
- *  repository (read-only). Returns how many rows changed. */
+ *  PAID rows are never touched. Existing-liability maturation, so it
+ *  runs while the flag is OFF. Returns how many rows changed. */
 export async function refreshAffiliateCommissionStatuses(input: {
   nowIso: string;
   config?: LoyaltyConfig;
@@ -473,6 +544,9 @@ export async function refreshAffiliateCommissionStatuses(input: {
       nowIso: input.nowIso,
       config,
     });
+    // A partially-adjusted commission whose kept value hit zero is
+    // already VOID via adjustAffiliateCommissionForReturn; never
+    // resurrect a VOID row here (status filter above excludes it).
     if (target !== row.status) {
       await loyaltyStore.setCommissionStatus(row.id, target);
       updated += 1;

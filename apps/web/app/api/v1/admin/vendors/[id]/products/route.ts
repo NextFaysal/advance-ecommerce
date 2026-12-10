@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
 import type { VendorProduct } from "@/vendors/types";
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
+import { writeAudit } from "@/lib/audit";
 import { vendorApiStore } from "../../store";
 
 // Vendor product submission — creates a VendorProduct row in
@@ -19,6 +20,13 @@ const createProductSchema = z.object({
   pricePoisha: z.number().int().nonnegative(),
   productId: z.string().min(1).optional(),
   variantId: z.string().min(1).optional(),
+  descriptionBn: z.string().trim().max(5000).optional().nullable(),
+  descriptionEn: z.string().trim().max(5000).optional().nullable(),
+  categoryId: z.string().min(1).optional().nullable(),
+  imageUrls: z.array(z.string().url()).max(10).optional(),
+  stock: z.number().int().min(0).optional(),
+  compareAtPoisha: z.number().int().nonnegative().optional().nullable(),
+  weightGrams: z.number().int().positive().optional().nullable(),
 });
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -77,8 +85,24 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     approval: "PENDING_REVIEW",
     ...(productId ? { productId } : {}),
     ...(variantId ? { variantId } : {}),
+    descriptionBn: parsed.data.descriptionBn ?? null,
+    descriptionEn: parsed.data.descriptionEn ?? null,
+    categoryId: parsed.data.categoryId ?? null,
+    imageUrls: parsed.data.imageUrls ?? [],
+    stock: parsed.data.stock ?? 0,
+    compareAtPoisha: parsed.data.compareAtPoisha ?? null,
+    weightGrams: parsed.data.weightGrams ?? null,
+    submittedAt: new Date().toISOString(),
   };
   const saved = await vendorApiStore.addProduct(product);
+  await writeAudit({
+    actorId: guard.userId,
+    action: "vendors.product.record",
+    entityType: "VendorProduct",
+    entityId: saved.id,
+    afterJson: { vendorId: vendor.id, sku: saved.sku, pricePoisha: saved.pricePoisha, approval: saved.approval },
+    reason: `Vendor product "${saved.productName}" recorded for "${vendor.shopName}" — awaiting review.`,
+  });
   return NextResponse.json(
     { data: { product: saved }, meta: { persistence: "database" } },
     { status: 201 },

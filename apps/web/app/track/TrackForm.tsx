@@ -26,6 +26,11 @@
 import { useState } from "react";
 import { formatBdt } from "@advance-ecommerce/validators";
 import type { TrackingParcel, TrackingView } from "@/storefront-ux/order-tracking";
+import {
+  CustomerParcels,
+  type CustomerParcel,
+} from "@/orders/components/CustomerParcels";
+import type { SubOrderDerivation } from "@/orders/suborder-derivation";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useDigitText } from "@/components/ui/numerals";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -210,11 +215,20 @@ function ParcelCard({
   );
 }
 
+/** Phase 5: the track API attaches per-seller parcels past the
+ *  phone check, only for multi-parcel / vendor-parcel orders. */
+type TrackView = TrackingView & {
+  sellerParcels?: {
+    parcels: CustomerParcel[];
+    derivation: SubOrderDerivation | null;
+  };
+};
+
 type State =
   | { phase: "idle" }
   | { phase: "submitting" }
   | { phase: "error"; message: string }
-  | { phase: "done"; view: TrackingView };
+  | { phase: "done"; view: TrackView };
 
 export default function TrackForm() {
   const [orderNo, setOrderNo] = useState("");
@@ -244,7 +258,7 @@ export default function TrackForm() {
         setState({ phase: "error", message });
         return;
       }
-      setState({ phase: "done", view: (body as { data: { tracking: TrackingView } }).data.tracking });
+      setState({ phase: "done", view: (body as { data: { tracking: TrackView } }).data.tracking });
     } catch {
       setState({ phase: "error", message: t.networkError });
     }
@@ -332,6 +346,14 @@ export default function TrackForm() {
               </span>
             </p>
           )}
+
+          {state.view.sellerParcels ? (
+            <CustomerParcels
+              parcels={state.view.sellerParcels.parcels}
+              derivation={state.view.sellerParcels.derivation}
+              locale={locale}
+            />
+          ) : null}
 
           <ol className="mt-5 space-y-4">
             {state.view.timeline.map((step, idx) => (

@@ -6,12 +6,13 @@
 // only the admin page playground's sync fixture source (SAMPLE rows);
 // no API route reads it.
 import type { Vendor, VendorProduct } from "./types";
+import type { VendorStatusChange } from "./lifecycle";
 
 export interface VendorStore {
   listVendors(): Promise<Vendor[]>;
   getVendor(id: string): Promise<Vendor | undefined>;
   addVendor(v: Vendor): Promise<Vendor>;
-  setVendorStatus(id: string, status: Vendor["status"]): Promise<void>;
+  setVendorStatus(id: string, status: Vendor["status"]): Promise<VendorStatusChange>;
 }
 
 class DemoVendorStore {

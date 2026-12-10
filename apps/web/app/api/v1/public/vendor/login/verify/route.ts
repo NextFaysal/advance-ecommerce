@@ -14,6 +14,7 @@ import {
   VENDOR_SESSION_TTL_MS,
 } from "@/vendors/portal-auth";
 import { verifyVendorLoginOtp } from "@/vendors/portal-otp";
+import { resolveVendorByPhone } from "@/vendors/publish";
 
 // Vendor portal login, step 2 (ADV-13) — verify the one-time code
 // and issue the session. The code is single-use (consumed by a
@@ -53,10 +54,8 @@ export async function POST(req: Request) {
       { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } },
     );
   }
-  const vendor = await prisma.vendor.findFirst({
-    where: { phone, deletedAt: null },
-    select: { id: true, name: true, status: true },
-  });
+  const resolution = await resolveVendorByPhone(phone);
+  const vendor = resolution.kind === "found" ? resolution.vendor : null;
   if (vendor === null) {
     return NextResponse.json(
       { error: { code: "INVALID_CREDENTIALS", message: "মোবাইল নম্বর বা কোড মেলেনি।" } },

@@ -323,12 +323,16 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // engine the manual route triggers (src/inventory/auto-reorder-sweep.ts).
   // Opt-in, default OFF — drafts are only ever created, never sent.
   "inventory.auto_reorder_enabled": { category: "general", value: "false", isPublic: false },
-  // Membership tiers (ADV-18, src/marketing/membership-tiers.ts). One
+  // Pricing groups (ADV-18, src/marketing/membership-tiers.ts;
+  // renamed Phase 3 — the ONE customer tier is lifetime-points based,
+  // src/loyalty/tier.ts; this ladder only prices checkout). One
   // JSON document: an ordered ladder of { key, labelBn, labelEn,
   // thresholdPoisha, discountBps, freeShipping }. Thresholds are
-  // LIFETIME DELIVERED spend in poisha needed to reach the tier (the
-  // first tier's threshold is always 0). Invalid/missing documents
-  // fall back to the built-in defaults in DEFAULT_MEMBERSHIP_TIERS.
+  // LIFETIME DELIVERED spend in poisha needed to reach the group (the
+  // first group's threshold is always 0). Invalid/missing documents
+  // fall back to the built-in defaults in DEFAULT_PRICING_GROUPS.
+  // The settings KEY keeps its legacy name so stored documents and
+  // saved admin config keep working.
   "loyalty.tiers.config": {
     category: "general",
     value: "{\"tiers\":[{\"key\":\"REGULAR\",\"labelBn\":\"সাধারণ\",\"labelEn\":\"Regular\",\"thresholdPoisha\":0,\"discountBps\":0,\"freeShipping\":false},{\"key\":\"SILVER\",\"labelBn\":\"সিলভার\",\"labelEn\":\"Silver\",\"thresholdPoisha\":5000000,\"discountBps\":200,\"freeShipping\":false},{\"key\":\"GOLD\",\"labelBn\":\"গোল্ড\",\"labelEn\":\"Gold\",\"thresholdPoisha\":20000000,\"discountBps\":500,\"freeShipping\":true},{\"key\":\"PLATINUM\",\"labelBn\":\"প্লাটিনাম\",\"labelEn\":\"Platinum\",\"thresholdPoisha\":50000000,\"discountBps\":1000,\"freeShipping\":true}]}",
@@ -341,6 +345,46 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // code IS the dedupe — re-runs never double-issue.
   "loyalty.birthday.window_days": { category: "general", value: "3", isPublic: false },
   "loyalty.birthday.discount_bps": { category: "general", value: "1000", isPublic: false },
+  // Marketplace + loyalty programme (foundation 2026-12-11 — resolver
+  // src/lib/programme-config.ts, which clamps every value; these
+  // defaults MUST stay in sync with PROGRAMME_DEFAULTS there).
+  // LIABILITY NOTE: earn_bps 100 = 1% of the merchandise base earned
+  // back as points, and one point redeems for 50 poisha — so a
+  // ৳1,000 (100000 poisha) order earns 20 points worth ৳10. The 1%
+  // earn VALUE is deliberate; do not "fix" it by inflating the point
+  // value. credit_basis COLLECTED = commission/points credit only on
+  // money actually collected (COD-safe), not on order placement.
+  // stacking_policy RESELLER_WINS = an order attributed to both a
+  // reseller and an affiliate pays the reseller only. All non-public:
+  // storefront surfaces read resolved values through programme APIs,
+  // never the raw settings map.
+  "loyalty.earn_bps": { category: "general", value: "100", isPublic: false },
+  "loyalty.redeem_poisha_per_point": { category: "general", value: "50", isPublic: false },
+  "loyalty.max_redeem_bps": { category: "general", value: "2000", isPublic: false },
+  "loyalty.min_redeem_points": { category: "general", value: "20", isPublic: false },
+  "loyalty.expiry_days": { category: "general", value: "365", isPublic: false },
+  "loyalty.referral_referrer_points": { category: "general", value: "100", isPublic: false },
+  "loyalty.referral_referee_points": { category: "general", value: "50", isPublic: false },
+  "loyalty.referral_min_order_poisha": { category: "general", value: "50000", isPublic: false },
+  "loyalty.referral_monthly_cap": { category: "general", value: "20", isPublic: false },
+  "loyalty.referral_hold_days": { category: "general", value: "7", isPublic: false },
+  "loyalty.affiliate_default_bps": { category: "general", value: "500", isPublic: false },
+  "loyalty.affiliate_window_days": { category: "general", value: "30", isPublic: false },
+  "loyalty.affiliate_return_window_days": { category: "general", value: "7", isPublic: false },
+  "loyalty.affiliate_min_payout_poisha": { category: "general", value: "50000", isPublic: false },
+  "loyalty.credit_basis": { category: "general", value: "COLLECTED", isPublic: false },
+  "marketplace.credit_basis": { category: "general", value: "COLLECTED", isPublic: false },
+  "marketplace.shipping_mode": { category: "general", value: "PER_VENDOR", isPublic: false },
+  "marketplace.vendor_default_commission_bps": { category: "general", value: "1000", isPublic: false },
+  "marketplace.kyc_required_for_payout": { category: "general", value: "true", isPublic: false },
+  "marketplace.kyc_required_for_listing": { category: "general", value: "false", isPublic: false },
+  "programme.stacking_policy": { category: "general", value: "RESELLER_WINS", isPublic: false },
+  // Programme notifications (Phase 3, src/jobs/programme-notice.ts):
+  // merchant channel toggles for loyalty/referral/affiliate/vendor
+  // notices. Default ON; exactly "false" disables the channel.
+  // Read by the notice producer on every enqueue — never dead.
+  "programme.notifications.sms_enabled": { category: "notification", value: "true", isPublic: false },
+  "programme.notifications.email_enabled": { category: "notification", value: "true", isPublic: false },
   // Order-create rules (wave 20, plan 17 batch O2 —
   // src/checkout/order-rules.ts, enforced in the public create route).
   // Every rule defaults OFF / permissive: an unconfigured shop checks

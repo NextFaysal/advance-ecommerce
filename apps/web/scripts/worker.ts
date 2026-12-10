@@ -210,6 +210,7 @@ async function main(): Promise<void> {
   let subscriptionsQueue: { close(): Promise<void> } | null = null;
   let cmsScheduledPublishQueue: { close(): Promise<void> } | null = null;
   let inventoryAutoReorderQueue: { close(): Promise<void> } | null = null;
+  let programmeSweepQueue: { close(): Promise<void> } | null = null;
   if (bullmq.Queue) {
     try {
       const q = new bullmq.Queue("subscription-generation", { connection });
@@ -278,6 +279,31 @@ async function main(): Promise<void> {
     } catch (schedErr) {
       console.warn("[worker] ⚠️ Could not schedule inventory auto-reorder repeatable job:", schedErr);
     }
+    try {
+      // Phase 3: programme sweeps every 6 hours — points expiry +
+      // 30/7-day expiry warnings, referral / affiliate / vendor
+      // commission maturation (src/jobs/programme-sweeps.ts).
+      // Bounded + claim-per-row + deduped notices, so scheduling
+      // unconditionally is safe even with programme flags OFF
+      // (existing-liability housekeeping only; no new liability).
+      const q = new bullmq.Queue("programme-sweeps", { connection });
+      programmeSweepQueue = q;
+      await q.add(
+        "sweep",
+        { sweepKey: "repeatable-programme-sweeps" },
+        {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
+          repeat: { every: 6 * 60 * 60 * 1000 },
+          jobId: "programme-sweeps-repeatable-sweep",
+          removeOnComplete: 10,
+          removeOnFail: 50,
+        },
+      );
+      console.log("[worker] ⏰ Scheduled repeatable sweep for programme maturation/expiry (every 6h)");
+    } catch (schedErr) {
+      console.warn("[worker] ⚠️ Could not schedule programme sweep repeatable job:", schedErr);
+    }
   }
 
   console.log(`[worker] ✅ Worker chaalu hoyeche — queue shunchhe:`);
@@ -299,6 +325,7 @@ async function main(): Promise<void> {
         await subscriptionsQueue?.close();
         await cmsScheduledPublishQueue?.close();
         await inventoryAutoReorderQueue?.close();
+        await programmeSweepQueue?.close();
         await created.close();
         await connection.quit();
         console.log(`[worker] ✅ Worker bondho hoyeche. / Worker closed cleanly.`);

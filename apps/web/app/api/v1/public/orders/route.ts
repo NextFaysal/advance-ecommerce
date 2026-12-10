@@ -61,8 +61,14 @@
  *   orderId]) backstop). meta.db = "PRISMA".
  * - order.created is published on the in-process bus only after the
  *   transaction commits — never on a replay or a fraud block.
- * - Shipping (wave 20): priced by the shipping engine
- *   (src/checkout/shipping.computeOrderShipping) — the zone is DERIVED
+ * - Shipping (wave 20; Phase 5 per-vendor): priced server-side by
+ *   src/checkout/vendor-shipping.quoteCheckoutShipping over the DB
+ *   snapshot lines — the client-sent shipping is never read. With
+ *   module.multi_vendor ON + marketplace.shippingMode PER_VENDOR the
+ *   cart is grouped per seller (+ house) and each parcel is quoted
+ *   with the same zone/weight rules; the customer pays the sum and
+ *   meta.shippingBreakdown carries the per-seller split. PER_ORDER
+ *   or flag OFF is exactly the wave-20 single quote. The zone is DERIVED
  *   from the submitted district (a customer can no longer self-declare
  *   the cheap Dhaka zone for an outside-Dhaka address), weight slabs
  *   price off the summed Product.weightGrams, and the COD fee is the
@@ -188,7 +194,7 @@ import {
 import { getCheckoutFieldsConfig } from "@/checkout/fields-server";
 import { computePricing, formatBdt } from "@/checkout/pricing";
 import { InMemoryIdempotencyStore } from "@/checkout/idempotency";
-import { computeOrderShipping } from "@/checkout/shipping";
+import { parcelShippingByKey, quoteCheckoutShipping } from "@/checkout/vendor-shipping";
 import {
   belowMinimum,
   codViolation,
@@ -218,9 +224,19 @@ import {
 } from "@/orders/advance";
 import { publishOrderCreated } from "@/orders/event-bus";
 import { resolveResellerAttribution } from "@/reseller/store";
-import { resolveAffiliateAttribution } from "@/loyalty/affiliate-attribution";
+import {
+  resolveAffiliateAttribution,
+  resolveCouponAffiliatePartner,
+} from "@/loyalty/affiliate-attribution";
+import { decideAffiliateAttribution } from "@/loyalty/attribution";
+import { loadProgrammeConfig } from "@/loyalty/config";
+import { sizeLoyaltyRedemption } from "@/checkout/programme-allocation";
+import { getProgrammeConfig } from "@/lib/programme-config";
+import { requireCustomer } from "@/customer-auth/http";
+import { getPointsBalance } from "@/loyalty/money-db";
 import {
   CouponLimitError,
+  LoyaltyRedemptionError,
   RentalCapacityError,
   ServiceBookingCapacityError,
   createOrderRecord,
@@ -871,10 +887,11 @@ async function processCreate(
   const typesOn = await productTypesEnabledInDb();
   const snapshotItems: Order["items"] = [];
   let subtotalPoisha = 0;
-  // Wave 20: the shipping engine prices off the order's total weight,
-  // and the COD rules match the items' category slugs — both come
-  // from the same server snapshots as price/stock (never the client).
-  let totalWeightGrams = 0;
+  // Wave 20/Phase 5: shipping prices off per-line weights (parallel
+  // to snapshotItems, so the quote can group lines into per-vendor
+  // parcels), and the COD rules match the items' category slugs —
+  // both from the same server snapshots as price/stock.
+  const lineWeightsGrams: number[] = [];
   const categorySlugs = new Set<string>();
   for (const item of form.items) {
     const server = serverPrices.get(item.variantId);
@@ -913,7 +930,9 @@ async function processCreate(
     // Wave 59: line totals use the single line-level rounding rule
     // (integer milli-units) — identical to unit × qty for integers.
     subtotalPoisha += lineTotalPoisha(server.unitPricePoisha, item.quantity);
-    totalWeightGrams += roundHalfUpDiv(server.weightGrams * qtyToMilli(item.quantity), QTY_MILLI);
+    lineWeightsGrams.push(
+      roundHalfUpDiv(server.weightGrams * qtyToMilli(item.quantity), QTY_MILLI),
+    );
     categorySlugs.add(server.categorySlug);
   }
 
@@ -959,7 +978,7 @@ async function processCreate(
             quantity: 1,
           });
           subtotalPoisha += lineTotalPoisha(chargedPoisha, 1);
-          totalWeightGrams += bumpSnap.weightGrams;
+          lineWeightsGrams.push(bumpSnap.weightGrams);
           categorySlugs.add(bumpSnap.categorySlug);
           funnelBumpRecord = {
             funnelId: funnelCtx.funnel.id,
@@ -1151,19 +1170,26 @@ async function processCreate(
   // breakdown, the order total and the item snapshots all agree. An
   // ineligible/unknown code does NOT fail the order — discount stays 0
   // and the outcome carries couponStatus "rejected" + the bn/en reason.
-  // Shipping (wave 20): the engine derives the zone from the
-  // submitted district and prices zone + weight slabs from Settings.
-  // The customer's shippingMethod remains the fulfilment choice;
-  // where it disagrees with the derived zone, the DERIVED zone prices
-  // the order (meta.shippingZone reports it) — pickup is the
-  // exception: the pickup choice always stays pickup. The engine
-  // returns its configured COD fee verbatim; per its contract the
-  // caller (here) applies it to COD orders only.
-  const shipping = await computeOrderShipping({
+  // Shipping (wave 20; Phase 5 per-vendor): quoted server-side from
+  // the DB snapshot lines — client-sent shipping is never read. The
+  // zone derives from the submitted district (meta.shippingZone
+  // reports it; pickup stays pickup) and zone + weight slabs price
+  // from Settings. PER_VENDOR (multi_vendor ON) groups lines per
+  // seller + house and sums the parcel quotes; PER_ORDER / flag OFF
+  // is the exact wave-20 single quote. The COD fee returns verbatim
+  // (once per order); the caller (here) applies it to COD only. A
+  // free-shipping coupon / tier below may still zero the charged
+  // total — the parcel map then no longer sums to it and the
+  // repository allocates the waived total instead of freezing
+  // parcel amounts.
+  const shipping = await quoteCheckoutShipping({
     district: form.address.district,
     shippingMethod: form.shippingMethod,
-    totalWeightGrams,
-    subtotalPoisha,
+    lines: snapshotItems.map((item, index) => ({
+      variantId: item.variantId,
+      subtotalPoisha: lineTotalPoisha(item.unitPricePoisha, item.quantity),
+      weightGrams: lineWeightsGrams[index] ?? 0,
+    })),
   });
   const baseShippingPoisha = shipping.shippingPoisha;
   const coupon = evaluateOrderCoupon({
@@ -1204,10 +1230,76 @@ async function processCreate(
     tierFreeShipping = tierState.tier.freeShipping;
   }
   const effectiveShippingPoisha = tierFreeShipping ? 0 : coupon.shippingPoisha;
+  // Programme Phase 1 loyalty redemption: a REQUESTED points count,
+  // sized server-side. Only an authenticated customer whose account
+  // phone matches the checkout phone may spend points (guest
+  // checkout is phone-first and cannot prove point ownership), and
+  // only while module.loyalty is ON. Sizing caps at the available
+  // balance and at maxRedeemBps of the post-coupon/tier merchandise
+  // base; the authoritative reservation (REDEEM ledger entry under
+  // the customer row lock) happens inside createOrderRecord, which
+  // re-validates everything — this read only prices the order. A
+  // request that cannot redeem never fails the order; meta.loyalty
+  // reports the outcome.
+  let loyaltyRedemption: { customerId: string; points: number; redeemPoisha: number } | null =
+    null;
+  let loyaltyMeta: {
+    requestedPoints: number;
+    redeemedPoints: number;
+    redeemPoisha: number;
+    reason: string | null;
+  } | null = null;
+  if (form.loyaltyPoints !== undefined && form.loyaltyPoints > 0) {
+    loyaltyMeta = {
+      requestedPoints: form.loyaltyPoints,
+      redeemedPoints: 0,
+      redeemPoisha: 0,
+      reason: null,
+    };
+    if (!isFeatureEnabled("module.loyalty")) {
+      loyaltyMeta.reason = "MODULE_OFF";
+    } else {
+      const sessionCustomer = await requireCustomer().catch(() => null);
+      if (!sessionCustomer) {
+        loyaltyMeta.reason = "LOGIN_REQUIRED";
+      } else if (sessionCustomer.phone !== form.phone) {
+        loyaltyMeta.reason = "PHONE_MISMATCH";
+      } else {
+        const programme = await getProgrammeConfig();
+        const availablePoints = await getPointsBalance(sessionCustomer.id)
+          .then((balance) => balance.available)
+          .catch(() => 0);
+        const sized = sizeLoyaltyRedemption({
+          requestedPoints: form.loyaltyPoints,
+          availablePoints,
+          basePoisha: Math.max(
+            0,
+            subtotalPoisha - coupon.discountPoisha - tierDiscountPoisha,
+          ),
+          redeemPoishaPerPoint: programme.loyalty.redeemPoishaPerPoint,
+          maxRedeemBps: programme.loyalty.maxRedeemBps,
+          minRedeemPoints: programme.loyalty.minRedeemPoints,
+        });
+        if (sized.points > 0) {
+          loyaltyRedemption = {
+            customerId: sessionCustomer.id,
+            points: sized.points,
+            redeemPoisha: sized.redeemPoisha,
+          };
+          loyaltyMeta.redeemedPoints = sized.points;
+          loyaltyMeta.redeemPoisha = sized.redeemPoisha;
+          loyaltyMeta.reason = sized.cappedBy;
+        } else {
+          loyaltyMeta.reason = sized.cappedBy ?? "NO_POINTS_AVAILABLE";
+        }
+      }
+    }
+  }
   const pricingInput = {
     itemsSubtotalPoisha: subtotalPoisha,
     couponDiscountPoisha: coupon.discountPoisha,
     tierDiscountPoisha,
+    loyaltyDiscountPoisha: loyaltyRedemption?.redeemPoisha ?? 0,
     shippingPoisha: effectiveShippingPoisha,
     codFeePoisha: form.paymentMethod === "cod" ? shipping.codFeePoisha : 0,
     taxBps: 0,
@@ -1341,6 +1433,42 @@ async function processCreate(
   // partner's commission.
   const affiliateAttribution = await resolveAffiliateAttribution(form.affiliateCode);
 
+  // Coupon-code attribution (Phase 6): an APPLIED affiliate-owned
+  // coupon (customerGroup marker `affiliate:<CODE>`, or a coupon code
+  // equal to a partner's code — src/loyalty/attribution.ts) attributes
+  // the order to that partner. Precedence is decided in ONE pure
+  // place (decideAffiliateAttribution): reseller XOR affiliate
+  // (reseller wins) > stacking policy AFFILIATE_OR_COUPON/NO_STACK
+  // with an applied coupon (no affiliate at all) > coupon partner
+  // (last-touch, beats the stored click) > stored click/code. A
+  // rejected coupon never attributes. When the coupon wins, the
+  // stored click id is NOT forwarded — it belongs to the click
+  // partner and the create transaction drops the whole attribution
+  // on a click/partner mismatch. Self-purchase, partner ACTIVE and
+  // click-window re-validation still happen inside createOrderRecord
+  // for every source.
+  const couponPartner =
+    coupon.status === "applied" && coupon.code
+      ? await resolveCouponAffiliatePartner({
+          couponCode: coupon.code,
+          customerGroup: coupon.record?.customerGroup,
+        })
+      : null;
+  const stackingPolicy =
+    coupon.status === "applied" && (couponPartner || affiliateAttribution)
+      ? await loadProgrammeConfig()
+          .then((config) => config.stackingPolicy)
+          .catch(() => "STACK_ALL")
+      : "STACK_ALL";
+  const affiliateDecision = decideAffiliateAttribution({
+    hasReseller: attribution !== null,
+    codePartnerId: affiliateAttribution?.id ?? null,
+    hasClickId: Boolean(form.affiliateClickId),
+    couponPartnerId: couponPartner?.id ?? null,
+    couponApplied: coupon.status === "applied",
+    stackingPolicy,
+  });
+
   // Delivery slot + gift (wave 27, doc 17 batch O9-2): the submitted
   // slot id is resolved against the configured set (Settings
   // orders.delivery_slots) — only a match is persisted, as the slot
@@ -1448,7 +1576,10 @@ async function processCreate(
       // discount combined (both are merchandise discounts from the
       // pipeline's discount stage; the split stays visible in the
       // response pricing breakdown + meta).
-      discountPoisha: pricing.couponDiscountPoisha + pricing.tierDiscountPoisha,
+      discountPoisha:
+        pricing.couponDiscountPoisha +
+        pricing.tierDiscountPoisha +
+        pricing.loyaltyDiscountPoisha,
       shippingPoisha: pricing.shippingPoisha,
       codFeePoisha: pricing.codFeePoisha,
       taxPoisha: pricing.taxPoisha,
@@ -1465,7 +1596,24 @@ async function processCreate(
     deliverySlot: deliverySlot?.id,
     giftMessage,
     resellerId: attribution?.id,
-    affiliatePartnerId: affiliateAttribution?.id,
+    affiliatePartnerId: affiliateDecision?.partnerId,
+    // Programme Phase 1: click proof + points reservation ride into
+    // the create transaction, which re-validates stacking
+    // (reseller XOR affiliate), self-purchase, click window and the
+    // points balance/caps before freezing the snapshot. Phase 6:
+    // the click id rides only when the click/code source won — a
+    // coupon-won attribution must not carry another partner's click.
+    affiliateClickId:
+      affiliateDecision && affiliateDecision.source !== "COUPON"
+        ? form.affiliateClickId
+        : undefined,
+    loyaltyRedemption,
+    // Phase 5: the actual per-parcel quote, frozen on the sub-order
+    // slices when it sums to the charged shipping (a waiver below
+    // the quote makes the repository allocate instead).
+    ...(shipping.perVendorApplied
+      ? { parcelShippingPoisha: parcelShippingByKey(shipping) }
+      : {}),
     // Loyalty referral (wave 4B): the RAW ?referral= code rides in —
     // unlike reseller/affiliate it cannot be resolved here, because
     // the binding target (the Referral row) needs the referee
@@ -1551,6 +1699,12 @@ async function processCreate(
       return errorResponse("COUPON_LIMIT_REACHED", err.message, 409, {
         couponError: err.reason,
       });
+    }
+    // Programme Phase 1: points passed the pricing read but failed
+    // the in-transaction reservation (balance raced, caps moved).
+    // Rolled back in full — retry without points succeeds.
+    if (err instanceof LoyaltyRedemptionError) {
+      return errorResponse("LOYALTY_REDEMPTION_REJECTED", err.message, 422);
     }
     throw err;
   }
@@ -1850,7 +2004,19 @@ async function processCreate(
         couponApplied: coupon.status === "applied",
         couponStatus: coupon.status,
         resellerAttributed: attribution !== null,
-        affiliateAttributed: affiliateAttribution !== null,
+        // Programme Phase 1: attribution meta reports the STACKING
+        // outcome frozen on the order (reseller XOR affiliate,
+        // reseller wins; self-purchase/click-window drops included),
+        // not merely that a code resolved.
+        affiliateAttributed: created.commissionChannel === "AFFILIATE",
+        commissionChannel: created.commissionChannel,
+        // Phase 6: which signal won attribution (CLICK / CODE /
+        // COUPON), present only when the order actually froze the
+        // affiliate channel — a dropped attribution reports no source.
+        ...(created.commissionChannel === "AFFILIATE" && affiliateDecision
+          ? { affiliateAttributionSource: affiliateDecision.source }
+          : {}),
+        ...(loyaltyMeta ? { loyalty: loyaltyMeta } : {}),
         fraudScored: true,
         advanceRequired: order.advanceRequired,
         // Wave 20 compat: advancePoisha now reports the PERSISTED
@@ -1903,6 +2069,23 @@ async function processCreate(
           : {}),
         shippingZone: shipping.zone,
         freeShippingApplied: shipping.freeShippingApplied,
+        // Phase 5: per-seller shipping split, present only when the
+        // order was actually quoted per vendor into >1 parcel. The
+        // amounts are the pre-waiver parcel quotes; pricing.
+        // shippingPoisha remains the charged total (a free-shipping
+        // coupon/tier can make it smaller, even 0).
+        ...(shipping.perVendorApplied && shipping.parcels.length > 1
+          ? {
+              shippingBreakdown: shipping.parcels.map((parcel) => ({
+                vendorId: parcel.vendorId,
+                vendorName: parcel.vendorName,
+                isHouse: parcel.isHouse,
+                subtotalPoisha: parcel.subtotalPoisha,
+                shippingPoisha: parcel.shippingPoisha,
+                freeShippingApplied: parcel.freeShippingApplied,
+              })),
+            }
+          : {}),
         // ADV-18: membership-tier outcome (present when the module is
         // on) + the gift-card outcome (present when a code was sent).
         ...(marketingOn

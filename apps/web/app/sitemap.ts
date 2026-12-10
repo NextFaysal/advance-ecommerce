@@ -32,6 +32,7 @@ import { listAllPublishedPostRefs } from "@/cms/blog";
 import { landingStore } from "@/landing/store";
 import { listPublishedKbArticlesSafe } from "@/support/docs";
 import { localePath, type Locale } from "@/i18n/locale";
+import { vendorShopEnabled } from "@/vendors/public-presence";
 
 export const dynamic = "force-dynamic";
 
@@ -213,6 +214,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {
     // Landing store unavailable — omit, never fail the whole map.
+  }
+
+  try {
+    // Vendor shops (Phase 7): only when module.multi_vendor is ON,
+    // and only ACTIVE vendors with a slug — exactly the set
+    // /vendor-shop/[slug] resolves with indexable metadata
+    // (SUSPENDED renders noindex, PENDING/REJECTED 404). The shop
+    // route is unprefixed (not a [locale] v1 surface), so one entry
+    // each, like /lp and /kb. Flag OFF = zero entries, zero change.
+    if (await vendorShopEnabled()) {
+      const vendors = await prisma.vendor.findMany({
+        where: { status: "ACTIVE", deletedAt: null, slug: { not: null } },
+        select: { slug: true, updatedAt: true },
+        orderBy: { name: "asc" },
+      });
+      for (const vendor of vendors) {
+        if (!vendor.slug) continue;
+        entries.push({
+          url: `${baseUrl}/vendor-shop/${vendor.slug}`,
+          lastModified: vendor.updatedAt,
+          priority: 0.6,
+        });
+      }
+    }
+  } catch {
+    // DB/flag read unavailable — vendor shops omit, never fail the map.
   }
 
   try {

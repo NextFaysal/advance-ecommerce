@@ -36,6 +36,8 @@ import { SETTINGS_STRINGS, type SettingsStrings } from "./strings";
 import { StoreNameCard } from "./store-name-card";
 import { getBusinessIdentity } from "@/identity/business-identity";
 import { DefaultLanguageCard } from "./default-language-card";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 
 // Settings index — landing page for Admin > Settings.
 // The card statuses are REAL (2026-10-25; previously labelled demo
@@ -503,6 +505,33 @@ export default async function AdminSettingsPage() {
     } satisfies CardStatus;
   }, s);
 
+  // Programme (Phase 7): which of the three programme modules are
+  // ON — display-only flag state, the same hydrated reader the
+  // Programme settings page itself uses. Activation stays on the
+  // Feature Flags page (developer-only); this card only reports.
+  const programmeP = probe(async () => {
+    await ensureDbFeatureFlags();
+    const flags = {
+      loyalty: isFeatureEnabled("module.loyalty"),
+      marketplace: isFeatureEnabled("module.multi_vendor"),
+      portal: isFeatureEnabled("module.vendor_portal"),
+    };
+    const onCount = Object.values(flags).filter(Boolean).length;
+    const state = (on: boolean) => (on ? s.stOn : s.stOff);
+    return {
+      tone: onCount > 0 ? "success" : "neutral",
+      label:
+        onCount > 0
+          ? interpolate(s.progSomeOnLabel, { count: onCount })
+          : s.progNoneOnLabel,
+      detail: interpolate(s.progDetail, {
+        loyalty: state(flags.loyalty),
+        marketplace: state(flags.marketplace),
+        portal: state(flags.portal),
+      }),
+    } satisfies CardStatus;
+  }, s);
+
   // S4: every probe was started above; collect them together so the
   // page's render time is the SLOWEST probe, not the SUM of all probes.
   const [
@@ -519,6 +548,7 @@ export default async function AdminSettingsPage() {
     privacy,
     connectors,
     templates,
+    programme,
     [identity, rawWhatsappNumber],
   ] = await Promise.all([
     paymentsP,
@@ -534,6 +564,7 @@ export default async function AdminSettingsPage() {
     privacyP,
     connectorsP,
     templatesP,
+    programmeP,
     identityP,
   ]);
 
@@ -623,6 +654,13 @@ export default async function AdminSettingsPage() {
       status: privacy,
     },
     {
+      href: "/admin/settings/programme",
+      icon: <Icon name="star" size={22} />,
+      title: s.cardProgrammeTitle,
+      description: s.cardProgrammeDesc,
+      status: programme,
+    },
+    {
       href: "/admin/settings/templates",
       icon: <Icon name="tag" size={22} />,
       title: s.cardTemplatesTitle,
@@ -705,7 +743,7 @@ export default async function AdminSettingsPage() {
             <h3 className="mt-3 font-semibold">{card.title}</h3>
             <p className="mt-1 text-sm text-text-muted">{card.description}</p>
             <p className="mt-2 text-sm text-text-muted">{card.status.detail}</p>
-            <Link href={card.href} className="mt-3 inline-block text-sm font-medium text-brand-700 dark:text-brand-300">
+            <Link href={card.href} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-brand-700 dark:text-brand-300">
               {s.idxOpen}
             </Link>
           </Card>

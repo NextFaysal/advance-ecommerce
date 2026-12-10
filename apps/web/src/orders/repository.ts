@@ -72,6 +72,8 @@ import {
 } from "../catalog/product-types";
 import { computeBundleAvailability } from "../catalog/types";
 import { getSetting } from "../lib/settings";
+import { notifyVendorNewSubOrder } from "../vendors/notifications";
+import { resolveListingCommissionBps } from "../vendors/money-core";
 import {
   serviceDateInstant,
   slotConflicts,
@@ -83,8 +85,8 @@ import { advanceConfirmBlock, type AdvanceBlockCode } from "./advance";
 import { discountApprovalConfirmBlock } from "./approvals";
 import { orderSearchOr, type OrderListSort } from "./list-v2";
 import { riskLevel } from "./customer";
-import { runDeliveredOrderHooks } from "./delivered-hooks";
-import { runReversalHooks } from "./reversal-hooks";
+import { runCollectionOrderHooks, runDeliveredOrderHooks } from "./delivered-hooks";
+import { runProgrammeReversalHooks, runReversalHooks } from "./reversal-hooks";
 import { publishPaymentSucceeded } from "./event-bus";
 import { emitAutomationEvent } from "../automation/producers";
 import { dispatchWebhookEvent } from "../webhooks/dispatch";
@@ -105,7 +107,18 @@ import type {
   PaymentMethod,
   PaymentStatus,
 } from "./types";
-import { addQty, qtyNumber, qtyToDecimalString, stockClaimUnits } from "../lib/quantity";
+import {
+  addQty,
+  lineTotalPoisha,
+  qtyNumber,
+  qtyToDecimalString,
+  stockClaimUnits,
+} from "../lib/quantity";
+import { isFeatureEnabled } from "../lib/feature-flags";
+import { ensureDbFeatureFlags } from "../lib/feature-flags-db";
+import { getProgrammeConfig, type ProgrammeConfig } from "../lib/programme-config";
+import { allocatePoisha } from "../checkout/programme-allocation";
+import { redeemPointsInTx } from "../loyalty/money-db";
 import { normalizeLocale, type Locale } from "../i18n/locale";
 import { loadCustomerPreferences } from "../customer-auth/preferences";
 import type { BdAddress } from "../checkout/validation";
@@ -197,6 +210,13 @@ const ORDER_LIST_INCLUDE = {
       sku: true,
       unitPricePoisha: true,
       quantity: true,
+      // Programme Phase 1 snapshot fields (mapper keeps them).
+      vendorId: true,
+      vendorProductId: true,
+      vendorCommissionBpsSnapshot: true,
+      discountPoisha: true,
+      merchandiseBasePoisha: true,
+      subOrderId: true,
     },
   },
   history: { orderBy: { createdAt: "desc" as const }, take: 4 },
@@ -231,6 +251,14 @@ function orderRowToOrder(row: OrderRow): Order {
     customerId: row.customerId,
     ...(row.source ? { source: row.source } : {}),
     ...(row.resellerId ? { resellerId: row.resellerId } : {}),
+    // Programme Phase 1 snapshot (null/0 on pre-programme orders).
+    commissionChannel: row.commissionChannel,
+    affiliatePartnerId: row.affiliatePartnerId,
+    affiliateCommissionBpsSnapshot: row.affiliateCommissionBpsSnapshot,
+    affiliateClickId: row.affiliateClickId,
+    loyaltyRedeemedPoints: row.loyaltyRedeemedPoints,
+    loyaltyRedeemPoisha: row.loyaltyRedeemPoisha,
+    loyaltyEarnBasePoisha: row.loyaltyEarnBasePoisha,
     customerName: row.customerName,
     customerPhone: row.customerPhone,
     address,
@@ -241,6 +269,12 @@ function orderRowToOrder(row: OrderRow): Order {
       unitPricePoisha: i.unitPricePoisha,
       // Wave 59: Prisma Decimal -> milli-exact app number at this seam.
       quantity: qtyNumber(i.quantity),
+      vendorId: i.vendorId,
+      vendorProductId: i.vendorProductId,
+      vendorCommissionBpsSnapshot: i.vendorCommissionBpsSnapshot,
+      discountPoisha: i.discountPoisha,
+      merchandiseBasePoisha: i.merchandiseBasePoisha,
+      subOrderId: i.subOrderId,
     })),
     totalPoisha: row.totalPoisha,
     // Doc 18 (F1): the persisted money split rides the detail view so
@@ -968,6 +1002,29 @@ export interface CreateOrderRecordInput {
    *  create instead of patched later — the delivered-order hook
    *  reads it to record the partner's commission. */
   affiliatePartnerId?: string;
+  /** Affiliate click id (programme Phase 1): when present it is
+   *  validated inside the create transaction (partner match, window
+   *  open, not already converted) and frozen on
+   *  Order.affiliateClickId; an invalid click drops the affiliate
+   *  attribution. Stacking/self-purchase/ACTIVE re-validation of
+   *  affiliatePartnerId also happens in the transaction regardless
+   *  of what the caller resolved — see the programme snapshot block
+   *  in createOrderRecord. */
+  affiliateClickId?: string;
+  /** Loyalty redemption (programme Phase 1): the caller (public
+   *  checkout) authenticated the customer, sized the redemption
+   *  against their balance + programme caps, and already folded
+   *  redeemPoisha into pricing.discountPoisha / totalPoisha. The
+   *  REDEEM ledger entry + Order snapshot columns are written HERE
+   *  inside the create transaction under the customer row lock,
+   *  with balance/caps re-validated — a race throws
+   *  LoyaltyRedemptionError and rolls the whole create back (the
+   *  gift-card precedent). customerId must be the order's customer
+   *  (resolved by phone in the transaction). Null/omitted = no
+   *  redemption; ignored unless module.loyalty is ON (a redemption
+   *  priced while the flag was ON but submitted after it flipped
+   *  OFF fails loudly rather than silently keeping the discount). */
+  loyaltyRedemption?: { customerId: string; points: number; redeemPoisha: number } | null;
   /** Loyalty referral code (wave 4B): the optional ?referral= code
    *  captured client-side (src/loyalty/referral-capture.ts). Unlike
    *  reseller/affiliate attribution there is no Order column for it —
@@ -978,6 +1035,19 @@ export interface CreateOrderRecordInput {
    *  identity is known. An unknown/ineligible code binds nothing and
    *  never fails the order. */
   referralCode?: string;
+  /** Per-vendor parcel shipping (programme Phase 5): the ACTUAL
+   *  parcel quote per slice key (vendorId, or "__house__"), from
+   *  src/checkout/vendor-shipping quoteCheckoutShipping. Passed only
+   *  when module.multi_vendor is ON, marketplace.shippingMode is
+   *  PER_VENDOR, and the order is not pickup. The create transaction
+   *  freezes these verbatim on VendorSubOrder.shippingPoisha ONLY
+   *  when they cover every minted slice and sum exactly to
+   *  pricing.shippingPoisha; any mismatch (a free-shipping coupon /
+   *  tier waiver zeroed the charged total, or attribution moved
+   *  between quote and transaction) falls back to the Phase-1
+   *  allocation, so slice shipping always sums to the charged
+   *  order shipping and the customer total never changes here. */
+  parcelShippingPoisha?: Record<string, number>;
   /** Advance requirement (wave 21, doc 17 batch O3): the winning
    *  amount from the caller's MAX computation over the rules
    *  threshold, the fraud band, prepaid-full-total, preorder deposits
@@ -1111,6 +1181,21 @@ export class CouponLimitError extends Error {
   }
 }
 
+/**
+ * Raised inside the create transaction when a loyalty redemption
+ * fails re-validation (balance raced down, caps no longer met,
+ * customer mismatch, flag flipped OFF after pricing). The create
+ * seams translate it to 422 LOYALTY_REDEMPTION_REJECTED — the
+ * GiftCardRedemptionError pattern.
+ */
+export class LoyaltyRedemptionError extends Error {
+  readonly code = "LOYALTY_REDEMPTION_REJECTED";
+  constructor(message: string) {
+    super(message);
+    this.name = "LoyaltyRedemptionError";
+  }
+}
+
 export type CreateOrderRecordResult =
   | {
       replayed: false;
@@ -1123,6 +1208,14 @@ export type CreateOrderRecordResult =
        *  derived from the ledger inside the create transaction;
        *  null when the order redeemed no gift card. */
       giftCardBalanceAfterPoisha: number | null;
+      /** Programme Phase 1 outcome frozen on the order: winning
+       *  commission channel, loyalty redemption actually taken, and
+       *  how many VendorSubOrder slices were minted (0 when
+       *  multi-vendor is OFF or no line resolved to a vendor). */
+      commissionChannel: "RESELLER" | "AFFILIATE" | "NONE";
+      loyaltyRedeemedPoints: number;
+      loyaltyRedeemPoisha: number;
+      subOrderCount: number;
     }
   | { replayed: true; existing: OrderRow };
 
@@ -1209,6 +1302,95 @@ export async function nextOrderNoTx(tx: ProductTypesTx): Promise<string> {
   return `ORD-${day}-${String(seq).padStart(4, "0")}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Programme snapshot (marketplace/loyalty Phase 1)                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Order-create programme foundations, all inside createOrderRecord's
+ * transaction so every create path (public checkout, manual, funnel
+ * fallback, abandoned conversion, exchange) snapshots identically:
+ *
+ *  - Vendor attribution (module.multi_vendor ON only): each line
+ *    resolves through an APPROVED VendorProduct of an ACTIVE vendor;
+ *    vendorId / vendorProductId / commission bps, the line's
+ *    allocated discount share and merchandise base freeze on
+ *    OrderItem, and one VendorSubOrder per vendor (plus a house
+ *    slice, vendorId NULL, when house lines mix with vendor lines —
+ *    so slice money sums to the order money) is minted in the same
+ *    transaction. Flag OFF: no resolution, no sub-orders, item
+ *    snapshot columns keep their defaults — checkout is unchanged.
+ *  - Commission stacking: reseller XOR affiliate, reseller wins. A
+ *    suppressed affiliate is NOT stored (affiliatePartnerId stays
+ *    NULL) and commissionChannel records the winner. Affiliate
+ *    attribution is re-validated here (partner ACTIVE, not a
+ *    self-purchase — partner phone !== customer phone, click window
+ *    when a click id was provided); the rate/click snapshot is
+ *    written only while module.loyalty is ON, matching the flag
+ *    that gates the programme. Legacy code-only affiliate
+ *    attribution (flag OFF, no reseller) keeps its pre-programme
+ *    behaviour of storing affiliatePartnerId.
+ *  - Loyalty: earn base (merchandise after discounts, excluding
+ *    shipping/COD/tax) and the resolved programme config freeze on
+ *    the Order while module.loyalty (or multi-vendor, for the
+ *    config) is ON; a redemption is reserved by appending the
+ *    REDEEM ledger entry under the customer row lock.
+ *  - Shipping: the customer total is NEVER recomputed here. Phase 5
+ *    quotes true per-vendor parcels at checkout
+ *    (src/checkout/vendor-shipping); when the caller passes that
+ *    parcel map (input.parcelShippingPoisha) and it still sums to
+ *    the charged shipping, each slice freezes its ACTUAL parcel
+ *    quote. Otherwise the already-priced shipping is ALLOCATED
+ *    across slices (PER_VENDOR fallback: proportional to
+ *    merchandise base; PER_ORDER: the whole charge sits on the
+ *    house slice, or the largest vendor slice when there is no
+ *    house slice). COD/tax remain allocated either way (COD is
+ *    order-level by decision).
+ */
+
+interface VendorLineSnapshot {
+  vendorId: string;
+  vendorProductId: string;
+  commissionBps: number;
+}
+
+/** variantId -> vendor snapshot for APPROVED listings of ACTIVE
+ *  vendors. Deterministic when several approved listings claim one
+ *  variant: earliest createdAt, then id — the first approved
+ *  listing owns the line until staff un-approves it. */
+async function resolveVendorSnapshotsTx(
+  tx: ProductTypesTx,
+  variantIds: string[],
+): Promise<Map<string, VendorLineSnapshot>> {
+  const map = new Map<string, VendorLineSnapshot>();
+  if (variantIds.length === 0) return map;
+  const listings = await tx.vendorProduct.findMany({
+    where: {
+      variantId: { in: variantIds },
+      approval: "APPROVED",
+      deletedAt: null,
+      vendor: { status: "ACTIVE", deletedAt: null },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      variantId: true,
+      vendorId: true,
+      commissionBps: true,
+      vendor: { select: { commissionBps: true } },
+    },
+  });
+  for (const listing of listings) {
+    if (!listing.variantId || map.has(listing.variantId)) continue;
+    map.set(listing.variantId, {
+      vendorId: listing.vendorId,
+      vendorProductId: listing.id,
+      commissionBps: resolveListingCommissionBps({ listingCommissionBps: listing.commissionBps, vendorCommissionBps: listing.vendor.commissionBps }),
+    });
+  }
+  return map;
+}
+
 /**
  * The documented create transaction (formerly createOrderTransactionSteps
  * in the public route — now implemented):
@@ -1288,8 +1470,36 @@ export async function createOrderRecord(
   }
   const orderLocale: Locale = requestedLocale ?? preferenceLocale ?? storedCustomerLocale ?? "bn";
   const customerLocale: Locale = preferenceLocale ?? orderLocale;
+  // Programme Phase 1: flags + resolved config are read BEFORE the
+  // transaction (flag hydration awaited so a cold process does not
+  // read catalogue defaults for a flipped flag). Config resolves
+  // only when a programme module is ON — with both OFF the order
+  // carries no snapshot and create behaviour is byte-identical to
+  // pre-programme, apart from the stacking/self-purchase guards and
+  // the commissionChannel stamp (new column, no money effect).
+  await ensureDbFeatureFlags().catch(() => {});
+  const loyaltyOn = isFeatureEnabled("module.loyalty");
+  const multiVendorOn = isFeatureEnabled("module.multi_vendor");
+  const programmeConfig: ProgrammeConfig | null =
+    loyaltyOn || multiVendorOn ? await getProgrammeConfig() : null;
+  if (input.loyaltyRedemption && !loyaltyOn) {
+    // Priced with a points discount, but the programme is OFF at
+    // persist time: keeping the discount without reserving points
+    // would fake it. Fail before any write; the caller maps this
+    // to a retryable 422.
+    throw new LoyaltyRedemptionError(
+      "লয়্যালটি পয়েন্ট এখন ব্যবহার করা যাচ্ছে না — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন। / Loyalty points cannot be redeemed right now — the order was not created, please try again.",
+    );
+  }
   let noteId: string | null = null;
   let giftCardBalanceAfterPoisha: number | null = null;
+  const vendorSubOrderNotices: { vendorId: string; subOrderId: string; subOrderNo: string; amountPoisha: number; orderId: string }[] = [];
+  let programmeOutcome = {
+    commissionChannel: "NONE" as "RESELLER" | "AFFILIATE" | "NONE",
+    loyaltyRedeemedPoints: 0,
+    loyaltyRedeemPoisha: 0,
+    subOrderCount: 0,
+  };
   try {
     const created = await prisma.$transaction(async (tx) => {
       const existingIncomplete = input.incompleteSessionKey
@@ -1349,106 +1559,376 @@ export async function createOrderRecord(
       // resolve to its owner and write the Referral row in THIS
       // transaction (src/loyalty/referral-binding.ts: exactly once
       // per referee, self/same-phone refused, never fails the order).
-      await bindReferralInTx(tx, {
-        rawCode: input.referralCode,
-        referee: { id: customer.id, phone: customer.phone },
-      });
+      // Programme Phase 1: referral binding is a loyalty-programme
+      // act — only while module.loyalty is ON. (The referral CODE
+      // minted for every new customer above stays unconditional:
+      // it is inert data until the programme runs.)
+      if (loyaltyOn) {
+        await bindReferralInTx(tx, {
+          rawCode: input.referralCode,
+          referee: { id: customer.id, phone: customer.phone },
+        });
+      }
       if (isReusingIncomplete) {
         await tx.orderItem.deleteMany({ where: { orderId: existingIncomplete.id } });
+        // Programme Phase 1: a reused incomplete order re-mints its
+        // sub-order slices from the completed cart, and any points
+        // reservation from an earlier completion attempt is replaced
+        // (the REDEEM sourceKey is per-order, so exactly one stands).
+        await tx.vendorSubOrder.deleteMany({ where: { orderId: existingIncomplete.id } });
+        await tx.pointsLedgerEntry.deleteMany({
+          where: { orderId: existingIncomplete.id, kind: "REDEEM" },
+        });
       }
-      const order = isReusingIncomplete
-        ? await tx.order.update({
-            where: { id: existingIncomplete.id },
-            data: {
-              customerId: customer.id,
-              customerName: input.customerName,
-              customerPhone: input.customerPhone,
-              division: input.address.division,
-              district: input.address.district,
-              upazila: input.address.upazila,
-              union: input.address.union ?? null,
-              addressLine: input.address.addressLine,
-              status: "PENDING",
-              paymentMethod: paymentMethodToDb(input.paymentMethod) as never,
-              paymentStatus: "UNPAID",
-              subtotalPoisha: input.pricing.subtotalPoisha,
-              discountPoisha: input.pricing.discountPoisha,
-              shippingPoisha: input.pricing.shippingPoisha,
-              codFeePoisha: input.pricing.codFeePoisha,
-              taxPoisha: input.pricing.taxPoisha,
-              vatPoisha: vatSplit ? vatSplit.vatPoisha : null,
-              vatRateBps: vatSplit ? vatRateBps : null,
-              totalPoisha: input.pricing.totalPoisha,
-              riskScore: input.riskScore,
-              advanceRequiredPoisha: input.advanceRequiredPoisha ?? 0,
-              advanceReason: input.advanceRequiredPoisha
-                ? (input.advanceReason ?? null)
-                : null,
-              requiresOtp: input.requiresOtp ?? false,
-              deliverySlot: input.deliverySlot ?? null,
-              giftMessage: input.giftMessage ?? null,
-              locale: orderLocale,
-              source: input.source ?? "website",
-              resellerId: input.resellerId ?? null,
-              affiliatePartnerId: input.affiliatePartnerId ?? null,
-              idempotencyKey: input.idempotencyKey,
-              items: {
-                create: input.items.map((i) => ({
-                  variantId: i.variantId,
-                  productName: i.productName,
-                  sku: i.sku,
-                  unitPricePoisha: i.unitPricePoisha,
-                  quantity: qtyToDecimalString(i.quantity),
-                })),
-              },
-            },
+
+      /* Programme Phase 1 snapshot resolution (see the block header
+         above resolveVendorSnapshotsTx). Everything below runs in
+         this transaction; a thrown LoyaltyRedemptionError rolls the
+         whole create back. */
+      const now = new Date();
+      // -- Affiliate re-validation + stacking (reseller XOR affiliate,
+      //    reseller wins). The caller's resolution is never trusted
+      //    for money: partner must still be ACTIVE, must not be the
+      //    customer themselves (phone match), and a provided click
+      //    must belong to the partner, be inside its window, and not
+      //    already converted to another order.
+      let affiliatePartnerId: string | null = null;
+      let affiliateBpsSnapshot: number | null = null;
+      let affiliateClickId: string | null = null;
+      if (input.affiliatePartnerId && !input.resellerId) {
+        const partner = await tx.affiliatePartner.findUnique({
+          where: { id: input.affiliatePartnerId },
+          select: { id: true, status: true, phone: true, commissionBps: true, deletedAt: true },
+        });
+        const selfPurchase =
+          partner !== null &&
+          partner.phone.replace(/\D/g, "").endsWith(input.customerPhone.replace(/\D/g, "").slice(-11));
+        if (partner && partner.status === "ACTIVE" && !partner.deletedAt && !selfPurchase) {
+          let clickOk = true;
+          if (input.affiliateClickId) {
+            const click = await tx.affiliateClick.findUnique({
+              where: { id: input.affiliateClickId },
+              select: { id: true, partnerId: true, expiresAt: true, convertedOrderId: true },
+            });
+            clickOk = Boolean(
+              click !== null &&
+                click.partnerId === partner.id &&
+                click.expiresAt.getTime() > now.getTime() &&
+                (click.convertedOrderId === null ||
+                  (isReusingIncomplete && click.convertedOrderId === existingIncomplete.id)),
+            );
+            if (clickOk && loyaltyOn) affiliateClickId = input.affiliateClickId;
+          }
+          if (clickOk) {
+            affiliatePartnerId = partner.id;
+            if (loyaltyOn && programmeConfig) {
+              affiliateBpsSnapshot =
+                partner.commissionBps > 0
+                  ? Math.min(10000, partner.commissionBps)
+                  : programmeConfig.affiliate.defaultBps;
+            }
+          }
+        }
+      }
+      const commissionChannel: "RESELLER" | "AFFILIATE" | "NONE" = input.resellerId
+        ? "RESELLER"
+        : affiliatePartnerId
+          ? "AFFILIATE"
+          : "NONE";
+
+      // -- Loyalty redemption reservation. The discount is already in
+      //    pricing; here the points are actually taken, under the
+      //    customer row lock, with every cap re-checked against the
+      //    resolved config. Any mismatch fails the create rather
+      //    than keeping an unreserved discount.
+      let loyaltyRedeemedPoints = 0;
+      let loyaltyRedeemPoisha = 0;
+      if (input.loyaltyRedemption && programmeConfig) {
+        const redemption = input.loyaltyRedemption;
+        const cfg = programmeConfig.loyalty;
+        // Cheap identity/amount checks now; balance + caps are
+        // re-validated by the loyalty domain (redeemPointsInTx)
+        // after the order row exists, under its advisory lock.
+        const valid =
+          redemption.customerId === customer.id &&
+          Number.isInteger(redemption.points) &&
+          redemption.points >= Math.max(1, cfg.minRedeemPoints) &&
+          redemption.redeemPoisha === redemption.points * cfg.redeemPoishaPerPoint &&
+          redemption.redeemPoisha <= input.pricing.discountPoisha;
+        if (!valid) {
+          throw new LoyaltyRedemptionError(
+            "লয়্যালটি পয়েন্ট ব্যবহার করা যায়নি — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন। / Loyalty points could not be redeemed — the order was not created, please try again.",
+          );
+        }
+        loyaltyRedeemedPoints = redemption.points;
+        loyaltyRedeemPoisha = redemption.redeemPoisha;
+      }
+      // Earn base: merchandise after ALL merchandise discounts
+      // (coupon/tier/loyalty/subscription — pricing.discountPoisha),
+      // excluding shipping, COD fee and tax. Snapshot only while the
+      // loyalty programme runs.
+      const loyaltyEarnBasePoisha = loyaltyOn
+        ? Math.max(0, input.pricing.subtotalPoisha - input.pricing.discountPoisha)
+        : null;
+
+      // -- Vendor line snapshots + discount allocation (multi-vendor
+      //    ON only). Discount shares are proportional to line totals,
+      //    largest-remainder, exact sum (programme-allocation).
+      const vendorByVariant = multiVendorOn
+        ? await resolveVendorSnapshotsTx(tx, [...new Set(input.items.map((i) => i.variantId))])
+        : new Map<string, VendorLineSnapshot>();
+      const lineTotalsPoisha = input.items.map((i) =>
+        lineTotalPoisha(i.unitPricePoisha, i.quantity),
+      );
+      const lineDiscountShares = multiVendorOn
+        ? allocatePoisha(input.pricing.discountPoisha, lineTotalsPoisha, {
+            capAtWeightSum: true,
           })
-        : await tx.order.create({
+        : input.items.map(() => 0);
+      const lineSnapshots = input.items.map((item, index) => {
+        const vendor = vendorByVariant.get(item.variantId) ?? null;
+        const discountShare = lineDiscountShares[index] ?? 0;
+        return {
+          vendor,
+          discountPoisha: discountShare,
+          merchandiseBasePoisha: multiVendorOn
+            ? Math.max(0, (lineTotalsPoisha[index] ?? 0) - discountShare)
+            : null,
+        };
+      });
+      const hasVendorLines = lineSnapshots.some((line) => line.vendor !== null);
+
+      const orderData = {
+        customerId: customer.id,
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+        division: input.address.division,
+        district: input.address.district,
+        upazila: input.address.upazila,
+        union: input.address.union ?? null,
+        addressLine: input.address.addressLine,
+        status: "PENDING" as const,
+        paymentMethod: paymentMethodToDb(input.paymentMethod) as never,
+        paymentStatus: "UNPAID" as const,
+        subtotalPoisha: input.pricing.subtotalPoisha,
+        discountPoisha: input.pricing.discountPoisha,
+        shippingPoisha: input.pricing.shippingPoisha,
+        codFeePoisha: input.pricing.codFeePoisha,
+        taxPoisha: input.pricing.taxPoisha,
+        vatPoisha: vatSplit ? vatSplit.vatPoisha : null,
+        vatRateBps: vatSplit ? vatRateBps : null,
+        totalPoisha: input.pricing.totalPoisha,
+        riskScore: input.riskScore,
+        advanceRequiredPoisha: input.advanceRequiredPoisha ?? 0,
+        advanceReason: input.advanceRequiredPoisha ? (input.advanceReason ?? null) : null,
+        requiresOtp: input.requiresOtp ?? false,
+        deliverySlot: input.deliverySlot ?? null,
+        giftMessage: input.giftMessage ?? null,
+        locale: orderLocale,
+        source: input.source ?? "website",
+        resellerId: input.resellerId ?? null,
+        affiliatePartnerId,
+        commissionChannel,
+        affiliateCommissionBpsSnapshot: affiliateBpsSnapshot,
+        affiliateClickId,
+        loyaltyRedeemedPoints,
+        loyaltyRedeemPoisha,
+        loyaltyEarnBasePoisha,
+        programmeConfigSnapshot: programmeConfig
+          ? (programmeConfig as unknown as object)
+          : undefined,
+        idempotencyKey: input.idempotencyKey,
+      };
+      const order = isReusingIncomplete
+        ? await tx.order.update({ where: { id: existingIncomplete.id }, data: orderData })
+        : await tx.order.create({ data: { orderNo, ...orderData } });
+
+      // -- Vendor sub-orders: one slice per vendor, plus a house
+      //    slice (vendorId NULL) only when house lines mix with
+      //    vendor lines, so slice money sums to order money. An
+      //    all-house order mints none (identical to pre-programme).
+      //    Shipping: Phase 5 freezes the ACTUAL per-parcel quote
+      //    (input.parcelShippingPoisha) when it covers these slices
+      //    and sums to the charged total; otherwise shipping is
+      //    ALLOCATED from the already-priced order figure (PER_VENDOR
+      //    fallback spreads by merchandise base; PER_ORDER parks the
+      //    whole charge on the house slice, or the largest vendor
+      //    slice when there is no house slice). COD/tax are always
+      //    allocated. The customer total never changes here.
+      //    Gift-card tender / rental deposit / print fee are order-
+      //    level and deliberately NOT allocated to slices, so slice
+      //    totals sum to the order total only when those are absent.
+      const subOrderIdByVendorKey = new Map<string, string>();
+      let subOrderCount = 0;
+      if (multiVendorOn && hasVendorLines && programmeConfig) {
+        interface Slice {
+          key: string;
+          vendorId: string | null;
+          subtotalPoisha: number;
+          discountPoisha: number;
+          basePoisha: number;
+        }
+        const slicesByKey = new Map<string, Slice>();
+        input.items.forEach((item, index) => {
+          const line = lineSnapshots[index];
+          const vendorId = line?.vendor?.vendorId ?? null;
+          const key = vendorId ?? "__house__";
+          const slice =
+            slicesByKey.get(key) ??
+            { key, vendorId, subtotalPoisha: 0, discountPoisha: 0, basePoisha: 0 };
+          slice.subtotalPoisha += lineTotalsPoisha[index] ?? 0;
+          slice.discountPoisha += line?.discountPoisha ?? 0;
+          slice.basePoisha += line?.merchandiseBasePoisha ?? 0;
+          slicesByKey.set(key, slice);
+        });
+        // Deterministic slice order: vendors by id, house last.
+        const slices = [...slicesByKey.values()].sort((a, b) =>
+          a.vendorId === null ? 1 : b.vendorId === null ? -1 : a.vendorId.localeCompare(b.vendorId),
+        );
+        const weights = slices.map((slice) => slice.basePoisha);
+        const codShares = allocatePoisha(input.pricing.codFeePoisha, weights);
+        const taxShares = allocatePoisha(input.pricing.taxPoisha, weights);
+        let shippingShares: number[];
+        // Phase 5: the actual per-parcel quote the customer paid,
+        // frozen verbatim per slice — but only when it still
+        // describes THIS transaction's slices and sums to the
+        // charged shipping. A waiver (free-shipping coupon/tier)
+        // or an attribution move between quote and create makes
+        // the sums disagree, and the Phase-1 allocation below
+        // takes over so slices always sum to the order charge.
+        const parcelQuote = input.parcelShippingPoisha;
+        const parcelQuoteUsable =
+          programmeConfig.marketplace.shippingMode === "PER_VENDOR" &&
+          parcelQuote !== undefined &&
+          slices.every(
+            (slice) =>
+              Number.isInteger(parcelQuote[slice.key]) && (parcelQuote[slice.key] ?? -1) >= 0,
+          ) &&
+          slices.reduce((sum, slice) => sum + (parcelQuote[slice.key] ?? 0), 0) ===
+            input.pricing.shippingPoisha;
+        if (parcelQuoteUsable && parcelQuote) {
+          shippingShares = slices.map((slice) => parcelQuote[slice.key] ?? 0);
+        } else if (programmeConfig.marketplace.shippingMode === "PER_ORDER") {
+          shippingShares = slices.map(() => 0);
+          const houseIndex = slices.findIndex((slice) => slice.vendorId === null);
+          const targetIndex =
+            houseIndex >= 0
+              ? houseIndex
+              : weights.indexOf(Math.max(...weights));
+          shippingShares[targetIndex] = input.pricing.shippingPoisha;
+        } else {
+          shippingShares = allocatePoisha(input.pricing.shippingPoisha, weights);
+        }
+        for (const [index, slice] of slices.entries()) {
+          const shippingPoisha = shippingShares[index] ?? 0;
+          const codFeePoisha = codShares[index] ?? 0;
+          const taxPoisha = taxShares[index] ?? 0;
+          const subOrder = await tx.vendorSubOrder.create({
             data: {
-              orderNo,
-              customerId: customer.id,
-              customerName: input.customerName,
-              customerPhone: input.customerPhone,
-              division: input.address.division,
-              district: input.address.district,
-              upazila: input.address.upazila,
-              union: input.address.union ?? null,
-              addressLine: input.address.addressLine,
+              orderId: order.id,
+              vendorId: slice.vendorId,
+              subOrderNo: `${orderNo}-${index + 1}`,
               status: "PENDING",
-              paymentMethod: paymentMethodToDb(input.paymentMethod) as never,
-              paymentStatus: "UNPAID",
-              subtotalPoisha: input.pricing.subtotalPoisha,
-              discountPoisha: input.pricing.discountPoisha,
-              shippingPoisha: input.pricing.shippingPoisha,
-              codFeePoisha: input.pricing.codFeePoisha,
-              taxPoisha: input.pricing.taxPoisha,
-              vatPoisha: vatSplit ? vatSplit.vatPoisha : null,
-              vatRateBps: vatSplit ? vatRateBps : null,
-              totalPoisha: input.pricing.totalPoisha,
-              riskScore: input.riskScore,
-              advanceRequiredPoisha: input.advanceRequiredPoisha ?? 0,
-              advanceReason: input.advanceRequiredPoisha
-                ? (input.advanceReason ?? null)
-                : null,
-              requiresOtp: input.requiresOtp ?? false,
-              deliverySlot: input.deliverySlot ?? null,
-              giftMessage: input.giftMessage ?? null,
-              locale: orderLocale,
-              source: input.source ?? "website",
-              resellerId: input.resellerId ?? null,
-              affiliatePartnerId: input.affiliatePartnerId ?? null,
-              idempotencyKey: input.idempotencyKey,
-              items: {
-                create: input.items.map((i) => ({
-                  variantId: i.variantId,
-                  productName: i.productName,
-                  sku: i.sku,
-                  unitPricePoisha: i.unitPricePoisha,
-                  quantity: qtyToDecimalString(i.quantity),
-                })),
-              },
+              subtotalPoisha: slice.subtotalPoisha,
+              discountPoisha: slice.discountPoisha,
+              shippingPoisha,
+              codFeePoisha,
+              taxPoisha,
+              totalPoisha:
+                slice.subtotalPoisha -
+                slice.discountPoisha +
+                shippingPoisha +
+                codFeePoisha +
+                taxPoisha,
             },
+            select: { id: true },
           });
+          subOrderIdByVendorKey.set(slice.key, subOrder.id);
+          subOrderCount += 1;
+          if (slice.vendorId) {
+            vendorSubOrderNotices.push({
+              vendorId: slice.vendorId,
+              subOrderId: subOrder.id,
+              subOrderNo: `${orderNo}-${index + 1}`,
+              amountPoisha: slice.subtotalPoisha - slice.discountPoisha + shippingPoisha + codFeePoisha + taxPoisha,
+              orderId: order.id,
+            });
+          }
+        }
+      }
+
+      await tx.orderItem.createMany({
+        data: input.items.map((item, index) => {
+          const line = lineSnapshots[index];
+          const vendorKey = line?.vendor?.vendorId ?? "__house__";
+          return {
+            orderId: order.id,
+            variantId: item.variantId,
+            productName: item.productName,
+            sku: item.sku,
+            unitPricePoisha: item.unitPricePoisha,
+            quantity: qtyToDecimalString(item.quantity),
+            vendorId: line?.vendor?.vendorId ?? null,
+            vendorProductId: line?.vendor?.vendorProductId ?? null,
+            vendorCommissionBpsSnapshot: line?.vendor?.commissionBps ?? null,
+            discountPoisha: line?.discountPoisha ?? 0,
+            merchandiseBasePoisha: line?.merchandiseBasePoisha ?? null,
+            subOrderId: subOrderIdByVendorKey.get(vendorKey) ?? null,
+          };
+        }),
+      });
+
+      // -- Loyalty REDEEM reservation via the loyalty domain
+      //    (src/loyalty/money-db.redeemPointsInTx): advisory-locked
+      //    per customer, balance/caps re-validated, exactly-once
+      //    sourceKey per order — a replay never re-enters this
+      //    transaction (the idempotencyKey UNIQUE converts it), so
+      //    points can never double-spend. A refusal throws and
+      //    rolls the whole create back: the priced discount is
+      //    never kept without the reservation behind it.
+      if (loyaltyRedeemedPoints > 0) {
+        const redeemed = await redeemPointsInTx(tx, {
+          customerId: customer.id,
+          orderId: order.id,
+          points: loyaltyRedeemedPoints,
+          merchandiseSubtotalPoisha: input.pricing.subtotalPoisha,
+          couponDiscountPoisha: Math.max(
+            0,
+            input.pricing.discountPoisha - loyaltyRedeemPoisha,
+          ),
+          config: programmeConfig,
+        });
+        if (
+          !redeemed.ok ||
+          redeemed.pointsUsed !== loyaltyRedeemedPoints ||
+          redeemed.discountPoisha !== loyaltyRedeemPoisha
+        ) {
+          throw new LoyaltyRedemptionError(
+            "লয়্যালটি পয়েন্ট ব্যবহার করা যায়নি — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন। / Loyalty points could not be redeemed — the order was not created, please try again.",
+          );
+        }
+        await tx.orderNote.create({
+          data: {
+            orderId: order.id,
+            authorId: null,
+            text: `লয়্যালটি পয়েন্ট ব্যবহার হয়েছে: ${loyaltyRedeemedPoints} পয়েন্ট = ${loyaltyRedeemPoisha} পয়সা ছাড়। / Loyalty points redeemed: ${loyaltyRedeemedPoints} points = ${loyaltyRedeemPoisha} poisha discount.`,
+          },
+        });
+      }
+      // Stamp the affiliate click converted (guarded: only an
+      // unconverted click for this partner moves).
+      if (affiliateClickId && affiliatePartnerId) {
+        await tx.affiliateClick.updateMany({
+          where: { id: affiliateClickId, partnerId: affiliatePartnerId, convertedOrderId: null },
+          data: { convertedOrderId: order.id },
+        });
+      }
+      programmeOutcome = {
+        commissionChannel,
+        loyaltyRedeemedPoints,
+        loyaltyRedeemPoisha,
+        subOrderCount,
+      };
       // Wave 15: reserve bundle components through the stock ledger
       // (no-op for non-bundle orders / flag OFF — the needs map is
       // empty in both cases).
@@ -1686,6 +2166,11 @@ export async function createOrderRecord(
     // Webhooks (ADV-26): same emit seam — subscribed endpoints get a
     // durable delivery row + queue job. Never throws.
     await dispatchWebhookEvent("order.created", created.id);
+    // Vendor new-sub-order notices (Phase 3): post-commit, deduped per
+    // sub-order, never throws into order creation.
+    for (const notice of vendorSubOrderNotices) {
+      await notifyVendorNewSubOrder(notice).catch(() => {});
+    }
     return {
       replayed: false,
       orderId: created.id,
@@ -1693,6 +2178,7 @@ export async function createOrderRecord(
       createdAt: created.createdAt.toISOString(),
       noteId,
       giftCardBalanceAfterPoisha,
+      ...programmeOutcome,
     };
   } catch (e) {
     if (isUniqueViolation(e, "idempotencyKey")) {
@@ -2426,6 +2912,21 @@ export async function markOrderPayment(
     // journal entry posts on this same exactly-once transition, gated
     // on module.erp_lite inside the service. Never throws.
     await postOrderPaidErp(order.id);
+  }
+  // Phase 1 programme money lifecycle: this funnel is the collection
+  // event. COLLECTED-basis credits (loyalty / referral / affiliate /
+  // reseller / vendor) release here when actual collected rows reach
+  // the order total — courier COD collection lands in this funnel via
+  // recordCourierCodCollection, so an unpaid COD delivery credits
+  // nothing and the later collection credits exactly once. A
+  // money-moved refund observed here (workbench SENT, gateway refund)
+  // then runs the cumulative programme reversal. Both hooks
+  // never-throw and are exactly-once, so replays converge.
+  if (outcome.grossPaid > 0) {
+    await runCollectionOrderHooks(order.id);
+  }
+  if (outcome.refunded > 0) {
+    await runProgrammeReversalHooks(order.id, "payment-funnel-refund");
   }
   return {
     orderId: order.id,

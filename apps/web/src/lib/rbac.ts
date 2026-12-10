@@ -69,6 +69,10 @@ export const PERMISSIONS = [
   // Marketing
   "marketing.coupon",
   "marketing.campaign",
+  // Loyalty/referral/affiliate programme (2026-12-10): dedicated pair —
+  // money actions no longer ride on marketing.coupon.
+  "loyalty.view",
+  "loyalty.manage",
   // Content
   "content.page",
   // Reports
@@ -168,7 +172,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign",
+    "marketing.coupon", "marketing.campaign", "loyalty.view", "loyalty.manage",
     "content.page",
     "reports.view", "reports.export", "reports.manage",
     "staff.view", "audit.view", "audit.manage",
@@ -208,7 +212,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "orders.view", "orders.export",
     "returns.view",
     "payments.view", "payments.refund", "payments.remit",
-    "shipments.view",
+    "shipments.view", "loyalty.view",
     // Wave C: reports.manage deliberately NOT granted — scheduled
     // report jobs (recipients + cadence + run-due email) are a
     // Manager function; the Accountant keeps view/export/accounting.

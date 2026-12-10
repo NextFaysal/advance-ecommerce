@@ -34,6 +34,7 @@ import { OneClickPanel } from "../../../../src/orders/components/OneClickPanel";
 import { PrintPanel } from "../../../../src/orders/components/PrintPanel";
 import { RefundsPanel } from "./refunds-panel";
 import { ShipmentsPanel } from "./shipments-panel";
+import { SubOrderDisplayChip, SubOrdersPanel } from "./suborders-panel";
 import { PhoneReveal } from "./phone-reveal";
 import { EditPanel } from "./edit-panel";
 import { ManagementPanel } from "./management-panel";
@@ -430,6 +431,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
             <h1 className="truncate font-mono text-h2 font-bold">{order.orderNo}</h1>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <OrderStatusBadge status={order.status} lang={locale} />
+              <SubOrderDisplayChip orderId={order.id} />
               {order.workflowStage ? (
                 <WorkflowStageChip
                   label={locale === "bn" ? order.workflowStage.labelBn : order.workflowStage.labelEn}
@@ -820,8 +822,15 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                 id: "shipments",
                 label: s.tabShipments,
                 // Shipments (doc 17, O5) — bookings incl. split
-                // parcels; self-fetches by order id.
-                content: <ShipmentsPanel orderId={order.id} />,
+                // parcels; self-fetches by order id. Phase 5:
+                // per-seller parcel cards + intervention above the
+                // bookings (renders nothing without slices).
+                content: (
+                  <div className={stack}>
+                    <SubOrdersPanel orderId={order.id} />
+                    <ShipmentsPanel orderId={order.id} />
+                  </div>
+                ),
               },
               {
                 id: "returns",

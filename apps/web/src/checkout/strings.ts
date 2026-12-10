@@ -60,6 +60,10 @@ const bn = {
   grandTotal: "সর্বমোট",
   shippingNote:
     "ডেলিভারি চার্জ আনুমানিক — চূড়ান্ত চার্জ সার্ভারে জেলা ও ওজন অনুযায়ী নির্ধারিত হবে। কুপনের ছাড় থাকলে তা অর্ডারের মোটে কমে যাবে।",
+  shippingBreakdownTitle: "বিক্রেতা অনুযায়ী ডেলিভারি চার্জ (আলাদা পার্সেল):",
+  shippingHouseParcel: "আমাদের নিজস্ব পণ্য",
+  shippingSellerParcel: "{name}",
+  shippingParcelFree: "ফ্রি",
   stockProblem: "স্টক সমস্যা: {items}",
   stockProblemItem: "{name} (চেয়েছেন {requested}টি, স্টকে আছে {available}টি)",
 
@@ -163,6 +167,54 @@ const bn = {
   giftCardLabel: "গিফট কার্ড কোড (ঐচ্ছিক)",
   giftCardNote:
     "গিফট কার্ডের ব্যালেন্স থেকে অর্ডারের মূল্য পরিশোধ হবে (সর্বোচ্চ অর্ডারের মোট মূল্য পর্যন্ত); অবশিষ্ট ব্যালেন্স কার্ডেই থেকে যাবে।",
+
+  // Loyalty points redemption (programme Phase 3) + referral entry
+  loyaltyTitle: "লয়্যালটি পয়েন্ট",
+  loyaltyAvailable: "আপনার {points} পয়েন্ট আছে — মূল্য {value} (প্রতি পয়েন্ট {rate})",
+  loyaltyMinMax: "একবারে সর্বনিম্ন {min} পয়েন্ট; এই অর্ডারে সর্বোচ্চ {max} পয়েন্ট ব্যবহার করা যাবে।",
+  loyaltyUseLabel: "কত পয়েন্ট ব্যবহার করবেন?",
+  loyaltyUseMax: "সর্বোচ্চ ব্যবহার করুন",
+  loyaltyClear: "ব্যবহার করব না",
+  loyaltyWillSave: "{points} পয়েন্টে {amount} ছাড় পাবেন",
+  loyaltyNote:
+    "পয়েন্টের ছাড় কুপন প্রয়োগের পর পণ্যের মূল্যের ওপর হিসাব হয় (সর্বোচ্চ {percent}%)। ডেলিভারি চার্জ, ক্যাশ অন ডেলিভারি ফি বা ট্যাক্স পয়েন্ট দিয়ে পরিশোধ করা যায় না।",
+  loyaltyGuest: "লয়্যালটি পয়েন্ট ব্যবহার করতে আপনার অ্যাকাউন্টে সাইন ইন করুন।",
+  loyaltySignIn: "সাইন ইন করুন",
+  loyaltyPhoneRequired:
+    "পয়েন্ট দেখতে উপরে আপনার অ্যাকাউন্টের ফোন নম্বরটি দিন — পয়েন্ট শুধু সেই নম্বরের অর্ডারেই ব্যবহার করা যায়।",
+  loyaltyPhoneMismatch:
+    "এই ফোন নম্বরটি আপনার সাইন-ইন করা অ্যাকাউন্টের নম্বরের সঙ্গে মিলছে না, তাই পয়েন্ট ব্যবহার করা যাবে না। অ্যাকাউন্টের নম্বরটি দিন, অথবা পয়েন্ট ছাড়াই অর্ডার করুন।",
+  loyaltyNoPoints: "আপনার অ্যাকাউন্টে এখন ব্যবহারযোগ্য পয়েন্ট নেই।",
+  loyaltyBelowMin:
+    "পয়েন্ট ব্যবহার করতে কমপক্ষে {min} পয়েন্ট লাগবে — আপনার আছে {points} পয়েন্ট, আর এই অর্ডারে সর্বোচ্চ {max} পয়েন্ট ব্যবহার করা যেত।",
+  loyaltyCapApplied:
+    "এই অর্ডারের সীমা অনুযায়ী সর্বোচ্চ {max} পয়েন্টই ব্যবহার করা যাবে — বাকি পয়েন্ট অ্যাকাউন্টেই থাকবে।",
+  loyaltyQuoting: "পয়েন্টের হিসাব যাচাই করা হচ্ছে…",
+  loyaltyQuoteFailed: "পয়েন্টের হিসাব এখন যাচাই করা যাচ্ছে না — অর্ডারটি পয়েন্ট ছাড়াই করা যাবে।",
+  loyaltyDiscountLine: "পয়েন্ট ছাড় ({points} পয়েন্ট)",
+  loyaltyRequoteChanged:
+    "পয়েন্টের হিসাব বদলে গেছে: এখন {points} পয়েন্টে {amount} ছাড় পাওয়া যাবে। নতুন হিসাবটি দেখে আবার অর্ডার নিশ্চিত করুন — কোনো পয়েন্ট কাটা হয়নি।",
+  loyaltyRequoteRefused:
+    "এই মুহূর্তে পয়েন্ট ব্যবহার করা যাচ্ছে না ({reason})। পয়েন্ট ছাড়া অর্ডার করতে আবার নিশ্চিত করুন — কোনো পয়েন্ট কাটা হয়নি।",
+  loyaltyRequoteFailed:
+    "পয়েন্টের হিসাব যাচাই করা যায়নি, তাই অর্ডারটি এখনো করা হয়নি। আবার চেষ্টা করুন, অথবা পয়েন্ট ০ করে অর্ডার করুন।",
+  loyaltyApplied: "লয়্যালটি পয়েন্ট প্রয়োগ হয়েছে: {points} পয়েন্টে {amount} ছাড়।",
+  loyaltyCappedApplied:
+    "লয়্যালটি পয়েন্ট আংশিক প্রয়োগ হয়েছে: চাওয়া {requested} পয়েন্টের মধ্যে {points} পয়েন্টে {amount} ছাড় — বাকি পয়েন্ট অ্যাকাউন্টেই আছে।",
+  loyaltyRefused:
+    "লয়্যালটি পয়েন্ট প্রয়োগ করা যায়নি ({reason}) — অর্ডারটি পয়েন্ট ছাড়াই সম্পন্ন হয়েছে, কোনো পয়েন্ট কাটা হয়নি।",
+  loyaltyReasonLogin: "সাইন ইন করা ছিল না",
+  loyaltyReasonPhoneMismatch: "ফোন নম্বর অ্যাকাউন্টের সঙ্গে মেলেনি",
+  loyaltyReasonBelowMin: "সর্বনিম্ন পয়েন্টের নিচে",
+  loyaltyReasonNoPoints: "ব্যবহারযোগ্য পয়েন্ট নেই",
+  loyaltyReasonModuleOff: "পয়েন্ট সুবিধা এখন বন্ধ আছে",
+  loyaltyReasonCap: "এই অর্ডারের সীমা",
+  referralLabel: "রেফারেল কোড (ঐচ্ছিক)",
+  referralPlaceholder: "REF-XXXX-XXXX",
+  referralNote:
+    "বন্ধুর রেফারেল কোড থাকলে এখানে দিন — শর্ত পূরণ হলে দুজনেই পয়েন্ট পাবেন।",
+  referralStoredNote: "আপনার রেফারেল লিংকের কোডটি এই অর্ডারে প্রয়োগ হবে: {code}",
+  referralInvalid: "কোডটি সঠিক আকারে নেই (REF-XXXX-XXXX) — এটি ছাড়াই অর্ডার করা যাবে।",
 
   // Prescription (Rx)
   rxLegend: "💊 প্রেসক্রিপশনের তথ্য আবশ্যক",
@@ -301,6 +353,10 @@ const en: CheckoutStrings = {
   grandTotal: "Grand total",
   shippingNote:
     "The delivery charge is an estimate — the final charge is set on the server by district and weight. Any coupon discount will reduce the order total.",
+  shippingBreakdownTitle: "Delivery charge by seller (separate parcels):",
+  shippingHouseParcel: "Our own products",
+  shippingSellerParcel: "{name}",
+  shippingParcelFree: "Free",
   stockProblem: "Stock problem: {items}",
   stockProblemItem: "{name} (requested {requested}, in stock {available})",
 
@@ -396,6 +452,54 @@ const en: CheckoutStrings = {
   giftCardLabel: "Gift card code (optional)",
   giftCardNote:
     "The order amount will be paid from the gift card balance (up to the order total); any remaining balance stays on the card.",
+
+  // Loyalty points redemption (programme Phase 3) + referral entry
+  loyaltyTitle: "Loyalty points",
+  loyaltyAvailable: "You have {points} points — worth {value} ({rate} per point)",
+  loyaltyMinMax: "Minimum {min} points per order; up to {max} points can be used on this order.",
+  loyaltyUseLabel: "How many points do you want to use?",
+  loyaltyUseMax: "Use maximum",
+  loyaltyClear: "Don't use points",
+  loyaltyWillSave: "{points} points save you {amount}",
+  loyaltyNote:
+    "The points discount is calculated on the product total after any coupon (up to {percent}%). Delivery charge, cash-on-delivery fee and tax cannot be paid with points.",
+  loyaltyGuest: "Sign in to your account to use loyalty points.",
+  loyaltySignIn: "Sign in",
+  loyaltyPhoneRequired:
+    "Enter your account phone number above to see your points — points can only be used on orders for that number.",
+  loyaltyPhoneMismatch:
+    "This phone number doesn't match your signed-in account, so points can't be used. Enter your account number, or order without points.",
+  loyaltyNoPoints: "Your account has no usable points right now.",
+  loyaltyBelowMin:
+    "You need at least {min} points to redeem — you have {points} points, and up to {max} could be used on this order.",
+  loyaltyCapApplied:
+    "This order's limit allows at most {max} points — the rest stay in your account.",
+  loyaltyQuoting: "Checking your points…",
+  loyaltyQuoteFailed: "Your points can't be checked right now — you can still order without points.",
+  loyaltyDiscountLine: "Points discount ({points} points)",
+  loyaltyRequoteChanged:
+    "Your points quote changed: {points} points now save {amount}. Please review and confirm the order again — no points have been deducted.",
+  loyaltyRequoteRefused:
+    "Points can't be used right now ({reason}). Confirm again to order without points — no points have been deducted.",
+  loyaltyRequoteFailed:
+    "Your points couldn't be verified, so the order hasn't been placed yet. Try again, or set points to 0 and order.",
+  loyaltyApplied: "Loyalty points applied: {points} points saved you {amount}.",
+  loyaltyCappedApplied:
+    "Loyalty points partly applied: {points} of the {requested} points requested saved you {amount} — the rest stay in your account.",
+  loyaltyRefused:
+    "Loyalty points couldn't be applied ({reason}) — the order was completed without points and no points were deducted.",
+  loyaltyReasonLogin: "not signed in",
+  loyaltyReasonPhoneMismatch: "phone number didn't match the account",
+  loyaltyReasonBelowMin: "below the minimum points",
+  loyaltyReasonNoPoints: "no usable points",
+  loyaltyReasonModuleOff: "points are currently switched off",
+  loyaltyReasonCap: "this order's limit",
+  referralLabel: "Referral code (optional)",
+  referralPlaceholder: "REF-XXXX-XXXX",
+  referralNote:
+    "Have a friend's referral code? Enter it here — when the conditions are met, you both earn points.",
+  referralStoredNote: "The referral code from your link will apply to this order: {code}",
+  referralInvalid: "That code isn't in the REF-XXXX-XXXX format — you can still order without it.",
 
   rxLegend: "💊 Prescription details required",
   rxIntro:

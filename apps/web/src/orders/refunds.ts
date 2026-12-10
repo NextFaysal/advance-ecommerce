@@ -30,7 +30,8 @@
  *
  * Becoming SENT calls markOrderPayment so Order.paymentStatus is
  * recomputed from rows (REFUNDED / PARTIALLY_REFUNDED) rather than set
- * by hand. Every create and status change is audited with the
+ * by hand, and SENT/CONFIRMED invoke the cumulative Phase 1 programme
+ * reversal (src/orders/reversal-hooks.ts). Every create and status change is audited with the
  * reason-required sensitive action "orders.refund".
  */
 import { prisma } from "@advance-ecommerce/db";
@@ -42,6 +43,7 @@ import { writeAudit } from "@/lib/audit";
 import { postRefundConfirmedErp } from "@/erp/auto-posting";
 import { markOrderPayment } from "./repository";
 import { noteRefundCreated, refundApprovalBlock } from "./approvals";
+import { runProgrammeReversalHooks } from "./reversal-hooks";
 
 /* ------------------------------------------------------------------ */
 /* Vocabulary                                                          */
@@ -502,6 +504,17 @@ export async function updateRefundStatus(
   // the refund id and never throws).
   if (input.to === "CONFIRMED") {
     await postRefundConfirmedErp(refundId);
+  }
+
+  // Phase 1 programme reversal: SENT is where refund money actually
+  // moves, CONFIRMED is its terminal confirmation. Both invoke the
+  // cumulative clawback/restore (loyalty/referral/affiliate/vendor/
+  // reseller); return-linked refunds converge with the return
+  // completion target instead of double-counting. markOrderPayment
+  // above already ran it for SENT — this explicit call is the
+  // workbench contract and heals any missed attempt. Never throws.
+  if (input.to === "SENT" || input.to === "CONFIRMED") {
+    await runProgrammeReversalHooks(row.orderId, `refund-${input.to.toLowerCase()}`);
   }
 
   await writeAudit({

@@ -40,6 +40,10 @@ export interface LoyaltyConfig {
 }
 
 export const DEFAULT_LOYALTY_CONFIG: LoyaltyConfig = {
+  // LEGACY field: the Phase-1 earn path (programme.ts) prices earn
+  // from earnBps (100 = 1% back at the foundation redeem value of
+  // 50 poisha/pt). This value only feeds the legacy
+  // computeEarnedPoints() signature — do not price new earn with it.
   earnPointsPer100Poisha: 1,
   redeemPoishaPerPoint: 50,
   maxRedeemBpsOfSubtotal: 2000, // 20%
@@ -71,6 +75,12 @@ export interface PointsLedgerEntry {
   /** For EARN entries: when those points expire (ISO). Null otherwise. */
   expiresAt: string | null;
   createdAt: string;
+  /** Phase 1: deterministic exactly-once key (programme.ts sourceKeys). */
+  sourceKey?: string | null;
+  /** Phase 1: hold — points are not spendable before this instant. */
+  availableAt?: string | null;
+  /** Phase 1: audit metadata (base, rates, shortfall, …). */
+  metadata?: Record<string, unknown> | null;
 }
 
 export type LoyaltyTierId = "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
@@ -95,7 +105,7 @@ export const LOYALTY_TIERS: readonly LoyaltyTier[] = [
 // Referral
 // ---------------------------------------------------------------------------
 
-export type ReferralStatus = "PENDING" | "QUALIFIED" | "REWARDED" | "REJECTED";
+export type ReferralStatus = "PENDING" | "QUALIFIED" | "REWARDED" | "REJECTED" | "VOID";
 
 export interface Referral {
   id: string;
@@ -107,6 +117,12 @@ export interface Referral {
   qualifyingOrderId: string | null;
   createdAt: string;
   rewardedAt: string | null;
+  /** Phase 1: reward hold end (QUALIFIED until then, then REWARDED). */
+  holdUntil?: string | null;
+  voidReason?: string | null;
+  /** Phase 1: reward amounts frozen at qualification time. */
+  referrerRewardPoints?: number | null;
+  refereeRewardPoints?: number | null;
 }
 
 export type ReferralValidationError =
@@ -119,7 +135,13 @@ export type ReferralValidationError =
 // Affiliate
 // ---------------------------------------------------------------------------
 
-export type AffiliateStatus = "ACTIVE" | "SUSPENDED";
+/** Partner lifecycle. Only ACTIVE partners can be attributed or earn. */
+export type AffiliateStatus =
+  | "ACTIVE"
+  | "SUSPENDED"
+  | "PENDING"
+  | "REJECTED"
+  | "DISABLED";
 
 export interface AffiliatePartner {
   id: string;
@@ -129,6 +151,9 @@ export interface AffiliatePartner {
   commissionBps: number;
   status: AffiliateStatus;
   createdAt: string;
+  /** Phase 1: linked customer (self-purchase guard), when known. */
+  customerId?: string | null;
+  phone?: string | null;
 }
 
 /** A recorded affiliate touch — the 30-day cookie window is this shape. */
@@ -153,6 +178,12 @@ export interface AffiliateCommissionEntry {
   /** When the order was delivered (ISO); payable only after the return window. */
   deliveredAt: string;
   createdAt: string;
+  /** Phase 1: merchandise base + cumulative adjustment + exactly-once key. */
+  basePoisha?: number | null;
+  adjustmentPoisha?: number;
+  sourceKey?: string | null;
+  payableAt?: string | null;
+  paidAt?: string | null;
 }
 
 // ---------------------------------------------------------------------------

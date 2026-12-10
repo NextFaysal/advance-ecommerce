@@ -30,7 +30,7 @@ interface AdminVendorPayoutRow {
 
 
 
-export default function VendorPayoutActions() {
+export default function VendorPayoutActions({ canManage = true }: { canManage?: boolean }) {
   const { locale } = useLocale();
   const s = pick(locale, VENDORS_STRINGS);
   const STATUS_LABEL: Record<AdminVendorPayoutRow["status"], string> = { PENDING: s.payStatusPending, APPROVED: s.payStatusApproved, PAID: s.payStatusPaid, REJECTED: s.payStatusRejected };
@@ -60,7 +60,7 @@ export default function VendorPayoutActions() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [locale, s.payoutLoadFailed, s.payoutLoadFailedConn]);
 
   useEffect(() => {
     void load();
@@ -116,21 +116,21 @@ export default function VendorPayoutActions() {
                 {r.vendorPhoneMasked} · {new Date(r.createdAt).toLocaleString(intlLocale(locale))} · {interpolate(s.accountLabel, { note: r.accountNote })}
                 {r.note ? <> · {interpolate(s.vendorNoteLabel, { note: r.note })}</> : null}
               </p>
-              {r.status === "PENDING" || r.status === "APPROVED" ? (
+              {canManage && (r.status === "PENDING" || r.status === "APPROVED") ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <input
                     value={notes[r.id] ?? ""}
                     onChange={(e) => setNotes((prev) => ({ ...prev, [r.id]: e.target.value }))}
                     placeholder={s.notePlaceholderPayout}
                     maxLength={500}
-                    className="min-w-[220px] flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs"
+                    className="min-h-11 min-w-[220px] flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs"
                   />
                   {r.status === "PENDING" ? (
                     <button
                       type="button"
                       disabled={busyId === r.id}
                       onClick={() => void decide(r, "APPROVED")}
-                      className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60"
                     >
                       {s.approve}
                     </button>
@@ -139,7 +139,7 @@ export default function VendorPayoutActions() {
                       type="button"
                       disabled={busyId === r.id}
                       onClick={() => void decide(r, "PAID")}
-                      className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60"
                     >
                       {s.paidBtn}
                     </button>
@@ -148,7 +148,7 @@ export default function VendorPayoutActions() {
                     type="button"
                     disabled={busyId === r.id}
                     onClick={() => void decide(r, "REJECTED")}
-                    className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60 dark:bg-rose-600"
+                    className="inline-flex min-h-11 items-center rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60 dark:bg-rose-600"
                   >
                     {s.rejectBtn}
                   </button>

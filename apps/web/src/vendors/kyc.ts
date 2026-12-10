@@ -129,3 +129,82 @@ export const vendorKycRecordSchema = z.object({
 export const vendorKycDocSchema = z.record(z.string(), vendorKycRecordSchema);
 
 export type VendorKycDoc = z.infer<typeof vendorKycDocSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Phase 1: KYC transition planner + gates                             */
+/* ------------------------------------------------------------------ */
+
+export interface KycTransitionPlan {
+  ok: boolean;
+  error?: string;
+  record?: VendorKycRecord;
+  /** Vendor-row columns to persist alongside the kyc-store record
+   *  (schema: kycStatus / kycVerifiedAt). kycVerifiedAt is stamped
+   *  on VERIFIED and cleared when verification is withdrawn. */
+  vendorUpdate?: { kycStatus: VendorKycStatus; kycVerifiedAt: string | null };
+  audit?: {
+    action: "vendor.kyc.change";
+    vendorId: string;
+    from: VendorKycStatus;
+    to: VendorKycStatus;
+    actorId: string;
+    note: string | null;
+    at: string;
+  };
+}
+
+/**
+ * Plan a KYC transition (staff decision or vendor submission) with
+ * the existing state machine. Staff targets need a note when the
+ * outcome is DOCUMENTS_REQUESTED/REJECTED (the vendor must know what
+ * to fix); VERIFIED stamps kycVerifiedAt.
+ */
+export function planKycTransition(input: {
+  current: VendorKycRecord;
+  to: VendorKycStatus;
+  actorId: string;
+  /** "staff" decisions vs vendor "submit" (PENDING). */
+  actor: "staff" | "vendor";
+  note?: string | null;
+  nowIso?: string;
+}): KycTransitionPlan {
+  const { current, to } = input;
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const note = input.note?.trim() || null;
+  if (input.actor === "vendor") {
+    if (to !== "PENDING" || !canVendorSubmitKyc(current.status)) {
+      return { ok: false, error: `KYC cannot be submitted from ${current.status}.` };
+    }
+  } else {
+    if (!(STAFF_KYC_TARGETS as readonly string[]).includes(to)
+      || !canStaffSetKyc(current.status, to as StaffKycTarget)) {
+      return { ok: false, error: `KYC cannot move ${current.status} -> ${to}.` };
+    }
+    if ((to === "DOCUMENTS_REQUESTED" || to === "REJECTED") && !note) {
+      return { ok: false, error: `A note is required when KYC is ${to}.` };
+    }
+  }
+  const record: VendorKycRecord = {
+    vendorId: current.vendorId,
+    status: to,
+    note: input.actor === "staff" ? note : current.note,
+    updatedById: input.actor === "staff" ? input.actorId : current.updatedById,
+    updatedAt: nowIso,
+    submittedAt: input.actor === "vendor" ? nowIso : current.submittedAt,
+  };
+  return {
+    ok: true,
+    record,
+    vendorUpdate: {
+      kycStatus: to,
+      kycVerifiedAt: to === "VERIFIED" ? nowIso : null,
+    },
+    audit: {
+      action: "vendor.kyc.change",
+      vendorId: current.vendorId, from: current.status, to,
+      actorId: input.actorId, note, at: nowIso,
+    },
+  };
+}
+
+export { kycGateSatisfied, type KycGateAction } from "./lifecycle";

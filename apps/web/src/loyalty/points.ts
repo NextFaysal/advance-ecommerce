@@ -14,6 +14,12 @@ import {
   type LoyaltyTier,
   type PointsLedgerEntry,
 } from "./types";
+import {
+  addDaysIso,
+  earnPointsForBase,
+  quoteRedemption,
+  type ProgrammeConfig,
+} from "./programme";
 
 // ---------------------------------------------------------------------------
 // Earning
@@ -32,7 +38,36 @@ export function buildEarnEntry(input: {
   orderTotalPoisha: number;
   nowIso: string;
   config?: LoyaltyConfig;
+  /** Phase 1: merchandise-only base + programme config. When given,
+   *  earn is priced from earnBps on the merchandise base (the sane
+   *  ~1% economics) with hold/expiry from the programme config, and
+   *  orderTotalPoisha is ignored for pricing. */
+  merchandiseBasePoisha?: number;
+  programmeConfig?: ProgrammeConfig;
+  sourceKey?: string;
 }): PointsLedgerEntry | null {
+  if (input.programmeConfig) {
+    const cfg = input.programmeConfig;
+    const base = input.merchandiseBasePoisha ?? input.orderTotalPoisha;
+    const points = earnPointsForBase(base, cfg);
+    if (points <= 0) return null;
+    const availableAt = addDaysIso(input.nowIso, cfg.loyalty.holdDays);
+    return {
+      id: input.id,
+      customerId: input.customerId,
+      type: "EARN",
+      points,
+      orderId: input.orderId,
+      reason: null,
+      // Expiry runs from availability so a hold never eats shelf
+      // life; expiryDays 0 = never expires (foundation semantics).
+      expiresAt: cfg.loyalty.expiryDays > 0 ? addDaysIso(availableAt, cfg.loyalty.expiryDays) : null,
+      availableAt,
+      sourceKey: input.sourceKey ?? null,
+      metadata: { basePoisha: base, earnBps: cfg.loyalty.earnBps },
+      createdAt: input.nowIso,
+    };
+  }
   const config = input.config ?? DEFAULT_LOYALTY_CONFIG;
   const points = computeEarnedPoints(input.orderTotalPoisha, config);
   if (points <= 0) return null;
@@ -56,26 +91,39 @@ export function buildEarnEntry(input: {
 interface Lot {
   remaining: number;
   expiresAt: string | null;
+  availableAt: string | null;
 }
 
 /** Fold entries (oldest first) into lots, consuming FIFO. Internal. */
 function foldLots(entries: readonly PointsLedgerEntry[]): Lot[] {
   const ordered = [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const lots: Lot[] = [];
-  const consume = (amount: number) => {
+  // Consumption (REDEEM/EXPIRE/negative ADJUST) eats lots that were
+  // AVAILABLE at the consuming entry's time first (FIFO among them):
+  // a redemption can only have spent available points, so it must
+  // not silently eat a held lot and leave spendable points behind.
+  // Only when available lots are exhausted (clawback of held points,
+  // expiry sweep) does consumption reach held lots.
+  const consume = (amount: number, atIso: string) => {
     let left = amount;
-    for (const lot of lots) {
+    const at = new Date(atIso).getTime();
+    for (const pass of [0, 1]) {
+      for (const lot of lots) {
+        if (left <= 0) break;
+        const held = lot.availableAt !== null && new Date(lot.availableAt).getTime() > at;
+        if ((pass === 0 && held) || (pass === 1 && !held)) continue;
+        const take = Math.min(lot.remaining, left);
+        lot.remaining -= take;
+        left -= take;
+      }
       if (left <= 0) break;
-      const take = Math.min(lot.remaining, left);
-      lot.remaining -= take;
-      left -= take;
     }
   };
   for (const entry of ordered) {
     if (entry.type === "EARN" || (entry.type === "ADJUST" && entry.points > 0)) {
-      lots.push({ remaining: entry.points, expiresAt: entry.expiresAt });
+      lots.push({ remaining: entry.points, expiresAt: entry.expiresAt, availableAt: entry.availableAt ?? null });
     } else if (entry.points < 0) {
-      consume(-entry.points);
+      consume(-entry.points, entry.createdAt);
     }
   }
   return lots;
@@ -112,36 +160,82 @@ export function availableBalanceWithShield(
   const ordered = [...windowEntries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   let shield = Math.max(0, shieldPoints);
   const lots: Lot[] = [];
-  const consume = (amount: number) => {
+  const consume = (amount: number, atIso: string) => {
     let left = amount;
     const fromShield = Math.min(shield, left);
     shield -= fromShield;
     left -= fromShield;
-    for (const lot of lots) {
+    const at = new Date(atIso).getTime();
+    for (const pass of [0, 1]) {
+      for (const lot of lots) {
+        if (left <= 0) break;
+        const held = lot.availableAt !== null && new Date(lot.availableAt).getTime() > at;
+        if ((pass === 0 && held) || (pass === 1 && !held)) continue;
+        const take = Math.min(lot.remaining, left);
+        lot.remaining -= take;
+        left -= take;
+      }
       if (left <= 0) break;
-      const take = Math.min(lot.remaining, left);
-      lot.remaining -= take;
-      left -= take;
     }
   };
   for (const entry of ordered) {
     if (entry.type === "EARN" || (entry.type === "ADJUST" && entry.points > 0)) {
-      lots.push({ remaining: entry.points, expiresAt: entry.expiresAt });
+      lots.push({ remaining: entry.points, expiresAt: entry.expiresAt, availableAt: entry.availableAt ?? null });
     } else if (entry.points < 0) {
-      consume(-entry.points);
+      consume(-entry.points, entry.createdAt);
     }
   }
   return lots
-    .filter((lot) => lot.remaining > 0 && (lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now))
+    .filter((lot) => lot.remaining > 0
+      && (lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now)
+      && (lot.availableAt === null || new Date(lot.availableAt).getTime() <= now))
     .reduce((sum, lot) => sum + lot.remaining, 0);
 }
 
-/** Points the customer can actually spend at `nowIso` (expired lots excluded). */
+/** Points the customer can actually spend at `nowIso`
+ *  (expired and still-held lots excluded). */
 export function availableBalance(entries: readonly PointsLedgerEntry[], nowIso: string): number {
+  const now = new Date(nowIso).getTime();
+  return foldLots(entries)
+    .filter((lot) => lot.remaining > 0
+      && (lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now)
+      && (lot.availableAt === null || new Date(lot.availableAt).getTime() <= now))
+    .reduce((sum, lot) => sum + lot.remaining, 0);
+}
+
+/** Unexpired points including held lots — the clawback ceiling
+ *  (a return can claw back points still inside their hold). */
+export function unexpiredBalance(entries: readonly PointsLedgerEntry[], nowIso: string): number {
   const now = new Date(nowIso).getTime();
   return foldLots(entries)
     .filter((lot) => lot.remaining > 0 && (lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now))
     .reduce((sum, lot) => sum + lot.remaining, 0);
+}
+
+/** Remaining FIFO lots (Phase 3 expiry warnings): each lot's
+ *  unspent remainder with its expiry — the sweep warns on the
+ *  REMAINING amount, never the gross credited amount. */
+export interface RemainingPointsLot {
+  remaining: number;
+  expiresAt: string | null;
+  availableAt: string | null;
+}
+
+export function remainingPointsLots(
+  entries: readonly PointsLedgerEntry[],
+): RemainingPointsLot[] {
+  return foldLots(entries)
+    .filter((lot) => lot.remaining > 0)
+    .map((lot) => ({
+      remaining: lot.remaining,
+      expiresAt: lot.expiresAt,
+      availableAt: lot.availableAt,
+    }));
+}
+
+/** Held (earned but not yet spendable) unexpired points. */
+export function heldBalance(entries: readonly PointsLedgerEntry[], nowIso: string): number {
+  return Math.max(0, unexpiredBalance(entries, nowIso) - availableBalance(entries, nowIso));
 }
 
 /** All-time earned points (EARN + positive ADJUST), for tier calculation. */
@@ -271,7 +365,37 @@ export function pointsToDiscountPoisha(input: {
   availablePoints: number;
   subtotalPoisha: number;
   config?: LoyaltyConfig;
+  /** Phase 1: programme config (min/max/stacking-aware quote). A
+   *  below-minimum or stacking-blocked request discounts 0 rather
+   *  than silently shrinking — checkout surfaces the quote code via
+   *  quoteRedemption() when it needs the reason. */
+  programmeConfig?: ProgrammeConfig;
+  couponDiscountPoisha?: number;
 }): LoyaltyDiscountInput {
+  if (input.programmeConfig) {
+    const requested = Math.max(0, Math.floor(input.requestedPoints));
+    if (requested === 0) return { pointsUsed: 0, discountPoisha: 0, cappedBy: null };
+    const quote = quoteRedemption({
+      requestedPoints: requested,
+      availablePoints: input.availablePoints,
+      merchandiseSubtotalPoisha: input.subtotalPoisha,
+      couponDiscountPoisha: input.couponDiscountPoisha,
+      config: input.programmeConfig,
+    });
+    if (quote.ok) return { pointsUsed: quote.pointsUsed, discountPoisha: quote.discountPoisha, cappedBy: null };
+    // Cap-style failures shrink to the max (legacy UX); hard failures
+    // (below minimum, stacking) discount nothing.
+    if (quote.code === "EXCEEDS_CAP" || quote.code === "INSUFFICIENT_BALANCE") {
+      const pointsUsed = quote.maxPoints >= input.programmeConfig.loyalty.minRedeemPoints
+        ? quote.maxPoints : 0;
+      return {
+        pointsUsed,
+        discountPoisha: pointsUsed * input.programmeConfig.loyalty.redeemPoishaPerPoint,
+        cappedBy: quote.cappedBy,
+      };
+    }
+    return { pointsUsed: 0, discountPoisha: 0, cappedBy: null };
+  }
   const config = input.config ?? DEFAULT_LOYALTY_CONFIG;
   const requested = Math.max(0, Math.floor(input.requestedPoints));
   let pointsUsed = Math.min(requested, Math.max(0, input.availablePoints));

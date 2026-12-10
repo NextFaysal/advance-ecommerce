@@ -12,9 +12,41 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { apiErrorMessage } from "../_strings";
+
+const T = {
+  bn: {
+    phone: "মোবাইল নম্বর", code: "৬ সংখ্যার কোড", send: "SMS কোড পাঠান",
+    sending: "কোড পাঠানো হচ্ছে…", login: "লগইন করুন", verifying: "যাচাই হচ্ছে…",
+    resend: "আবার কোড পাঠান",
+    hint: "নম্বরটি আপনার ভেন্ডর অ্যাকাউন্টে দেওয়া নম্বর হতে হবে। কোডটি একবারই ব্যবহার করা যায় এবং ১০ মিনিট পর্যন্ত বৈধ থাকে।",
+    queued: "কোডটি SMS পাঠানোর জন্য কিউতে দেওয়া হয়েছে — SMS পৌঁছালে ১০ মিনিটের মধ্যে কোডটি দিয়ে লগইন করুন।",
+    notQueued: "কোড তৈরি হয়েছে, তবে SMS কিউতে দেওয়া যায়নি — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    otpFailed: "কোড চাওয়া যায়নি — আবার চেষ্টা করুন।",
+    otpConn: "কোড চাওয়া যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    loginFailed: "লগইন করা যায়নি — আবার চেষ্টা করুন।",
+    loginConn: "লগইন করা যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  },
+  en: {
+    phone: "Mobile number", code: "6-digit code", send: "Send SMS code",
+    sending: "Sending code…", login: "Log in", verifying: "Verifying…",
+    resend: "Resend code",
+    hint: "Use the number on your vendor account. The code works once and stays valid for 10 minutes.",
+    queued: "The code is queued for SMS delivery — log in with it within 10 minutes of arrival.",
+    notQueued: "The code was created but could not be queued for SMS — try again shortly.",
+    otpFailed: "Could not request a code — try again.",
+    otpConn: "Could not request a code — check your connection and try again.",
+    loginFailed: "Could not log in — try again.",
+    loginConn: "Could not log in — check your connection and try again.",
+  },
+};
 
 export default function VendorLoginForm() {
   const router = useRouter();
+  const { locale } = useLocale();
+  const t = pick(locale, T);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
@@ -37,17 +69,17 @@ export default function VendorLoginForm() {
         meta?: { delivery?: string };
       };
       if (!res.ok) {
-        setError(body.error?.message ?? "কোড চাওয়া যায়নি — আবার চেষ্টা করুন।");
+        setError(apiErrorMessage(body, locale, t.otpFailed));
         return;
       }
       setStep("code");
       setNotice(
         body.meta?.delivery === "queued"
-          ? "কোডটি SMS পাঠানোর জন্য কিউতে দেওয়া হয়েছে — SMS পৌঁছালে ১০ মিনিটের মধ্যে কোডটি দিয়ে লগইন করুন।"
-          : "কোড তৈরি হয়েছে, তবে SMS কিউতে দেওয়া যায়নি — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+          ? t.queued
+          : t.notQueued,
       );
     } catch {
-      setError("কোড চাওয়া যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+      setError(t.otpConn);
     } finally {
       setBusy(false);
     }
@@ -65,13 +97,13 @@ export default function VendorLoginForm() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(body.error?.message ?? "লগইন করা যায়নি — আবার চেষ্টা করুন।");
+        setError(apiErrorMessage(body, locale, t.loginFailed));
         return;
       }
       router.push("/vendor");
       router.refresh();
     } catch {
-      setError("লগইন করা যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+      setError(t.loginConn);
     } finally {
       setBusy(false);
     }
@@ -84,7 +116,7 @@ export default function VendorLoginForm() {
     return (
       <form onSubmit={requestOtp} className="mt-6 space-y-4">
         <label className="block">
-          <span className="text-sm font-medium text-text-main">মোবাইল নম্বর</span>
+          <span className="text-sm font-medium text-text-main">{t.phone}</span>
           <input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -105,11 +137,10 @@ export default function VendorLoginForm() {
           disabled={busy}
           className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
         >
-          {busy ? "কোড পাঠানো হচ্ছে…" : "SMS কোড পাঠান"}
+          {busy ? t.sending : t.send}
         </button>
         <p className="text-xs leading-6 text-text-muted">
-          নম্বরটি আপনার ভেন্ডর অ্যাকাউন্টে দেওয়া নম্বর হতে হবে। কোডটি একবারই ব্যবহার করা যায় এবং
-          ১০ মিনিট পর্যন্ত বৈধ থাকে।
+{t.hint}
         </p>
       </form>
     );
@@ -123,7 +154,7 @@ export default function VendorLoginForm() {
         </p>
       ) : null}
       <label className="block">
-        <span className="text-sm font-medium text-text-main">৬ সংখ্যার কোড</span>
+        <span className="text-sm font-medium text-text-main">{t.code}</span>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value)}
@@ -144,7 +175,7 @@ export default function VendorLoginForm() {
         disabled={busy}
         className="brand-gradient h-12 w-full rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
       >
-        {busy ? "যাচাই হচ্ছে…" : "লগইন করুন"}
+        {busy ? t.verifying : t.login}
       </button>
       <button
         type="button"
@@ -152,7 +183,7 @@ export default function VendorLoginForm() {
         onClick={() => requestOtp()}
         className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm font-semibold text-text-main transition hover:border-brand-500 disabled:opacity-60"
       >
-        আবার কোড পাঠান
+        {t.resend}
       </button>
     </form>
   );

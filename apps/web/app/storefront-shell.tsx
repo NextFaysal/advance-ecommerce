@@ -51,6 +51,22 @@ const ChatBubble = dynamic(
   () => import("@/storefront-shell/ChatBubble").then((m) => m.ChatBubble),
   { ssr: false },
 );
+// Phase 4 vendor presence: the "Sell on <store>" footer strip.
+// Self-gating (renders nothing unless the vendor flags are ON —
+// it checks GET /api/v1/public/vendor-applications itself), lazy
+// like the overlays above so locked installs pay no bundle cost.
+const SellStrip = dynamic(
+  () => import("@/vendors/SellStrip").then((m) => m.SellStrip),
+  { ssr: false },
+);
+// Phase 7 affiliate discoverability: the "Earn with <store>"
+// footer strip. Self-gating like SellStrip (renders nothing unless
+// module.loyalty is ON — it checks GET
+// /api/v1/public/affiliate/apply itself), lazy for the same reason.
+const AffiliateStrip = dynamic(
+  () => import("@/loyalty/AffiliateStrip").then((m) => m.AffiliateStrip),
+  { ssr: false },
+);
 
 // Storefront shell mount (integration for Agent 31): header + footer on
 // storefront routes only — never on /admin or /offline. Later, brandName
@@ -244,6 +260,8 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
         <Header {...headerProps} />
       </ThemeBoundary>
       {children}
+      <SellStrip storeName={settings?.storeName} />
+      <AffiliateStrip storeName={settings?.storeName} />
       <ThemeBoundary
         slotName="Footer"
         packageId={themeView.packageId}

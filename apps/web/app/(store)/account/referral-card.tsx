@@ -1,62 +1,113 @@
-import { ensureCustomerReferralCode } from "@/loyalty/referral-code";
-import { buildReferralLink } from "@/loyalty/referral";
-import { DEFAULT_LOYALTY_CONFIG } from "@/loyalty/types";
+import { formatBdt } from "@advance-ecommerce/validators";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { ACCOUNT_STRINGS } from "./strings";
+import type { AccountReferral } from "./loyalty-model";
+import ReferralActions from "./referral-actions";
 
 /**
- * Referral card (wave 4B) — server component on the account page,
- * beside the membership tier card. Shows the customer's OWN referral
- * code + share link (buildReferralLink — /?referral=CODE, the
- * referral programme's own param; NOT the reseller ?ref=).
+ * Referral section (wave 4B + programme Phase 3) — server component
+ * on /account, fed by the shared read model (loyalty-model.ts):
+ * own code + invite link on THIS install's domain (request host,
+ * not the possibly-wrong NEXT_PUBLIC_APP_URL), copy/WhatsApp share,
+ * invited/pending/qualified/earned stats, manual code entry, and
+ * how-it-works with live programme amounts.
  *
- * The code is read via ensureCustomerReferralCode: customers created
- * since wave 4B were born with one, and for older rows this view IS
- * the lazy backfill point — the code is minted and saved here, once,
- * the first time the customer actually looks at it. Reward figures
- * are the live loyalty config values the delivered-order hook pays
- * (DEFAULT_LOYALTY_CONFIG — the same config source the admin loyalty
- * surface reports), never hardcoded copy.
+ * Flag OFF: rendered only when the customer already has referral
+ * history (page decides), read-only — stats + paused notice, no
+ * code/link/share/manual entry (no new bindings while OFF).
  */
-export default async function ReferralCard({ customerId }: { customerId: string }) {
+export default async function ReferralCard({ data }: { data: AccountReferral }) {
   const locale = await getRequestLocale();
   const s = pick(locale, ACCOUNT_STRINGS);
-  let code: string | null = null;
-  try {
-    code = await ensureCustomerReferralCode(customerId);
-  } catch {
-    code = null; // rendered as the honest unavailable state below
-  }
-  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const { stats, rules } = data;
+
+  const boundNote =
+    data.boundAsReferee?.status === "PENDING"
+      ? s.referralBoundPending
+      : data.boundAsReferee?.status === "QUALIFIED"
+        ? s.referralBoundQualified
+        : data.boundAsReferee?.status === "REWARDED"
+          ? s.referralBoundRewarded
+          : null;
+
   return (
     <section
-      className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
+      id="referral"
+      className="mt-6 scroll-mt-24 rounded-2xl border border-border bg-card p-5 shadow-card"
       aria-label={s.referralTitle}
     >
       <h2 className="text-base font-bold text-text-main">{s.referralTitle}</h2>
       <p className="mt-2 text-sm leading-6 text-text-muted">
         {interpolate(s.referralDesc, {
-          referrerPoints: DEFAULT_LOYALTY_CONFIG.referrerRewardPoints,
-          refereePoints: DEFAULT_LOYALTY_CONFIG.refereeRewardPoints,
+          referrerPoints: rules.referrerRewardPoints,
+          refereePoints: rules.refereeRewardPoints,
         })}
       </p>
-      {code ? (
-        <dl className="mt-4 space-y-3 text-sm">
-          <div>
-            <dt className="text-text-muted">{s.referralCodeLabel}</dt>
-            <dd className="mt-0.5 font-mono text-base font-bold tracking-wide text-brand-700">{code}</dd>
-          </div>
-          <div>
-            <dt className="text-text-muted">{s.referralLinkLabel}</dt>
-            <dd className="mt-0.5 break-all font-mono text-[13px] text-text-main">
-              {buildReferralLink(origin, code)}
-            </dd>
-          </div>
-        </dl>
+
+      {!data.enabled ? (
+        <p className="mt-3 rounded-xl bg-warning-soft px-4 py-3 text-sm leading-6 text-warning-solid" role="status">
+          {s.referralPaused}
+        </p>
+      ) : data.code ? (
+        <ReferralActions
+          code={data.code}
+          link={data.link}
+          refereeRewardPoints={rules.refereeRewardPoints}
+          canBind={data.boundAsReferee === null}
+        />
       ) : (
         <p className="mt-3 text-sm leading-6 text-text-muted">{s.referralUnavailable}</p>
       )}
+
+      {boundNote ? (
+        <p className="mt-4 rounded-xl bg-surface-2 px-4 py-3 text-sm leading-6 text-text-main" role="status">
+          {boundNote}
+        </p>
+      ) : null}
+
+      {/* Stats */}
+      <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(
+          [
+            [s.referralStatsInvited, stats.invited],
+            [s.referralStatsPending, stats.pending],
+            [s.referralStatsQualified, stats.qualified + stats.rewarded],
+            [s.referralStatsEarned, stats.earnedPoints],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="rounded-xl bg-surface-2 px-3.5 py-3 text-center">
+            <dd className="text-lg font-bold text-text-main">{value}</dd>
+            <dt className="mt-0.5 text-xs leading-5 text-text-muted">{label}</dt>
+          </div>
+        ))}
+      </dl>
+
+      {/* How it works — live amounts/min/hold from programme config. */}
+      {data.enabled ? (
+        <div className="mt-5">
+          <h3 className="text-sm font-bold text-text-main">{s.referralHowTitle}</h3>
+          <ol className="mt-2 list-decimal space-y-1.5 ps-5 text-sm leading-6 text-text-muted">
+            <li>{s.referralHow1}</li>
+            <li>
+              {interpolate(s.referralHow2, {
+                amount: formatBdt(rules.minOrderPoisha),
+                referrerPoints: rules.referrerRewardPoints,
+                refereePoints: rules.refereeRewardPoints,
+              })}
+            </li>
+            {rules.holdDays > 0 ? (
+              <li>{interpolate(s.referralHowHold, { days: rules.holdDays })}</li>
+            ) : null}
+            {rules.windowDays > 0 ? (
+              <li>{interpolate(s.referralHowWindow, { days: rules.windowDays })}</li>
+            ) : null}
+            {rules.monthlyCap > 0 ? (
+              <li>{interpolate(s.referralHowCap, { cap: rules.monthlyCap })}</li>
+            ) : null}
+          </ol>
+        </div>
+      ) : null}
     </section>
   );
 }

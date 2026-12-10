@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { summarizePayout } from "@/vendors/service";
+import { getVendorMoneySummaryDb } from "@/vendors/payout-store";
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
 import { vendorApiStore } from "../../store";
 
-// Vendor payout summary — Agent 18. Uses Agent 16's summarizePayout():
-// commission in basis points floored to whole poisha, refunds reduce the
-// payout, net payable never below zero. Vendor record, commission lines
-// (VendorCommissionLine, written by the delivered-order hook) and refund
-// chargebacks (VendorRefund) are all DB-backed since the
-// advanced_modules_completion migration (2026-10-25).
+// Vendor money summary (Phase 2): money-core summarizeVendorMoney
+// via payout-store — pending vs payable vs paid vs held vs debt,
+// single-counted refunds. Lines + refunds included for the admin
+// commission-override / report views.
+
+export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const guard = await requireVendorAdmin("vendors.view");
@@ -17,10 +17,13 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!vendor) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Vendor not found." } }, { status: 404 });
   }
-  const lines = await vendorApiStore.listCommissionLines(vendor.id);
-  const summary = summarizePayout(vendor.id, lines, await vendorApiStore.refundsPoisha(vendor.id));
+  const [summary, lines, refunds] = await Promise.all([
+    getVendorMoneySummaryDb(vendor.id),
+    vendorApiStore.listCommissionLines(vendor.id),
+    vendorApiStore.listRefunds(vendor.id),
+  ]);
   return NextResponse.json({
-    data: { summary, lines },
+    data: { summary, lines: [...lines].reverse(), refunds },
     meta: { persistence: "database" },
   });
 }

@@ -98,7 +98,7 @@ import {
 } from "@/orders/advance";
 import { loadOrderRules } from "@/checkout/order-rules";
 import { findDeliverySlot, loadDeliverySlots } from "@/checkout/delivery-slots";
-import { calculateShipping, loadShippingRates } from "@/checkout/shipping";
+import { parcelShippingByKey, quoteCheckoutShipping } from "@/checkout/vendor-shipping";
 import { normalizeBdPhone } from "@/checkout/validation";
 import { computePricing } from "@/checkout/pricing";
 import {
@@ -110,6 +110,12 @@ import {
 import { scoreFraud } from "@/fraud/scoring";
 import { publishOrderCreated } from "@/orders/event-bus";
 import { resolveResellerAttribution } from "@/reseller/store";
+import {
+  resolveAffiliateAttribution,
+  resolveCouponAffiliatePartner,
+} from "@/loyalty/affiliate-attribution";
+import { decideAffiliateAttribution } from "@/loyalty/attribution";
+import { loadProgrammeConfig } from "@/loyalty/config";
 import { validateOrderLineQuantities } from "@/orders/quantity-rules";
 import { lineTotalPoisha } from "@/lib/quantity";
 import { restaurantSelectionSchema } from "@/restaurant/selection";
@@ -130,6 +136,16 @@ export const manualCreateInputSchema = manualOrderSchema.extend({
    *  checkout (ACTIVE resellers only); unknown/ineligible codes
    *  never fail the create. */
   resellerCode: z.string().max(32).optional(),
+  /** Affiliate ?aff= code (programme Phase 1): staff-entered, e.g.
+   *  a phone order the customer placed through a partner link.
+   *  Resolves exactly like public checkout (ACTIVE partners only);
+   *  stacking (reseller XOR affiliate, reseller wins),
+   *  self-purchase and click-window re-validation happen inside
+   *  createOrderRecord. Loyalty points redemption is deliberately
+   *  NOT offered here: staff cannot prove the customer's consent to
+   *  spend points, so manual orders never redeem. */
+  affiliateCode: z.string().max(32).optional(),
+  affiliateClickId: z.string().max(64).optional(),
   /** Staff-set advance requirement (poisha, wave 21). Validated
    *  against the computed grand total (0..total); the persisted
    *  requirement is the MAX of this, the fraud band, and a prepaid
@@ -257,6 +273,12 @@ export type ManualCreateResult =
         reasonEn: string | null;
       } | null;
       resellerAttributed: boolean;
+      /** Programme Phase 1 stacking outcome frozen on the order. */
+      affiliateAttributed: boolean;
+      /** Phase 6: winning attribution signal, null unless the order
+       *  froze the affiliate channel. */
+      affiliateAttributionSource: "CLICK" | "CODE" | "COUPON" | null;
+      commissionChannel: "RESELLER" | "AFFILIATE" | "NONE" | null;
       /** Persisted advance block (wave 21): present only when a
        *  requirement was persisted; linkUrl/linkToken ride exactly
        *  once, when link issuance succeeded. */
@@ -366,6 +388,9 @@ export async function createManualOrder(
       shippingDefaulted: false,
       coupon: null,
       resellerAttributed: false,
+      affiliateAttributed: false,
+      affiliateAttributionSource: null,
+      commissionChannel: null,
       advance: null,
       riskScore: null,
     };
@@ -421,13 +446,24 @@ export async function createManualOrder(
   // Settings-backed rates via the shared shipping engine (wave 20): the
   // staff-picked method IS the zone for phone orders (explicit zone input),
   // weight is unknown here (0) — the staff override covers special cases.
-  const shippingRates = await loadShippingRates();
-  const rateShippingPoisha = calculateShipping(shippingRates, {
+  // Phase 7: quote through the shared per-vendor seam — PER_VENDOR
+  // (multi_vendor ON) prices one parcel per seller + house, so a
+  // staff/draft order keeps per-parcel shipping exactly like public
+  // checkout; flag OFF / PER_ORDER is the historical single quote.
+  // The staff-picked method IS the zone (explicit zone wins over
+  // district derivation, as before); weight stays unknown (0) per
+  // line and the staff override below still wins over the quote.
+  const shippingQuote = await quoteCheckoutShipping({
+    district: data.address.district,
     zone: shippingMethod,
     shippingMethod,
-    totalWeightGrams: 0,
-    subtotalPoisha,
-  }).shippingPoisha;
+    lines: items.map((item) => ({
+      variantId: item.variantId,
+      subtotalPoisha: lineTotalPoisha(item.unitPricePoisha, item.quantity),
+      weightGrams: 0,
+    })),
+  });
+  const rateShippingPoisha = shippingQuote.shippingPoisha;
   const baseShippingPoisha = data.shippingOverridePoisha ?? rateShippingPoisha;
 
   // Coupon (v2): the SAME evaluator public checkout uses. It sees the
@@ -534,6 +570,41 @@ export async function createManualOrder(
   // resolves exactly like public checkout — ACTIVE resellers only,
   // never failing the create (see resolveResellerAttribution).
   const attribution = await resolveResellerAttribution(data.resellerCode);
+  const affiliateAttribution = await resolveAffiliateAttribution(data.affiliateCode);
+
+  // Coupon-code attribution (Phase 6), same decision as public
+  // checkout (decideAffiliateAttribution) with one manual-order
+  // difference: a staff-entered affiliate code is a deliberate human
+  // assertion and beats the coupon partner (codeIsExplicit). With no
+  // explicit code, an applied affiliate-owned coupon attributes the
+  // phone order exactly like checkout. Reseller XOR affiliate and
+  // the AFFILIATE_OR_COUPON/NO_STACK policy still apply, and
+  // createOrderRecord re-validates ACTIVE + self-purchase + click
+  // window. POS sales never reach here (src/pos writes PosSale rows,
+  // no Order, no commission channel) — affiliate attribution is
+  // deliberately excluded from POS.
+  const couponPartner =
+    coupon.status === "applied" && coupon.code
+      ? await resolveCouponAffiliatePartner({
+          couponCode: coupon.code,
+          customerGroup: coupon.record?.customerGroup,
+        })
+      : null;
+  const stackingPolicy =
+    coupon.status === "applied" && (couponPartner || affiliateAttribution)
+      ? await loadProgrammeConfig()
+          .then((config) => config.stackingPolicy)
+          .catch(() => "STACK_ALL")
+      : "STACK_ALL";
+  const affiliateDecision = decideAffiliateAttribution({
+    hasReseller: attribution !== null,
+    codePartnerId: affiliateAttribution?.id ?? null,
+    codeIsExplicit: Boolean(data.affiliateCode?.trim()),
+    hasClickId: Boolean(data.affiliateClickId),
+    couponPartnerId: couponPartner?.id ?? null,
+    couponApplied: coupon.status === "applied",
+    stackingPolicy,
+  });
 
   // Delivery slot (wave 27, doc 17 batch O9-2, ADDITIVE): resolved
   // against the configured set exactly like public checkout — only a
@@ -615,9 +686,23 @@ export async function createManualOrder(
         coupon.status === "applied" && coupon.code
           ? { code: coupon.code, discountPoisha: coupon.discountPoisha }
           : null,
+      // Phase 7: freeze the per-parcel quote on the sub-order
+      // slices when it sums to the charged shipping (the
+      // repository guard falls back to allocation when a staff
+      // override / free-shipping coupon changed the total).
+      ...(shippingQuote.perVendorApplied
+        ? { parcelShippingPoisha: parcelShippingByKey(shippingQuote) }
+        : {}),
       note: noteParts.length > 0 ? noteParts.join("\n") : undefined,
       source,
       resellerId: attribution?.id,
+      affiliatePartnerId: affiliateDecision?.partnerId,
+      // Click id only when the click/code source won (Phase 6) — a
+      // coupon-won attribution must not carry another partner's click.
+      affiliateClickId:
+        affiliateDecision && affiliateDecision.source !== "COUPON"
+          ? data.affiliateClickId
+          : undefined,
       // Wave 27 (doc 17 O9-2, ADDITIVE): slot + gift pass through to
       // the same Order columns public checkout writes. The slot id
       // was resolved against the configured set above (deliverySlot);
@@ -682,6 +767,9 @@ export async function createManualOrder(
         shippingDefaulted: false,
         coupon: null,
         resellerAttributed: false,
+        affiliateAttributed: false,
+        affiliateAttributionSource: null,
+        commissionChannel: null,
         advance: null,
         riskScore: null,
       };
@@ -773,6 +861,12 @@ export async function createManualOrder(
       reasonEn: coupon.reasonEn,
     },
     resellerAttributed: attribution !== null,
+    affiliateAttributed: created.commissionChannel === "AFFILIATE",
+    affiliateAttributionSource:
+      created.commissionChannel === "AFFILIATE" && affiliateDecision
+        ? affiliateDecision.source
+        : null,
+    commissionChannel: created.commissionChannel,
     advance:
       advanceRequirement.advanceRequiredPoisha > 0
         ? {

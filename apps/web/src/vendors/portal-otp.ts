@@ -43,6 +43,7 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { hashSessionToken } from "../lib/auth";
 import { isVendorPortalStatusAllowed } from "./portal-auth";
+import { resolveVendorByPhone } from "./publish";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
@@ -299,11 +300,24 @@ export async function beginVendorLogin(
   normalizedPhone: string,
   deps: VendorOtpDeps = {},
 ): Promise<BeginVendorLoginResult> {
-  const vendor = await prisma.vendor.findFirst({
-    where: { phone: normalizedPhone, deletedAt: null },
-    select: { id: true, status: true },
-  });
-  if (vendor === null) return { ok: false, error: "VENDOR_NOT_FOUND" };
+  // Phase 4 phone identity: deterministic resolution across legacy
+  // spellings. AMBIGUOUS (duplicate live vendors share the number)
+  // refuses login — issuing a code would hand one vendor's portal
+  // to whoever holds the phone. Outwardly it maps to
+  // VENDOR_NOT_FOUND, preserving the route's anti-enumeration
+  // generic response; the clear error goes to the server log for
+  // staff to dedupe (see migration marker comment).
+  const resolution = await resolveVendorByPhone(normalizedPhone);
+  if (resolution.kind === "ambiguous") {
+    console.error(
+      `[vendors] portal login refused: phone matches ${resolution.count} live vendors `
+      + `(${resolution.vendorIds.join(", ")}); dedupe Vendor rows sharing this phone, `
+      + "then re-run migration 20261211120000_phase4_vendor_publish_integrity.",
+    );
+    return { ok: false, error: "VENDOR_NOT_FOUND" };
+  }
+  if (resolution.kind === "not_found") return { ok: false, error: "VENDOR_NOT_FOUND" };
+  const vendor = resolution.vendor;
   if (!isVendorPortalStatusAllowed(vendor.status)) return { ok: false, error: "VENDOR_NOT_ACTIVE" };
   const issued = await issueVendorLoginOtp(normalizedPhone, deps);
   if (!issued.ok) return issued;

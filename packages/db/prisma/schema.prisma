@@ -1087,6 +1087,22 @@ model Order {
   // / abandoned conversion — see createOrderRecord). Customer comms
   // resolve order.locale -> Customer.locale -> store general.locale.
   locale           String       @default("bn")
+  // Marketplace/loyalty programme foundation (2026-12-11): which channel
+  // won commission attribution for this order (RESELLER | AFFILIATE |
+  // NONE — programme.stacking_policy decides; free String, house style),
+  // the affiliate rate + click frozen at attribution time, the loyalty
+  // redemption actually taken (points + their poisha value) and the
+  // merchandise base loyalty earning is computed on. programmeConfigSnapshot
+  // freezes the resolved programme config (src/lib/programme-config.ts)
+  // at order-create so later settings edits never rewrite this order's
+  // economics. All NULL/0 on orders placed before the programme.
+  commissionChannel             String?
+  affiliateCommissionBpsSnapshot Int?
+  affiliateClickId              String?
+  loyaltyRedeemedPoints         Int     @default(0)
+  loyaltyRedeemPoisha           Int     @default(0)
+  loyaltyEarnBasePoisha         Int?
+  programmeConfigSnapshot       Json?
   source           String?
   idempotencyKey   String       @unique
   deletedAt        DateTime?
@@ -1108,6 +1124,7 @@ model Order {
   paymentLinks     PaymentLink[]
   vendorCommissionLines VendorCommissionLine[]
   vendorRefunds    VendorRefund[]
+  vendorSubOrders  VendorSubOrder[]
   kitchenTicket    KitchenTicket?
   serviceBooking   ServiceBooking?
   rentalBooking    RentalBooking?
@@ -1284,10 +1301,28 @@ model OrderItem {
   unitPricePoisha Int
   // Decimal since wave 59 (fractional quantities) — see CartItem.
   quantity        Decimal        @db.Decimal(12, 3)
+  // Marketplace foundation (2026-12-11): vendor attribution frozen at
+  // order-create (vendorId NULL = house/own stock; vendorProductId is a
+  // plain historical reference, deliberately no FK so a deleted listing
+  // never blocks order history), the vendor commission rate snapshot,
+  // this line's share of order discount, the merchandise base
+  // (unitPrice x quantity - discount share) commission/loyalty math
+  // runs on, and the per-vendor sub-order this line fulfilment-groups
+  // into (NULL until sub-orders are minted / for house lines).
+  vendorId                    String?
+  vendor                      Vendor?         @relation(fields: [vendorId], references: [id])
+  vendorProductId             String?
+  vendorCommissionBpsSnapshot Int?
+  discountPoisha              Int             @default(0)
+  merchandiseBasePoisha       Int?
+  subOrderId                  String?
+  subOrder                    VendorSubOrder? @relation(fields: [subOrderId], references: [id])
   createdAt       DateTime       @default(now())
   returnItems     ReturnItem[]
   @@index([orderId])
   @@index([variantId])
+  @@index([vendorId])
+  @@index([subOrderId])
 }
 
 model OrderStatusHistory {
@@ -1538,6 +1573,10 @@ model Shipment {
   // as [{ orderItemId, quantity }]. NULL = whole order (every booking
   // created before split shipments, and any unsplit booking since).
   lineItemsJson    Json?
+  // Marketplace foundation (2026-12-11): the vendor sub-order this
+  // booking fulfils (NULL = whole-order / house booking, as before).
+  subOrderId       String?
+  subOrder         VendorSubOrder? @relation(fields: [subOrderId], references: [id])
   weightGrams      Int?
   labelUrl         String?
   deletedAt        DateTime?
@@ -1546,6 +1585,7 @@ model Shipment {
   events           ShipmentEvent[]
   @@index([orderId])
   @@index([status])
+  @@index([subOrderId])
 }
 
 model ShipmentEvent {
@@ -2062,10 +2102,43 @@ model Vendor {
   id               String    @id @default(cuid())
   name             String
   ownerName        String?
+  // Portal-login identity: normalized +8801XXXXXXXXX, one LIVE vendor
+  // per phone. Phase 4 (2026-12-11): migration normalizes parseable
+  // legacy spellings in place, then creates the partial unique index
+  // "Vendor_phone_live_unique" ON (phone) WHERE deletedAt IS NULL —
+  // but ONLY when no live duplicates exist; with duplicates it leaves
+  // a WARNING comment on this column instead of failing the deploy
+  // (Prisma cannot express partial uniques, so @@index below stays
+  // and the unique index is migration-managed). Code guards
+  // (src/vendors/publish.ts) refuse new duplicates either way, and
+  // login refuses ambiguous legacy duplicates.
   phone            String
   email            String?
   commissionBps    Int       @default(1000)
   status           String    @default("PENDING")
+  // Marketplace foundation (2026-12-11): public storefront identity
+  // (slug unique when present; migration backfills vendor-<id>),
+  // KYC gate state (NOT_SUBMITTED | PENDING | VERIFIED | REJECTED —
+  // free String, house style), suspension + approval audit stamps,
+  // portal session invalidation counter (bump = log out everywhere),
+  // and where payouts go (method + free-text account note, mirroring
+  // VendorPayoutRequest.accountNote; never a credential).
+  slug             String?   @unique
+  logoUrl          String?
+  descriptionBn    String?
+  descriptionEn    String?
+  addressLine      String?
+  district         String?
+  division         String?
+  kycStatus        String    @default("NOT_SUBMITTED")
+  kycVerifiedAt    DateTime?
+  suspendedAt      DateTime?
+  sessionVersion   Int       @default(0)
+  payoutMethod     String?
+  payoutAccountNote String?
+  applicationNote  String?
+  approvedAt       DateTime?
+  rejectionReason  String?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -2074,6 +2147,37 @@ model Vendor {
   refunds          VendorRefund[]
   payoutRequests   VendorPayoutRequest[]
   documents        VendorDocument[]
+  application      VendorApplication?
+  subOrders        VendorSubOrder[]
+  orderItems       OrderItem[]
+  @@index([phone])
+  @@index([status])
+}
+
+// A would-be vendor's application (marketplace foundation 2026-12-11).
+// Approval mints/links the Vendor row (vendorId unique — one vendor per
+// application); rejection keeps the row + reason for audit. reviewedById
+// is a plain staff-user reference (no FK: historical record).
+model VendorApplication {
+  id              String    @id @default(cuid())
+  shopName        String
+  ownerName       String
+  phone           String
+  email           String?
+  addressLine     String?
+  district        String?
+  division        String?
+  note            String?
+  status          String    @default("PENDING")
+  vendorId        String?   @unique
+  vendor          Vendor?   @relation(fields: [vendorId], references: [id])
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  @@index([phone])
+  @@index([status])
 }
 
 model B2bCustomer {
@@ -2325,8 +2429,18 @@ model PointsLedgerEntry {
   reason      String?
   orderId     String?
   expiresAt   DateTime?
+  // Programme foundation (2026-12-11): sourceKey is the exactly-once
+  // idempotency key for a credit/debit (unique when present; legacy
+  // rows backfilled legacy:points:<id>), metadata carries the earning
+  // context (base/bps/config snapshot refs), availableAt is when held
+  // points (e.g. referral hold) become spendable — NULL = available
+  // immediately, as every pre-programme row behaved.
+  sourceKey   String?  @unique
+  metadata    Json?
+  availableAt DateTime?
   createdAt   DateTime @default(now())
   @@index([customerId, createdAt])
+  @@index([availableAt])
 }
 
 model Referral {
@@ -2336,9 +2450,22 @@ model Referral {
   code          String
   status        String   @default("PENDING")
   rewardPoints  Int      @default(0)
+  // Programme foundation (2026-12-11): the order that qualified the
+  // referral (plain historical reference), the split reward actually
+  // granted to each side (rewardPoints above is the legacy single
+  // figure; migration copies it into referrerRewardPoints), the hold
+  // until which rewards are not yet spendable, and why a referral was
+  // voided (return / fraud / cap).
+  qualifiedOrderId     String?
+  referrerRewardPoints Int       @default(0)
+  refereeRewardPoints  Int       @default(0)
+  holdUntil            DateTime?
+  voidReason           String?
   createdAt     DateTime @default(now())
   qualifiedAt   DateTime?
+  updatedAt     DateTime @updatedAt
   @@index([referrerId, status])
+  @@index([status, holdUntil])
 }
 
 model AffiliatePartner {
@@ -2347,10 +2474,31 @@ model AffiliatePartner {
   phone         String   @unique
   code          String   @unique
   commissionBps Int      @default(500)
-  status        String   @default("ACTIVE")
+  // Programme foundation (2026-12-11): new partners start PENDING
+  // (application -> approval); the migration changes only the column
+  // DEFAULT, existing rows keep their status. slug is the public
+  // portal/share identity (backfilled affiliate-<id>), portalPinHash
+  // mirrors Reseller.portalPinHash (scrypt hash, never the public
+  // code), sessionVersion bumps to invalidate portal sessions.
+  status        String   @default("PENDING")
+  email         String?
+  slug          String?  @unique
+  payoutMethod  String?
+  payoutAccountNote String?
+  portalPinHash String?
+  sessionVersion Int     @default(0)
+  applicationNote String?
+  approvedAt    DateTime?
+  suspendedAt   DateTime?
+  rejectionReason String?
+  deletedAt     DateTime?
   createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
   commissions   AffiliateCommission[]
   orders        Order[]
+  payoutRequests AffiliatePayoutRequest[]
+  clicks        AffiliateClick[]
+  @@index([status])
 }
 
 model AffiliateCommission {
@@ -2362,8 +2510,64 @@ model AffiliateCommission {
   status      String           @default("PENDING")
   createdAt   DateTime         @default(now())
   payableAt   DateTime?
+  // Programme foundation (2026-12-11): the merchandise base + rate the
+  // commission was computed from (frozen; base backfilled from the
+  // order's subtotal-discount, bps from the partner's then-current
+  // rate), a signed adjustment for partial returns, the payout request
+  // that settled it, when it was paid, and the exactly-once sourceKey.
+  basePoisha              Int      @default(0)
+  commissionBpsSnapshot   Int?
+  adjustmentPoisha        Int      @default(0)
+  payoutRequestId         String?
+  payoutRequest           AffiliatePayoutRequest? @relation(fields: [payoutRequestId], references: [id])
+  paidAt                  DateTime?
+  sourceKey               String?  @unique
   @@index([partnerId, status])
   @@index([orderId])
+  @@index([payoutRequestId])
+}
+
+// Affiliate payout request (programme foundation 2026-12-11) — mirrors
+// VendorPayoutRequest / ResellerPayoutRequest: PAID means staff
+// recorded an external payment; no money moves automatically.
+model AffiliatePayoutRequest {
+  id           String           @id @default(cuid())
+  partnerId    String
+  partner      AffiliatePartner @relation(fields: [partnerId], references: [id])
+  amountPoisha Int
+  method       String
+  accountNote  String
+  status       String           @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  paidAt       DateTime?
+  note         String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  commissions  AffiliateCommission[]
+  @@index([partnerId, status])
+}
+
+// One affiliate link click (programme foundation 2026-12-11): the
+// attribution window anchor. PRIVACY: raw IP / user-agent are NEVER
+// stored — only salted hashes (userAgentHash / ipHash) for abuse
+// dedupe. expiresAt = clickedAt + loyalty.affiliate_window_days at
+// capture time; convertedOrderId is a plain historical reference.
+model AffiliateClick {
+  id               String           @id @default(cuid())
+  partnerId        String
+  partner          AffiliatePartner @relation(fields: [partnerId], references: [id])
+  code             String
+  landingPath      String?
+  referrer         String?
+  userAgentHash    String?
+  ipHash           String?
+  clickedAt        DateTime         @default(now())
+  expiresAt        DateTime
+  convertedOrderId String?
+  @@index([partnerId, clickedAt])
+  @@index([code])
+  @@index([convertedOrderId])
 }
 
 // ---- POS (added by integration, Agent 38 remaining wiring) ----
@@ -2598,6 +2802,7 @@ model VendorPayoutRequest {
   /// Staff decision note (shown to the vendor in the portal).
   note         String?
   createdAt    DateTime  @default(now())
+  commissionLines VendorCommissionLine[]
   @@index([vendorId, status])
 }
 
@@ -2769,6 +2974,36 @@ model VendorProduct {
   productName     String
   sku             String
   pricePoisha     Int
+  // Marketplace foundation (2026-12-11): a vendor listing carries its
+  // own bilingual description, category (plain reference — the listing
+  // may predate catalog mapping), images, free-form attributes, its
+  // own stock count, compare-at price, weight, and the review audit
+  // stamps (submittedAt = last submission for review).
+  descriptionBn   String?
+  descriptionEn   String?
+  categoryId      String?
+  imageUrls       String[]       @default([])
+  attributes      Json?
+  stock           Int            @default(0)
+  compareAtPoisha Int?
+  weightGrams     Int?
+  submittedAt     DateTime?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  // Phase 4 (2026-12-11): per-listing commission override, bps.
+  // NULL = inherit Vendor.commissionBps (then programme default).
+  // Order-create snapshots the resolved rate on
+  // OrderItem.vendorCommissionBpsSnapshot; changing this never
+  // reprices existing orders/lines.
+  commissionBps   Int?
+  // Last time this listing was published to the catalog (ACTIVE).
+  publishedAt     DateTime?
+  // Set when vendor suspension pulled this listing's catalog product
+  // from ACTIVE to DRAFT; reactivate restores ONLY listings carrying
+  // this stamp (staff-drafted products have none and stay DRAFT).
+  // Cleared on restore, on vendor REJECTED, and when the listing is
+  // no longer APPROVED at reactivate time.
+  catalogSuspendedAt DateTime?
   approval        String         @default("PENDING_REVIEW")
   rejectionReason String?
   deletedAt       DateTime?
@@ -2776,6 +3011,47 @@ model VendorProduct {
   updatedAt       DateTime       @updatedAt
   @@index([vendorId, approval])
   @@index([variantId])
+}
+
+// Per-vendor fulfilment slice of an order (marketplace foundation
+// 2026-12-11): one row per (order, vendor) — vendorId NULL is the
+// house/own-stock slice. Money columns are this slice's share of the
+// order totals (shipping/codFee/tax allocated at mint time);
+// codCollectedPoisha is what the courier actually collected for this
+// slice (the COLLECTED credit basis). Status is a free String
+// (PENDING | PACKED | SHIPPED | DELIVERED | CANCELLED | RETURNED),
+// house style. Deleting the order cascades — a sub-order has no life
+// outside its order.
+model VendorSubOrder {
+  id                 String    @id @default(cuid())
+  orderId            String
+  order              Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendorId           String?
+  vendor             Vendor?   @relation(fields: [vendorId], references: [id])
+  subOrderNo         String    @unique
+  status             String    @default("PENDING")
+  subtotalPoisha     Int       @default(0)
+  discountPoisha     Int       @default(0)
+  shippingPoisha     Int       @default(0)
+  codFeePoisha       Int       @default(0)
+  taxPoisha          Int       @default(0)
+  totalPoisha        Int       @default(0)
+  codCollectedPoisha Int       @default(0)
+  courier            String?
+  trackingId         String?
+  shipmentId         String?
+  packedAt           DateTime?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  items              OrderItem[]
+  shipments          Shipment[]
+  commissionLine     VendorCommissionLine?
+  @@index([orderId])
+  @@index([vendorId, status])
+  @@index([status])
 }
 
 // One commission line per (order, vendor): the delivered-order hook
@@ -2791,9 +3067,28 @@ model VendorCommissionLine {
   commissionBps       Int
   commissionPoisha    Int
   vendorEarningPoisha Int
+  // Marketplace foundation (2026-12-11): the sub-order this line
+  // settles (unique — one line per sub-order; NULL on legacy
+  // order-level lines), lifecycle status (PENDING | PAYABLE | PAID |
+  // VOIDED), the merchandise base commission ran on (backfilled =
+  // grossPoisha), signed adjustment for partial returns, COD actually
+  // collected for the slice, when it becomes / became payable and
+  // when released into a payout request.
+  subOrderId          String?  @unique
+  subOrder            VendorSubOrder? @relation(fields: [subOrderId], references: [id])
+  status              String   @default("PENDING")
+  basePoisha          Int      @default(0)
+  adjustmentPoisha    Int      @default(0)
+  codCollectedPoisha  Int      @default(0)
+  payableAt           DateTime?
+  releasedAt          DateTime?
+  payoutRequestId     String?
+  payoutRequest       VendorPayoutRequest? @relation(fields: [payoutRequestId], references: [id])
   createdAt           DateTime @default(now())
   @@unique([orderId, vendorId])
   @@index([vendorId, createdAt])
+  @@index([vendorId, status])
+  @@index([payoutRequestId])
 }
 
 // A refund charged back to a vendor; payout summaries subtract the SUM
@@ -2806,9 +3101,18 @@ model VendorRefund {
   order        Order?   @relation(fields: [orderId], references: [id])
   amountPoisha Int
   reason       String
+  // Marketplace foundation (2026-12-11): which return / commission
+  // line this chargeback belongs to (plain historical references, no
+  // FK — a refund record must survive either being pruned) and the
+  // exactly-once sourceKey (legacy rows backfilled
+  // legacy:vendor-refund:<id>).
+  returnId         String?
+  commissionLineId String?
+  sourceKey        String?  @unique
   createdAt    DateTime @default(now())
   @@index([vendorId, createdAt])
   @@index([orderId])
+  @@index([commissionLineId])
 }
 
 // Browser Web Push subscriptions (RFC 8291). endpoint is the identity

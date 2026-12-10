@@ -72,6 +72,7 @@ import {
   findShipmentEventByIdempotencyKey,
 } from "@/integrations/sandbox/db-store";
 import { isSandboxTrackingId } from "@/integrations/sandbox/deterministic";
+import { syncVendorSubOrderFromShipment } from "@/vendors/fulfilment";
 import type { ShipmentStatus } from "@/integrations/courier";
 import {
   mapSteadfastDeliveryStatus,
@@ -250,6 +251,11 @@ async function applyCourierEvent(
     }
     throw err;
   }
+  // Vendor parcel sync (Phase 5): no-op for house shipments.
+  await syncVendorSubOrderFromShipment(shipment.shipmentId, {
+    codCollectedPoisha: event.codCollectedPoisha,
+    source: `courier-webhook:${provider}`,
+  }).catch(() => {});
   // Order-side sync (wave 23, doc 17 batch O5): the mapped shipment
   // status now actually moves the linked order, via the courier ->
   // order seam (which walks applyOrderTransition hop by hop and is

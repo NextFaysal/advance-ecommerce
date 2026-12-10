@@ -1,83 +1,120 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@advance-ecommerce/db";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { adminAdjustPoints, getPointsBalance } from "@/loyalty/money-db";
+import { LoyaltyDisabledError } from "@/loyalty/flag";
 import {
-  DEFAULT_LOYALTY_CONFIG,
-  adjustPointsSchema,
-  availableBalance,
-  buildAdjustEntry,
-  demoLoyaltyFlag,
-  lifetimeEarnedPoints,
-  summarizeAffiliatePayout,
-  tierForLifetimePoints,
-} from "@/loyalty/index";
-import { loyaltyStore } from "@/loyalty/db-store";
+  LOYALTY_MANAGE_PERMISSION,
+  LOYALTY_READ_PERMISSION,
+  loadLoyaltyAdminData,
+} from "../../../../admin/loyalty/server-data";
+import { auditLoyalty, dbNotReady, featureLocked, jsonError } from "./shared";
 
-// Loyalty + Referral + Affiliate — Agent 36, Step 27 gap.
-// RBAC: marketing.coupon. DB-backed (Prisma) since 2026-10-24: members
-// are the customers holding ledger rows, balances are DERIVED by
-// folding the append-only ledger, and POST appends an ADJUST entry —
-// it never edits one. An empty DB returns empty lists, not samples.
+// Loyalty admin API (Phase 2).
+// GET  (loyalty.view): full admin
+//      report — live programme config, flag state, members with
+//      available/held/lifetime/tier/redeem value, referral report
+//      with fraud indicators, affiliate reports, recent commissions
+//      and payout requests. Same loader as the admin page.
+// POST (loyalty.manage): manual points adjustment via the domain
+//      adminAdjustPoints — idempotency key REQUIRED, reason
+//      REQUIRED, positive grants flag-gated, negative corrections
+//      capped at the unexpired balance (never negative), audited.
 export async function GET() {
-  const guard = await requireAdmin("marketing.coupon");
+  const guard = await requireAdmin(LOYALTY_READ_PERMISSION);
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
-  const nowIso = new Date().toISOString();
-  const memberRows = await loyaltyStore.listMembers();
-  const members = await Promise.all(
-    memberRows.map(async (m) => {
-      const entries = await loyaltyStore.listEntries(m.customerId);
-      const lifetime = lifetimeEarnedPoints(entries);
-      return {
-        customerId: m.customerId,
-        name: m.name,
-        balance: availableBalance(entries, nowIso),
-        lifetimeEarned: lifetime,
-        tier: tierForLifetimePoints(lifetime).id,
-      };
-    }),
-  );
-  const [referrals, affiliates, commissions] = await Promise.all([
-    loyaltyStore.listReferrals(),
-    loyaltyStore.listAffiliates(),
-    loyaltyStore.listCommissions(),
-  ]);
-  const affiliateSummaries = affiliates.map((a) => summarizeAffiliatePayout(commissions, a.id));
-  return NextResponse.json({
-    data: { config: DEFAULT_LOYALTY_CONFIG, flag: demoLoyaltyFlag, members, referrals, affiliates, affiliateSummaries },
-    meta: { persistence: "database" },
-  });
+  try {
+    const data = await loadLoyaltyAdminData(guard.permissions);
+    return NextResponse.json({
+      data,
+      meta: {
+        persistence: "database",
+        module: "module.loyalty",
+        readPermission: LOYALTY_READ_PERMISSION,
+        managePermission: LOYALTY_MANAGE_PERMISSION,
+      },
+    });
+  } catch {
+    return dbNotReady();
+  }
 }
 
-// POST = points adjustment outline. Reason is required (schema) and the
-// resulting balance can never go negative (buildAdjustEntry enforces it
-// against the DB-derived balance).
+const adjustSchema = z.object({
+  customerId: z.string().min(1),
+  points: z
+    .number()
+    .int()
+    .refine((v) => v !== 0, "points must be non-zero")
+    .refine((v) => Math.abs(v) <= 1_000_000, "points adjustment too large"),
+  reason: z.string().trim().min(3).max(500),
+  idempotencyKey: z.string().trim().min(8).max(128),
+});
+
 export async function POST(req: Request) {
-  const guard = await requireAdmin("marketing.coupon");
+  const guard = await requireAdmin(LOYALTY_MANAGE_PERMISSION);
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
-  const body = await req.json().catch(() => ({}));
-  const parsed = adjustPointsSchema.safeParse(body);
+  const parsed = adjustSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "Invalid adjustment. A non-zero points value and a reason are required.", details: parsed.error.issues } },
-      { status: 400 },
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "customerId, non-zero integer points, a reason (3+ chars) and an idempotencyKey (8+ chars) are required.",
+      parsed.error.issues,
     );
   }
-  const nowIso = new Date().toISOString();
-  const entries = await loyaltyStore.listEntries(parsed.data.customerId);
-  const result = buildAdjustEntry({
-    id: `pts_adj_${Date.now()}`,
-    customerId: parsed.data.customerId,
-    points: parsed.data.points,
-    reason: parsed.data.reason,
-    entries,
-    nowIso,
-  });
-  if (!result.ok) {
-    return NextResponse.json({ error: { code: result.code, message: result.message } }, { status: 422 });
+  const { customerId, points, reason, idempotencyKey } = parsed.data;
+  try {
+    const customer = await prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true, deletedAt: true },
+    });
+    if (!customer || customer.deletedAt) {
+      return jsonError(404, "NOT_FOUND", "Customer not found.");
+    }
+    const before = await getPointsBalance(customerId);
+    const { entry, created } = await adminAdjustPoints({
+      customerId,
+      points,
+      reason,
+      idempotencyKey,
+    });
+    const after = await getPointsBalance(customerId);
+    // Idempotent replay: no new entry, no duplicate audit row.
+    const auditRecorded = created
+      ? await auditLoyalty({
+          actorId: guard.userId,
+          action: "loyalty.points.adjust",
+          entityType: "PointsLedgerEntry",
+          entityId: entry.id,
+          before: { customerId, available: before.available, held: before.held },
+          after: {
+            customerId,
+            points,
+            available: after.available,
+            held: after.held,
+            idempotencyKey,
+          },
+          reason,
+          req,
+        })
+      : true;
+    return NextResponse.json(
+      {
+        data: { entry, created, balance: after, auditRecorded },
+        meta: { persistence: "database" },
+      },
+      { status: created ? 201 : 200 },
+    );
+  } catch (e) {
+    if (e instanceof LoyaltyDisabledError) return featureLocked("a positive points grant");
+    if (e instanceof Error && /exceeds the customer's unexpired balance/.test(e.message)) {
+      return jsonError(
+        422,
+        "INSUFFICIENT_POINTS",
+        "Negative adjustment exceeds the customer's unexpired balance — the balance can never go negative.",
+      );
+    }
+    return dbNotReady();
   }
-  const saved = await loyaltyStore.appendEntry(result.entry);
-  const balance = availableBalance([...entries, saved], nowIso);
-  return NextResponse.json(
-    { data: { entry: saved, balance }, meta: { persistence: "database" } },
-    { status: 201 },
-  );
 }

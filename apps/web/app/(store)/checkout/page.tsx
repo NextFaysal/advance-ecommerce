@@ -48,7 +48,10 @@ import type { Cart } from "../../../src/cart/types";
 import { cartSubtotalPoisha } from "../../../src/cart/types";
 import { clearGuestCart, loadGuestCart } from "../../../src/cart/persistence";
 import { readStoredResellerRef } from "../../../src/reseller/attribution";
-import { readStoredAffiliateCode } from "../../../src/loyalty/attribution";
+import {
+  readStoredAffiliateClickId,
+  readStoredAffiliateCode,
+} from "../../../src/loyalty/attribution";
 import { readStoredReferralCode } from "../../../src/loyalty/referral-capture";
 import { findStockProblems } from "../../../src/checkout/stock";
 import { computePricing, formatBdt } from "../../../src/checkout/pricing";
@@ -75,6 +78,11 @@ import {
 } from "../../../src/checkout";
 import { BkashMark, CodMark, NagadMark, RocketMark, SslCommerzMark, UpayMark } from "@/components/brand-marks";
 import RocketPaymentPanel from "./RocketPaymentPanel";
+import LoyaltyPointsPanel, {
+  fetchLoyaltyQuote,
+  ReferralCodeField,
+  type LoyaltySelection,
+} from "./LoyaltyPointsPanel";
 import { Icon } from "@/components/ui/icon";
 import OrderOtpPanel from "@/storefront-ux/order-otp-panel";
 import { EmiCheckoutNote } from "@/marketing/components/EmiCheckoutNote";
@@ -143,6 +151,14 @@ type PlacedOrder = {
   /** meta.otp.sms — whether the first OTP code's SMS was queued. */
   otpSms?: string;
   couponStatus?: string;
+  /** meta.loyalty (programme Phase 1/3) — present only when points
+   *  were requested: what actually redeemed, and why not / why less. */
+  loyalty?: {
+    requestedPoints: number;
+    redeemedPoints: number;
+    redeemPoisha: number;
+    reason: string | null;
+  };
   /** meta.paymentInitiation — the hosted-payment initiation result
    *  for non-COD orders. "initiated" carries the hosted checkout URL;
    *  "not_configured" means the picked method has no working
@@ -215,6 +231,8 @@ interface CheckoutModuleFlags {
   rental: boolean;
   pod: boolean;
   giftCards: boolean;
+  loyalty: boolean;
+  multiVendor: boolean;
 }
 
 interface CheckoutBootstrap {
@@ -238,6 +256,8 @@ function fetchCheckoutBootstrap(): Promise<CheckoutBootstrap | null> {
               rental: m.rental === true,
               pod: m.pod === true,
               giftCards: m.giftCards === true,
+              loyalty: m.loyalty === true,
+              multiVendor: m.multiVendor === true,
             }
           : null,
       };
@@ -754,6 +774,55 @@ export default function CheckoutPage() {
   // inside the order attempt itself, rate-limited server-side). A
   // failed fetch hides the field — checkout never blocks on it.
   const [giftCardsEnabled, setGiftCardsEnabled] = useState(false);
+  // Loyalty points (programme Phase 3): section renders ONLY when
+  // module.loyalty is on (checkout-config meta.modules). The panel
+  // quotes against the server; the selection it reports drives the
+  // totals preview and the loyaltyPoints payload field. Phone +
+  // coupon mirrors feed the quote (ownership check + post-coupon
+  // cap base) as the customer types.
+  const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
+  // Per-vendor shipping (programme Phase 5): when module.multi_vendor
+  // is on, the summary prices delivery from the server shipping
+  // quote (per-seller parcels under PER_VENDOR) instead of the
+  // local default-rate estimate, and shows the breakdown. Flag OFF
+  // (or bootstrap unknown) keeps the exact pre-Phase-5 estimate —
+  // the quote route re-checks flag + mode server-side either way.
+  const [multiVendorEnabled, setMultiVendorEnabled] = useState(false);
+  const [loyaltySelection, setLoyaltySelection] = useState<LoyaltySelection>({
+    requestedPoints: 0,
+    redeemPoisha: 0,
+  });
+  const handleLoyaltySelection = useCallback((selection: LoyaltySelection) => {
+    setLoyaltySelection(selection);
+  }, []);
+  const [phoneMirror, setPhoneMirror] = useState("");
+  const [couponMirror, setCouponMirror] = useState("");
+  // Referral code chosen in the panel (manual entry wins over the
+  // captured ?referral= code; undefined = panel not rendered, fall
+  // back to the stored code exactly as before).
+  const [referralChoice, setReferralChoice] = useState<string | null | undefined>(undefined);
+  const handleReferralChoice = useCallback((code: string | null) => {
+    setReferralChoice(code);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void getBootstrap().then((boot) => {
+      if (cancelled) return;
+      if (boot?.modules) {
+        setLoyaltyEnabled(boot.modules.loyalty);
+        setMultiVendorEnabled(boot.modules.multiVendor);
+      } else {
+        // Flags unknown (bootstrap failed): render the panel and let
+        // the quote route's enabled flag decide — it hides itself
+        // when the module is off, so a live programme is never
+        // hidden by a bootstrap failure.
+        setLoyaltyEnabled(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [getBootstrap]);
   useEffect(() => {
     let cancelled = false;
     void getBootstrap().then((boot) => {
@@ -930,8 +999,15 @@ export default function CheckoutPage() {
   // uncontrolled radios so field conditions re-evaluate live.
   const trackPaymentMethod = useCallback((e: React.FormEvent<HTMLFormElement>) => {
     const t = e.target;
-    if (t instanceof HTMLInputElement && t.name === "paymentMethod") {
+    if (!(t instanceof HTMLInputElement)) return;
+    if (t.name === "paymentMethod") {
       setPaymentMethod(t.value);
+    } else if (t.name === "phone") {
+      // Loyalty quote ownership mirror (Phase 3).
+      setPhoneMirror(t.value);
+    } else if (t.name === "couponCode") {
+      // Loyalty cap is post-coupon — the quote needs the live code.
+      setCouponMirror(t.value);
     }
   }, []);
 
@@ -951,7 +1027,11 @@ export default function CheckoutPage() {
   );
 
   useEffect(() => {
-    setCart(loadGuestCart());
+    const guestCart = loadGuestCart();
+    setCart(guestCart);
+    // The coupon input is uncontrolled with this defaultValue — seed
+    // the loyalty-quote mirror to match what submit will send.
+    setCouponMirror(guestCart?.couponCode ?? "");
     setLoaded(true);
   }, []);
 
@@ -1123,12 +1203,105 @@ export default function CheckoutPage() {
       }),
     [cart, district, submittedZone],
   );
+  // Phase 5 live quote: re-fetched (debounced) whenever the cart,
+  // district or delivery/pickup choice changes. The stored quote is
+  // keyed by the exact inputs it was quoted for — a stale quote for
+  // a previous district/cart is never shown; the local estimate
+  // covers the gap and any fetch failure. A partial quote (unknown
+  // variants) is discarded the same way.
+  const shippingQuoteSignature = `${district}|${submittedZone}|${items
+    .map((i) => `${i.variantId}:${i.quantity}`)
+    .join(",")}`;
+  const [shippingQuote, setShippingQuote] = useState<{
+    signature: string;
+    shippingPoisha: number;
+    perVendorApplied: boolean;
+    parcels: {
+      vendorId: string | null;
+      vendorName: string | null;
+      isHouse: boolean;
+      shippingPoisha: number;
+      freeShippingApplied: boolean;
+    }[];
+  } | null>(null);
+  useEffect(() => {
+    if (!multiVendorEnabled || items.length === 0) {
+      setShippingQuote(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetch("/api/v1/public/checkout/shipping-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+          district: district || undefined,
+          shippingMethod: submittedZone,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("shipping quote failed"))))
+        .then(
+          (json: {
+            data?: {
+              shippingPoisha?: number;
+              perVendorApplied?: boolean;
+              parcels?: {
+                vendorId: string | null;
+                vendorName: string | null;
+                isHouse: boolean;
+                shippingPoisha: number;
+                freeShippingApplied: boolean;
+              }[];
+              unknownVariantIds?: string[];
+            };
+          }) => {
+            if (cancelled) return;
+            const data = json.data;
+            if (
+              !data ||
+              typeof data.shippingPoisha !== "number" ||
+              !Array.isArray(data.parcels) ||
+              (data.unknownVariantIds?.length ?? 0) > 0
+            ) {
+              setShippingQuote(null);
+              return;
+            }
+            setShippingQuote({
+              signature: shippingQuoteSignature,
+              shippingPoisha: data.shippingPoisha,
+              perVendorApplied: data.perVendorApplied === true,
+              parcels: data.parcels,
+            });
+          },
+        )
+        .catch(() => {
+          if (!cancelled) setShippingQuote(null);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [multiVendorEnabled, items, district, submittedZone, shippingQuoteSignature]);
+  const liveShippingQuote =
+    shippingQuote && shippingQuote.signature === shippingQuoteSignature ? shippingQuote : null;
   const pricing = useMemo(
     () =>
       computePricing({
         itemsSubtotalPoisha: cart ? cartSubtotalPoisha(cart) : 0,
         couponDiscountPoisha: 0,
-        shippingPoisha: shippingPreview.shippingPoisha,
+        // Loyalty (Phase 3): the SERVER-quoted points discount joins
+        // the preview (computePricing clamps it to the merchandise
+        // remainder — shipping/COD/tax are never paid by points).
+        // The coupon discount itself stays server-only (0 here), so
+        // with a coupon the preview total is conservative; the quote
+        // already applied the cap after the coupon.
+        loyaltyDiscountPoisha: loyaltySelection.redeemPoisha,
+        // Phase 5: the live server quote (per-seller parcel sum
+        // under PER_VENDOR) when fresh for this cart/district;
+        // otherwise the local default-rate estimate.
+        shippingPoisha: liveShippingQuote?.shippingPoisha ?? shippingPreview.shippingPoisha,
         codFeePoisha: 0,
         taxBps: 0,
         // ADV-23 rental (wave 56): the deposit preview joins the
@@ -1140,8 +1313,27 @@ export default function CheckoutPage() {
         // been entered (no text = no customisation = no fee).
         printFeePoisha: podFeePreview,
       }),
-    [cart, shippingPreview, rentalLine, rentalQty, rentalDepositPreview, podFeePreview],
+    [cart, shippingPreview, liveShippingQuote, rentalLine, rentalQty, rentalDepositPreview, podFeePreview, loyaltySelection.redeemPoisha],
   );
+
+  // meta.loyalty / quote reason -> customer copy (Phase 3). Unknown
+  // codes fall back to the cap wording rather than leaking a code.
+  const loyaltyReasonText = (reason: string | null | undefined): string => {
+    switch (reason) {
+      case "LOGIN_REQUIRED":
+        return s.loyaltyReasonLogin;
+      case "PHONE_MISMATCH":
+        return s.loyaltyReasonPhoneMismatch;
+      case "BELOW_MIN":
+        return s.loyaltyReasonBelowMin;
+      case "NO_POINTS_AVAILABLE":
+        return s.loyaltyReasonNoPoints;
+      case "MODULE_OFF":
+        return s.loyaltyReasonModuleOff;
+      default:
+        return s.loyaltyReasonCap;
+    }
+  };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1217,6 +1409,7 @@ export default function CheckoutPage() {
       const value = String(data.get(def.key) ?? "").trim();
       if (value) fieldAnswers[def.key] = value;
     }
+    const affiliateCode = readStoredAffiliateCode() ?? undefined;
     const result = validateCheckoutForm({
       customerName: data.get("customerName"),
       phone: data.get("phone"),
@@ -1278,14 +1471,35 @@ export default function CheckoutPage() {
       // expired/absent code simply omits the field. Like the reseller
       // ref it is NOT cleared after ordering — repeat orders inside
       // the window attribute to the same partner.
-      affiliateCode: readStoredAffiliateCode() ?? undefined,
+      affiliateCode,
+      // Affiliate click proof (programme Phase 1 payload): the
+      // AffiliateClick id stored by the click-recording capture
+      // (Phase 6), forwarded only when it belongs to the attributed
+      // code. Nothing writes it yet, so today this omits cleanly and
+      // code-only attribution runs exactly as before; the server
+      // re-validates the click inside the create transaction.
+      affiliateClickId: readStoredAffiliateClickId(affiliateCode ?? null) ?? undefined,
+      // Loyalty points (programme Phase 3): the panel's requested
+      // count. The server sizes/caps it authoritatively; the
+      // pre-submit re-quote below stops the order if the quote moved,
+      // so points are never silently lost or short-changed.
+      loyaltyPoints:
+        loyaltyEnabled && loyaltySelection.requestedPoints > 0
+          ? loyaltySelection.requestedPoints
+          : undefined,
       // Loyalty referral (wave 4B): the ?referral= code the storefront
       // shell captured into localStorage, while inside its window.
       // The server binds this customer to the code's owner inside the
       // order-create transaction (first order carrying a valid code
       // binds exactly once); an expired/absent code simply omits the
       // field. Like the other codes it is NOT cleared after ordering.
-      referralCode: readStoredReferralCode() ?? undefined,
+      // Manual entry in the loyalty section wins over the captured
+      // link code; with the module off (no panel) the stored code
+      // rides exactly as before.
+      referralCode:
+        referralChoice !== undefined
+          ? (referralChoice ?? undefined)
+          : (readStoredReferralCode() ?? undefined),
       // Abandoned-checkout session key (wave 22): the server stamps
       // this session's capture RECOVERED when the order commits.
       checkoutSessionKey,
@@ -1359,6 +1573,56 @@ export default function CheckoutPage() {
     }
     setErrors([]);
     setSubmitting(true);
+    // Pre-submit loyalty re-quote (Phase 3): the panel quote can be
+    // minutes old (balance spent elsewhere, coupon edited, flag
+    // flipped). If the authoritative quote no longer matches what
+    // the customer saw, STOP before creating the order and show the
+    // new numbers — confirming again places the order at the shown
+    // discount (or without points). Points are never silently lost.
+    if (loyaltyEnabled && loyaltySelection.requestedPoints > 0) {
+      const requote = await fetchLoyaltyQuote({
+        phone: result.data.phone,
+        items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+        couponCode: String(data.get("couponCode") ?? "").trim() || undefined,
+        district: singleAddress ? undefined : district || undefined,
+        shippingMethod: submittedZone,
+        requestedPoints: loyaltySelection.requestedPoints,
+      });
+      if (!requote) {
+        setErrors([s.loyaltyRequoteFailed]);
+        setSubmitting(false);
+        return;
+      }
+      const requotedPoints = requote.eligible ? (requote.quote?.points ?? 0) : 0;
+      const requotedPoisha = requote.eligible ? (requote.quote?.redeemPoisha ?? 0) : 0;
+      if (requotedPoints === 0) {
+        setLoyaltySelection({ requestedPoints: 0, redeemPoisha: 0 });
+        setErrors([
+          interpolate(s.loyaltyRequoteRefused, {
+            reason: loyaltyReasonText(requote.reason),
+          }),
+        ]);
+        setSubmitting(false);
+        return;
+      }
+      if (
+        requotedPoints !== loyaltySelection.requestedPoints ||
+        requotedPoisha !== loyaltySelection.redeemPoisha
+      ) {
+        setLoyaltySelection({
+          requestedPoints: loyaltySelection.requestedPoints,
+          redeemPoisha: requotedPoisha,
+        });
+        setErrors([
+          interpolate(s.loyaltyRequoteChanged, {
+            points: digits(String(requotedPoints)),
+            amount: digits(formatBdt(requotedPoisha)),
+          }),
+        ]);
+        setSubmitting(false);
+        return;
+      }
+    }
     try {
       const res = await fetch("/api/v1/public/orders", {
         method: "POST",
@@ -1391,6 +1655,7 @@ export default function CheckoutPage() {
           paymentInitiation?: { status?: string; url?: string; provider?: string };
           pickupPoint?: { id: string; name: string; address: string; hours: string };
           giftCard?: PlacedOrder["giftCard"];
+          loyalty?: PlacedOrder["loyalty"];
           membershipTier?: PlacedOrder["membershipTier"];
           pharmacyRx?: PlacedOrder["pharmacyRx"];
           warrantyTerms?: PlacedOrder["warrantyTerms"];
@@ -1438,6 +1703,7 @@ export default function CheckoutPage() {
             ? { pickupPoint: json.meta.pickupPoint }
             : {}),
           ...(json?.meta?.giftCard ? { giftCard: json.meta.giftCard } : {}),
+          ...(json?.meta?.loyalty ? { loyalty: json.meta.loyalty } : {}),
           ...(json?.meta?.membershipTier ? { membershipTier: json.meta.membershipTier } : {}),
           ...(json?.meta?.pharmacyRx ? { pharmacyRx: json.meta.pharmacyRx } : {}),
           ...(json?.meta?.warrantyTerms ? { warrantyTerms: json.meta.warrantyTerms } : {}),
@@ -2020,6 +2286,26 @@ export default function CheckoutPage() {
               {isBn ? "।" : "."}
             </p>
           ) : null}
+          {placedOrder.loyalty && placedOrder.loyalty.redeemedPoints > 0 ? (
+            <p className="mt-3 text-sm font-medium text-emerald-700">
+              {placedOrder.loyalty.redeemedPoints < placedOrder.loyalty.requestedPoints
+                ? interpolate(s.loyaltyCappedApplied, {
+                    requested: digits(String(placedOrder.loyalty.requestedPoints)),
+                    points: digits(String(placedOrder.loyalty.redeemedPoints)),
+                    amount: digits(formatBdt(placedOrder.loyalty.redeemPoisha)),
+                  })
+                : interpolate(s.loyaltyApplied, {
+                    points: digits(String(placedOrder.loyalty.redeemedPoints)),
+                    amount: digits(formatBdt(placedOrder.loyalty.redeemPoisha)),
+                  })}
+            </p>
+          ) : placedOrder.loyalty ? (
+            <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+              {interpolate(s.loyaltyRefused, {
+                reason: loyaltyReasonText(placedOrder.loyalty.reason),
+              })}
+            </p>
+          ) : null}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <Link
               href="/track"
@@ -2150,12 +2436,49 @@ export default function CheckoutPage() {
             <dt className="text-text-muted">{t.subtotal}</dt>
             <dd className="tabular-nums">{digits(formatBdt(pricing.subtotalPoisha))}</dd>
           </div>
+          {pricing.loyaltyDiscountPoisha > 0 && (
+            <div className="flex justify-between font-medium text-emerald-700 dark:text-emerald-300">
+              <dt>
+                {interpolate(s.loyaltyDiscountLine, {
+                  points: digits(String(loyaltySelection.requestedPoints)),
+                })}
+              </dt>
+              <dd className="tabular-nums">-{digits(formatBdt(pricing.loyaltyDiscountPoisha))}</dd>
+            </div>
+          )}
           <div className="flex justify-between">
             <dt className="text-text-muted">
-              {t.deliveryCharge} <span className="text-text-subtle">{s.estimatedSuffix}</span>
+              {t.deliveryCharge}{" "}
+              {!liveShippingQuote && (
+                <span className="text-text-subtle">{s.estimatedSuffix}</span>
+              )}
             </dt>
             <dd className="tabular-nums">{digits(formatBdt(pricing.shippingPoisha))}</dd>
           </div>
+          {liveShippingQuote?.perVendorApplied && liveShippingQuote.parcels.length > 1 && (
+            <div className="space-y-1 pl-3 text-[13px]">
+              <p className="text-text-subtle">{s.shippingBreakdownTitle}</p>
+              {liveShippingQuote.parcels.map((parcel) => (
+                <div
+                  key={parcel.vendorId ?? "__house__"}
+                  className="flex justify-between gap-3"
+                >
+                  <dt className="min-w-0 truncate text-text-muted">
+                    {parcel.isHouse
+                      ? s.shippingHouseParcel
+                      : interpolate(s.shippingSellerParcel, {
+                          name: parcel.vendorName ?? "",
+                        })}
+                  </dt>
+                  <dd className="shrink-0 tabular-nums">
+                    {parcel.freeShippingApplied && parcel.shippingPoisha === 0
+                      ? s.shippingParcelFree
+                      : digits(formatBdt(parcel.shippingPoisha))}
+                  </dd>
+                </div>
+              ))}
+            </div>
+          )}
           {pricing.rentalDepositPoisha > 0 && (
             <div className="flex justify-between">
               <dt className="text-text-muted">{s.rentalDepositLine}</dt>
@@ -2743,6 +3066,20 @@ export default function CheckoutPage() {
               {s.giftCardNote}
             </span>
           </label>
+        ) : null}
+        {loyaltyEnabled ? (
+          <>
+            <LoyaltyPointsPanel
+              inputClass={INPUT_CLASS}
+              items={items.map((i) => ({ variantId: i.variantId, quantity: i.quantity }))}
+              phone={phoneMirror}
+              couponCode={couponMirror}
+              district={singleAddress ? "" : district}
+              shippingMethod={submittedZone}
+              onSelectionChange={handleLoyaltySelection}
+            />
+            <ReferralCodeField inputClass={INPUT_CLASS} onCodeChange={handleReferralChoice} />
+          </>
         ) : null}
         {rxRequired ? (
           <fieldset className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/30 dark:bg-amber-500/10">

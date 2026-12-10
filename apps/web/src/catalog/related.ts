@@ -20,6 +20,7 @@
  */
 import { listPublicProducts, tryCatalogRepository } from "./server-read";
 import type { Product, PublicProduct } from "./types";
+import { attachSoldByToProducts } from "../vendors/public-presence";
 
 export const RELATED_LIMIT = 8;
 
@@ -88,5 +89,6 @@ export async function getRelatedProducts(
     }
   }
 
-  return out;
+  // Phase 7: manual picks bypass the list attach — cover the rail.
+  return attachSoldByToProducts(out);
 }

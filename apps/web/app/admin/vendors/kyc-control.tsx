@@ -80,7 +80,7 @@ export default function KycControl({
           <select
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            className="mt-0.5 block rounded-lg border border-border bg-card px-2 py-1.5 text-sm text-text-main shadow-xs"
+            className="mt-0.5 block min-h-11 rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs"
           >
             {STAFF_KYC_TARGETS.map((t) => (
               <option key={t} value={t}>
@@ -95,14 +95,14 @@ export default function KycControl({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={s.notePlaceholder}
-            className="mt-0.5 block w-full rounded-lg border border-border bg-card px-2 py-1.5 text-sm text-text-main shadow-xs"
+            className="mt-0.5 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs"
           />
         </label>
         <button
           type="button"
           onClick={onSave}
           disabled={busy}
-          className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
         >
           {busy ? s.saving : s.save}
         </button>

@@ -16,6 +16,7 @@ import {
   type VendorKycDoc,
   type VendorKycRecord,
 } from "./kyc";
+import { notifyVendorKycDecision } from "./notifications";
 
 export const VENDOR_KYC_SETTING_KEY = "vendors.kyc_states";
 
@@ -90,5 +91,20 @@ export async function setVendorKyc(
   const doc = await loadVendorKycDoc(kv);
   doc[record.vendorId] = record;
   await kv.write(VENDOR_KYC_SETTING_KEY, JSON.stringify(doc), actorId);
+  // Phase 3: staff KYC decisions notify the vendor (vendor
+  // submissions persist PENDING and never self-notify). Producer
+  // never throws; dedupe carries the decision timestamp.
+  if (
+    record.status === "VERIFIED" ||
+    record.status === "REJECTED" ||
+    record.status === "DOCUMENTS_REQUESTED"
+  ) {
+    await notifyVendorKycDecision({
+      vendorId: record.vendorId,
+      decision: record.status,
+      reason: record.note,
+      decidedAtIso: record.updatedAt,
+    });
+  }
   return record;
 }

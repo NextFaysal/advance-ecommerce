@@ -96,7 +96,7 @@ import { b2bStore } from "@/b2b/db-store";
 import { checkCredit } from "@/b2b/service";
 import type { QuotationLine } from "@/b2b/types";
 import type { BdAddress } from "@/checkout/validation";
-import { calculateShipping, loadShippingRates } from "@/checkout/shipping";
+import { quoteCheckoutShipping } from "@/checkout/vendor-shipping";
 import { computePricing } from "@/checkout/pricing";
 import { addOrderTimelineNote } from "@/shipments/split-shipments";
 import {
@@ -342,13 +342,22 @@ export async function convertQuotation(
     (sum, l) => sum + lineTotalPoisha(l.unitPricePoisha, l.quantity),
     0,
   );
-  const shippingRates = await loadShippingRates();
-  const estimatedShippingPoisha = calculateShipping(shippingRates, {
-    zone: shippingMethod,
-    shippingMethod,
-    totalWeightGrams: 0,
-    subtotalPoisha: linesSubtotalPoisha,
-  }).shippingPoisha;
+  // Phase 7: the estimate quotes through the same per-vendor seam
+  // (and the same inputs: zone = method, weight unknown = 0) the
+  // manual-create funnel now charges, so PER_VENDOR parcels are in
+  // the credit-checked total, not discovered at finalize.
+  const estimatedShippingPoisha = (
+    await quoteCheckoutShipping({
+      district: address.district,
+      zone: shippingMethod,
+      shippingMethod,
+      lines: lines.map((l) => ({
+        variantId: l.variantId,
+        subtotalPoisha: lineTotalPoisha(l.unitPricePoisha, l.quantity),
+        weightGrams: 0,
+      })),
+    })
+  ).shippingPoisha;
   const estimatedBookedTotalPoisha = computePricing({
     itemsSubtotalPoisha: linesSubtotalPoisha,
     couponDiscountPoisha: 0,

@@ -8,7 +8,7 @@
  *  - Addresses: the real `Address` table (prisma.address).
  *  - Wallet: the loyalty points ledger — balance is DERIVED by folding
  *    PointsLedgerEntry rows through src/loyalty/points (availableBalance /
- *    lifetimeEarnedPoints / tierForLifetimePoints), exactly how the
+ *    lifetimeEarnedPoints / customerTierForLifetimePoints (src/loyalty/tier.ts, the one customer tier)), exactly how the
  *    loyalty module itself computes it. Balances are never stored.
  *  - Notes: there is no CustomerNote table. Notes persist as ONE JSON
  *    document per customer in the Setting table under the key
@@ -30,7 +30,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { invalidateSettingCache } from "@/lib/settings";
 import { getAuditLogs } from "@/lib/audit";
 import { loyaltyStore } from "@/loyalty/db-store";
-import { tierForLifetimePoints } from "@/loyalty/points";
+import { customerTierForLifetimePoints } from "@/loyalty/tier";
 
 /* ------------------------------------------------------------------ */
 /* Notes (Setting doc-store, one doc per customer)                     */
@@ -189,7 +189,7 @@ export async function getCustomerProfileExtras(customerId: string): Promise<Cust
     }),
   ]);
 
-  const tier = tierForLifetimePoints(lifetime);
+  const tier = customerTierForLifetimePoints(lifetime);
 
   const activity: CustomerActivityItem[] = [
     ...audit.rows.map(

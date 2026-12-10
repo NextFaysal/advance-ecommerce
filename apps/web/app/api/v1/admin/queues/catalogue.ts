@@ -110,6 +110,11 @@ const QUEUE_PRESENTATION: Record<QueueName, QueuePresentation> = {
     purposeBn: "নির্ধারিত অটো-রিঅর্ডার — কম স্টকে খসড়া পারচেজ অর্ডার",
     purposeEn: "Scheduled auto-reorder sweep (daily; creates DRAFT purchase orders for variants at/below their reorder point — only when inventory.auto_reorder_enabled is ON and module.inventory_depth is enabled)",
   },
+  [QUEUE_NAMES.programmeSweep]: {
+    handlerName: "programmeSweep",
+    purposeBn: "প্রোগ্রাম সুইপ — পয়েন্ট মেয়াদ শেষ ও সতর্কতা, রেফারেল/অ্যাফিলিয়েট/ভেন্ডর কমিশন পরিপক্বতা (প্রতি ৬ ঘণ্টা)",
+    purposeEn: "Programme sweep every 6h: points expiry + 30/7-day expiry warnings, referral / affiliate / vendor commission maturation (bounded, claim-per-row, deduped notices)",
+  },
   [QUEUE_NAMES.webPush]: {
     handlerName: "webPush (src/platform/push-lifecycle.ts)",
     purposeBn: "ওয়েব পুশ নোটিফিকেশন — অর্ডার পাঠানো / ডেলিভারি / বাতিল হলে গ্রাহকের ব্রাউজারে পুশ",
