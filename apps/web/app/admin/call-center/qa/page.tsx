@@ -3,6 +3,8 @@ import { demoCallCenterFlags, isCallCenterEnabled } from "@/callcenter/flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { pick } from "@/i18n/locale";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { CallCenterTabs } from "../tabs";
 import { CALL_CENTER_STRINGS } from "../strings";
 import { QaTable } from "./qa-table";
@@ -16,6 +18,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminCallCenterQaPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="orders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, CALL_CENTER_STRINGS);
   await ensureDbFeatureFlags();
   if (!isCallCenterEnabled(demoCallCenterFlags)) {

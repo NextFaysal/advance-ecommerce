@@ -39,3 +39,21 @@ export function sandboxTrackingId(provider: string, idempotencyKey: string): str
     provider === "steadfast" ? "SF" : provider === "pathao" ? "PT" : provider === "redx" ? "RX" : "XX";
   return `SBX-${prefix}-${hash8(`track:${provider}:${idempotencyKey}`)}`;
 }
+
+/** True iff an id was minted by the sandbox layer (SBX- prefix).
+ *  Sandbox surfaces (webhooks, simulated checkout) use this as the
+ *  sandbox-object guard: a sandbox-secret-signed request naming a
+ *  non-SBX id is naming a LIVE object and must be refused. */
+export function isSandboxId(id: string): boolean {
+  return id.startsWith("SBX-");
+}
+
+/** Sandbox tracking ids are SBX--prefixed by construction (above). */
+export function isSandboxTrackingId(trackingId: string): boolean {
+  return isSandboxId(trackingId);
+}
+
+/** Sandbox payment attempt ids are SBX--prefixed by construction. */
+export function isSandboxAttemptId(attemptId: string): boolean {
+  return isSandboxId(attemptId);
+}

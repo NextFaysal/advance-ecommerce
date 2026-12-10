@@ -63,6 +63,7 @@ import {
   findShipmentByTracking,
   findShipmentEventByIdempotencyKey,
 } from "@/integrations/sandbox/db-store";
+import { isSandboxTrackingId } from "@/integrations/sandbox/deterministic";
 import type { ShipmentStatus } from "@/integrations/courier";
 import {
   mapSteadfastDeliveryStatus,
@@ -273,6 +274,29 @@ async function applyCourierEvent(
   return { applied: true, reason: sync.applied ? null : `order_sync:${sync.reason ?? "not_applied"}` };
 }
 
+/**
+ * SANDBOX-ONLY GUARD (RBAC audit M-5): the sandbox branch below is
+ * signed with a sandbox/test secret, yet its shared apply looks up
+ * REAL Shipment rows by tracking id — so a sandbox event naming a
+ * live tracking id could drive a real shipment/order to DELIVERED
+ * (incl. COD collection). Mirroring the payment webhook's SBX-
+ * guard: sandbox shipments are SBX--prefixed by construction
+ * (integrations/sandbox/deterministic.ts) while live shipments carry
+ * provider tracking ids, so a sandbox event may only touch an
+ * SBX--prefixed tracking id. Anything else is refused BEFORE any
+ * shipment/order lookup or write. The live branches above do NOT
+ * pass through this wrapper — real provider handling is untouched.
+ */
+async function applySandboxCourierEvent(
+  event: CourierEventInput,
+  apply: (event: CourierEventInput) => Promise<{ applied: boolean; reason: string | null }> = applyCourierEvent,
+): Promise<{ applied: boolean; reason: string | null }> {
+  if (!isSandboxTrackingId(event.trackingId)) {
+    return { applied: false, reason: "not_a_sandbox_shipment" };
+  }
+  return apply(event);
+}
+
 export async function POST(req: Request) {
   const provider = new URL(req.url).searchParams.get("provider") ?? "";
   // Gate widened (wave 51) from SANDBOX_COURIER_PROVIDERS to all known
@@ -405,7 +429,7 @@ export async function POST(req: Request) {
     idempotencyKey,
     secret,
     apply: () =>
-      applyCourierEvent({
+      applySandboxCourierEvent({
         provider,
         trackingId: parsed.data.trackingId,
         rawStatus: parsed.data.rawStatus,

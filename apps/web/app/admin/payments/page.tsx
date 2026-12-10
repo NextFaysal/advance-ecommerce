@@ -24,6 +24,8 @@ import {
 } from "./lib";
 import { PAYMENTS_STRINGS } from "./strings";
 import { ManualTrxReviewQueue } from "./review-queue";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 // Admin > Payments — real data (wired 2026-10-25).
 // Every figure below is computed from persisted DB records via the same
@@ -59,6 +61,8 @@ const PAYMENT_STATUS_KEY: Record<PaymentStatus, keyof typeof PAYMENTS_STRINGS.bn
 
 export default async function PaymentsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("payments.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="payments.view" locale={locale} /></main>);
   const t = pick(locale, PAYMENTS_STRINGS);
   const PaymentStatusBadge = ({ status }: { status: PaymentStatus }) => (
     <Badge tone={PAYMENT_STATUS_TONE[status]}>{t[PAYMENT_STATUS_KEY[status]]}</Badge>

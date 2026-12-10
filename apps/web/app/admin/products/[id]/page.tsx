@@ -22,6 +22,9 @@ import { CustomFieldsPanel } from "@/components/admin/custom-fields-panel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "../strings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
+import { maskCatalogProduct } from "@/lib/cost-masking";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +45,18 @@ export default async function EditProductPage({
   searchParams?: { created?: string; ledger?: string };
 }) {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("products.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="products.view" locale={locale} /></main>);
   const s = pick(locale, PRODUCTS_STRINGS);
-  const product = await getProductForAdminEdit(params.id);
+  // Cost-price field gate (mirror of the products API, audit C-1):
+  // getProductForAdminEdit returns variant costPoisha, but viewers
+  // without products.edit_cost_price must never receive it — the API
+  // routes mask it to null via maskCatalogProduct, so the page does
+  // the same before the product reaches the editor. The PATCH route
+  // writes the existing cost back for masked callers, so a save from
+  // this masked form cannot wipe recorded costs.
+  const loadedProduct = await getProductForAdminEdit(params.id);
+  const product = loadedProduct ? maskCatalogProduct(loadedProduct, gate.user.permissions) : loadedProduct;
   if (!product) {
     return (
       <main className="min-w-0">

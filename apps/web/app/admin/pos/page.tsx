@@ -5,6 +5,8 @@ import { demoPosFlags, isPosEnabled } from "@/pos/flags";
 import { openShiftForRegister } from "@/pos/register";
 import { listRegistersDb, listSalesDb, listShiftsDb } from "@/pos/store";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import PosRegisterClient, { type PosCatalogEntry } from "./register-client";
 import { POS_STRINGS } from "./strings";
@@ -19,6 +21,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPosPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("pos.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="pos.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, POS_STRINGS);
   await ensureDbFeatureFlags().catch(() => {});
   if (!isPosEnabled(demoPosFlags)) {

@@ -8,6 +8,8 @@ import { AI_FEATURE_FLAG } from "@/ai/types";
 import { demoAiAssistFlags, isAiAssistEnabled } from "./demo-flag";
 import { AiAssistTools, type SampleProductOption } from "./tools";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick, type Locale } from "@/i18n/locale";
 import { AI_ASSIST_STRINGS } from "./strings";
 
@@ -68,6 +70,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminAiAssistPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="reports.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, AI_ASSIST_STRINGS);
   await ensureDbFeatureFlags().catch(() => {});
   if (!isAiAssistEnabled(demoAiAssistFlags)) {

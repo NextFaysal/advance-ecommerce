@@ -1,6 +1,8 @@
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { INBOX_STRINGS } from "./strings";
@@ -33,6 +35,8 @@ import InboxClient from "./inbox-client";
 // /api/v1/admin/inbox/draft, which resolves the phone server-side.
 export default async function AdminInboxPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="orders.view" locale={locale} /></main>);
   const s = pick(locale, INBOX_STRINGS);
   await ensureDbFeatureFlags().catch(() => {});
   if (!isInboxEnabled(demoInboxFlags)) {

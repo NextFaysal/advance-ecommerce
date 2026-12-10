@@ -14,6 +14,8 @@ import type { AttributeSetOption, CategoryOption } from "../product-editor";
 // Aliased: this module also exports the `dynamic` route segment
 // config below, so the next/dynamic loader takes a distinct name.
 import dynamicImport from "next/dynamic";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "../strings";
@@ -31,6 +33,8 @@ const ProductEditor = dynamicImport(
 
 export default async function NewProductPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("products.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="products.view" locale={locale} /></main>);
   const s = pick(locale, PRODUCTS_STRINGS);
   const [categories, brandNames, attributeSetsRaw] = await Promise.all([
     listCategories(),

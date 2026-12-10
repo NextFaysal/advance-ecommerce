@@ -18,6 +18,8 @@ import type { AccountType, JournalEntry } from "@/erp/types";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { ERP_STRINGS, type ErpStrings } from "./strings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 // Admin > ERP-lite — Agent 20, Step 49 (A16) UI over Agent 17's ledger;
 // real data wired 2026-10-25. Accounts, journal entries and periods are
@@ -86,6 +88,8 @@ function entryTotals(entry: JournalEntry): { debit: number; credit: number } {
 
 export default async function AdminErpPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.accounting");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="reports.accounting" locale={locale} /></main>);
   const s = pick(locale, ERP_STRINGS);
   const ACCOUNT_TYPE_TEXT = accountTypeText(s);
   const STATUS_TEXT = statusText(s);

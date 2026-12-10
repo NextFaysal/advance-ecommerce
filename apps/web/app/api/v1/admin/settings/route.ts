@@ -16,10 +16,21 @@
  *     for the payment-gateway credential keys the payments page's
  *     credential cards manage — so a write-only secret field can show
  *     "set / not set" without its value ever leaving the server.
+ *   - GET stays settings.view, all-or-nothing (H-2 review): it never
+ *     returns a secret VALUE — publicSettings and integrationValues
+ *     exclude secret-classified/encrypted rows in the lib helpers, the
+ *     meta.* merge below re-checks isSecretSettingKey, and presence is
+ *     exposed only for the fixed GATEWAY_CREDENTIAL_KEYS list. The
+ *     credential boundary that matters is the POST write path above.
  *
  * POST { key, value, reason } -> set one setting via src/lib/settings.setSetting
- *   - requires settings.edit, plus settings.integrations for integration
- *     categories (payment/courier/sms/email/storage)
+ *   - requires settings.edit, plus settings.integrations when the key is
+ *     credential-classified (RBAC audit H-2 fix): the key's first segment
+ *     is an integration category (payment/courier/sms/email/storage) OR
+ *     isSecretSettingKey(key) is true. Classification, not prefix alone —
+ *     secrets also live outside the five prefixes (general.redis.url,
+ *     meta.app_secret, auth.google.client_secret, connectors.* tokens,
+ *     seo.ga4.api_secret, ...), and those need the integrations bar too.
  *   - key must pass isKnownSettingKey; secret keys (isSecretSettingKey) are
  *     encrypted by setSetting (AES-256-GCM) and audited as "changed" only.
  *   - reason is REQUIRED: settings.update is a sensitive audited action.
@@ -168,7 +179,14 @@ export async function POST(req: Request) {
     return err("VALIDATION_ERROR", "Settings input invalid.", 400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
   }
   const category = parsed.data.key.split(".")[0] ?? "";
-  const permissions: PermissionKey[] = (INTEGRATION_CATEGORIES as readonly string[]).includes(category)
+  // H-2: the integrations bar follows credential classification, not
+  // just the key prefix — a secret-classified key requires
+  // settings.integrations wherever it lives (general.*, meta.*,
+  // auth.*, connectors.*, seo.*, ...), not only under the five
+  // integration categories.
+  const needsIntegrations =
+    (INTEGRATION_CATEGORIES as readonly string[]).includes(category) || isSecretSettingKey(parsed.data.key);
+  const permissions: PermissionKey[] = needsIntegrations
     ? ["settings.edit", "settings.integrations"]
     : ["settings.edit"];
   const auth = await requireAdmin(permissions);

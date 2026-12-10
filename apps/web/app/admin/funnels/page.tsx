@@ -6,6 +6,8 @@ import type { Funnel } from "@/funnels/types";
 import { landingStore } from "@/landing/store";
 import { listActiveProducts } from "@/catalog/server-read";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { FUNNEL_ADMIN_STRINGS } from "./strings";
 
@@ -26,6 +28,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminFunnelsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("content.page");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="content.page" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, FUNNEL_ADMIN_STRINGS);
   let funnels: Funnel[] = [];
   let dbReady = true;

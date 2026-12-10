@@ -16,6 +16,8 @@ import { getEmailTransportStatus, type EmailTransportStatus } from "@/email/conf
 import { EmailSettingsCard, type EmailSettingsInitial } from "./email-settings-card";
 import { PushSettingsCard, type PushSettingsInitial } from "./push-settings-card";
 import { resolveVapidConfig } from "@/platform/push-server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS } from "../strings-b";
@@ -42,6 +44,8 @@ export const dynamic = "force-dynamic";
 
 export default async function NotificationsSettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_B_STRINGS);
   let dbReady = true;
   const initial: SmsSettingsInitial = {

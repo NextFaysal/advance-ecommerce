@@ -28,7 +28,12 @@ const statusSchema = z.object({
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   await ensureDbFeatureFlags().catch(() => {});
-  const guard = await requireAdmin("customers.view");
+  // RBAC audit M-1: this POST MUTATES the conversation (status +
+  // assignedToId), so it requires customers.edit — the same guard the
+  // sibling reply route uses. customers.view is read-only and must not
+  // be able to close/resolve/reassign conversations. (mark-read stays
+  // on customers.view: it touches read-state only.)
+  const guard = await requireAdmin("customers.edit");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   if (!isInboxEnabled(demoInboxFlags)) return locked();
 

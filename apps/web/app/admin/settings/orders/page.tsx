@@ -16,6 +16,8 @@ import { DeliverySlotsCard } from "./delivery-slots-card";
 import { PickupPointsCard } from "./pickup-points-card";
 import { WorkflowStagesCard } from "./workflow-stages-card";
 import { isWorkflowStagesEnabled, loadWorkflowStagesConfig } from "@/orders/stages";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
@@ -48,6 +50,8 @@ function buildDistrictGroups(): DistrictGroup[] {
 
 export default async function OrderSettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_STRINGS);
   let dbReady = true;
   let workflowStages: Awaited<ReturnType<typeof loadWorkflowStagesConfig>> = {

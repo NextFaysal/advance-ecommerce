@@ -8,6 +8,8 @@ import type { LandingBlockExtras } from "@/landing/render";
 import { listActiveProducts, listCategories, tryCatalogRepository } from "@/catalog/server-read";
 import type { Product } from "@/catalog/types";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { LANDING_STRINGS } from "./strings";
 
@@ -25,6 +27,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLandingPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("content.page");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="content.page" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, LANDING_STRINGS);
   const pages = await landingStore.list();
   // The builder's catalog: the picker list (100 newest ACTIVE) UNION

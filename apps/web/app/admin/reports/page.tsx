@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { ReportSchedulesPanel } from "./schedules-panel";
 import { REPORTS_STRINGS } from "./strings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 // Admin reports — Step 28. Real DB rows (Prisma orders/order items,
 // Asia/Dhaka dates), aggregated with the pure reports service (integer
@@ -17,6 +19,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminReportsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="reports.view" locale={locale} /></main>);
   const s = pick(locale, REPORTS_STRINGS);
   const range = { from: daysAgoInDhaka(29), to: todayInDhaka() };
   const rows = await fetchSalesRows(withComparisonWindow(range));

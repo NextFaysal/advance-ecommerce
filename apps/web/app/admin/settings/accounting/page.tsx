@@ -2,6 +2,8 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Icon } from "@/components/ui/icon";
 import { getSetting } from "@/lib/settings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
@@ -33,6 +35,8 @@ function effectiveVatRateBps(raw: string | null): number | null {
 
 export default async function AccountingSettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_STRINGS);
   let raw: string | null = null;
   let dbReady = true;

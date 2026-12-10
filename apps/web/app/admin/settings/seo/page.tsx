@@ -3,6 +3,8 @@ import { Icon } from "@/components/ui/icon";
 import { getSetting } from "@/lib/settings";
 import { siteBaseUrl } from "@/seo/json-ld";
 import { FEED_SUMMARIES } from "@/importers/feeds";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
@@ -18,6 +20,8 @@ export const dynamic = "force-dynamic";
 
 export default async function SeoSettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_STRINGS);
   const base = siteBaseUrl();
 

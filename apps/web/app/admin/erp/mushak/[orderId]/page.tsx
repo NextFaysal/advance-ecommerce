@@ -25,6 +25,8 @@ import MushakPrintButton from "./print-button";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { ERP_STRINGS, type ErpStrings } from "../../strings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,8 @@ export default async function Mushak63Page({
 }) {
   const { orderId } = params;
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.accounting");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="reports.accounting" locale={locale} /></main>);
   const s = pick(locale, ERP_STRINGS);
   const NOTE_TEXT = noteText(s);
   const order = await prisma.order.findUnique({

@@ -40,7 +40,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ADMIN_NAV, isLockedAddOn, isLockedAddOnNow, isNavItemHiddenForViewer, navItemLabel, type AdminNavItem } from "@/admin-nav/config";
+import { ADMIN_NAV, filterNavByPermissions, isLockedAddOn, isLockedAddOnNow, isNavItemHiddenForViewer, navItemLabel, type AdminNavItem } from "@/admin-nav/config";
+import type { PermissionKey } from "@/lib/rbac";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
@@ -128,6 +129,7 @@ function pageEntries(
   query: string,
   locale: Locale,
   offFlags: ReadonlySet<string> | null,
+  permissions: ReadonlySet<string> | null,
 ): PaletteEntry[] {
   const needle = query.trim().toLowerCase();
   // Dynamic sidebar visibility (2026-12-09): disabled modules never
@@ -135,9 +137,17 @@ function pageEntries(
   // FAIL-CLOSED: when the layout could not supply the off-flag set
   // (offFlags === null), everyone sees only core items — unknown
   // flag state is treated as OFF, never as "show everything".
-  const visible: AdminNavItem[] = offFlags
+  const flagVisible: AdminNavItem[] = offFlags
     ? ADMIN_NAV.filter((item) => !isNavItemHiddenForViewer(item, offFlags))
     : ADMIN_NAV.filter((item) => item.featureFlag === null);
+  // Permission visibility (RBAC fix wave W1, 2026-12-10): page
+  // entries the viewer's role may not open are hidden, same rule
+  // as the sidebar. FAIL-CLOSED the same way: unknown permissions
+  // (null) show only permission-free (null) items.
+  const visible: AdminNavItem[] =
+    permissions === null
+      ? flagVisible.filter((item) => item.permission === null)
+      : filterNavByPermissions([...permissions] as PermissionKey[], flagVisible);
   const items: AdminNavItem[] =
     needle.length === 0
       ? visible
@@ -232,15 +242,28 @@ async function fetchJson<T>(url: string): Promise<T[]> {
 
 export function AdminCommandPalette({
   offFeatureFlags,
+  permissions,
 }: {
   /** Feature-flag keys currently OFF, resolved live by the admin
    *  layout and forwarded through command-palette-lazy; page entries
    *  for modules whose flag is OFF are hidden for every viewer
    *  (dynamic sidebar rule, 2026-12-09). */
   offFeatureFlags?: readonly string[];
+  /** The viewer's granted permission keys, resolved live by the
+   *  admin layout from the validated session and forwarded through
+   *  command-palette-lazy; page entries whose declared permission
+   *  the role lacks are hidden (RBAC fix wave W1, 2026-12-10). */
+  permissions?: readonly string[];
 } = {}) {
   const { locale } = useLocale();
-  const offFlags = offFeatureFlags ? new Set(offFeatureFlags) : null;
+  const offFlags = useMemo(
+    () => (offFeatureFlags ? new Set(offFeatureFlags) : null),
+    [offFeatureFlags],
+  );
+  const grantedPermissions = useMemo(
+    () => (permissions ? new Set(permissions) : null),
+    [permissions],
+  );
   const s = pick(locale, ADMIN_STRINGS);
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -319,13 +342,13 @@ export function AdminCommandPalette({
       ...(query.trim().length === 0
         ? [{ id: "recent" as const, label: s.paletteRecent, entries: recentEntries(recents) }]
         : []),
-      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags) },
+      { id: "pages", label: s.palettePages, entries: pageEntries(query, locale, offFlags, grantedPermissions) },
       { id: "orders", label: s.paletteOrders, entries: orderEntries(records.orders) },
       { id: "products", label: s.paletteProducts, entries: productEntries(records.products, s, locale) },
       { id: "customers", label: s.paletteCustomers, entries: customerEntries(records.customers, s) },
     ];
     return all.filter((g) => g.entries.length > 0);
-  }, [query, records, recents, s, locale, offFlags]);
+  }, [query, records, recents, s, locale, offFlags, grantedPermissions]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.entries), [groups]);
 

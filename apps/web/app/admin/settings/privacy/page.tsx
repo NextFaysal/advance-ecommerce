@@ -15,6 +15,8 @@ import { maskPhone } from "@/checkout/validation";
 import { MaintenanceCard } from "./maintenance-card";
 import { AgeGateCard } from "./age-gate-card";
 import { loadAgeRestrictions } from "@/catalog/age-restrictions";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
@@ -41,6 +43,8 @@ function shortId(id: string | null): string {
 
 export default async function AdminPrivacySettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_B_STRINGS);
   let dbReady = true;
   let maintenance = await getMaintenanceConfig().catch(() => null);

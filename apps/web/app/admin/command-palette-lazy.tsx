@@ -45,6 +45,10 @@ interface PaletteGateProps {
   onReady: () => void;
   /** Feature-flag keys currently OFF (live, from the admin layout). */
   offFeatureFlags?: readonly string[];
+  /** The viewer's granted permission keys (live, from the admin
+   *  layout's validated session); page entries the role may not
+   *  open are hidden (RBAC fix wave W1, 2026-12-10). */
+  permissions?: readonly string[];
 }
 
 /**
@@ -58,7 +62,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
   () =>
     import("@/admin/command-palette").then((m) => {
       const Palette = m.AdminCommandPalette;
-      return function PaletteGate({ startOpen, onReady, offFeatureFlags }: PaletteGateProps) {
+      return function PaletteGate({ startOpen, onReady, offFeatureFlags, permissions }: PaletteGateProps) {
         const firedRef = useRef(false);
         useEffect(() => {
           if (firedRef.current) return;
@@ -68,7 +72,7 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
           }
           onReady();
         }, [startOpen, onReady]);
-        return <Palette offFeatureFlags={offFeatureFlags} />;
+        return <Palette offFeatureFlags={offFeatureFlags} permissions={permissions} />;
       };
     }),
   { ssr: false },
@@ -76,10 +80,14 @@ const LazyPaletteGate = dynamic<PaletteGateProps>(
 
 export function AdminCommandPaletteLazy({
   offFeatureFlags,
+  permissions,
 }: {
   /** Feature-flag keys currently OFF (live, from the admin layout);
    *  forwarded to the palette once it mounts. */
   offFeatureFlags?: readonly string[];
+  /** The viewer's granted permission keys (live, from the admin
+   *  layout); forwarded to the palette once it mounts. */
+  permissions?: readonly string[];
 }) {
   // null = palette not requested yet; otherwise the open intent
   // captured from the first trigger (⌘K while closed = open).
@@ -132,6 +140,7 @@ export function AdminCommandPaletteLazy({
       startOpen={mount.startOpen}
       onReady={handleReady}
       offFeatureFlags={offFeatureFlags}
+      permissions={permissions}
     />
   );
 }

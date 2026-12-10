@@ -21,6 +21,8 @@ import PayslipPrintButton from "./print-button";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { ERP_STRINGS } from "../../../strings";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,8 @@ export default async function PayslipPage({
   params: { runId: string; userId: string };
 }) {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.accounting");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="reports.accounting" locale={locale} /></main>);
   const s = pick(locale, ERP_STRINGS);
   if (!isFeatureEnabled("module.erp_lite")) {
     return (

@@ -42,6 +42,7 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { hashSessionToken } from "../lib/auth";
+import { isVendorPortalStatusAllowed } from "./portal-auth";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
@@ -287,11 +288,12 @@ export type BeginVendorLoginResult =
 
 /**
  * Begin a portal login for a phone: the number must belong to a
- * non-deleted vendor (REJECTED vendors are refused), then a code is
- * issued and its SMS job enqueued. PENDING / ACTIVE / SUSPENDED
- * vendors may all sign in — a PENDING vendor needs the portal to
- * complete onboarding/KYC; suspension is an account state the
- * dashboard shows, not a data-access lockout invented here.
+ * non-deleted vendor in a portal-allowed status, then a code is
+ * issued and its SMS job enqueued. Allowed statuses are the shared
+ * VENDOR_PORTAL_ALLOWED_STATUSES set (RBAC audit M-4): PENDING (the
+ * vendor needs the portal to complete onboarding/KYC) and ACTIVE
+ * may sign in; SUSPENDED and REJECTED are refused — the same set
+ * session verification enforces on every later request.
  */
 export async function beginVendorLogin(
   normalizedPhone: string,
@@ -302,7 +304,7 @@ export async function beginVendorLogin(
     select: { id: true, status: true },
   });
   if (vendor === null) return { ok: false, error: "VENDOR_NOT_FOUND" };
-  if (vendor.status === "REJECTED") return { ok: false, error: "VENDOR_NOT_ACTIVE" };
+  if (!isVendorPortalStatusAllowed(vendor.status)) return { ok: false, error: "VENDOR_NOT_ACTIVE" };
   const issued = await issueVendorLoginOtp(normalizedPhone, deps);
   if (!issued.ok) return issued;
   const delivery = await sendVendorLoginOtpSms(vendor.id, issued.code);

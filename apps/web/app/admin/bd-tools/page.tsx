@@ -134,6 +134,8 @@ import { buildCourierStatsFromDb } from "@/bd/courier-stats-db";
 import type { PaymentLinkListItemView } from "./actions";
 import { reconciliationReason, reconciliationStatusLabels } from "./labels";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { BD_TOOLS_STRINGS, type BdToolsStrings } from "./strings";
 
@@ -198,6 +200,14 @@ async function todaysRecordedReceipts(todayYmd: string) {
 
 export default async function BdToolsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("payments.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="payments.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, BD_TOOLS_STRINGS);
   const todayYmd = dhakaYmd(new Date().toISOString());
   const [links, closings, suggested, runs, disputes, courierStats, initialDerived] = await Promise.all([

@@ -17,6 +17,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { DonutChart } from "@/components/ui/chart-kit";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 // Admin > Analytics (Step 47, A8; wired out in ADV-8, doc 22).
 // Everything on this page is computed by the pure functions in
@@ -230,6 +232,8 @@ async function getAnalyticsViewModel(
 
 export default async function AdminAnalyticsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("reports.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="reports.view" locale={locale} /></main>);
   const t = pick(locale, ANALYTICS_STRINGS);
   const vm = await getAnalyticsViewModel(locale, t.staffFallbackName);
   const {

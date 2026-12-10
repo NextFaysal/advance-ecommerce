@@ -1,6 +1,8 @@
 import { PageHeader } from "@/admin-shell/PageHeader";
 import { listBrandsAdmin } from "@/catalog/taxonomy-admin";
 import { BrandsManager } from "./brands-manager";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
@@ -15,6 +17,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminBrandsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("products.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="products.view" locale={locale} /></main>);
   const s = pick(locale, BRANDS_STRINGS);
   const common = pick(locale, ADMIN_STRINGS);
   let brands: Awaited<ReturnType<typeof listBrandsAdmin>> | null = null;

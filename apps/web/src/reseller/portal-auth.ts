@@ -46,6 +46,40 @@ import { getPortalTokenVersion } from "../lib/portal-token-versions";
 export const RESELLER_SESSION_COOKIE = "reseller_session";
 export const RESELLER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+/**
+ * Portal access-allowed reseller statuses (RBAC audit M-4,
+ * 2026-12-10). The Reseller status enum is ACTIVE | SUSPENDED |
+ * PENDING_APPROVAL (src/reseller/types.ts), and portal login already
+ * requires ACTIVE (app/api/v1/public/reseller/login/route.ts).
+ * Session verification below shares that rule: only ACTIVE resellers
+ * keep portal access, so a reseller suspended after login loses
+ * access on the next request instead of keeping it until the 7-day
+ * token expires.
+ */
+export const RESELLER_PORTAL_ALLOWED_STATUSES: readonly string[] = ["ACTIVE"];
+
+export function isResellerPortalStatusAllowed(status: string | null | undefined): boolean {
+  return status !== null && status !== undefined && RESELLER_PORTAL_ALLOWED_STATUSES.includes(status);
+}
+
+/** Status loader seam for verify (tests inject a fake; production
+ *  lazily reads the Reseller row — missing rows resolve to null). */
+export interface ResellerSessionVerifyDeps {
+  loadResellerStatus?: (resellerId: string) => Promise<string | null>;
+  /** Token-version loader seam (defaults to the Setting-backed
+   *  getPortalTokenVersion); tests inject a fake counter. */
+  loadTokenVersion?: () => Promise<number>;
+}
+
+async function loadResellerStatusFromDb(resellerId: string): Promise<string | null> {
+  const { prisma } = await import("@advance-ecommerce/db");
+  const row = await prisma.reseller.findUnique({
+    where: { id: resellerId },
+    select: { status: true },
+  });
+  return row?.status ?? null;
+}
+
 function sessionSecret(): string | null {
   return process.env.AUTH_ENCRYPTION_KEY ?? process.env.SETTINGS_ENCRYPTION_KEY ?? null;
 }
@@ -109,8 +143,14 @@ export async function createResellerSessionToken(resellerId: string, nowMs: numb
 
 /** Verify a session token; returns the reseller id or null (bad sig /
  *  expired / malformed / revoked by a portal token-version bump /
- *  version counter unreadable). */
-export async function verifyResellerSessionToken(token: string | null | undefined, nowMs: number = Date.now()): Promise<string | null> {
+ *  version counter unreadable / account no longer ACTIVE — RBAC
+ *  audit M-4: the account's CURRENT status is re-checked on every
+ *  verification, and a status-read failure fails closed). */
+export async function verifyResellerSessionToken(
+  token: string | null | undefined,
+  nowMs: number = Date.now(),
+  deps: ResellerSessionVerifyDeps = {},
+): Promise<string | null> {
   if (!token) return null;
   const secret = sessionSecret();
   if (!secret) return null;
@@ -130,7 +170,7 @@ export async function verifyResellerSessionToken(token: string | null | undefine
   if (payload.exp <= nowMs) return null;
   let currentVersion: number;
   try {
-    currentVersion = await getPortalTokenVersion("reseller");
+    currentVersion = await (deps.loadTokenVersion ?? (() => getPortalTokenVersion("reseller")))();
   } catch {
     // Fail closed: a token that cannot be checked against the
     // revocation counter is not honoured.
@@ -138,6 +178,18 @@ export async function verifyResellerSessionToken(token: string | null | undefine
   }
   const tokenVersion = typeof payload.v === "number" ? payload.v : 0;
   if (tokenVersion !== currentVersion) return null;
+  // M-4 status re-check: a reseller suspended (or otherwise no
+  // longer ACTIVE) after issuance must not keep portal access
+  // until token expiry.
+  let status: string | null;
+  try {
+    status = await (deps.loadResellerStatus ?? loadResellerStatusFromDb)(payload.rid);
+  } catch {
+    // Fail closed: a token whose account status cannot be checked
+    // is not honoured.
+    return null;
+  }
+  if (!isResellerPortalStatusAllowed(status)) return null;
   return payload.rid;
 }
 

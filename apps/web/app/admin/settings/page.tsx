@@ -28,6 +28,8 @@ import { loadOrderRules } from "@/checkout/order-rules";
 import { loadDeliverySlots } from "@/checkout/delivery-slots";
 import { getEmailTransportStatus } from "@/email/config";
 import { getMaintenanceConfig } from "@/privacy/maintenance";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, isLocale, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_STRINGS, type SettingsStrings } from "./strings";
@@ -129,6 +131,8 @@ interface SettingsCardInfo {
 
 export default async function AdminSettingsPage() {
   const reqLocale: Locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={reqLocale} /></main>);
   const s = pick(reqLocale, SETTINGS_STRINGS);
   // General summary: real public settings (DB values over defaults),
   // with the same fallback the Settings API GET uses when the DB is

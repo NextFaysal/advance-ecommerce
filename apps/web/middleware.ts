@@ -18,7 +18,15 @@ import {
 // Admin protection (edge, cookie-presence only):
 // - /dashboard -> /admin redirect
 // - /admin/* (except /admin/login) requires an admin_session cookie.
-//   This is NOT the security boundary by itself: every admin API route and
+//   This presence check is NOT the security boundary by itself (any
+//   cookie value passes it — middleware cannot validate tokens
+//   against the DB at the edge). The real page boundary is the
+//   admin layout (app/admin/layout.tsx), which validates the
+//   session server-side via getAdminSessionUser and redirects to
+//   /admin/login when it is missing/invalid/forged, plus a
+//   per-page permission gate (checkPagePermission in
+//   src/lib/page-auth.ts) on every data-bearing page — RBAC fix
+//   wave W1, 2026-12-10 (audit C-1). Every admin API route and
 //   Server Action must still validate the session server-side with
 //   validateSessionToken + requirePermission (src/lib/auth.ts / rbac.ts).
 //   Middleware only prevents unauthenticated page shells from rendering.

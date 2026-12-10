@@ -1,5 +1,13 @@
 import { headers } from "next/headers";
-import { ADMIN_NAV, filterNavForViewer, groupBySection } from "@/admin-nav/config";
+import { redirect } from "next/navigation";
+import {
+  ADMIN_NAV,
+  filterNavByPermissions,
+  filterNavForViewer,
+  groupBySection,
+} from "@/admin-nav/config";
+import { getAdminSessionUser } from "@/lib/page-auth";
+import type { PermissionKey } from "@/lib/rbac";
 import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { AdminCommandPaletteLazy } from "./command-palette-lazy";
@@ -11,8 +19,16 @@ import { MOBILE_NAV_ITEMS } from "@/admin-shell/nav-utils";
 import { PresenceHeartbeatGlobal } from "./presence-heartbeat";
 
 // Navigation comes from src/admin-nav/config.ts (single source).
-// Showing an item here is UX only — every admin API route still enforces
-// its session + permission server-side. Flag-gated add-ons whose flag is
+// RBAC fix wave W1 (2026-12-10, audit C-1): this layout now REALLY
+// validates the session (below) — the middleware gate only checks
+// that an admin_session cookie is present, which any forged value
+// satisfies, so before this wave every server-rendered admin page
+// was effectively unauthenticated. An invalid session redirects to
+// the login page before any child renders. On top of that, each
+// data-bearing page enforces its own permission via
+// checkPagePermission (src/lib/page-auth.ts), and the nav below is
+// filtered by the viewer's permissions as well as by feature
+// flags. API routes keep their own independent guards. Flag-gated add-ons whose flag is
 // OFF are HIDDEN from the nav entirely for EVERY viewer (dynamic
 // sidebar rule, 2026-12-09 — no lock-badge exception, not even for
 // holders of the developer-only `feature_flags.activate` permission) —
@@ -70,18 +86,36 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ),
     ];
   })();
-  // Dynamic sidebar visibility (2026-12-09): the off-flag set alone
-  // decides nav visibility — no session read is needed here any more,
-  // because the rule has no per-viewer exception (the S5-era
-  // canActivateModules session resolution is gone with it).
-  const [locale, offFeatureFlags] = await Promise.all([
+  // Real session validation (W1): started alongside the other two
+  // reads so it costs no extra serial latency (validateSessionToken
+  // is memoised 30 s per token hash). A missing/invalid/forged
+  // session never reaches the shell or any page below it.
+  const sessionUserPromise = getAdminSessionUser();
+  const [locale, offFeatureFlags, sessionUser] = await Promise.all([
     localePromise,
     offFeatureFlagsPromise,
+    sessionUserPromise,
   ]);
+  if (!sessionUser) {
+    redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
+  }
+  // Nav visibility = feature-flag rule (2026-12-09, unchanged: an
+  // OFF flag hides the item for EVERY viewer) INTERSECTED with the
+  // permission rule (W1): an item whose declared permission the
+  // viewer's role lacks is hidden too. Before W1 the permission
+  // filter existed in config.ts but was never called — every staff
+  // member saw every nav item.
   const offFlagSet = new Set(offFeatureFlags);
-  const visibleNavItems = filterNavForViewer(ADMIN_NAV, offFlagSet);
+  const grantedPermissions = sessionUser.permissions as PermissionKey[];
+  const visibleNavItems = filterNavByPermissions(
+    grantedPermissions,
+    filterNavForViewer(ADMIN_NAV, offFlagSet),
+  );
   const navGroups = groupBySection(visibleNavItems);
-  const visibleMobileItems = filterNavForViewer(MOBILE_NAV_ITEMS, offFlagSet);
+  const visibleMobileItems = filterNavByPermissions(
+    grantedPermissions,
+    filterNavForViewer(MOBILE_NAV_ITEMS, offFlagSet),
+  );
 
   return (
     <div className="min-h-screen bg-bg-app text-text-main">
@@ -89,7 +123,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           listener shim in command-palette-lazy.tsx mounts here; the
           palette chunk loads on the first ⌘K / topbar-trigger press,
           which still opens it on that first press. */}
-      <AdminCommandPaletteLazy offFeatureFlags={offFeatureFlags} />
+      <AdminCommandPaletteLazy
+        offFeatureFlags={offFeatureFlags}
+        permissions={sessionUser.permissions}
+      />
       {/* Doc 35 wave 2 (guidelines P1): skip-to-content — the first
           focusable element in the shell, visually hidden until it
           receives keyboard focus, jumping past the sidebar + topbar

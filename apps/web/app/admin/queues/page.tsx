@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { QUEUES_STRINGS } from "./strings";
@@ -25,6 +27,14 @@ import {
 
 export default async function QueuesPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="settings.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, QUEUES_STRINGS);
   const worker = await getWorkerStatus();
   const queues = buildQueueCatalogue();

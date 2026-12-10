@@ -31,6 +31,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { lineTotalPoisha, qtyNumber } from "../lib/quantity";
 import { maskPhone } from "../checkout/validation";
 import { getVendorKyc } from "./kyc-store";
+import { isVendorPortalStatusAllowed } from "./portal-auth";
 import type { VendorKycRecord } from "./kyc";
 import {
   computeVendorPayoutBalances,
@@ -175,6 +176,10 @@ export async function buildVendorPortalDashboard(
     where: { id: vendorId, deletedAt: null },
   });
   if (vendor === null) return null;
+  // Defence-in-depth (RBAC audit M-4): session verification already
+  // re-checks status, but the dashboard itself never serves a
+  // SUSPENDED / REJECTED vendor's data.
+  if (!isVendorPortalStatusAllowed(vendor.status)) return null;
 
   const productRows = await prisma.vendorProduct.findMany({
     where: { vendorId, deletedAt: null },

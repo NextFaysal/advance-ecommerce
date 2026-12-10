@@ -6,6 +6,8 @@ import { CONFIRMATION_SCRIPT } from "@/callcenter/types";
 import { formatBdt } from "@/checkout/pricing";
 import { pick } from "@/i18n/locale";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { DataTable } from "@/components/ui/table";
 import { CallCenterTabs } from "./tabs";
 import { CallCenterWorkbench } from "./workbench";
@@ -25,6 +27,14 @@ import { SOURCE_LABEL } from "./workbench/shared";
 // remain the supervisor view.
 export default async function AdminCallCenterPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="orders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, CALL_CENTER_STRINGS);
   await ensureDbFeatureFlags();
   if (!isCallCenterEnabled(demoCallCenterFlags)) {

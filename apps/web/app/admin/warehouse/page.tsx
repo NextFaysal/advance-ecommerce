@@ -3,6 +3,8 @@ import { isWarehouseOpsEnabled } from "@/warehouse/flags";
 import { listPickLists, prismaKeyValueStore } from "@/warehouse/pick-lists";
 import { getConfirmedQueue } from "@/warehouse/queue";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import { WarehouseClient } from "./warehouse-client";
 import { WAREHOUSE_STRINGS } from "./strings";
@@ -21,6 +23,14 @@ export const dynamic = "force-dynamic";
 
 export default async function WarehousePage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="orders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, WAREHOUSE_STRINGS);
   if (!isWarehouseOpsEnabled()) {
     return (

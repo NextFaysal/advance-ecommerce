@@ -745,20 +745,28 @@ export async function setSetting(input: {
 /** Public (non-secret) settings only — safe for admin list / client use. */
 export async function getPublicSettings(): Promise<Record<string, string>> {
   // Perf wave (2026-12-06): served from the 5 min in-process memo on a
-  // warm isolate (see publicSettingsMemo above); the full map is
-  // returned untrimmed — consumers read keys this layer does not
-  // know about. The memo is a copy-on-read snapshot: callers must
-  // not mutate the returned record (none do — they read keys).
+  // warm isolate (see publicSettingsMemo above); the map is returned
+  // untrimmed apart from the secret exclusion below — consumers read
+  // keys this layer does not know about. The memo is a copy-on-read
+  // snapshot: callers must not mutate the returned record (none do —
+  // they read keys).
   if (publicSettingsMemo && Date.now() - publicSettingsMemo.at < SETTING_MEMO_TTL_MS) {
     return publicSettingsMemo.value;
   }
   const rows = await prisma.setting.findMany({ where: { isPublic: true } });
   const out: Record<string, string> = {};
   for (const row of rows) {
-    if (!row.valueEncrypted) out[row.key] = row.value;
+    // RBAC audit M-2 (defence in depth at the read path): never serve
+    // a secret-classified key from the public map, even when the row
+    // is plaintext AND flagged isPublic — legacy pre-encryption rows,
+    // direct prisma.setting writers outside setSetting, or a future
+    // secret key could otherwise leak verbatim to anonymous callers.
+    // Same re-check the sibling getIntegrationPlainValues applies.
+    if (row.valueEncrypted || isSecretSettingKey(row.key)) continue;
+    out[row.key] = row.value;
   }
   for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
-    if (def.isPublic && !(key in out)) out[key] = def.value;
+    if (def.isPublic && !isSecretSettingKey(key) && !(key in out)) out[key] = def.value;
   }
   publicSettingsMemo = { value: out, at: Date.now() };
   return out;

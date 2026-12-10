@@ -40,6 +40,19 @@ import {
 //   DEVELOPER_PERMISSION_RESERVED) — the grant guard alone would not
 //   stop a non-holder emptying a custom role that legitimately holds
 //   the permission.
+// - Caller-ceiling (RBAC audit H-1, 2026-12-10): an editor can only
+//   GRANT permissions they themselves hold. Any requested key the
+//   role does not already hold AND the caller does not hold is
+//   rejected with 403 PERMISSION_CEILING (naming the offending keys).
+//   Interpretation: the ceiling applies to GRANTS only. Removals and
+//   pre-existing grants the caller lacks stay editable — the
+//   escalation vector is granting yourself (via your own role) or a
+//   confederate role a power you were never given; letting a
+//   delegated editor still trim or maintain a role they partially
+//   lack keeps delegated HR administration workable. The Owner role
+//   lock above means an Owner caller is unaffected in practice (they
+//   hold all-but-activate; activate itself stays behind the
+//   DEVELOPER_PERMISSION_RESERVED rail).
 // - Self-lockout: a non-Owner editor cannot remove staff.manage from
 //   their OWN role (422 SELF_LOCKOUT) — that is the very permission
 //   this route requires; removing it from a different role, or from
@@ -137,6 +150,26 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
           code: "DEVELOPER_PERMISSION_RESERVED",
           message:
             "Developer-only permissions (feature_flags.activate) can only be granted or removed by the platform Developer account.",
+        },
+      },
+      { status: 403 },
+    );
+  }
+
+  // Caller-ceiling (audit H-1): reject any GRANT of a permission the
+  // caller does not themselves hold. Keys the role already holds are
+  // not grants (they can stay, and can still be removed below), so
+  // only requested-minus-current-minus-caller keys offend.
+  const ceilingViolations = uniqueKeys.filter(
+    (k) => !role.permissionKeys.includes(k) && !guard.permissions.includes(k),
+  );
+  if (ceilingViolations.length > 0) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PERMISSION_CEILING",
+          message: `You cannot grant permission(s) you do not hold yourself: ${ceilingViolations.join(", ")}`,
+          details: { offending: ceilingViolations },
         },
       },
       { status: 403 },

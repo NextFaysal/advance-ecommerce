@@ -202,6 +202,7 @@ import {
   evaluateOrderCoupon,
   fraudEnforcement,
   recordCouponUse,
+  toPublicOrderView,
   type EnrichedOrder,
 } from "@/checkout/order-enrichment";
 import { scoreFraud } from "@/fraud/scoring";
@@ -1561,6 +1562,12 @@ async function processCreate(
     // order so the confirmation screen agrees with the stored row.
     ...(deliverySlot ? { deliverySlot: deliverySlot.id } : {}),
     ...(giftMessage !== undefined ? { giftMessage } : {}),
+    // RBAC audit M-3: riskScore / riskBand / fraudAction stay on this
+    // internal EnrichedOrder (persisted + staff surfaces + the
+    // order.created event) but are stripped from the PUBLIC response
+    // below via toPublicOrderView() — an anonymous caller must not be
+    // able to read back the exact fraud score and calibrate against
+    // the advance/OTP thresholds.
     riskScore: assessment.score,
     riskBand: assessment.level,
     fraudAction: assessment.suggestedAction,
@@ -1798,7 +1805,10 @@ async function processCreate(
 
   return NextResponse.json(
     {
-      data: { order, pricing, ...(funnelContinuation ? { funnel: funnelContinuation } : {}) },
+      // RBAC audit M-3: toPublicOrderView strips riskScore / riskBand /
+      // fraudAction from the wire copy only; the internal `order`
+      // above (event payload, enrichment cache, meta) keeps them.
+      data: { order: toPublicOrderView(order), pricing, ...(funnelContinuation ? { funnel: funnelContinuation } : {}) },
       meta: {
         db: "PRISMA",
         source: "DATABASE",

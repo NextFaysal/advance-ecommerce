@@ -8,6 +8,8 @@ import { readSiteContent } from "@/cms/site-content";
 import SiteContentEditor from "./site-content-editor";
 import ScheduleEditor from "./schedule-editor";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import { CONTENT_STRINGS, type ContentStrings } from "./strings";
 
@@ -37,6 +39,14 @@ function seoSummary(p: CmsPage, s: ContentStrings): string {
 
 export default async function AdminContentPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("content.page");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="content.page" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, CONTENT_STRINGS);
   const all = await cmsStore.list();
   const redirects = await cmsStore.listRedirects();

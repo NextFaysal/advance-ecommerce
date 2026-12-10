@@ -21,6 +21,8 @@ import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import PurchaseOrdersPanel from "./purchase-orders-panel";
 import InventoryDepthPanel from "./depth-panel";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 
 // Admin inventory — reads the stock_movements ledger state from the DB
 // (InventoryItem rows, src/inventory/repository.ts). Direct quantity
@@ -58,6 +60,8 @@ interface LowStockNamed {
 
 export default async function AdminInventoryPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("inventory.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="inventory.view" locale={locale} /></main>);
   const s = pick(locale, INVENTORY_STRINGS);
   const ct = pick(locale, COMMON_STRINGS);
   const items = await listInventoryItemsDb();

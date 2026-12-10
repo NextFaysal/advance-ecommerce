@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import { funnelStore } from "@/funnels/store";
 import { FUNNEL_STEP_LABELS } from "@/funnels/types";
@@ -33,6 +35,14 @@ export default async function FunnelAnalyticsPage({
   searchParams: { funnel?: string | string[] };
 }) {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("marketing.campaign");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="marketing.campaign" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, MECHANICS_STRINGS);
   const funnels = await funnelStore.list();
   const requested = typeof searchParams.funnel === "string" ? searchParams.funnel : null;

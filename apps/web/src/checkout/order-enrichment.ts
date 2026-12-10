@@ -77,6 +77,23 @@ export interface EnrichedOrder extends Order {
   couponReasonEn: string | null;
 }
 
+/** The EnrichedOrder as an anonymous checkout caller may see it:
+ *  the fraud internals (riskScore / riskBand / fraudAction) are
+ *  stripped. RBAC audit M-3: returning the real scoreFraud() score +
+ *  band + suggested action lets a fraudster calibrate probe orders
+ *  until the score drops under the advance/OTP thresholds. The score
+ *  stays on the internal EnrichedOrder (persisted on the Order row,
+ *  carried by the order.created event, shown on staff surfaces) —
+ *  only this public serialization omits it. The client-facing
+ *  outcomes it legitimately needs (requiresOtp / advanceRequired)
+ *  are kept. */
+export type PublicEnrichedOrder = Omit<EnrichedOrder, "riskScore" | "riskBand" | "fraudAction">;
+
+export function toPublicOrderView(order: EnrichedOrder): PublicEnrichedOrder {
+  const { riskScore: _riskScore, riskBand: _riskBand, fraudAction: _fraudAction, ...publicOrder } = order;
+  return publicOrder;
+}
+
 /* ------------------------------------------------------------------ */
 /* Coupon evaluation                                                   */
 /* ------------------------------------------------------------------ */

@@ -17,6 +17,8 @@ import VendorDocumentsControl from "./documents-control";
 import VendorPayoutActions from "./payout-actions";
 import RevokeVendorSessions from "./revoke-sessions";
 import type { VendorPayoutSummary } from "@/vendors/types";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { VENDORS_STRINGS } from "./strings";
@@ -54,6 +56,8 @@ const APPROVAL_TONE: Record<string, "success" | "warning" | "info" | "danger"> =
 
 export default async function AdminVendorsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("vendors.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="vendors.view" locale={locale} /></main>);
   const s = pick(locale, VENDORS_STRINGS);
   const STATUS_LABEL: Record<string, string> = { ACTIVE: s.statusActive, PENDING: s.statusPending, SUSPENDED: s.statusSuspended, REJECTED: s.statusRejected };
   await ensureDbFeatureFlags().catch(() => {});

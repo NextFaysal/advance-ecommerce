@@ -31,7 +31,9 @@
  *  - the method's Settings mode must be "sandbox" — if an admin flips
  *    the method to "live", this simulated checkout closes (initiation
  *    already refuses live mode; a stale sandbox URL must not complete);
- *  - the attempt must exist AND belong to the method in the path.
+ *  - the attempt must exist AND belong to the method in the path;
+ *  - the attempt id must be SBX--prefixed (a sandbox-minted attempt)
+ *    — a live attempt id is refused even in sandbox mode (M-6).
  * Only an UNPAID attempt can be acted on; a resolved attempt reports
  * 409 ALREADY_RESOLVED and its state is readable via GET / the page.
  */
@@ -43,6 +45,7 @@ import {
   type SandboxPaymentMethod,
 } from "@/integrations/sandbox/payment-gateway";
 import { findAttemptById, resolveOrderRef } from "@/integrations/sandbox/db-store";
+import { isSandboxAttemptId } from "@/integrations/sandbox/deterministic";
 import type { SandboxPaymentAttempt } from "@/integrations/sandbox/store";
 import { getSetting } from "@/lib/settings";
 
@@ -57,6 +60,16 @@ async function loadGatedAttempt(
 ): Promise<SandboxPaymentAttempt | null> {
   if (!(SANDBOX_PAYMENT_METHODS as readonly string[]).includes(methodRaw)) return null;
   if (!attemptId) return null;
+  // SANDBOX-ONLY GUARD (RBAC audit M-6, mirroring the payment
+  // webhook's SBX- check): sandbox attempt ids are SBX--prefixed by
+  // construction (integrations/sandbox/deterministic.ts), while a
+  // LIVE attempt in the same table carries a live id. Without this
+  // check, flipping a method live -> sandbox while a live UNPAID
+  // attempt exists would let anyone who knows that attempt id
+  // complete it as PAID here — for action=success this route
+  // presents the loaded row's own gateway Trx id, so the gateway
+  // verify would always match. Refuse non-SBX ids before any lookup.
+  if (!isSandboxAttemptId(attemptId)) return null;
   const mode = (await getSetting(`payment.${methodRaw}.mode`)) ?? "sandbox";
   if (mode !== "sandbox") return null;
   const attempt = await findAttemptById(attemptId);

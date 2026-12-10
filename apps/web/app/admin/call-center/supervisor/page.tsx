@@ -15,6 +15,8 @@ import { slaStateForTask } from "@/callcenter/components";
 import { formatDhakaTime } from "@/orders/components/labels";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { CallCenterTabs } from "../tabs";
 import { CALL_CENTER_STRINGS } from "../strings";
 import { AutoRefresh } from "./auto-refresh";
@@ -358,6 +360,14 @@ function Board({ board, locale }: { board: SupervisorBoard; locale: Locale }) {
 
 export default async function AdminCallCenterSupervisorPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="orders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, CALL_CENTER_STRINGS);
   await ensureDbFeatureFlags();
   if (!isCallCenterEnabled(demoCallCenterFlags)) {

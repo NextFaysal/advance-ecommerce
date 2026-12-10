@@ -8,6 +8,8 @@ import { CreateResellerForm } from "./create-reseller-form";
 import PayoutActions from "./payout-actions";
 import { PortalPinActions } from "./portal-pin-actions";
 import { RevokeResellerSessions } from "./revoke-sessions";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
@@ -47,6 +49,8 @@ function payoutTone(status: string): "warning" | "info" | "success" | "danger" |
 
 export default async function AdminResellersPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("resellers.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="resellers.view" locale={locale} /></main>);
   const s = pick(locale, RESELLERS_STRINGS);
   await ensureDbFeatureFlags().catch(() => {});
   if (!isResellerEnabled(demoResellerFlags)) {

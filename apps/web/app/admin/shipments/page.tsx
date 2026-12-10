@@ -1,6 +1,8 @@
 import { PageHeader } from "@/admin-shell/PageHeader";
 import { getShipmentsBoard } from "@/shipments/board";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { ShipmentsBoard } from "./shipments-board";
 import { SHIPMENTS_STRINGS } from "./strings";
@@ -21,6 +23,14 @@ export const dynamic = "force-dynamic";
 
 export default async function ShipmentsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("orders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="orders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, SHIPMENTS_STRINGS);
   const board = await getShipmentsBoard();
 

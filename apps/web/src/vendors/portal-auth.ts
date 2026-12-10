@@ -41,6 +41,41 @@ export const VENDOR_SESSION_COOKIE = "vendor_session";
 export const VENDOR_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 /**
+ * Portal access-allowed vendor statuses (RBAC audit M-4, 2026-12-10).
+ * The Vendor status enum is PENDING | ACTIVE | SUSPENDED | REJECTED
+ * (app/api/v1/admin/vendors/[id]/route.ts). Portal access is allowed
+ * for PENDING (the vendor needs the portal to complete onboarding /
+ * KYC) and ACTIVE; SUSPENDED and REJECTED are DENIED. Login
+ * (src/vendors/portal-otp.ts + the login verify route) and session
+ * verification below share this ONE set, so an account suspended or
+ * rejected AFTER login loses portal access on its next request
+ * instead of keeping it until the 7-day token expires.
+ */
+export const VENDOR_PORTAL_ALLOWED_STATUSES: readonly string[] = ["PENDING", "ACTIVE"];
+
+export function isVendorPortalStatusAllowed(status: string | null | undefined): boolean {
+  return status !== null && status !== undefined && VENDOR_PORTAL_ALLOWED_STATUSES.includes(status);
+}
+
+/** Status loader seam for verify (tests inject a fake; production
+ *  lazily reads the Vendor row — deleted vendors resolve to null). */
+export interface VendorSessionVerifyDeps {
+  loadVendorStatus?: (vendorId: string) => Promise<string | null>;
+  /** Token-version loader seam (defaults to the Setting-backed
+   *  getPortalTokenVersion); tests inject a fake counter. */
+  loadTokenVersion?: () => Promise<number>;
+}
+
+async function loadVendorStatusFromDb(vendorId: string): Promise<string | null> {
+  const { prisma } = await import("@advance-ecommerce/db");
+  const row = await prisma.vendor.findFirst({
+    where: { id: vendorId, deletedAt: null },
+    select: { status: true },
+  });
+  return row?.status ?? null;
+}
+
+/**
  * Portal gate: module.vendor_portal (seeded OFF) is its OWN flag, so
  * an install can run the admin multi-vendor module without exposing
  * vendor logins. Read through the unified flag store — the same
@@ -89,8 +124,14 @@ export async function createVendorSessionToken(vendorId: string, nowMs: number =
 
 /** Verify a session token; returns the vendor id or null (bad sig /
  *  expired / malformed / revoked by a portal token-version bump /
- *  version counter unreadable). */
-export async function verifyVendorSessionToken(token: string | null | undefined, nowMs: number = Date.now()): Promise<string | null> {
+ *  version counter unreadable / account no longer in a portal-allowed
+ *  status — RBAC audit M-4: the account's CURRENT status is re-checked
+ *  on every verification, and a status-read failure fails closed). */
+export async function verifyVendorSessionToken(
+  token: string | null | undefined,
+  nowMs: number = Date.now(),
+  deps: VendorSessionVerifyDeps = {},
+): Promise<string | null> {
   if (!token) return null;
   const secret = sessionSecret();
   if (!secret) return null;
@@ -110,7 +151,7 @@ export async function verifyVendorSessionToken(token: string | null | undefined,
   if (payload.exp <= nowMs) return null;
   let currentVersion: number;
   try {
-    currentVersion = await getPortalTokenVersion("vendor");
+    currentVersion = await (deps.loadTokenVersion ?? (() => getPortalTokenVersion("vendor")))();
   } catch {
     // Fail closed: a token that cannot be checked against the
     // revocation counter is not honoured.
@@ -118,6 +159,17 @@ export async function verifyVendorSessionToken(token: string | null | undefined,
   }
   const tokenVersion = typeof payload.v === "number" ? payload.v : 0;
   if (tokenVersion !== currentVersion) return null;
+  // M-4 status re-check: a vendor suspended/rejected (or deleted)
+  // after issuance must not keep portal access until token expiry.
+  let status: string | null;
+  try {
+    status = await (deps.loadVendorStatus ?? loadVendorStatusFromDb)(payload.vid);
+  } catch {
+    // Fail closed: a token whose account status cannot be checked
+    // is not honoured.
+    return null;
+  }
+  if (!isVendorPortalStatusAllowed(status)) return null;
   return payload.vid;
 }
 

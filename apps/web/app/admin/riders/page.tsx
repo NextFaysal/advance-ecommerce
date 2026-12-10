@@ -14,6 +14,8 @@ import { codHandoverLine, computeRiderPerformance } from "@/riders/service";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { RiderAssignmentBoard } from "@/components/admin/rider-assignment-board";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { interpolate, pick } from "@/i18n/locale";
 import { RIDERS_STRINGS, type RidersStrings } from "./strings";
 
@@ -31,6 +33,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminRidersPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("riders.view");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="riders.view" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, RIDERS_STRINGS);
   const riderStatusLabel = (status: string): string => {
     const key = (

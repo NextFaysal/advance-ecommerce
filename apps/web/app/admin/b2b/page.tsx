@@ -13,6 +13,8 @@ import { b2bStore } from "@/b2b/db-store";
 import { readB2bRequestMetaMap } from "@/b2b/requests";
 import { checkCredit, effectiveQuotationStatus } from "@/b2b/service";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { B2B_STRINGS } from "./strings";
@@ -37,6 +39,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminB2bPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("b2b.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="b2b.view" locale={locale} /></main>);
   const s = pick(locale, B2B_STRINGS);
   await ensureDbFeatureFlags();
   if (!isB2bEnabled(demoB2bFlags)) {

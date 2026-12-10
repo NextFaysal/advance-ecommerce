@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { listNewsletterSubscribers } from "@/newsletter/store-db";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { NEWSLETTER_STRINGS } from "./strings";
 
@@ -20,6 +22,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminNewsletterPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("marketing.coupon");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="marketing.coupon" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, NEWSLETTER_STRINGS);
 
   let list: Awaited<ReturnType<typeof listNewsletterSubscribers>> | null = null;

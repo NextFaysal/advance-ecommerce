@@ -122,6 +122,12 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "reports.view", "reports.export",
     "staff.view", "audit.view",
     "settings.view",
+    // RBAC drift fix (2026-12-10, audit M-7): automation.* + fraud.*
+    // were in the code defaults (apps/web src/lib/rbac.ts
+    // DEFAULT_ROLE_PERMISSIONS — the canonical map permissionsForRole
+    // consults) but missing here, so a fresh install's Managers got
+    // 403s on Automation/Fraud. Seed now mirrors the code defaults.
+    "automation.view", "automation.manage", "fraud.view", "fraud.manage",
     "pos.view", "pos.manage",
   ],
   "Order Processor": [

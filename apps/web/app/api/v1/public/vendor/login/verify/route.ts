@@ -8,6 +8,7 @@ import {
   createVendorSessionToken,
   isVendorPortalAuthConfigured,
   isVendorPortalEnabled,
+  isVendorPortalStatusAllowed,
   vendorSessionCookieOptions,
   VENDOR_SESSION_COOKIE,
   VENDOR_SESSION_TTL_MS,
@@ -18,7 +19,8 @@ import { verifyVendorLoginOtp } from "@/vendors/portal-otp";
 // and issue the session. The code is single-use (consumed by a
 // successful verify). Errors never reveal whether the phone or the
 // code was wrong beyond the generic invalid-code message; a
-// REJECTED vendor is only told so AFTER their code matched.
+// A vendor outside the portal-allowed statuses (SUSPENDED /
+// REJECTED) is only told so AFTER their code matched.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
@@ -84,9 +86,12 @@ export async function POST(req: Request) {
         );
     }
   }
-  if (vendor.status === "REJECTED") {
+  // RBAC audit M-4: the same portal-allowed status set session
+  // verification enforces — SUSPENDED and REJECTED are refused here
+  // too (previously only REJECTED was blocked at login).
+  if (!isVendorPortalStatusAllowed(vendor.status)) {
     return NextResponse.json(
-      { error: { code: "VENDOR_NOT_ACTIVE", message: "এই ভেন্ডর অ্যাকাউন্টটি প্রত্যাখ্যাত — স্টোরের সাথে যোগাযোগ করুন।" } },
+      { error: { code: "VENDOR_NOT_ACTIVE", message: "এই ভেন্ডর অ্যাকাউন্টটি এখন সক্রিয় নয় — স্টোরের সাথে যোগাযোগ করুন।" } },
       { status: 403 },
     );
   }

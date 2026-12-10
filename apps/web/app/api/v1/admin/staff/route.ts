@@ -36,6 +36,16 @@ import { recordDemoAudit } from "../audit-log/store";
 // developer-only feature_flags.activate permission) can only be
 // issued by someone who already holds that permission (403) — a
 // client's Owner cannot mint one and thereby gain module activation.
+// Caller-ceiling (RBAC audit H-1, 2026-12-10): the invite guard is
+// permission-SET-based, not name-based. After role validation, the
+// target role's permission keys are loaded from the role catalogue
+// and the invite is rejected with 403 PERMISSION_CEILING when the
+// target role holds ANY permission the caller does not hold. This
+// subsumes the name-based Developer check above (a role carrying
+// feature_flags.activate — built-in, renamed or custom — requires
+// the caller to hold it), and stops a delegated staff.manage holder
+// from minting a second, higher-privileged account via invite +
+// accept-invite.
 // The FIRST Developer account on an install is created by the
 // platform developer himself at install time via
 // packages/db/scripts/create-first-developer.ts (run once, local
@@ -151,6 +161,25 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: { code: "INVALID_ROLE", message: `Unknown role: ${role}`, details: { roles: roleNames } } },
       { status: 422 },
+    );
+  }
+  // Caller-ceiling (audit H-1): the target role's permission SET must
+  // be a subset of the caller's own permissions. Set-based, so a
+  // renamed/custom role carrying a permission the caller lacks (e.g.
+  // feature_flags.activate) is caught exactly like the built-ins.
+  const catalogue = await listRoleCatalogue();
+  const targetRole = catalogue.find((r) => r.name === role);
+  const beyondCeiling = (targetRole?.permissions ?? []).filter((k) => !guard.permissions.includes(k));
+  if (beyondCeiling.length > 0) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PERMISSION_CEILING",
+          message: `You cannot invite a staff member into role "${role}" — it holds permission(s) you do not hold yourself: ${beyondCeiling.join(", ")}`,
+          details: { offending: beyondCeiling },
+        },
+      },
+      { status: 403 },
     );
   }
   const emailLower = email?.toLowerCase() ?? null;

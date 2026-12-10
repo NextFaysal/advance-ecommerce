@@ -8,6 +8,8 @@ import { validateSessionToken } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { featureFlags } from "@/lib/feature-flags";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { FEATURE_FLAGS_STRINGS, type FeatureFlagsStrings } from "./strings";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
@@ -336,6 +338,14 @@ const FLAG_CATALOGUE: CatalogueEntry[] = [
 
 export default async function AdminFeatureFlagsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("feature_flags.manage");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="feature_flags.manage" locale={locale} />
+      </main>
+    );
+  }
   const t = pick(locale, FEATURE_FLAGS_STRINGS);
   const canActivate = await viewerCanActivate();
   let states: Map<string, boolean> | null = null;

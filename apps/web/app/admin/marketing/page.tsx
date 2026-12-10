@@ -7,6 +7,9 @@ import { listCampaignsDb, listCouponsDb, listFlashSalesDb } from "@/marketing/re
 import type { CouponRecord } from "@/marketing/service";
 import type { Campaign } from "@/marketing/campaign";
 import { listAllProducts } from "@/catalog/server-read";
+import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import CouponForm from "./coupon-form";
 import CouponManager from "./coupon-manager";
 import CampaignEstimate from "./campaign-estimate";
@@ -35,6 +38,15 @@ import FlashSaleManager, { type FlashSalePickerProduct } from "./flash-sale-mana
 export const dynamic = "force-dynamic";
 
 export default async function AdminMarketingPage() {
+  const locale = await getRequestLocale();
+  const gate = await checkPagePermission("marketing.coupon");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="marketing.coupon" locale={locale} />
+      </main>
+    );
+  }
   const nowIso = new Date().toISOString();
 
   // Coupons: real DB read. A failed read renders the manager's honest

@@ -7,6 +7,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
 import { getRequestLocale } from "@/i18n/server";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { MECHANICS_STRINGS } from "./strings";
 import { MechanicsManager } from "./mechanics-manager";
@@ -16,6 +18,14 @@ export const dynamic = "force-dynamic";
 
 export default async function MarketingMechanicsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("marketing.campaign");
+  if (!gate.allowed) {
+    return (
+      <main className="min-w-0">
+        <NoPermissionPanel permission="marketing.campaign" locale={locale} />
+      </main>
+    );
+  }
   const s = pick(locale, MECHANICS_STRINGS);
   const enabled = marketingMechanicsEnabled();
   return (

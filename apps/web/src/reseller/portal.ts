@@ -12,6 +12,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { maskPhone } from "../checkout/validation";
 import { getPayoutBalancesDb, listPayoutRequests } from "./payout-store";
+import { isResellerPortalStatusAllowed } from "./portal-auth";
 import type { PayoutBalances, PayoutRequest } from "./payouts";
 import { getReseller, getResellerTierState, listPriceEntries, listWalletEntries } from "./store";
 import { loadTierConfig } from "./tier-config";
@@ -63,6 +64,10 @@ export function dhakaMonthStartUtc(now: Date = new Date()): Date {
 export async function buildPortalDashboard(resellerId: string): Promise<ResellerPortalDashboard | null> {
   const reseller = await getReseller(resellerId);
   if (!reseller) return null;
+  // Defence-in-depth (RBAC audit M-4): session verification already
+  // re-checks status, but the dashboard itself never serves a
+  // non-ACTIVE (SUSPENDED / PENDING_APPROVAL) reseller's data.
+  if (!isResellerPortalStatusAllowed(reseller.status)) return null;
   const config = await loadTierConfig();
   const [tierState, entries, balances, payoutRequests, priceEntries, orderRows] = await Promise.all([
     getResellerTierState(resellerId, config),

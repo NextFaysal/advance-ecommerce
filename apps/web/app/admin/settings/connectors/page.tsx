@@ -8,6 +8,8 @@ import {
   type ConnectorChannelInitial,
   type ConnectorsInitial,
 } from "./connectors-card";
+import { checkPagePermission } from "@/lib/page-auth";
+import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS } from "../strings-b";
@@ -55,6 +57,8 @@ async function channelInitial(
 
 export default async function ConnectorsSettingsPage() {
   const locale = await getRequestLocale();
+  const gate = await checkPagePermission("settings.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="settings.view" locale={locale} /></main>);
   const s = pick(locale, SETTINGS_B_STRINGS);
   let dbReady = true;
   const markDbError = () => {
