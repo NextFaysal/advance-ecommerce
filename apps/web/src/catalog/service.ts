@@ -37,7 +37,7 @@ import type {
   PublicProduct,
   SizeChart,
 } from "./types";
-import { computeBundleAvailability, isSaleActive, toPublicProduct } from "./types";
+import { computeBundleAvailability, isSaleActive, publicVariantStockState, toPublicProduct } from "./types";
 import type { ProductFilter } from "./search";
 import { applyProductFilter, expandQueryTokens } from "./search";
 import { removeProductFromSearchIndex, syncProductSearchIndex } from "./indexer";
@@ -1058,7 +1058,11 @@ export function mapCardRowToPublicProduct(row: PrismaCardProductRow): PublicProd
       barcode: null,
       pricePoisha: v.pricePoisha,
       compareAtPoisha: v.compareAtPoisha,
-      stock: v.stock,
+      // Wave B: public card payload carries stock BOOLEANS, never the
+      // exact count (see publicVariantStockState in ./types). The card
+      // projection does not select a per-product threshold, so the
+      // global default applies.
+      ...publicVariantStockState(v.stock, null),
       imageUrl: v.imageUrl,
       isActive: v.isActive,
     })),
@@ -1079,7 +1083,6 @@ export function mapCardRowToPublicProduct(row: PrismaCardProductRow): PublicProd
     lengthMm: null,
     widthMm: null,
     heightMm: null,
-    lowStockThreshold: null,
     priceOnRequest: row.priceOnRequest,
     type: PRODUCT_TYPES.includes(row.type as ProductType) ? (row.type as ProductType) : "SIMPLE",
     digitalFiles: [],

@@ -45,7 +45,7 @@ export function QuickViewModal({ data, onClose }: { data: QuickViewData | null; 
             {data.variants.map((v) => (
               <span key={v.variantId} className="rounded-full border px-3 py-1 text-sm">
                 {v.label} — {digits(formatBdt(v.pricePoisha))}
-                {v.inStock ? ` ${interpolate(s.qvStock, { stock: v.stock })}` : ` (${t.outOfStock})`}
+                {v.lowStock ? ` ${s.qvLowStock}` : v.inStock ? "" : ` (${t.outOfStock})`}
               </span>
             ))}
           </div>

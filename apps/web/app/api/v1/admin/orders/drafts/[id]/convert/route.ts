@@ -12,7 +12,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
-import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
+import { phoneForViewer, requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { convertDraftOrder, type DraftActor } from "@/orders/drafts";
 
 function err(code: string, message: string, status: number, details?: unknown) {
@@ -48,7 +48,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     {
       data: {
         draft: result.draft,
-        order: result.order,
+        // Same phoneForViewer discipline as the admin orders routes:
+        // the converted order's phone is masked unless the viewer
+        // holds customers.view_full_phone.
+        order: result.order
+          ? {
+              ...result.order,
+              customerPhone:
+                phoneForViewer(result.order.customerPhone, auth.session.user.permissions) ?? "",
+            }
+          : result.order,
         orderId: result.orderId,
         orderNo: result.orderNo,
         pricing: result.pricing,

@@ -104,7 +104,7 @@ async function buildOrderStepFunnelForm(
     // The card is offered only while the resolved variant is in
     // stock — an out-of-stock bump is not rendered (the server
     // would drop the line anyway; not showing it is honester).
-    if (resolved && resolved.stock > 0) {
+    if (resolved && resolved.inStock) {
       const claim = createBumpClaim({
         funnelId: funnel.id,
         stepId: step.id,

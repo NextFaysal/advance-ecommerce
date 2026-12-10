@@ -8,8 +8,9 @@
 // 4. Bulk CSV Export for Excel & Courier Entry
 // 5. Bulk Order Tagging (VIP, Urgent, etc.)
 // 6. Real-time background job polling and per-order result reporting.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
+import { fetchStaffSession } from "../../admin/staff-identity";
 import type { Order, OrderStatus } from "../types";
 
 export type BulkAction = "confirm" | "print_label" | "book_courier" | "update_status" | "tag";
@@ -58,6 +59,22 @@ export function BulkActionBar({
   /** Called after a job settles so the parent list can refetch. */
   onDone?: () => void;
 }) {
+  // Wave C: the bulk CSV export is gated on orders.export. The CSV is
+  // built client-side from list data the viewer already received
+  // (phones arrive masked unless the viewer holds
+  // customers.view_full_phone), so there is no server export route to
+  // guard — the button is hidden unless the caller's OWN session
+  // carries the key. Fail-closed: unknown session -> no button.
+  const [canExport, setCanExport] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void fetchStaffSession().then((user) => {
+      if (alive) setCanExport(user?.permissions?.includes("orders.export") ?? false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string>("");
   const [targetStatus, setTargetStatus] = useState<OrderStatus>("CONFIRMED");
@@ -223,15 +240,17 @@ export function BulkActionBar({
             📄 বাল্ক ইনভয়েস / স্লিপ প্রিন্ট
           </Button>
 
-          {/* Export to CSV */}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleExportCsv}
-          >
-            📥 CSV এক্সপোর্ট
-          </Button>
+          {/* Export to CSV — orders.export holders only (wave C) */}
+          {canExport ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleExportCsv}
+            >
+              📥 CSV এক্সপোর্ট
+            </Button>
+          ) : null}
 
           {/* Clear selection */}
           <Button

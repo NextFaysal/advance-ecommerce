@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, revokeAllSessions, validateSessionToken } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { acceptStaffInvite, findPendingInviteByTokenHash } from "../../staff/store";
 import { hashStaffInviteToken } from "../../staff/invite-token";
@@ -12,6 +12,30 @@ import { recordDemoAudit } from "../../audit-log/store";
 // never be replayed. Every failure — unknown, expired, already used or
 // revoked token — returns the SAME generic error: no enumeration of
 // which case it was, and the raw token is never logged anywhere.
+//
+// Self-acceptance guard (wave C, permission alignment): the inviter
+// receives the invite link at creation (and can share it manually),
+// so without a check the inviter could accept their OWN invite and
+// hold a second staff account. Two comparisons the existing schema
+// supports (User.invitedById + the inviter's account email, both
+// already recorded at creation):
+//   1. The invite's email equals the INVITER's account email
+//      (case-insensitive) — a self-addressed invite. (Creation already
+//      rejects a duplicate email, so this is defence-in-depth for
+//      rows whose emails drifted after creation.)
+//   2. The request carries a valid admin_session cookie belonging to
+//      the INVITER — i.e. the inviter, signed in, clicks their own
+//      invite link.
+// A blocked attempt returns the SAME generic failure (no enumeration)
+// and is written to the AuditLog as staff.invite.accept_blocked.
+// Residual risk, stated plainly: an inviter who invites a SECOND
+// email address they personally control and accepts while signed out
+// is indistinguishable from a genuine invitee with the data the
+// schema holds — acceptance itself demands no proof of control of
+// the invited email (the token is the only credential, and the
+// inviter holds a copy of the link from creation). Closing that
+// fully needs an acceptance-time email-ownership proof or an
+// inviter-approval step (product decision, not done here).
 const GENERIC_FAILURE = {
   error: {
     code: "INVITE_INVALID",
@@ -60,11 +84,57 @@ export async function POST(req: Request) {
     return NextResponse.json(GENERIC_FAILURE, { status: 400 });
   }
 
+  // Self-acceptance guard (see header). Both checks fail closed with
+  // the generic error; the block itself is audited under the
+  // INVITER's id (the actor attempting the acceptance).
+  let selfAccept = false;
+  if (
+    invite.invitedByEmail !== null &&
+    invite.email !== null &&
+    invite.invitedByEmail.trim().toLowerCase() === invite.email.trim().toLowerCase()
+  ) {
+    selfAccept = true;
+  }
+  if (!selfAccept && invite.invitedById !== null) {
+    const cookieHeader = req.headers.get("cookie") ?? "";
+    const sessionToken = cookieHeader
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("admin_session="))
+      ?.slice("admin_session=".length);
+    if (sessionToken) {
+      const session = await validateSessionToken(decodeURIComponent(sessionToken)).catch(() => null);
+      if (session !== null && session.user.id === invite.invitedById) {
+        selfAccept = true;
+      }
+    }
+  }
+  if (selfAccept) {
+    await recordDemoAudit({
+      actorId: invite.invitedById ?? invite.id,
+      action: "staff.invite.accept_blocked",
+      entityType: "User",
+      entityId: invite.id,
+      afterJson: { email: invite.email, role: invite.role, blockedReason: "self_acceptance" },
+      reason: "Invite acceptance blocked: the accepting identity matches the inviter.",
+      ip: req.headers.get("x-forwarded-for"),
+      userAgent: req.headers.get("user-agent"),
+    }).catch(() => null);
+    return NextResponse.json(GENERIC_FAILURE, { status: 400 });
+  }
+
   await acceptStaffInvite({
     userId: invite.id,
     name: parsed.data.name,
     passwordHash: hashPassword(parsed.data.password),
   });
+
+  // A password (re)set must end every pre-existing session for the
+  // account (session-hygiene rule — the same revocation the Owner
+  // reset script performs). A pending invite is inactive, so normally
+  // no live sessions exist; this is defence in depth for any legacy
+  // row that somehow holds one.
+  await revokeAllSessions(invite.id);
 
   await recordDemoAudit({
     actorId: invite.id,

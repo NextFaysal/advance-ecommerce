@@ -9,8 +9,10 @@
  * carried as invoice_id / tran_id) and confirms through the
  * gateway's own verify(), which queries Upay server-side and checks
  * invoice + status + EXACT amount against the attempt. On
- * fail/cancel a still-UNPAID attempt is resolved FAILED through the
- * shared store. Every outcome ends in a 303 redirect to /track,
+ * fail/cancel the browser signal alone moves NO state (audit wave
+ * D, item 10): verify() is consulted server-side first and only its
+ * provider-backed verdict may resolve the attempt — see the tail
+ * of handle() below. Every outcome ends in a 303 redirect to /track,
  * where the customer sees the order's real persisted payment state.
  *
  * ⚠️ The callback parameter spellings follow the SSLCommerz pattern
@@ -83,10 +85,38 @@ async function handle(req: Request) {
     }
   }
 
-  // fail / cancel: resolve the still-open attempt, then send the
-  // customer to the tracker with the honest outcome.
-  if (attempt.status === "UNPAID") {
-    await prismaLivePaymentStore.applyStatus(attempt.attemptId, "FAILED").catch(() => null);
+  // fail / cancel: a BROWSER-ONLY signal (audit wave D, item 10).
+  // This route is unauthenticated and the invoice id (= the attempt
+  // id) is the only identifier, so the browser signal alone must
+  // never kill the attempt. Per-gateway choice: Upay verify() IS a
+  // safe server-side query-by-invoice — keyed by OUR invoice id,
+  // never by anything the browser supplied — so ask the provider
+  // before recording anything. verify() records FAILED only when
+  // Upay's own record says the payment failed (and PAID when it
+  // says success with the exact amount — the browser signal was
+  // wrong or raced); it throws on pending/unknown/network outcomes,
+  // and then the attempt stays UNPAID for a later IPN/callback to
+  // resolve. Gateway not configured => no verdict exists => the
+  // attempt is likewise left untouched. Either way the customer
+  // still lands on the honest failed/cancelled track page; only an
+  // unverified state transition is withheld.
+  const failGateway = await buildConfiguredPaymentGatewayFromSettings("upay").catch(() => null);
+  if (failGateway) {
+    try {
+      const verified = await failGateway.verify({
+        paymentAttemptId: attempt.attemptId,
+        gatewayTransactionId: params.get("trx_id") ?? attempt.attemptId,
+        idempotencyKey: `upay-callback-fail:${attempt.attemptId}`,
+      });
+      if (verified.status === "PAID") return trackRedirect(req, "success");
+      // verified FAILED: recorded by verify() from the provider's
+      // own record — fall through to the honest outcome page.
+    } catch {
+      // No provider-verified failure (pending / unknown / network /
+      // amount mismatch): the attempt stays UNPAID. Definitive
+      // mismatch verdicts are recorded FAILED inside verify()
+      // before it throws; everything else is left for the IPN.
+    }
   }
   return trackRedirect(req, result === "cancel" ? "cancelled" : "failed");
 }

@@ -38,7 +38,7 @@ const bn = {
   // Quick view (modal + rail button)
   quickView: "দ্রুত দেখুন",
   qvReviews: "({count} রিভিউ)",
-  qvStock: "(স্টক: {stock})",
+  qvLowStock: "(স্টক কম)",
   qvSizeGuideNote: "এই পণ্যের জন্য সাইজ গাইড আছে — পণ্যের পেজে দেখুন।",
   qvViewDetails: "বিস্তারিত দেখুন",
 
@@ -103,7 +103,7 @@ const en: UxStrings = {
 
   quickView: "Quick view",
   qvReviews: "({count} reviews)",
-  qvStock: "(Stock: {stock})",
+  qvLowStock: "(Low stock)",
   qvSizeGuideNote: "This product has a size guide — see the product page.",
   qvViewDetails: "View details",
 

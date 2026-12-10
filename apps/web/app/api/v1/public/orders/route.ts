@@ -40,8 +40,10 @@
  *   (ACTIVE partners only) and persisted as Order.affiliatePartnerId,
  *   which is what makes the delivered-order affiliate commission
  *   fire. Reported as meta.affiliateAttributed.
- * - Idempotency: a duplicate idempotencyKey returns the ORIGINAL order
- *   (a replay never re-applies a coupon or re-scores), never a second
+ * - Idempotency: a duplicate idempotencyKey returns the ORIGINAL
+ *   order's MINIMAL status view (Wave B: orderNo/status/totals only —
+ *   the bearer key alone never unlocks phone/address/risk detail;
+ *   a replay never re-applies a coupon or re-scores), never a second
  *   order. The durable backstop is the UNIQUE Order.idempotencyKey
  *   column (src/orders/repository.createOrderRecord converts a P2002
  *   race into a replay); the in-memory claim below still guards
@@ -202,6 +204,7 @@ import {
   evaluateOrderCoupon,
   fraudEnforcement,
   recordCouponUse,
+  toIdempotentReplayView,
   toPublicOrderView,
   type EnrichedOrder,
 } from "@/checkout/order-enrichment";
@@ -712,24 +715,10 @@ export async function POST(req: Request) {
   }
   const form = parsed.data;
 
-  // Idempotency FIRST: duplicate key returns the original persisted
-  // order, never a second one.
-  const existingRow = await findOrderByIdempotencyKey(form.idempotencyKey);
-  if (existingRow) {
-    const existing =
-      enrichmentByOrderId.get(existingRow.id) ?? orderRowToEnriched(existingRow);
-    return NextResponse.json(
-      { data: { order: existing, pricing: null }, meta: { idempotentReplay: true, db: "PRISMA" } },
-      { status: 200 },
-    );
-  }
-  // ADV-18: a checkout attempt carrying a gift-card code is the ONLY
-  // public validation surface for codes (there is deliberately no
-  // standalone balance-oracle endpoint), so attempts are
-  // rate-limited per IP+phone — a gift-card code is a bearer
-  // instrument and guessing must be expensive. Runs before the
-  // idempotency claim so a limited attempt never poisons the key;
-  // only when the module flag is on (off = the code is ignored).
+  // Rate limiting BEFORE the idempotency replay (Wave B fix): the
+  // replay used to return before any limit ran, so a leaked key could
+  // be replayed without bound. The route's per-IP rapid-attempt limit
+  // now gates replays exactly like fresh attempts.
   const clientIp = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || null;
   if (clientIp) {
     const ipOrderLimit = await checkRateLimit(`checkout-rapid-ip:${clientIp}`, 5, 60 * 1000);
@@ -744,6 +733,34 @@ export async function POST(req: Request) {
       );
     }
   }
+
+  // Idempotency: duplicate key returns the original order's MINIMAL
+  // status view, never a second order — and never the full order
+  // (Wave B data-exposure fix). The idempotency key is a bearer UUID:
+  // on its own it unlocks only orderNo / status / totals via
+  // toIdempotentReplayView (no phone, address, items or risk fields —
+  // full detail stays behind /track's orderNo + matching-phone
+  // discipline). The legitimate duplicate-submit flow only reads
+  // those minimal fields (see toIdempotentReplayView's contract).
+  const existingRow = await findOrderByIdempotencyKey(form.idempotencyKey);
+  if (existingRow) {
+    const existing =
+      enrichmentByOrderId.get(existingRow.id) ?? orderRowToEnriched(existingRow);
+    return NextResponse.json(
+      {
+        data: { order: toIdempotentReplayView(existing), pricing: null },
+        meta: { idempotentReplay: true, db: "PRISMA" },
+      },
+      { status: 200 },
+    );
+  }
+  // ADV-18: a checkout attempt carrying a gift-card code is the ONLY
+  // public validation surface for codes (there is deliberately no
+  // standalone balance-oracle endpoint), so attempts are
+  // rate-limited per IP+phone — a gift-card code is a bearer
+  // instrument and guessing must be expensive. Runs before the
+  // idempotency claim so a limited attempt never poisons the key;
+  // only when the module flag is on (off = the code is ignored).
 
   if (form.giftCardCode && isFeatureEnabled("module.marketing_mechanics")) {
     const ip = clientIp || "unknown";
@@ -1540,8 +1557,14 @@ async function processCreate(
   if (created.replayed) {
     const existing =
       enrichmentByOrderId.get(created.existing.id) ?? orderRowToEnriched(created.existing);
+    // Same minimal replay view as the top-of-handler replay (Wave B):
+    // a raced duplicate submit gets the status payload, not the full
+    // order with phone/address/risk fields.
     return NextResponse.json(
-      { data: { order: existing, pricing: null }, meta: { idempotentReplay: true, db: "PRISMA" } },
+      {
+        data: { order: toIdempotentReplayView(existing), pricing: null },
+        meta: { idempotentReplay: true, db: "PRISMA" },
+      },
       { status: 200 },
     );
   }

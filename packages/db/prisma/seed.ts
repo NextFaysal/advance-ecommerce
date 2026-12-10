@@ -39,7 +39,6 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "orders.create", module: "orders", action: "create" },
   { key: "orders.update_status", module: "orders", action: "update_status" },
   { key: "orders.edit", module: "orders", action: "edit" },
-  { key: "orders.delete", module: "orders", action: "delete" },
   { key: "orders.export", module: "orders", action: "export" },
   { key: "orders.print", module: "orders", action: "print" },
   { key: "orders.override_advance", module: "orders", action: "override_advance" },
@@ -57,7 +56,6 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "customers.view", module: "customers", action: "view" },
   { key: "customers.edit", module: "customers", action: "edit" },
   { key: "customers.view_full_phone", module: "customers", action: "view_full_phone" },
-  { key: "customers.export", module: "customers", action: "export" },
   { key: "customers.block", module: "customers", action: "block" },
   { key: "inventory.view", module: "inventory", action: "view" },
   { key: "inventory.adjust", module: "inventory", action: "adjust" },
@@ -65,28 +63,27 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "payments.view", module: "payments", action: "view" },
   { key: "payments.verify_manual", module: "payments", action: "verify_manual" },
   { key: "payments.refund", module: "payments", action: "refund" },
-  { key: "payments.export", module: "payments", action: "export" },
   { key: "payments.remit", module: "payments", action: "remit" },
   { key: "shipments.view", module: "shipments", action: "view" },
   { key: "shipments.book", module: "shipments", action: "book" },
   { key: "shipments.cancel", module: "shipments", action: "cancel" },
   { key: "marketing.coupon", module: "marketing", action: "coupon" },
   { key: "marketing.campaign", module: "marketing", action: "campaign" },
-  { key: "marketing.banner", module: "marketing", action: "banner" },
   { key: "content.page", module: "content", action: "page" },
-  { key: "content.blog", module: "content", action: "blog" },
-  { key: "content.media", module: "content", action: "media" },
   { key: "reports.view", module: "reports", action: "view" },
   { key: "reports.export", module: "reports", action: "export" },
+  // Wave C (permission alignment): reports.manage gates saved-definition /
+  // schedule writes + run-due; audit.manage gates audit export + alert
+  // acknowledgement. Mirrors apps/web/src/lib/rbac.ts.
+  { key: "reports.manage", module: "reports", action: "manage" },
   { key: "reports.accounting", module: "reports", action: "accounting" },
   { key: "staff.view", module: "staff", action: "view" },
   { key: "staff.manage", module: "staff", action: "manage" },
-  { key: "roles.manage", module: "roles", action: "manage" },
   { key: "audit.view", module: "audit", action: "view" },
+  { key: "audit.manage", module: "audit", action: "manage" },
   { key: "settings.view", module: "settings", action: "view" },
   { key: "settings.edit", module: "settings", action: "edit" },
   { key: "settings.integrations", module: "settings", action: "integrations" },
-  { key: "settings.branding", module: "settings", action: "branding" },
   { key: "feature_flags.manage", module: "feature_flags", action: "manage" },
   // Developer-only: enabling a module.* flag. Granted ONLY to the
   // Developer role below — never to Owner (see the Owner grant).
@@ -105,6 +102,7 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "resellers.manage", module: "resellers", action: "manage" },
   { key: "pos.view", module: "pos", action: "view" },
   { key: "pos.manage", module: "pos", action: "manage" },
+  { key: "callcenter.export", module: "callcenter", action: "export" },
 ];
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -117,10 +115,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign", "marketing.banner",
-    "content.page", "content.blog", "content.media",
-    "reports.view", "reports.export",
-    "staff.view", "audit.view",
+    "marketing.coupon", "marketing.campaign",
+    "content.page",
+    "reports.view", "reports.export", "reports.manage",
+    "staff.view", "audit.view", "audit.manage",
     "settings.view",
     // RBAC drift fix (2026-12-10, audit M-7): automation.* + fraud.*
     // were in the code defaults (apps/web src/lib/rbac.ts
@@ -129,21 +127,23 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     // 403s on Automation/Fraud. Seed now mirrors the code defaults.
     "automation.view", "automation.manage", "fraud.view", "fraud.manage",
     "pos.view", "pos.manage",
+    "callcenter.export",
   ],
   "Order Processor": [
-    "orders.view", "orders.create", "orders.update_status", "orders.print",
+    "orders.view", "orders.create", "orders.update_status", "orders.print", "orders.export",
     "returns.view", "returns.manage",
     "products.view", "media.view", "customers.view", "payments.view",
     "shipments.view", "shipments.book",
     "pos.view", "pos.manage",
+    "callcenter.export",
   ],
   Inventory: ["products.view", "media.view", "inventory.view", "inventory.adjust", "inventory.purchase_order", "orders.view"],
   Support: ["orders.view", "customers.view", "media.view", "returns.view", "content.page"],
   Accountant: [
-    "orders.view", "orders.export", "returns.view", "payments.view", "payments.refund", "payments.export", "payments.remit",
+    "orders.view", "orders.export", "returns.view", "payments.view", "payments.refund", "payments.remit",
     "shipments.view", "reports.view", "reports.export", "reports.accounting",
   ],
-  "Content Editor": ["products.view", "products.create", "products.edit", "media.view", "media.manage", "content.page", "content.blog", "content.media"],
+  "Content Editor": ["products.view", "products.create", "products.edit", "media.view", "media.manage", "content.page"],
 };
 
 const FEATURE_FLAGS: Array<{ key: string; description: string }> = [

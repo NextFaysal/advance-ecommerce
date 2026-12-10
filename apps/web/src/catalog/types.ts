@@ -188,13 +188,55 @@ export interface Category {
   productCount: number;
 }
 
-/** Public product view: costPoisha stripped. Admin view uses Product directly. */
-export type PublicVariant = Omit<ProductVariant, "costPoisha">;
-export type PublicProduct = Omit<Product, "variants" | "digitalFiles"> & {
+/**
+ * Public stock discipline (Wave B data-exposure fix): the anonymous
+ * catalog payload must NOT carry exact per-variant stock counts or
+ * the low-stock threshold — both are scrapeable inventory intel.
+ * Public variants carry BOOLEANS instead: `inStock` (stock > 0) and
+ * `lowStock` (0 < stock <= the product's threshold override, else
+ * PUBLIC_LOW_STOCK_THRESHOLD — the same 5 the inventory/social-proof
+ * modules use as LOW_STOCK_THRESHOLD). Client quantity caps derived
+ * from these booleans are UX-only; the order route re-validates real
+ * stock server-side, exactly as it always has. Admin surfaces keep
+ * using Product / ProductVariant (exact counts) via their own
+ * guarded routes — this split lives ONLY in the public serializer.
+ */
+export const PUBLIC_LOW_STOCK_THRESHOLD = 5;
+
+export function publicVariantStockState(
+  stock: number,
+  lowStockThreshold: number | null,
+): { inStock: boolean; lowStock: boolean } {
+  const threshold = lowStockThreshold ?? PUBLIC_LOW_STOCK_THRESHOLD;
+  return { inStock: stock > 0, lowStock: stock > 0 && stock <= threshold };
+}
+
+/** Public variant view: costPoisha AND exact stock stripped. */
+export type PublicVariant = Omit<ProductVariant, "costPoisha" | "stock"> & {
+  inStock: boolean;
+  lowStock: boolean;
+};
+
+/** Public bundle component: exact component stock stripped. */
+export type PublicBundleComponentView = Omit<BundleComponentView, "componentStock"> & {
+  componentInStock: boolean;
+};
+
+/** Public product view: costPoisha, exact stock, the low-stock
+ *  threshold and exact bundle availability stripped. Admin view uses
+ *  Product directly. */
+export type PublicProduct = Omit<
+  Product,
+  "variants" | "digitalFiles" | "lowStockThreshold" | "bundleComponents" | "bundleAvailability"
+> & {
   variants: PublicVariant[];
   /** Public digital files: fileName/sizeBytes only — the storage key
    *  and any license material never leave the server. */
   digitalFiles: PublicDigitalFile[];
+  bundleComponents: PublicBundleComponentView[];
+  /** Whether the bundle can currently be fulfilled (boolean form of
+   *  the admin shape's exact unit count); null for non-bundles. */
+  bundleAvailability: boolean | null;
   /**
    * Derived sale-window state (wave 14): true when `now` falls inside
    * [saleStartsAt, saleEndsAt] — a null bound is open (no start = the
@@ -217,14 +259,28 @@ export function isSaleActive(
 }
 
 export function toPublicProduct(product: Product): PublicProduct {
+  const {
+    lowStockThreshold: _threshold,
+    bundleAvailability,
+    bundleComponents,
+    ...rest
+  } = product;
   return {
-    ...product,
-    variants: product.variants.map(({ costPoisha: _cost, ...rest }) => rest),
+    ...rest,
+    variants: product.variants.map(({ costPoisha: _cost, stock, ...variant }) => ({
+      ...variant,
+      ...publicVariantStockState(stock, product.lowStockThreshold),
+    })),
     digitalFiles: product.digitalFiles.map((f) => ({
       id: f.id,
       fileName: f.fileName,
       sizeBytes: f.sizeBytes,
     })),
+    bundleComponents: bundleComponents.map(({ componentStock, ...component }) => ({
+      ...component,
+      componentInStock: componentStock > 0,
+    })),
+    bundleAvailability: bundleAvailability === null ? null : bundleAvailability > 0,
     saleActive: isSaleActive(product),
   };
 }

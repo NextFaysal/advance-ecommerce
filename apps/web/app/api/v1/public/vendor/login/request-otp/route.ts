@@ -3,7 +3,7 @@ import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { maskPhone, normalizeBdPhone } from "@/checkout/validation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isVendorPortalEnabled } from "@/vendors/portal-auth";
-import { beginVendorLogin, VENDOR_OTP_TTL_MS } from "@/vendors/portal-otp";
+import { beginVendorLogin, defaultVendorOtpStore, VENDOR_OTP_TTL_MS } from "@/vendors/portal-otp";
 
 // Vendor portal login, step 1 (ADV-13) — request a one-time code.
 // The Vendor record carries no password/code credential, so the code
@@ -11,7 +11,49 @@ import { beginVendorLogin, VENDOR_OTP_TTL_MS } from "@/vendors/portal-otp";
 // delivered over the sms-send queue. "delivery: queued" means the
 // SMS job sits in Redis for the worker — never "sent" (see
 // portal-otp.ts header for the full delivery chain).
+//
+// ENUMERATION DISCIPLINE (audit wave D, item 12): unlike the
+// reseller login — where status is only revealed AFTER the PIN
+// credential itself matched — this endpoint runs BEFORE any
+// credential exists, so its response must not reveal whether the
+// phone belongs to a vendor or what that vendor's status is. Every
+// outcome that depends on the phone's vendor record (unknown number,
+// not a vendor, pending/suspended/rejected vendor, valid vendor)
+// returns the SAME 200 + body shape; an OTP is actually issued and
+// queued only in the valid case. Responses that reveal nothing about
+// the number stay distinct: feature locked (install-wide), invalid
+// phone format, per-phone rate limit / resend cooldown (keyed by
+// the number itself, identical for vendor and non-vendor alike),
+// and OTP-service unavailable.
 export const dynamic = "force-dynamic";
+
+/** The one outward response for every vendor-record-dependent
+ *  outcome — byte-identical apart from the caller's own masked
+ *  phone. The generic case reports delivery "queued": the field
+ *  here means "request accepted — if this number belongs to an
+ *  active vendor, a code has been queued for it", the standard
+ *  anti-enumeration reading (the login form's copy keys off this
+ *  value, so any other value would re-open the enumeration channel
+ *  through the UI text as well). The one residual divergence is a
+ *  VALID vendor whose enqueue genuinely fails (install-wide queue
+ *  outage): that case keeps its honest "not-queued" so a real
+ *  customer is told to retry — it reveals nothing except during an
+ *  outage that affects every valid number at once. */
+function acceptedResponse(phone: string, delivery: string, otpStoreBackend: string) {
+  return NextResponse.json({
+    data: {
+      requested: true,
+      phoneMasked: maskPhone(phone),
+      expiresInSeconds: Math.floor(VENDOR_OTP_TTL_MS / 1000),
+    },
+    meta: {
+      delivery,
+      deliveryNote:
+        "SMS job queued for the worker; actual delivery runs through the platform SMS adapter (simulated until a live SMS provider is connected in Admin > Settings).",
+      otpStore: otpStoreBackend,
+    },
+  });
+}
 
 export async function POST(req: Request) {
   await ensureDbFeatureFlags().catch(() => {});
@@ -29,7 +71,13 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const limit = await checkRateLimit(`vendor-login-otp:${phone}`, 5, 10 * 60 * 1000);
+  // The limiter bucket MUST NOT be `vendor-login-otp:<phone>`: that is
+  // the OTP challenge store's own Redis key (portal-otp.ts), and
+  // checkRateLimit INCRs its key verbatim — INCR on the challenge's
+  // JSON value errored and silently degraded this limiter to the
+  // per-process memory fallback (RBAC cleanup follow-up). Keep the
+  // two namespaces separate.
+  const limit = await checkRateLimit(`vendor-login-otp-rate:${phone}`, 5, 10 * 60 * 1000);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "অনেকবার চেষ্টা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।" } },
@@ -40,15 +88,12 @@ export async function POST(req: Request) {
   if (!result.ok) {
     switch (result.error) {
       case "VENDOR_NOT_FOUND":
-        return NextResponse.json(
-          { error: { code: "VENDOR_NOT_FOUND", message: "এই নম্বরে কোনো ভেন্ডর অ্যাকাউন্ট পাওয়া যায়নি।" } },
-          { status: 404 },
-        );
       case "VENDOR_NOT_ACTIVE":
-        return NextResponse.json(
-          { error: { code: "VENDOR_NOT_ACTIVE", message: "এই ভেন্ডর অ্যাকাউন্টটি প্রত্যাখ্যাত — স্টোরের সাথে যোগাযোগ করুন।" } },
-          { status: 403 },
-        );
+        // Generic acceptance (item 12): identical status + body to
+        // the valid-vendor response; NO code was issued or queued.
+        // The store backend label is the install-wide constant from
+        // the default store, not a fact about this number.
+        return acceptedResponse(phone, "queued", defaultVendorOtpStore().backend);
       case "COOLDOWN":
       case "RATE_LIMITED":
         return NextResponse.json(
@@ -62,17 +107,9 @@ export async function POST(req: Request) {
         );
     }
   }
-  return NextResponse.json({
-    data: {
-      requested: true,
-      phoneMasked: maskPhone(phone),
-      expiresInSeconds: Math.floor(VENDOR_OTP_TTL_MS / 1000),
-    },
-    meta: {
-      delivery: result.delivery.enqueued ? "queued" : "not-queued",
-      deliveryNote:
-        "SMS job queued for the worker; actual delivery runs through the platform SMS adapter (simulated until a live SMS provider is connected in Admin > Settings).",
-      otpStore: result.otpStoreBackend,
-    },
-  });
+  return acceptedResponse(
+    phone,
+    result.delivery.enqueued ? "queued" : "not-queued",
+    result.otpStoreBackend,
+  );
 }

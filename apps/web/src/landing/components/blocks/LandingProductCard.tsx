@@ -62,7 +62,7 @@ export function LandingProductCard({
           </p>
         ) : null}
         <p className="mt-1 text-sm">
-          {card.inStock ? interpolate(s.inStockCount, { count: card.stock }) : s.outOfStock}
+          {card.inStock ? s.inStockCount : s.outOfStock}
         </p>
         {showAddButton ? (
           <div className="mt-auto pt-3">
@@ -74,7 +74,7 @@ export function LandingProductCard({
                 sku: card.sku,
                 unitPricePoisha: card.pricePoisha,
                 compareAtPoisha: card.compareAtPoisha,
-                stock: card.stock,
+                stock: card.inStock ? Number.MAX_SAFE_INTEGER : 0,
                 imageUrl: card.imageUrl,
               }}
               labelBn={s.defaultCta}

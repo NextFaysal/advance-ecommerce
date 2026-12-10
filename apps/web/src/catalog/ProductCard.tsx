@@ -91,12 +91,12 @@ export function ProductCard({ product }: { product: PublicProduct }) {
   const [wishlisted, setWishlisted] = useState(false);
   const [showQuickView, setShowQuickView] = useState(false);
   const price = minVariantPricePoisha(product);
-  const inStock = product.variants.some((v) => v.isActive && v.stock > 0);
+  const inStock = product.variants.some((v) => v.isActive && v.inStock);
   // Default variant for the card's add-to-cart: first active in-stock
   // variant, falling back to the first active variant (button disables
   // itself when that variant is out of stock).
   const defaultVariant =
-    product.variants.find((v) => v.isActive && v.stock > 0) ??
+    product.variants.find((v) => v.isActive && v.inStock) ??
     product.variants.find((v) => v.isActive) ??
     null;
   // Discount is computed off the default variant's compare-at price —
@@ -262,7 +262,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
               sku: defaultVariant.sku,
               unitPricePoisha: defaultVariant.pricePoisha,
               compareAtPoisha: defaultVariant.compareAtPoisha,
-              stock: defaultVariant.stock,
+              stock: defaultVariant.inStock ? Number.MAX_SAFE_INTEGER : 0,
               imageUrl: defaultVariant.imageUrl ?? product.images[0]?.url ?? null,
             }}
           />

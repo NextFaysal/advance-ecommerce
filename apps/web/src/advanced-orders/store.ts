@@ -16,9 +16,13 @@
 // in a client bundle breaks the production build.
 import type { PreOrder } from "./types";
 import type { StockTransfer } from "./inventory-advanced";
+import { phoneForViewer } from "../lib/rbac";
 
 export interface AdvancedOrderStore {
-  listPreOrders(): Promise<PreOrder[]>;
+  /** Viewer permissions thread the phoneForViewer discipline into
+   *  list output (Wave B): full customerPhone only for viewers with
+   *  customers.view_full_phone; omitted permissions = masked. */
+  listPreOrders(permissions?: readonly string[]): Promise<PreOrder[]>;
   addPreOrder(pre: PreOrder): Promise<PreOrder>;
   replacePreOrder(pre: PreOrder): Promise<void>;
   listTransfers(): Promise<StockTransfer[]>;
@@ -40,7 +44,12 @@ export class InMemoryAdvancedOrderStore implements AdvancedOrderStore {
   ];
   private transfers: StockTransfer[] = [];
 
-  async listPreOrders(): Promise<PreOrder[]> { return [...this.preOrders]; }
+  async listPreOrders(permissions: readonly string[] = []): Promise<PreOrder[]> {
+    return this.preOrders.map((p) => ({
+      ...p,
+      customerPhone: phoneForViewer(p.customerPhone, permissions) ?? "",
+    }));
+  }
   async addPreOrder(pre: PreOrder): Promise<PreOrder> { this.preOrders.push(pre); return pre; }
   async replacePreOrder(pre: PreOrder): Promise<void> {
     this.preOrders = this.preOrders.map((p) => (p.id === pre.id ? pre : p));

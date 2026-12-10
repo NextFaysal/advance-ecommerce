@@ -295,8 +295,10 @@ export interface PdpCompositionProps {
   discountPct: number;
   displayInStock: boolean;
   bundleUnavailable: boolean;
-  /** Component-derived bundle stock, when the service provided it. */
-  bundleCount: number | null;
+  /** Component-derived bundle availability (Wave B boolean form —
+   *  the exact unit count never leaves the server), when the
+   *  service provided it. */
+  bundleAvailable: boolean | null;
   bundleComponentsTotal: number | null;
   /** Honest-social-proof low-stock band threshold, or null (flag off). */
   lowStockThreshold: number | null;

@@ -20,7 +20,7 @@ import { landingStore } from "@/landing/store";
 import { validateLandingPage } from "@/landing/validate";
 import type { LandingCatalogProduct, LandingPage } from "@/landing/types";
 import { tryCatalogRepository } from "@/catalog/server-read";
-import type { Product } from "@/catalog/types";
+import { publicVariantStockState, type Product } from "@/catalog/types";
 import type { Funnel, FunnelStatus, FunnelStep, StepOffer } from "./types";
 import {
   canTransitionFunnel,
@@ -91,7 +91,7 @@ function toLandingCatalogProduct(p: Product): LandingCatalogProduct {
       sku: v.sku,
       pricePoisha: v.pricePoisha,
       compareAtPoisha: v.compareAtPoisha,
-      stock: v.stock,
+      ...publicVariantStockState(v.stock, p.lowStockThreshold),
       isActive: v.isActive,
       imageUrl: v.imageUrl,
       attributes: v.attributes,
@@ -112,7 +112,7 @@ function liveOfferPricePoisha(offer: StepOffer, catalog: readonly LandingCatalog
     return product.variants.find((v) => v.id === offer.variantId)?.pricePoisha ?? null;
   }
   const variant =
-    product.variants.find((v) => v.isActive && v.stock > 0) ??
+    product.variants.find((v) => v.isActive && v.inStock) ??
     product.variants.find((v) => v.isActive) ??
     null;
   return variant?.pricePoisha ?? null;

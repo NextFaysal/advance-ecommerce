@@ -175,7 +175,10 @@ export function applyProductFilter<T extends {
   categorySlug: string;
   brandName: string | null;
   type: ProductType;
-  variants: { pricePoisha: number; stock: number; isActive: boolean; attributes?: Record<string, string> }[];
+  // Wave B: accepts BOTH the admin variant shape (exact `stock`) and
+  // the public shape (stock booleans, no exact count) — the in-stock
+  // predicate below reads whichever the caller carries.
+  variants: { pricePoisha: number; stock?: number; inStock?: boolean; isActive: boolean; attributes?: Record<string, string> }[];
   ratingAverage: number | null;
   createdAt: string;
   title: { bn: string; en: string };
@@ -195,7 +198,9 @@ export function applyProductFilter<T extends {
     out = out.filter((p) => (p.ratingAverage ?? 0) >= filter.ratingMin!);
   }
   if (filter.inStockOnly) {
-    out = out.filter((p) => p.variants.some((v) => v.isActive && v.stock > 0));
+    out = out.filter((p) =>
+      p.variants.some((v) => v.isActive && (v.inStock ?? ((v.stock ?? 0) > 0))),
+    );
   }
   if (filter.minPricePoisha !== undefined) {
     out = out.filter((p) =>

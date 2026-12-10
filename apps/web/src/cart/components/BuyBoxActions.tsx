@@ -17,7 +17,7 @@ import { formatBdt } from "@advance-ecommerce/validators";
 import { Button } from "@/components/ui/button";
 import { useDigitText } from "@/components/ui/numerals";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { pick } from "@/i18n/locale";
 import { addQty, qtyToMilli, qtyToString, subQty } from "@/lib/quantity";
 import { CART_STRINGS } from "../strings";
 import { addItemToGuestCart } from "./AddToCartButton";
@@ -31,7 +31,10 @@ export interface BuyBoxVariant {
   pricePoisha: number;
   /** Integer poisha, nullable. */
   compareAtPoisha: number | null;
-  stock: number;
+  /** Wave B: public stock booleans — exact counts never reach the
+   *  buy box (see PublicVariant in src/catalog/types). */
+  inStock: boolean;
+  lowStock: boolean;
   isActive: boolean;
   imageUrl: string | null;
 }
@@ -55,11 +58,12 @@ export interface BuyBoxActionsProps {
   /** Label shown on the disabled CTA when forceUnavailable applies. */
   unavailableLabel?: string;
   /** Doc 23 wave 60 (P11, honest social proof): when set, the buy
-   *  box shows a truthful "মাত্র Nটি বাকি" line for the SELECTED
-   *  variant while its real stock is 1..threshold (the PDP passes
+   *  box shows a truthful low-stock line for the SELECTED variant
+   *  while it is in the low-stock band (the PDP passes
    *  LOW_STOCK_THRESHOLD from src/marketing/social-proof.ts only
-   *  while the module.social_proof flag is on). The number is
-   *  always the variant's actual stock — stock 0 stays the plain
+   *  while the module.social_proof flag is on). Wave B: the line no
+   *  longer prints the exact count — it renders when the variant's
+   *  public `lowStock` boolean is set; stock 0 stays the plain
    *  sold-out state and is never dressed up as urgency.
    *  Null/unset = never shown; default behaviour is unchanged. */
   lowStockThreshold?: number | null;
@@ -100,7 +104,7 @@ export function BuyBoxActions({
 
   // Default selection: first in-stock active variant, else the first active.
   const defaultVariant =
-    activeVariants.find((v) => v.stock > 0) ?? activeVariants[0] ?? null;
+    activeVariants.find((v) => v.inStock) ?? activeVariants[0] ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(
     defaultVariant?.id ?? null,
   );
@@ -109,7 +113,9 @@ export function BuyBoxActions({
 
   const selected =
     activeVariants.find((v) => v.id === selectedId) ?? defaultVariant;
-  const stockCap = selected ? Math.max(0, selected.stock) : 0;
+  // No exact cap is public anymore: an in-stock variant is uncapped
+  // client-side (checkout re-validates real stock server-side).
+  const stockCap = selected?.inStock ? Number.MAX_SAFE_INTEGER : 0;
   const outOfStock = Boolean(forceUnavailable) || !selected || stockCap <= 0;
   // Wave 59: the selected variant's quantity step — fractional for
   // weighted variants, 1 for everything else.
@@ -137,7 +143,7 @@ export function BuyBoxActions({
         sku: selected.sku,
         unitPricePoisha: selected.pricePoisha,
         compareAtPoisha: selected.compareAtPoisha,
-        stock: selected.stock,
+        stock: stockCap,
         imageUrl: selected.imageUrl ?? imageUrl ?? null,
       },
       quantity,
@@ -182,9 +188,7 @@ export function BuyBoxActions({
                 }`}
               >
                 {variantLabel(v, s.standardVariant)} — {digits(formatBdt(v.pricePoisha))}
-                {v.stock > 0
-                  ? ` (${interpolate(s.stockWithCount, { count: v.stock })})`
-                  : ` (${t.outOfStock})`}
+                {v.inStock ? "" : ` (${t.outOfStock})`}
               </button>
             );
           })}
@@ -205,12 +209,9 @@ export function BuyBoxActions({
           actual stock, only in the 1..threshold band, and never
           while a bundle force-unavailable state is contradicting
           it. No threshold prop (flag off) = no line at all. */}
-      {lowStockThreshold != null &&
-      !forceUnavailable &&
-      selected.stock > 0 &&
-      selected.stock <= lowStockThreshold ? (
+      {lowStockThreshold != null && !forceUnavailable && selected.lowStock ? (
         <p role="status" className="-mt-1 text-sm font-semibold text-amber-600 dark:text-amber-400">
-          {digits(interpolate(s.onlyLeft, { count: selected.stock }))}
+          {s.onlyLeft}
         </p>
       ) : null}
 

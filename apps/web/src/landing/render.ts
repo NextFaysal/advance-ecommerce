@@ -22,8 +22,8 @@ export interface ResolvedOffer {
   pricePoisha: number;
   /** Integer poisha, nullable — catalog value, unchanged. */
   compareAtPoisha: number | null;
-  stock: number;
   inStock: boolean;
+  lowStock: boolean;
   imageUrl: string | null;
 }
 
@@ -37,8 +37,8 @@ export interface ResolvedOrderVariant {
   pricePoisha: number;
   /** Integer poisha, nullable — catalog value, unchanged. */
   compareAtPoisha: number | null;
-  stock: number;
   inStock: boolean;
+  lowStock: boolean;
   imageUrl: string | null;
 }
 
@@ -187,7 +187,7 @@ function toResolvedOffer(
   const active = product.variants.filter((v) => v.isActive);
   const variant =
     (pinnedVariantId ? active.find((v) => v.id === pinnedVariantId) : undefined) ??
-    active.find((v) => v.stock > 0) ??
+    active.find((v) => v.inStock) ??
     active[0];
   if (!variant) return null;
   return {
@@ -200,8 +200,8 @@ function toResolvedOffer(
     sku: variant.sku,
     pricePoisha: variant.pricePoisha,
     compareAtPoisha: variant.compareAtPoisha,
-    stock: variant.stock,
-    inStock: variant.stock > 0,
+    inStock: variant.inStock,
+    lowStock: variant.lowStock,
     imageUrl: variant.imageUrl ?? product.images[0]?.url ?? null,
   };
 }
@@ -261,8 +261,8 @@ export function resolveOrderProduct(
     sku: v.sku,
     pricePoisha: v.pricePoisha,
     compareAtPoisha: v.compareAtPoisha,
-    stock: v.stock,
-    inStock: v.stock > 0,
+    inStock: v.inStock,
+    lowStock: v.lowStock,
     imageUrl: v.imageUrl ?? product.images[0]?.url ?? null,
   }));
   const fallback =

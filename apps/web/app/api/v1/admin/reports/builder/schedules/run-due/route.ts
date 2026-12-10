@@ -10,9 +10,10 @@ import { enqueueEmailJob } from "@/email/send";
 // with an admin session) calls it, due schedules enqueue their
 // delivery email jobs, and only fully-queued schedules are marked
 // sent. Enqueueing is not delivery — actual sending needs the worker
-// + a configured email transport (ADV-3). RBAC: reports.export.
+// + a configured email transport (ADV-3). RBAC: reports.manage
+// (wave C — triggering delivery emails is a write, not an export).
 export async function POST() {
-  const guard = await requireAdmin("reports.export");
+  const guard = await requireAdmin("reports.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const outcomes = await runDueReportSchedules({
     store: prismaKeyValueStore(),

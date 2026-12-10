@@ -10,7 +10,7 @@ import { writeAudit } from "@/lib/audit";
 // main reports page panel:
 //   GET — list schedules as views (reports.view), with the linked
 //         saved reports' names resolved.
-//   PUT — replace the whole list (reports.export). Following the
+//   PUT — replace the whole list (reports.manage, wave C). Following the
 //         reports module's export convention (builder/export, pdf),
 //         a non-empty `reason` is MANDATORY and the write is
 //         recorded in the AuditLog. Server-owned fields
@@ -33,7 +33,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const guard = await requireAdmin("reports.export");
+  const guard = await requireAdmin("reports.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = (await req.json().catch(() => ({}))) as { schedules?: unknown; reason?: unknown };
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";

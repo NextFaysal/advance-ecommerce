@@ -122,7 +122,7 @@ export default async function HaatPdpComposition({
   discountPct,
   displayInStock,
   bundleUnavailable,
-  bundleCount,
+  bundleAvailable,
   bundleComponentsTotal,
   lowStockThreshold,
   spinEnabled,
@@ -255,7 +255,7 @@ export default async function HaatPdpComposition({
                         className="rounded border border-border bg-muted px-2.5 py-1.5 text-xs font-medium text-text-muted"
                       >
                         {label} — <BdtAmount poisha={v.pricePoisha} />
-                        {v.stock <= 0 ? s.soldOutSuffix : ""}
+                        {!v.inStock ? s.soldOutSuffix : ""}
                       </span>
                     );
                   })}
@@ -357,8 +357,8 @@ export default async function HaatPdpComposition({
                       productTitleBn={product.title.bn}
                       imageUrl={product.images[0]?.url ?? null}
                       variants={
-                        bundleCount !== null
-                          ? product.variants.map((v) => ({ ...v, stock: bundleCount }))
+                        bundleAvailable !== null
+                          ? product.variants.map((v) => ({ ...v, inStock: bundleAvailable, lowStock: false }))
                           : product.variants
                       }
                       {...(productType === "PREORDER"
@@ -421,7 +421,7 @@ export default async function HaatPdpComposition({
                     id: v.id,
                     label: Object.values(v.attributes).join(" / ") || s.standardVariant,
                     pricePoisha: v.pricePoisha,
-                    stock: v.stock,
+                    stock: v.inStock ? Number.MAX_SAFE_INTEGER : 0,
                   }))}
                   data={boxPdpData}
                 />
@@ -431,7 +431,7 @@ export default async function HaatPdpComposition({
                     id: v.id,
                     label: Object.values(v.attributes).join(" / ") || s.standardVariant,
                     pricePoisha: v.pricePoisha,
-                    stock: v.stock,
+                    stock: v.inStock ? Number.MAX_SAFE_INTEGER : 0,
                   }))}
                 />
               )}

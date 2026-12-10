@@ -61,7 +61,7 @@ function variantLabel(v: PublicVariant, standardLabel: string): string {
 /** Same default the card picks: first active in-stock, else first active. */
 function defaultVariantOf(product: PublicProduct): PublicVariant | null {
   return (
-    product.variants.find((v) => v.isActive && v.stock > 0) ??
+    product.variants.find((v) => v.isActive && v.inStock) ??
     product.variants.find((v) => v.isActive) ??
     null
   );
@@ -98,7 +98,7 @@ export function QuickView({
     compareAt !== null && compareAt > price && price > 0
       ? Math.round(((compareAt - price) / compareAt) * 100)
       : 0;
-  const inStock = selected !== null && selected.stock > 0;
+  const inStock = selected !== null && selected.inStock;
   const imageUrl = selected?.imageUrl ?? product.images[0]?.url ?? null;
   // Focal point (media wave M1): only when the displayed image IS
   // the product's first image — a variant image is a different
@@ -178,7 +178,7 @@ export function QuickView({
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={s.variantGroupLabel}>
               {selectable.map((v) => {
                 const active = selected?.id === v.id;
-                const soldOut = v.stock <= 0;
+                const soldOut = !v.inStock;
                 return (
                   <button
                     key={v.id}
@@ -235,7 +235,7 @@ export function QuickView({
                 sku: selected.sku,
                 unitPricePoisha: selected.pricePoisha,
                 compareAtPoisha: selected.compareAtPoisha,
-                stock: selected.stock,
+                stock: selected.inStock ? Number.MAX_SAFE_INTEGER : 0,
                 imageUrl: selected.imageUrl ?? product.images[0]?.url ?? null,
               }}
             />

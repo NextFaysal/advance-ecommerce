@@ -3,7 +3,13 @@
 //   RUN_BOOTSTRAP=1 — seed the database + create the first Owner.
 //   RESET_OWNER=1   — replace the Owner's email+password from
 //                     FIRST_OWNER_* (login recovery), or create the
-//                     Owner if none exists.
+//                     Owner if none exists. A successful reset also
+//                     revokes ALL existing Owner sessions and stamps
+//                     a one-shot marker (Setting "bootstrap.owner_reset"
+//                     — see packages/db/scripts/reset-owner.ts); if
+//                     the gate is still on at a later boot and the
+//                     marker exists, the reset refuses and fails the
+//                     build loudly, same pattern as CREATE_DEVELOPER.
 //   CREATE_DEVELOPER=1 — create the first Developer staff account
 //                     from FIRST_DEVELOPER_* (the only role holding
 //                     the developer-only feature_flags.activate

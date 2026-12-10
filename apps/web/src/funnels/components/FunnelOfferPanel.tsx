@@ -35,7 +35,7 @@ export interface FunnelOfferPanelData {
   livePricePoisha: number;
   discountPoisha: number;
   finalPricePoisha: number;
-  stock: number;
+  inStock: boolean;
 }
 
 interface Props {
@@ -78,7 +78,7 @@ export function FunnelOfferPanel({ locale, orderNo, stepId, token, endsAtMs, acc
   const mm = Math.floor(remainingMs / 60000);
   const ss = Math.floor((remainingMs % 60000) / 1000);
   const title = locale === "en" ? offer.title.en || offer.title.bn : offer.title.bn;
-  const outOfStock = offer.stock < 1;
+  const outOfStock = !offer.inStock;
 
   useEffect(() => {
     if (phase.kind !== "accepted") return;

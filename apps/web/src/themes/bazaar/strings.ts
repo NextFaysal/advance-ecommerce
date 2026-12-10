@@ -168,7 +168,7 @@ const bn = {
   noticeAdded: "কার্টে যোগ হয়েছে ✓",
   soldOutSuffix: " (স্টক শেষ)",
   savePill: "সাশ্রয় {amount} ({pct}%)",
-  lowStockWarning: "মাত্র {stock}টি বাকি — দ্রুত অর্ডার করুন",
+  lowStockWarning: "স্টক কম — দ্রুত অর্ডার করুন",
   quantityLabel: "পরিমাণ",
   weightApprox: "≈ {grams} গ্রাম (প্রতি ধাপ {pack} গ্রাম)",
 
@@ -386,7 +386,7 @@ const en: BazaarStrings = {
   noticeAdded: "Added to cart ✓",
   soldOutSuffix: " (Out of stock)",
   savePill: "Save {amount} ({pct}%)",
-  lowStockWarning: "Only {stock} left — order soon",
+  lowStockWarning: "Low stock — order soon",
   quantityLabel: "Quantity",
   weightApprox: "≈ {grams} g (each step {pack} g)",
 

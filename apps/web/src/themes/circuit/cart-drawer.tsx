@@ -189,7 +189,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
 
   const addSuggestion = (p: PublicProduct) => {
     const active = p.variants.filter((v) => v.isActive);
-    const variant = active.find((v) => v.stock > 0) ?? active[0] ?? null;
+    const variant = active.find((v) => v.inStock) ?? active[0] ?? null;
     if (!variant) return;
     const result = addItemToGuestCart({
       productId: p.id,
@@ -199,7 +199,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
         sku: variant.sku,
         unitPricePoisha: variant.pricePoisha,
         compareAtPoisha: variant.compareAtPoisha,
-        stock: variant.stock,
+        stock: variant.inStock ? Number.MAX_SAFE_INTEGER : 0,
         imageUrl: variant.imageUrl ?? p.images[0]?.url ?? null,
       },
       quantity: 1,
@@ -332,7 +332,7 @@ export default function CircuitCartDrawer({ open, onClose }: ThemeCartDrawerProp
               <div className="scrollbar-none -mx-1 mt-3 flex gap-2.5 overflow-x-auto px-1 pb-1">
                 {likeProducts.map((p) => {
                   const price = minVariantPricePoisha(p);
-                  const addable = p.variants.some((v) => v.isActive && v.stock > 0);
+                  const addable = p.variants.some((v) => v.isActive && v.inStock);
                   return (
                     <div
                       key={p.id}

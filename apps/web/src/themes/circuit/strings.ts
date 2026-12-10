@@ -164,7 +164,7 @@ const bn = {
   noticeOutOfStock: "স্টকে আর নেই — কার্টে যোগ করা যায়নি।",
   noticeAddedCapped: "কার্টে যোগ হয়েছে — স্টকে যা ছিল সব নেওয়া হয়েছে।",
   noticeAdded: "কার্টে যোগ হয়েছে ✓",
-  lowStockLine: "মাত্র {count}টি বাকি — দ্রুত অর্ডার করুন",
+  lowStockLine: "স্টক কম — দ্রুত অর্ডার করুন",
   quantityLabel: "পরিমাণ",
   weightApproxLine: "≈ {grams} গ্রাম (প্রতি ধাপ {step} গ্রাম)",
 
@@ -342,7 +342,7 @@ const en: CircuitStrings = {
   noticeOutOfStock: "Out of stock — could not be added to the cart.",
   noticeAddedCapped: "Added to cart — everything in stock was taken.",
   noticeAdded: "Added to cart ✓",
-  lowStockLine: "Only {count} left — order fast",
+  lowStockLine: "Low stock — order soon",
   quantityLabel: "Quantity",
   weightApproxLine: "≈ {grams} grams ({step} grams per step)",
 

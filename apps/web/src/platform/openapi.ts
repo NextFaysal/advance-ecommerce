@@ -282,7 +282,7 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("GET", "/api/v1/admin/roles", "admin", "Roles API — Wave 2B (doc 36 item A5b)"),
   r("PUT", "/api/v1/admin/roles/{id}", "admin", "Role permission edit — Wave 2B (doc 36 item A5b)"),
   r("GET", "/api/v1/admin/security/alerts", "admin", "Suspicious-login alerts (ADV-28) — newest first"),
-  r("POST", "/api/v1/admin/security/alerts/acknowledge", "admin", "Acknowledge one suspicious-login alert (ADV-28) — marks it reviewed in the `security.login_alerts` Setting doc and returns the updated alert. RBAC: audit.view (same as the list route). Unknown id -> 404"),
+  r("POST", "/api/v1/admin/security/alerts/acknowledge", "admin", "Acknowledge one suspicious-login alert (ADV-28) — marks it reviewed in the `security.login_alerts` Setting doc and returns the updated alert. RBAC: audit.manage (wave C; the list route stays audit.view). Unknown id -> 404"),
   r("GET", "/api/v1/admin/security/ip-rules", "admin", "Admin security API"),
   r("PUT", "/api/v1/admin/security/ip-rules", "admin", "Admin security API"),
   r("GET", "/api/v1/admin/security/sessions", "admin", "Active staff sessions — the list behind the /admin/security \"সক্রিয় স্টাফ সেশন\" card (ADV-28 core)"),

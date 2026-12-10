@@ -634,14 +634,15 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     // Newsletter subscribers (wave 7): the admin list over the
     // NewsletterSubscriber table that the storefront form has filled
     // since wave 3a. Permission matches the page's API guard
-    // (GET /api/v1/admin/newsletter/subscribers, marketing.coupon).
+    // (GET /api/v1/admin/newsletter/subscribers, marketing.campaign
+    // since the Wave B gate fix — the marketing list family).
     id: "newsletter",
     path: "/admin/newsletter",
     labelBn: "নিউজলেটার",
     labelEn: "Newsletter",
     icon: "Inbox",
     section: "marketing",
-    permission: "marketing.coupon",
+    permission: "marketing.campaign",
     featureFlag: null,
     badge: null,
   },

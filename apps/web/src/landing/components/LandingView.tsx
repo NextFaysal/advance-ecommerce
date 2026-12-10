@@ -76,7 +76,7 @@ function OfferBuy({
           sku: offer.sku,
           unitPricePoisha: offer.pricePoisha,
           compareAtPoisha: offer.compareAtPoisha,
-          stock: offer.stock,
+          stock: offer.inStock ? Number.MAX_SAFE_INTEGER : 0,
           imageUrl: offer.imageUrl,
         }}
         labelBn={ctaLabel ?? s.defaultCta}
@@ -271,7 +271,7 @@ function renderSection(section: LandingViewSection, ctx: SectionRenderContext): 
               <CountdownNote endsAt={section.countdownEndsAt} locale={locale} />
             ) : null}
             <p className="mt-2 text-sm">
-              {section.offer.inStock ? interpolate(s.inStockCount, { count: section.offer.stock }) : s.outOfStock}
+              {section.offer.inStock ? s.inStockCount : s.outOfStock}
             </p>
             <div className="mt-4 max-w-xs">
               <OfferBuy offer={section.offer} ctaLabel={heroCta} s={s} />
@@ -527,7 +527,7 @@ function renderSection(section: LandingViewSection, ctx: SectionRenderContext): 
               ) : null}
             </div>
             <p className="mt-3 text-sm">
-              {b.available ? interpolate(s.inStockCount, { count: b.offer.stock }) : s.outOfStock}
+              {b.available ? s.inStockCount : s.outOfStock}
             </p>
             {b.available ? (
               <div className="mt-4 flex max-w-xs flex-col gap-2">

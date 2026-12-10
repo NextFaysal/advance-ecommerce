@@ -81,9 +81,9 @@ import type { ThemeProductCardProps } from "../slots";
 /** The display values both card variants share. */
 function useCardData(product: PublicProduct) {
   const price = minVariantPricePoisha(product);
-  const inStock = product.variants.some((v) => v.isActive && v.stock > 0);
+  const inStock = product.variants.some((v) => v.isActive && v.inStock);
   const defaultVariant =
-    product.variants.find((v) => v.isActive && v.stock > 0) ??
+    product.variants.find((v) => v.isActive && v.inStock) ??
     product.variants.find((v) => v.isActive) ??
     null;
   const compareAt = defaultVariant?.compareAtPoisha ?? null;
@@ -228,7 +228,7 @@ function useAddActions(product: PublicProduct, data: CardData) {
         sku: defaultVariant.sku,
         unitPricePoisha: defaultVariant.pricePoisha,
         compareAtPoisha: defaultVariant.compareAtPoisha,
-        stock: defaultVariant.stock,
+        stock: defaultVariant.inStock ? Number.MAX_SAFE_INTEGER : 0,
         imageUrl: defaultVariant.imageUrl ?? product.images[0]?.url ?? null,
       },
       quantity: 1,

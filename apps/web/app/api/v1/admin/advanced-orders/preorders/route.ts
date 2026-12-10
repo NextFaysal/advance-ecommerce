@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { phoneForViewer } from "@/lib/rbac";
 import { preOrderSchema, type PreOrder } from "@/advanced-orders/types";
 import { preOrderDuePoisha, validatePreOrderDeposit } from "@/advanced-orders/exchange-merge";
 import { advancedOrderStore } from "@/advanced-orders/db-store";
@@ -9,7 +10,7 @@ import { advancedOrderStore } from "@/advanced-orders/db-store";
 export async function GET() {
   const guard = await requireAdmin("orders.view");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
-  const preOrders = (await advancedOrderStore.listPreOrders()).map((p) => ({
+  const preOrders = (await advancedOrderStore.listPreOrders(guard.permissions)).map((p) => ({
     ...p,
     totalPoisha: p.unitPricePoisha * p.quantity,
     duePoisha: preOrderDuePoisha(p),
@@ -43,7 +44,13 @@ export async function POST(req: Request) {
     fulfilledQty: 0,
     createdAt: new Date().toISOString(),
   };
-  const saved = await advancedOrderStore.addPreOrder(preOrder);
+  const savedRaw = await advancedOrderStore.addPreOrder(preOrder);
+  // The write echo carries the phone the caller submitted; the
+  // RESPONSE still follows phoneForViewer for this viewer.
+  const saved = {
+    ...savedRaw,
+    customerPhone: phoneForViewer(savedRaw.customerPhone, guard.permissions) ?? "",
+  };
   return NextResponse.json(
     { data: { preOrder: saved, totalPoisha, duePoisha: preOrderDuePoisha(saved) }, meta: { persistence: "database" } },
     { status: 201 },

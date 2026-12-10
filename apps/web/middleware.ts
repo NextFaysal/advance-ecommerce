@@ -14,6 +14,7 @@ import {
   stripLocalePrefix,
   type Locale,
 } from "./src/i18n/locale";
+import { decideAdminApiEdge } from "./src/security/admin-api-edge";
 
 // Admin protection (edge, cookie-presence only):
 // - /dashboard -> /admin redirect
@@ -34,6 +35,14 @@ import {
 // /admin/accept-invite is public for the same reason as login: the
 // invitee has no session yet — the one-time invite token is the
 // credential, validated server-side by the accept API.
+//
+// Admin API (Wave E, audit item 13): the matcher also covers
+// /api/v1/admin/* and the branch at the top of middleware() applies
+// the same presence-only idea in API form — no admin_session cookie
+// => 401 JSON (never a login redirect); cookie present => straight
+// through to the route's own validation. Exclusions (pre-session auth
+// routes, device-token SMS ingest) are enumerated with evidence in
+// src/security/admin-api-edge.ts.
 const PUBLIC_ADMIN_PATHS = ["/admin/login", "/admin/accept-invite"];
 
 /* ------------------------------------------------------------------ */
@@ -183,6 +192,35 @@ const LOCALE_COOKIE_ATTRS = {
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Admin API edge gate (Wave E, audit item 13): /api/v1/admin/* now
+  // matches middleware (see config below) and gets a cookie-PRESENCE
+  // check — no admin_session cookie at all => 401 JSON at the edge,
+  // in the API envelope, never an HTML login redirect. Requests with
+  // the cookie pass straight through; the route still performs full
+  // session validation + permission checks (the edge never trusts the
+  // cookie value). The pre-session auth routes and the device-token
+  // SMS ingest stay reachable — the full exclusion rationale lives in
+  // src/security/admin-api-edge.ts. Passing requests return here so
+  // API traffic keeps its pre-gate behaviour exactly (no maintenance
+  // gate, no locale rewrite, no x-pathname header — middleware simply
+  // did not run for api/ before this wave).
+  if (pathname === "/api/v1/admin" || pathname.startsWith("/api/v1/admin/")) {
+    const decision = decideAdminApiEdge({
+      pathname,
+      method: req.method,
+      hasSessionCookie: req.cookies.has("admin_session"),
+      hasAuthorizationHeader: req.headers.has("authorization"),
+    });
+    if (decision === "reject") {
+      return NextResponse.json(
+        { error: { code: "UNAUTHENTICATED", message: "Admin login required." } },
+        { status: 401 },
+      );
+    }
+    return NextResponse.next();
+  }
+
   if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
     const target = pathname.replace(/^\/dashboard/, "/admin");
     return NextResponse.redirect(new URL(target, req.url));
@@ -197,7 +235,10 @@ export async function middleware(req: NextRequest) {
   }
 
   // Maintenance gate — storefront PAGE paths only. The matcher
-  // already excludes /api/*, _next and dotted asset paths; /admin and
+  // excludes /api/* from this catch-all (the admin API prefix has its
+  // own matcher entry but returns from the edge-gate branch above,
+  // before this point), as well as _next and dotted asset paths;
+  // /admin and
   // /dashboard returned or passed above and are never gated (admin
   // keeps full access, including the login). A signed-in admin can
   // preview the live storefront via ?preview=1, which sets a
@@ -287,6 +328,12 @@ export const config = {
     "/dashboard/:path*",
     "/admin",
     "/admin/:path*",
+    // Admin API edge gate (Wave E): ONLY the admin API prefix enters
+    // middleware from api/ — every other API route (public, partner,
+    // internal keep-warm, webhooks) stays middleware-free as before,
+    // and the catch-all below still excludes api/ entirely.
+    "/api/v1/admin",
+    "/api/v1/admin/:path*",
     // Storefront pages for the maintenance gate: everything except
     // API routes, Next internals/static assets and dotted file paths
     // (feed.xml, sitemap.xml, robots.txt, images… stay reachable).

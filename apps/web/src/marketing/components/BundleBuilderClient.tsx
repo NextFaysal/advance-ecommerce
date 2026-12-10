@@ -15,7 +15,9 @@ import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import type { BundleBuild } from "@/marketing/bundle-builder";
 
 function BundleCard({ bundle }: { bundle: BundleBuild }) {
-  const cap = bundle.availableCount ?? bundle.variantStock;
+  // Wave B: no exact cap is public — an available bundle is uncapped
+  // client-side (the order route re-validates component stock).
+  const cap = bundle.available ? Number.MAX_SAFE_INTEGER : 0;
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState<number | null>(null);
 
@@ -90,7 +92,7 @@ function BundleCard({ bundle }: { bundle: BundleBuild }) {
               ) : null}
             </p>
             <p className="text-xs text-text-subtle">
-              {bundle.available ? `পাওয়া যাচ্ছে${bundle.availableCount !== null ? ` — সর্বোচ্চ ${bundle.availableCount}টি` : ""}` : "এখন স্টকে নেই"}
+              {bundle.available ? "পাওয়া যাচ্ছে" : "এখন স্টকে নেই"}
             </p>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3">

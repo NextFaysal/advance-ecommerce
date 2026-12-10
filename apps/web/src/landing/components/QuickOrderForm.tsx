@@ -258,7 +258,9 @@ export function QuickOrderForm({
 
   const selected = product.variants.find((v) => v.variantId === variantId) ?? product.variants[0];
   const anyInStock = product.variants.some((v) => v.inStock);
-  const maxQty = Math.max(1, selected?.stock ?? 1);
+  // Wave B: no exact public stock — an in-stock variant is uncapped
+  // here (the orders route re-validates real stock server-side).
+  const maxQty = selected?.inStock ? Number.MAX_SAFE_INTEGER : 1;
   const clampedQty = Math.min(Math.max(1, quantity), maxQty);
   const subtotalPoisha = (selected?.pricePoisha ?? 0) * clampedQty;
   // Doc 34 L7: the DISPLAYED merchandise total includes the ticked
@@ -759,7 +761,7 @@ export function QuickOrderForm({
                   {v.compareAtPoisha && v.compareAtPoisha > v.pricePoisha ? (
                     <span className="ml-1.5 text-sm text-text-muted line-through">{formatBdt(v.compareAtPoisha)}</span>
                   ) : null}
-                  <span className="block text-xs text-text-muted">{v.inStock ? interpolate(s.inStockCount, { count: v.stock }) : s.outOfStock}</span>
+                  <span className="block text-xs text-text-muted">{v.inStock ? s.inStockCount : s.outOfStock}</span>
                 </span>
               </label>
             ))}
@@ -771,7 +773,7 @@ export function QuickOrderForm({
           {selected.compareAtPoisha && selected.compareAtPoisha > selected.pricePoisha ? (
             <span className="text-text-muted line-through">{formatBdt(selected.compareAtPoisha)}</span>
           ) : null}
-          <span className="text-sm text-text-muted">{selected.inStock ? interpolate(s.inStockCount, { count: selected.stock }) : s.outOfStock}</span>
+          <span className="text-sm text-text-muted">{selected.inStock ? s.inStockCount : s.outOfStock}</span>
         </p>
       ) : null}
 

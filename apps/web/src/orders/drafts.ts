@@ -31,6 +31,7 @@
  */
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "@/lib/audit";
+import { phoneForViewer } from "@/lib/rbac";
 import { getVariantSnapshots, getOrderByIdOrNo } from "@/orders/repository";
 import {
   createManualOrder,
@@ -102,13 +103,36 @@ function payloadItems(payload: Record<string, unknown>): Array<{
   return items;
 }
 
-function toView(row: NonNullable<DraftRow>): DraftOrderView {
-  const payload = asRecord(row.payloadJson) ?? {};
+/**
+ * Viewer-shaped draft (Wave B data-exposure fix): the phone follows
+ * the SAME phoneForViewer discipline as every other admin surface —
+ * full only with customers.view_full_phone, masked otherwise. The
+ * payload's own phone keys (phone / customerPhone) are masked too:
+ * the payload crosses the wire in this view, so masking only the
+ * column would still leak the number. Callers that pass no
+ * permissions get the masked shape (fail-closed). The STORED payload
+ * is never mutated — conversion reads the row, not this view.
+ */
+function maskPayloadPhones(
+  payload: Record<string, unknown>,
+  permissions: readonly string[],
+): Record<string, unknown> {
+  const out = { ...payload };
+  for (const key of ["phone", "customerPhone"] as const) {
+    if (typeof out[key] === "string") {
+      out[key] = phoneForViewer(out[key] as string, permissions);
+    }
+  }
+  return out;
+}
+
+function toView(row: NonNullable<DraftRow>, permissions: readonly string[] = []): DraftOrderView {
+  const payload = maskPayloadPhones(asRecord(row.payloadJson) ?? {}, permissions);
   return {
     id: row.id,
     payload,
     customerName: row.customerName,
-    customerPhone: row.customerPhone,
+    customerPhone: phoneForViewer(row.customerPhone, permissions),
     totalPreviewPoisha: row.totalPreviewPoisha,
     itemCount: payloadItems(payload).length,
     status: row.status,
@@ -205,7 +229,7 @@ export async function saveDraftOrder(
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
-    return { ok: true, draft: toView(row) };
+    return { ok: true, draft: toView(row, actor.permissions) };
   }
 
   const row = await prisma.draftOrder.create({
@@ -220,18 +244,18 @@ export async function saveDraftOrder(
     ip: actor.ip,
     userAgent: actor.userAgent,
   });
-  return { ok: true, draft: toView(row) };
+  return { ok: true, draft: toView(row, actor.permissions) };
 }
 
 /** Draft list: OPEN first (enum declaration order), then most
  *  recently touched. Capped at 100 rows — a drafts strip is a work
  *  queue, not an archive browser. */
-export async function listDraftOrders(): Promise<DraftOrderView[]> {
+export async function listDraftOrders(permissions: readonly string[] = []): Promise<DraftOrderView[]> {
   const rows = await prisma.draftOrder.findMany({
     orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
     take: 100,
   });
-  return rows.map(toView);
+  return rows.map((row) => toView(row, permissions));
 }
 
 /** Slim row for the drafts strip (perf, 2026-12-06): exactly the
@@ -252,7 +276,9 @@ export interface DraftOrderSummary {
   updatedAt: string;
 }
 
-export async function listDraftOrderSummaries(): Promise<DraftOrderSummary[]> {
+export async function listDraftOrderSummaries(
+  permissions: readonly string[] = [],
+): Promise<DraftOrderSummary[]> {
   const rows = await prisma.draftOrder.findMany({
     where: { status: "OPEN" },
     orderBy: { updatedAt: "desc" },
@@ -270,7 +296,7 @@ export async function listDraftOrderSummaries(): Promise<DraftOrderSummary[]> {
   return rows.map((row) => ({
     id: row.id,
     customerName: row.customerName,
-    customerPhone: row.customerPhone,
+    customerPhone: phoneForViewer(row.customerPhone, permissions),
     totalPreviewPoisha: row.totalPreviewPoisha,
     itemCount: payloadItems(asRecord(row.payloadJson) ?? {}).length,
     status: row.status,
@@ -278,9 +304,12 @@ export async function listDraftOrderSummaries(): Promise<DraftOrderSummary[]> {
   }));
 }
 
-export async function getDraftOrder(id: string): Promise<DraftOrderView | null> {
+export async function getDraftOrder(
+  id: string,
+  permissions: readonly string[] = [],
+): Promise<DraftOrderView | null> {
   const row = await findDraftRow(id);
-  return row ? toView(row) : null;
+  return row ? toView(row, permissions) : null;
 }
 
 export type DiscardDraftResult =
@@ -302,7 +331,7 @@ export async function discardDraftOrder(id: string, actor: DraftActor): Promise<
       message: "রূপান্তরিত ড্রাফট বাতিল করা যায় না — এটি একটি আসল অর্ডারে পরিণত হয়েছে। / A converted draft cannot be discarded; it is a real order now.",
     };
   }
-  if (row.status === "DISCARDED") return { ok: true, draft: toView(row) };
+  if (row.status === "DISCARDED") return { ok: true, draft: toView(row, actor.permissions) };
   const updated = await prisma.draftOrder.update({ where: { id }, data: { status: "DISCARDED" } });
   await writeAudit({
     actorId: actor.id,
@@ -312,7 +341,7 @@ export async function discardDraftOrder(id: string, actor: DraftActor): Promise<
     ip: actor.ip,
     userAgent: actor.userAgent,
   });
-  return { ok: true, draft: toView(updated) };
+  return { ok: true, draft: toView(updated, actor.permissions) };
 }
 
 export type ConvertDraftResult =
@@ -356,7 +385,7 @@ export async function convertDraftOrder(
     return {
       ok: true,
       replayed: true,
-      draft: toView(row),
+      draft: toView(row, actor.permissions),
       order,
       orderId: row.convertedOrderId,
       orderNo: order?.orderNo ?? "",
@@ -417,7 +446,7 @@ export async function convertDraftOrder(
   return {
     ok: true,
     replayed: false,
-    draft: toView(linked),
+    draft: toView(linked, actor.permissions),
     order: created.order,
     orderId: created.orderId,
     orderNo: created.orderNo,

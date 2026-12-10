@@ -172,7 +172,7 @@ const bn = {
   noticeAdded: "কার্টে যোগ হয়েছে ✓",
   soldOutSuffix: " (স্টক শেষ)",
   savePill: "সাশ্রয় {amount} ({pct}%)",
-  lowStockLine: "মাত্র {stock}টি বাকি — দ্রুত অর্ডার করুন",
+  lowStockLine: "স্টক কম — দ্রুত অর্ডার করুন",
   quantityLabel: "পরিমাণ",
   weightApprox: "≈ {grams} গ্রাম (প্রতি ধাপ {step} গ্রাম)",
 
@@ -379,7 +379,7 @@ const en: ShobjiStrings = {
   noticeAdded: "Added to cart ✓",
   soldOutSuffix: " (Out of Stock)",
   savePill: "Save {amount} ({pct}%)",
-  lowStockLine: "Only {stock} left — order soon",
+  lowStockLine: "Low stock — order soon",
   quantityLabel: "Quantity",
   weightApprox: "≈ {grams} g (each step {step} g)",
 

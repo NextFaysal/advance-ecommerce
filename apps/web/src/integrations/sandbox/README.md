@@ -20,9 +20,15 @@ Simulated only. No real API call, no real key, no money, no real booking.
 - `POST /api/v1/public/payments/webhook?provider=bkash|nagad|sslcommerz`
 - `POST /api/v1/public/couriers/webhook?provider=steadfast|pathao|redx`
 
-Headers: `x-webhook-signature` (hex HMAC-SHA256 of the raw body,
-optionally `sha256=`-prefixed), `x-webhook-timestamp` (optional),
+Headers: `x-webhook-signature` (hex HMAC-SHA256, optionally
+`sha256=`-prefixed), `x-webhook-timestamp` (optional),
 `x-idempotency-key` (optional if the body carries `idempotencyKey`).
+Signed payload (audit wave D, item 11): when `x-webhook-timestamp`
+is sent, the signature covers `"<timestamp>.<raw body>"` and the
+timestamp must be within 5 minutes of now (stale/future rejected);
+when it is omitted, the signature covers the raw body alone and
+replay protection rests on the idempotency key only — senders that
+can send a timestamp should.
 
 Body (payment): `{ paymentAttemptId, gatewayTransactionId, rawStatus,
 idempotencyKey }` — `rawStatus` is mapped in `status-mapping.ts`

@@ -509,7 +509,10 @@ export interface LandingCatalogVariant {
   sku: string;
   pricePoisha: number;
   compareAtPoisha: number | null;
-  stock: number;
+  /** Wave B: public stock booleans — the landing shape is rendered
+   *  on anonymous pages, so exact counts never enter it. */
+  inStock: boolean;
+  lowStock: boolean;
   isActive: boolean;
   imageUrl: string | null;
   attributes: Record<string, string>;

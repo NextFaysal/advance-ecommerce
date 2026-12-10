@@ -13,8 +13,10 @@
  *    flows through the EXISTING funnel (applyAttemptStatus +
  *    markOrderPayment — the same two writes the sandbox verify and
  *    the verified webhook perform). No parallel state machine.
- *  - status=failure / cancel -> an UNPAID attempt is marked FAILED
- *    honestly; the customer is told it did not go through.
+ *  - status=failure / cancel -> the customer is told it did not go
+ *    through, but the attempt state is NOT touched (audit wave D,
+ *    item 10): this URL is unauthenticated, so a browser-only signal
+ *    must never kill an attempt — see the tail of GET below.
  *  - unknown paymentID / missing params / gateway no longer
  *    configured -> no state changes; the customer lands on /track,
  *    where the order shows its true (unpaid) state.
@@ -26,7 +28,6 @@
 import { NextResponse } from "next/server";
 import { buildLiveBkashGateway } from "@/integrations/bkash/resolver";
 import { findBkashAttemptByPaymentId } from "@/integrations/bkash/store";
-import { applyAttemptStatus } from "@/integrations/sandbox/db-store";
 import { settlePaymentLinkForAttempt } from "@/bd/payment-link-settle";
 import { bkashSettingsReader } from "@/payments/initiate";
 
@@ -82,11 +83,20 @@ export async function GET(req: Request) {
     }
   }
 
-  // failure / cancel (or any unexpected status value): mark an
-  // unresolved attempt FAILED so the books match what the customer
-  // experienced; a PAID attempt is never downgraded by a stray hit.
-  if (attempt.status === "UNPAID") {
-    await applyAttemptStatus(attempt.attemptId, "FAILED").catch(() => null);
-  }
+  // failure / cancel (or any unexpected status value): a
+  // BROWSER-ONLY signal (audit wave D, item 10). This route is
+  // unauthenticated and the paymentID is the only identifier, so
+  // anyone who learns one could kill a still-valid attempt by
+  // hitting this URL — the browser signal therefore moves NO state:
+  // the attempt stays UNPAID/pending. Per-gateway choice: bKash has
+  // no query-only verify at the gateway boundary — verify() EXECUTES
+  // the payment, which an abandon/cancel signal must never trigger —
+  // so the attempt is deliberately left untouched here. A genuine
+  // failure is still recorded FAILED by verify() itself on the
+  // success path (bKash's executed record not "Completed"), and
+  // staff reconcile stale UNPAID attempts from the bKash panel. The
+  // customer still lands on the honest failed/cancelled track page;
+  // only the state transition is withheld. (A PAID attempt was never
+  // downgraded here and still is not.)
   return backToTrack(req, status === "cancel" ? "cancelled" : "failed");
 }

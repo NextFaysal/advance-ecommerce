@@ -227,7 +227,7 @@ export default async function ProductPage({
   const discountPct = bestDiscount
     ? Math.round(((bestDiscount.compare - bestDiscount.price) / bestDiscount.compare) * 100)
     : 0;
-  const inStock = product.variants.some((v) => v.isActive && v.stock > 0);
+  const inStock = product.variants.some((v) => v.isActive && v.inStock);
   // Product types (wave 15, doc 16 §P7): the public shape carries
   // `type` + the per-type blocks (toPublicProduct's spread preserves
   // them). SIMPLE — the default whenever the module flag is off —
@@ -241,17 +241,14 @@ export default async function ProductPage({
   const bundleAvailable =
     productType === "BUNDLE" ? bundleAvailabilityState(typeFields) : null;
   const bundleUnavailable = bundleAvailable === false;
-  // The service's numeric bundle count (wave-15 parent fix): a bundle
-  // variant's own stock cache is not the sellable count, so the buy
-  // box is fed the component-derived count (server re-checks anyway).
-  const bundleCount =
-    productType === "BUNDLE" && typeof typeFields.bundleAvailability === "number"
-      ? typeFields.bundleAvailability
-      : null;
-  const displayInStock = bundleUnavailable ? false : bundleCount !== null ? bundleCount > 0 : inStock;
+  // Wave B: the public bundleAvailability is a boolean — the buy box
+  // is fed the component-derived availability verdict, never the
+  // exact sellable count (server re-checks stock at order time).
+  const displayInStock = bundleUnavailable ? false : bundleAvailable !== null ? bundleAvailable : inStock;
   // Honest social proof (doc 23 wave 60): while module.social_proof
-  // is on, the buy box may print the selected variant's REAL stock
-  // as a "মাত্র Nটি বাকি" line inside the 1..threshold band.
+  // is on, the buy box may print a low-stock line for the selected
+  // variant inside the 1..threshold band (Wave B: boolean only —
+  // the exact count is no longer public).
   // Flag off -> null -> BuyBoxActions renders no such line.
   const lowStockThreshold = socialProofEnabled() ? LOW_STOCK_THRESHOLD : null;
   const preorder = typeFields.preorder ?? null;
@@ -301,7 +298,7 @@ export default async function ProductPage({
     for (const [key, values] of byKey) specRows.push({ key, values });
   }
   const outOfStockVariants = product.variants
-    .filter((v) => v.isActive && v.stock === 0)
+    .filter((v) => v.isActive && !v.inStock)
     .map((v) => ({
       variantId: v.id,
       label: Object.values(v.attributes).join(" / ") || "স্ট্যান্ডার্ড",
@@ -352,7 +349,7 @@ export default async function ProductPage({
         minPricePoisha: minPrice,
         maxPricePoisha: maxPrice,
         offerCount: product.variants.filter((v) => v.isActive).length,
-        inStock: product.variants.some((v) => v.stock > 0),
+        inStock: product.variants.some((v) => v.inStock),
       }),
       buildBreadcrumbJsonLd([
         { name: locale === "en" ? "Home" : "হোম", url: `${baseUrl}${localePath(locale, "/")}` },
@@ -400,7 +397,7 @@ export default async function ProductPage({
     discountPct,
     displayInStock,
     bundleUnavailable,
-    bundleCount,
+    bundleAvailable,
     bundleComponentsTotal,
     lowStockThreshold,
     spinEnabled,

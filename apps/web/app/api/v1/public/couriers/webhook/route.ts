@@ -29,6 +29,13 @@
 // handshake event with Pathao's published integration-secret header.
 // RedX's scheme remains undocumented publicly, so its receiver stays
 // on the platform contract and status polling is its working path.
+// TIMESTAMP DISCIPLINE (audit wave D, item 11): on the platform
+// contract a sender that supplies x-webhook-timestamp must sign
+// "<timestamp>.<body>" and stay inside the verifier's 5-minute
+// window (see integrations/sandbox/signature.ts); a sender whose
+// fixed scheme supplies no timestamp is the documented exception —
+// its replay protection is idempotency (processWebhook dedupe +
+// ShipmentEvent idempotency-key UNIQUE), not freshness.
 //
 // Both branches funnel into the SAME apply: rawStatus is mapped per
 // provider, the shipment status only moves forward (or to FAILED/
@@ -49,6 +56,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { processWebhook, WEBHOOK_HEADERS } from "@/integrations/sandbox/webhook";
+import { computeHmacSignature } from "@/integrations/sandbox/signature";
 import {
   canApplyShipmentStatus,
   mapCourierRawStatus,
@@ -80,7 +88,7 @@ import { mapEcourierDeliveryStatus, parseEcourierWebhookBody } from "@/integrati
 import { diagnoseEcourierCourier } from "@/integrations/ecourier-resolver";
 import { COURIER_PROVIDERS } from "@/integrations/courier";
 import { getIntegrationConfigWithSecrets, getSetting } from "@/lib/settings";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 
 /** Pathao's webhook protocol, per Pathao's OWN open-source WooCommerce
  *  plugin (doc-verification wave, 2026-10-30): Pathao does NOT sign
@@ -359,16 +367,28 @@ export async function POST(req: Request) {
       (typeof bodyKey === "string" && bodyKey !== "" ? bodyKey : null) ??
       event.idempotencyKey;
     const secret = await liveWebhookSecret(provider);
+    const timestampHeader = req.headers.get(WEBHOOK_HEADERS.timestamp) ?? undefined;
     // Pathao's real scheme: the secret itself arrives in
     // X-PATHAO-SIGNATURE. On a timing-safe match, translate it into the
     // platform HMAC locally so the shared verify/log/apply pipeline
     // below runs unchanged; anything else falls through to the plain
     // platform-HMAC check and fails closed as before.
+    // TIMESTAMP EXCEPTION (audit wave D, item 11): Pathao's own
+    // scheme fixes what it sends — the bare secret, no signed
+    // payload — so Pathao itself CANNOT sign a timestamp. The local
+    // translation therefore signs "<timestamp>.<body>" when the
+    // request happens to carry a timestamp header (the verifier then
+    // enforces the freshness window + coverage), and the body alone
+    // when it does not; in that case replay protection rests on
+    // idempotency (processWebhook dedupe + the ShipmentEvent
+    // idempotency-key DB UNIQUE backstop). Do not "fix" this by
+    // rejecting timestamp-less Pathao events — that would break the
+    // provider's real protocol.
     let signature = req.headers.get(WEBHOOK_HEADERS.signature);
     if (provider === "pathao" && secret) {
       const presented = req.headers.get("x-pathao-signature");
       if (presented && safeSecretEqual(presented, secret)) {
-        signature = createHmac("sha256", secret).update(rawBody).digest("hex");
+        signature = computeHmacSignature(secret, rawBody, timestampHeader);
       }
     }
     const result = await processWebhook({
@@ -376,7 +396,7 @@ export async function POST(req: Request) {
       provider,
       rawBody,
       signature,
-      timestamp: req.headers.get(WEBHOOK_HEADERS.timestamp) ?? undefined,
+      timestamp: timestampHeader,
       idempotencyKey,
       secret,
       apply: () =>

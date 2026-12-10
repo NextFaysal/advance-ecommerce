@@ -28,7 +28,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { tryCatalogRepository } from "@/catalog/server-read";
 import type { CatalogRepository } from "@/catalog/service";
-import type { Product } from "@/catalog/types";
+import { publicVariantStockState, type Product } from "@/catalog/types";
 import type { LandingCatalogProduct, LandingPage } from "./types";
 
 /** Collection bounds: a landing block never needs more than this. */
@@ -50,7 +50,7 @@ export function toLandingCatalogProduct(p: Product): LandingCatalogProduct {
       sku: v.sku,
       pricePoisha: v.pricePoisha,
       compareAtPoisha: v.compareAtPoisha,
-      stock: v.stock,
+      ...publicVariantStockState(v.stock, p.lowStockThreshold),
       isActive: v.isActive,
       imageUrl: v.imageUrl,
       attributes: v.attributes,

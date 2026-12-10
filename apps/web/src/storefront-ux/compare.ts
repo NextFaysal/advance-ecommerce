@@ -57,11 +57,21 @@ export function buildComparison(products: PublicProduct[], locale: Locale = "bn"
     row("category", "ক্যাটাগরি", "Category", selected.map((p) => p.categoryName[locale])),
     row("rating", "রেটিং", "Rating", selected.map((p) => (p.ratingAverage === null ? null : p.ratingAverage.toFixed(1)))),
     row("reviews", "রিভিউ সংখ্যা", "Reviews", selected.map((p) => String(p.reviewCount))),
+    // Wave B: exact total stock is no longer public — the row shows
+    // the availability state instead of a unit count.
     row(
       "stock",
-      "মোট স্টক",
-      "Total stock",
-      selected.map((p) => String(p.variants.filter((v) => v.isActive).reduce((sum, v) => sum + v.stock, 0))),
+      "স্টক অবস্থা",
+      "Availability",
+      selected.map((p) =>
+        p.variants.some((v) => v.isActive && v.inStock)
+          ? locale === "en"
+            ? "In stock"
+            : "স্টক আছে"
+          : locale === "en"
+            ? "Out of stock"
+            : "স্টক নেই",
+      ),
     ),
   ];
   // Attribute diff: union of attribute keys across variants (e.g. size, color).

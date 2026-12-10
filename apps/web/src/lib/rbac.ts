@@ -8,6 +8,16 @@
  * This catalogue must stay in sync with packages/db/prisma/seed.ts, which
  * seeds the same strings into the Permission table. If you add a permission
  * here, add it to the seed catalogue too.
+ *
+ * Wave C (permission alignment, 2026-12-10): dead keys removed from the
+ * catalogue — orders.delete, customers.export, payments.export,
+ * roles.manage, settings.branding, content.blog, content.media,
+ * marketing.banner. No route or surface ever checked them; some survive
+ * ONLY as audit-action name strings in src/lib/audit.ts SENSITIVE_ACTIONS
+ * (audit action names are plain strings and keep working). Stale
+ * RolePermission rows for a removed key are inert: session loading maps
+ * whatever rows exist, and nothing checks a key that is not in this
+ * catalogue. Do not re-add a key without a surface that checks it.
  */
 import { maskPhone } from "@advance-ecommerce/validators";
 
@@ -17,7 +27,6 @@ export const PERMISSIONS = [
   "orders.create",
   "orders.update_status",
   "orders.edit",
-  "orders.delete",
   "orders.export",
   "orders.print",
   // Advance override (wave 21, doc 17 O3): confirm an order whose
@@ -43,7 +52,6 @@ export const PERMISSIONS = [
   "customers.view",
   "customers.edit",
   "customers.view_full_phone",
-  "customers.export",
   "customers.block",
   // Inventory
   "inventory.view",
@@ -53,7 +61,6 @@ export const PERMISSIONS = [
   "payments.view",
   "payments.verify_manual",
   "payments.refund",
-  "payments.export",
   "payments.remit",
   // Shipments / courier
   "shipments.view",
@@ -62,25 +69,29 @@ export const PERMISSIONS = [
   // Marketing
   "marketing.coupon",
   "marketing.campaign",
-  "marketing.banner",
   // Content
   "content.page",
-  "content.blog",
-  "content.media",
   // Reports
   "reports.view",
   "reports.export",
+  // Wave C (permission alignment): saved report definitions,
+  // delivery schedules and the run-due trigger are WRITE surfaces —
+  // they gate on reports.manage, not on the export key, so an
+  // export-only holder can no longer alter scheduled report jobs.
+  "reports.manage",
   "reports.accounting",
   // Team / audit
   "staff.view",
   "staff.manage",
-  "roles.manage",
   "audit.view",
+  // Wave C: audit-log bulk export + security-alert acknowledgement
+  // are writes and gate on audit.manage; audit.view stays read-only
+  // (list/detail reads only).
+  "audit.manage",
   // Settings / integrations
   "settings.view",
   "settings.edit",
   "settings.integrations",
-  "settings.branding",
   "feature_flags.manage",
   // Developer-only (2026-12-06, client Lite installs): enabling a
   // module.* feature flag requires this permission, which is held ONLY
@@ -108,6 +119,11 @@ export const PERMISSIONS = [
   // POS (v2 add-on module, dedicated pair — POS previously borrowed orders.*)
   "pos.view",
   "pos.manage",
+  // Call center (v2 add-on module, wave C): the family starts with
+  // the report-export key — the call-center queue itself still guards
+  // on orders.view (see src/admin-nav/config.ts), but the per-agent
+  // report CSV no longer rides on a generic orders read.
+  "callcenter.export",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];
@@ -152,16 +168,20 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign", "marketing.banner",
-    "content.page", "content.blog", "content.media",
-    "reports.view", "reports.export",
-    "staff.view", "audit.view",
+    "marketing.coupon", "marketing.campaign",
+    "content.page",
+    "reports.view", "reports.export", "reports.manage",
+    "staff.view", "audit.view", "audit.manage",
     "settings.view",
     "automation.view", "automation.manage", "fraud.view", "fraud.manage",
     "pos.view", "pos.manage",
+    "callcenter.export",
   ],
   "Order Processor": [
-    "orders.view", "orders.create", "orders.update_status", "orders.print",
+    // orders.export (wave C): the bulk CSV export in the order list
+    // is now actually gated on this key; Order Processors run the
+    // courier-entry export daily, so they hold it explicitly.
+    "orders.view", "orders.create", "orders.update_status", "orders.print", "orders.export",
     "returns.view", "returns.manage",
     "products.view",
     "media.view",
@@ -169,6 +189,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "payments.view",
     "shipments.view", "shipments.book",
     "pos.view", "pos.manage",
+    "callcenter.export",
   ],
   Inventory: [
     "products.view",
@@ -186,14 +207,17 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
   Accountant: [
     "orders.view", "orders.export",
     "returns.view",
-    "payments.view", "payments.refund", "payments.export", "payments.remit",
+    "payments.view", "payments.refund", "payments.remit",
     "shipments.view",
+    // Wave C: reports.manage deliberately NOT granted — scheduled
+    // report jobs (recipients + cadence + run-due email) are a
+    // Manager function; the Accountant keeps view/export/accounting.
     "reports.view", "reports.export", "reports.accounting",
   ],
   "Content Editor": [
     "products.view", "products.create", "products.edit",
     "media.view", "media.manage",
-    "content.page", "content.blog", "content.media",
+    "content.page",
   ],
 };
 

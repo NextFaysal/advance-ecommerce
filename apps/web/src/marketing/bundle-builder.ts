@@ -54,14 +54,14 @@ export interface BundleBuild {
   variantId: string;
   variantSku: string;
   bundlePricePoisha: number;
-  variantStock: number;
+  /** Wave B: the builder reads the PUBLIC catalog shape, so only
+   *  the stock boolean survives — exact counts stay admin-internal. */
+  variantInStock: boolean;
   components: BundleBuildComponent[];
   /** Σ component prices; null when any component price is unknown. */
   componentsTotalPoisha: number | null;
   /** componentsTotal - bundlePrice when positive and known, else null. */
   savingsPoisha: number | null;
-  /** Component-derived sellable count when the service states one. */
-  availableCount: number | null;
   available: boolean;
 }
 
@@ -101,7 +101,6 @@ export async function listBundleBuilds(): Promise<{ moduleEnabled: boolean; bund
         ? componentsTotalPoisha - variant.pricePoisha
         : null;
     const availabilityState = bundleAvailabilityState(product);
-    const availableCount = typeof product.bundleAvailability === "number" ? product.bundleAvailability : null;
     bundles.push({
       productId: product.id,
       slug: product.slug,
@@ -111,12 +110,11 @@ export async function listBundleBuilds(): Promise<{ moduleEnabled: boolean; bund
       variantId: variant.id,
       variantSku: variant.sku,
       bundlePricePoisha: variant.pricePoisha,
-      variantStock: variant.stock,
+      variantInStock: variant.inStock,
       components,
       componentsTotalPoisha,
       savingsPoisha,
-      availableCount,
-      available: availabilityState === false ? false : availableCount !== null ? availableCount > 0 : variant.stock > 0,
+      available: availabilityState === false ? false : availabilityState !== null ? availabilityState : variant.inStock,
     });
   }
   return { moduleEnabled: true, bundles };

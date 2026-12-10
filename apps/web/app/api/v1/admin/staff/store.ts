@@ -213,6 +213,9 @@ export interface PendingStaffInvite {
   phone: string | null;
   role: string;
   inviteExpiresAt: Date;
+  /** Who created this invite (wave C self-acceptance guard). */
+  invitedById: string | null;
+  invitedByEmail: string | null;
 }
 
 /**
@@ -237,6 +240,8 @@ export async function findPendingInviteByTokenHash(
     phone: user.phone,
     role: user.role?.name ?? "",
     inviteExpiresAt: user.inviteExpiresAt,
+    invitedById: user.invitedById ?? null,
+    invitedByEmail: user.invitedBy?.email ?? null,
   };
 }
 

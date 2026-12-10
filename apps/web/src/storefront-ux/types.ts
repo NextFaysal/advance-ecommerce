@@ -34,7 +34,8 @@ export interface QuickViewData {
     variantId: string;
     label: string;
     pricePoisha: number;
-    stock: number;
+    /** Wave B: public low-stock boolean (exact counts never public). */
+    lowStock: boolean;
     inStock: boolean;
   }>;
   ratingAverage: number | null;

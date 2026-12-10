@@ -19,6 +19,8 @@ export interface StaffSessionUser {
   name?: string;
   email?: string;
   role?: string | null;
+  /** The caller's OWN permission keys (wave C) — UI gating only. */
+  permissions?: string[];
 }
 
 let sessionPromise: Promise<StaffSessionUser | null> | null = null;
@@ -36,6 +38,7 @@ export function fetchStaffSession(): Promise<StaffSessionUser | null> {
                   name?: unknown;
                   email?: unknown;
                   role?: unknown;
+                  permissions?: unknown;
                 };
               };
             }
@@ -47,6 +50,9 @@ export function fetchStaffSession(): Promise<StaffSessionUser | null> {
           name: typeof u.name === "string" ? u.name : undefined,
           email: typeof u.email === "string" ? u.email : undefined,
           role: typeof u.role === "string" ? u.role : null,
+          permissions: Array.isArray(u.permissions)
+            ? u.permissions.filter((p): p is string => typeof p === "string")
+            : undefined,
         };
       })
       .catch(() => null);

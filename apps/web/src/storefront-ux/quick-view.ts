@@ -35,12 +35,12 @@ export function buildQuickViewData(product: PublicProduct, locale: Locale = "bn"
       variantId: v.id,
       label: Object.values(v.attributes).join(" / ") || pick(locale, STANDARD_VARIANT_LABEL),
       pricePoisha: v.pricePoisha,
-      stock: v.stock,
-      inStock: v.stock > 0,
+      lowStock: v.lowStock,
+      inStock: v.inStock,
     })),
     ratingAverage: product.ratingAverage,
     reviewCount: product.reviewCount,
-    inStock: activeVariants.some((v) => v.stock > 0),
+    inStock: activeVariants.some((v) => v.inStock),
     hasSizeGuide: product.categorySlug === "fashion",
   };
 }

@@ -43,13 +43,15 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
         const product =
           catalogProducts.find((p) => p.variants.some((v) => v.id === line.variantId)) ?? null;
         const variant = product?.variants.find((v) => v.id === line.variantId) ?? null;
-        const available = !!variant && variant.isActive && variant.stock > 0;
+        const available = !!variant && variant.isActive && variant.inStock;
         return {
           line,
           product,
           variant,
           available,
-          cappedQuantity: variant ? Math.min(line.quantity, variant.stock) : 0,
+          // Wave B: no exact public stock — an in-stock line keeps its
+          // requested quantity (the server re-validates at checkout).
+          cappedQuantity: variant ? (variant.inStock ? line.quantity : 0) : 0,
         };
       }),
     [lines, catalogProducts],
@@ -74,7 +76,7 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
           sku: r.variant.sku,
           unitPricePoisha: r.variant.pricePoisha,
           compareAtPoisha: r.variant.compareAtPoisha,
-          stock: r.variant.stock,
+          stock: r.variant.inStock ? Number.MAX_SAFE_INTEGER : 0,
           imageUrl: r.variant.imageUrl ?? r.product.images[0]?.url ?? null,
         },
         quantity: r.line.quantity,

@@ -32,7 +32,8 @@ export interface ResolvedStepOffer {
   sku: string;
   /** Variant attributes (may be empty for a standard variant). */
   attributes: Record<string, string>;
-  stock: number;
+  /** Wave B: public stock boolean (exact counts never public). */
+  inStock: boolean;
   /** Live catalog unit price, integer poisha. */
   livePricePoisha: number;
   compareAtPoisha: number | null;
@@ -66,7 +67,7 @@ export function resolveStepOffer(
   const pinned = offer.variantId ? product.variants.find((v) => v.id === offer.variantId) : undefined;
   const variant =
     (pinned && pinned.isActive ? pinned : undefined) ??
-    product.variants.find((v) => v.isActive && v.stock > 0) ??
+    product.variants.find((v) => v.isActive && v.inStock) ??
     product.variants.find((v) => v.isActive) ??
     null;
   if (!variant) return null;
@@ -82,7 +83,7 @@ export function resolveStepOffer(
     imageUrl: variant.imageUrl ?? product.images[0]?.url ?? null,
     sku: variant.sku,
     attributes: variant.attributes,
-    stock: variant.stock,
+    inStock: variant.inStock,
     livePricePoisha,
     compareAtPoisha: variant.compareAtPoisha,
     discountPoisha,

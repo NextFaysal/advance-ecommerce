@@ -203,7 +203,7 @@ export default async function FunnelStepPage({
             livePricePoisha: resolved.livePricePoisha,
             discountPoisha: resolved.discountPoisha,
             finalPricePoisha: resolved.finalPricePoisha,
-            stock: resolved.stock,
+            inStock: resolved.inStock,
           };
           offerPanel = (
             <FunnelOfferPanel

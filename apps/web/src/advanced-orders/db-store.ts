@@ -29,6 +29,7 @@
  *  - Soft delete (deletedAt) is respected: deleted rows never list.
  */
 import { prisma } from "@advance-ecommerce/db";
+import { phoneForViewer } from "../lib/rbac";
 import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import type { PreOrder, PreOrderStatus } from "./types";
 import type { StockTransfer, TransferLine, TransferStatus } from "./inventory-advanced";
@@ -99,13 +100,25 @@ export class PrismaAdvancedOrderStore implements AdvancedOrderStore {
     return variant?.productId ?? variantId;
   }
 
-  private rowToPreOrder(row: PreOrderRow, phoneByCustomerId: Map<string, string>): PreOrder {
+  private rowToPreOrder(
+    row: PreOrderRow,
+    phoneByCustomerId: Map<string, string>,
+    // Wave B data-exposure fix: when viewer permissions are supplied
+    // (the list path), the resolved phone goes through phoneForViewer
+    // like every other admin surface — full only with
+    // customers.view_full_phone. Undefined = internal/write-echo path
+    // (addPreOrder returns the phone the caller just submitted; its
+    // route masks the response with the caller's permissions).
+    permissions?: readonly string[],
+  ): PreOrder {
     const status = statusFromDb(row.status);
+    const resolvedPhone = phoneByCustomerId.get(row.customerId) ?? "";
     return {
       id: row.id,
       productVariantId: row.variantId ?? row.productId,
       sku: "",
-      customerPhone: phoneByCustomerId.get(row.customerId) ?? "",
+      customerPhone:
+        permissions === undefined ? resolvedPhone : (phoneForViewer(resolvedPhone, permissions) ?? ""),
       quantity: row.quantity,
       unitPricePoisha: row.quantity > 0 ? Math.floor(row.totalPoisha / row.quantity) : 0,
       depositPoisha: row.depositPoisha,
@@ -126,13 +139,13 @@ export class PrismaAdvancedOrderStore implements AdvancedOrderStore {
     return new Map(customers.map((c) => [c.id, c.phone]));
   }
 
-  async listPreOrders(): Promise<PreOrder[]> {
+  async listPreOrders(permissions: readonly string[] = []): Promise<PreOrder[]> {
     const rows = await prisma.preOrder.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: "asc" },
     });
     const phones = await this.phonesFor(rows);
-    return rows.map((r) => this.rowToPreOrder(r, phones));
+    return rows.map((r) => this.rowToPreOrder(r, phones, permissions));
   }
 
   async addPreOrder(pre: PreOrder): Promise<PreOrder> {

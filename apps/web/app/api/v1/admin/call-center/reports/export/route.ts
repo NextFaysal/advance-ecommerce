@@ -5,7 +5,9 @@ import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { buildCsv, getCallCenterReport, parseReportRange, type CallCenterReport } from "@/callcenter/reports";
 import { recordDemoAudit } from "../../../audit-log/store";
 
-// Call-center report export — C5. Mirrors the audit-log export pattern:
+// Call-center report export — C5. RBAC: callcenter.export (wave C —
+// this CSV previously rode on the generic orders.view read key; the
+// on-screen report at ../route.ts keeps orders.view). Mirrors the audit-log export pattern:
 // a reason is MANDATORY, the CSV carries a watermark header (exported-by,
 // exported-at Asia/Dhaka, reason, range), and the export itself is
 // recorded in the AuditLog (action "call_center.reports.export").
@@ -26,7 +28,7 @@ function dbNotReady() {
 }
 
 export async function GET(req: Request) {
-  const guard = await requireAdmin("orders.view");
+  const guard = await requireAdmin("callcenter.export");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   await ensureDbFeatureFlags().catch(() => {});
   if (!isCallCenterEnabled(demoCallCenterFlags)) return locked();

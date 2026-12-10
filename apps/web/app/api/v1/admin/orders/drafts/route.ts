@@ -47,7 +47,7 @@ export async function GET() {
   if ("error" in auth) return auth.error;
   // Perf (2026-12-06): slim OPEN-only summaries — the strip never
   // rendered other statuses or the payload (see drafts.ts).
-  const drafts = await listDraftOrderSummaries();
+  const drafts = await listDraftOrderSummaries(auth.session.user.permissions);
   return NextResponse.json({
     data: drafts,
     meta: { db: "PRISMA", source: "DATABASE", generatedAt: new Date().toISOString() },

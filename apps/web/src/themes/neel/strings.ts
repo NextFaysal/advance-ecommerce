@@ -175,7 +175,7 @@ const bn = {
   noticeCapped: "কার্টে যোগ হয়েছে — স্টকে যা ছিল সব নেওয়া হয়েছে।",
   noticeAdded: "কার্টে যোগ হয়েছে ✓",
   savePill: "সাশ্রয় {amount} ({pct}%)",
-  lowStockWarning: "মাত্র {count}টি বাকি — দ্রুত অর্ডার করুন",
+  lowStockWarning: "স্টক কম — দ্রুত অর্ডার করুন",
   quantityLabel: "পরিমাণ",
   weightApprox: "≈ {grams} গ্রাম (প্রতি ধাপ {step} গ্রাম)",
 
@@ -396,7 +396,7 @@ const en: NeelStrings = {
   noticeCapped: "Added to cart — all available stock was taken.",
   noticeAdded: "Added to cart ✓",
   savePill: "Save {amount} ({pct}%)",
-  lowStockWarning: "Only {count} left — order fast",
+  lowStockWarning: "Low stock — order soon",
   quantityLabel: "Quantity",
   weightApprox: "≈ {grams} grams ({step} grams per step)",
 

@@ -77,12 +77,12 @@ export default function ShobjiPdpBuySection({
   const digits = useDigitText();
   const activeVariants = useMemo(() => variants.filter((v) => v.isActive), [variants]);
   const defaultVariant = useMemo(
-    () => activeVariants.find((v) => v.stock > 0) ?? activeVariants[0] ?? null,
+    () => activeVariants.find((v) => v.inStock) ?? activeVariants[0] ?? null,
     [activeVariants],
   );
   const [selectedId, setSelectedId] = useState<string | null>(defaultVariant?.id ?? null);
   const selected = activeVariants.find((v) => v.id === selectedId) ?? defaultVariant;
-  const stockCap = selected ? Math.max(0, selected.stock) : 0;
+  const stockCap = selected?.inStock ? Number.MAX_SAFE_INTEGER : 0;
   const outOfStock = forceUnavailable || !selected || stockCap <= 0;
   // Weighted variants step by their step quantity (600g piece =
   // 1.2 of a 500g pack, …); integer-stock variants step by 1.
@@ -117,8 +117,7 @@ export default function ShobjiPdpBuySection({
     lowStockThreshold !== null &&
     lowStockThreshold !== undefined &&
     !forceUnavailable &&
-    selected.stock > 0 &&
-    selected.stock <= lowStockThreshold;
+    selected.lowStock;
 
   const attributeKeys = Array.from(
     new Set(activeVariants.flatMap((v) => Object.keys(v.attributes))),
@@ -140,7 +139,7 @@ export default function ShobjiPdpBuySection({
         sku: selected.sku,
         unitPricePoisha: selected.pricePoisha,
         compareAtPoisha: selected.compareAtPoisha,
-        stock: selected.stock,
+        stock: selected.inStock ? Number.MAX_SAFE_INTEGER : 0,
         imageUrl: selected.imageUrl ?? imageUrl ?? null,
       },
       quantity,
@@ -179,7 +178,7 @@ export default function ShobjiPdpBuySection({
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
                   if (!candidate) return null;
                   const isActive = candidate.id === selected.id;
-                  const soldOut = candidate.stock <= 0;
+                  const soldOut = !candidate.inStock;
                   return (
                     <button
                       key={value}
@@ -207,10 +206,10 @@ export default function ShobjiPdpBuySection({
                 type="button"
                 onClick={() => setSelectedId(v.id)}
                 aria-pressed={isActive}
-                className={chipCls(isActive, v.stock <= 0)}
+                className={chipCls(isActive, !v.inStock)}
               >
                 {v.sku}
-                {v.stock <= 0 ? s.soldOutSuffix : ""}
+                {!v.inStock ? s.soldOutSuffix : ""}
               </button>
             );
           })}
@@ -239,7 +238,7 @@ export default function ShobjiPdpBuySection({
       {lowStock ? (
         <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-warning">
           <Icon name="alert" size={14} />
-          {digits(interpolate(s.lowStockLine, { stock: selected.stock }))}
+          {s.lowStockLine}
         </p>
       ) : null}
 

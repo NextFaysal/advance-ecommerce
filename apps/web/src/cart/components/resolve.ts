@@ -42,7 +42,10 @@ export function resolveCartLine(item: CartItem, catalog: readonly PublicProduct[
     product?.variants.find((v) => v.id === item.variantId) ??
     product?.variants.find((v) => v.sku === item.sku) ??
     null;
-  const stockCap = variant ? variant.stock : item.availableStock;
+  // Wave B: the public catalog no longer exposes exact stock, so a
+  // catalog-resolved line is uncapped client-side when in stock
+  // (checkout re-validates); a snapshot-only line keeps its snapshot.
+  const stockCap = variant ? (variant.inStock ? Number.MAX_SAFE_INTEGER : 0) : item.availableStock;
   const compareAt = variant?.compareAtPoisha ?? null;
   return {
     item,

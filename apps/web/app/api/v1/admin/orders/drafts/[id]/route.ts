@@ -32,7 +32,7 @@ async function requireAdmin(permission: PermissionKey) {
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireAdmin("orders.view");
   if ("error" in auth) return auth.error;
-  const draft = await getDraftOrder(params.id);
+  const draft = await getDraftOrder(params.id, auth.session.user.permissions);
   if (!draft) return err("NOT_FOUND", "ড্রাফট পাওয়া যায়নি। / Draft not found.", 404);
   return NextResponse.json({
     data: draft,

@@ -5,13 +5,14 @@ import { acknowledgeLoginAlert } from "@/security/login-alerts";
 
 // Acknowledge one suspicious-login alert (ADV-28) — marks it reviewed
 // in the `security.login_alerts` Setting doc and returns the updated
-// alert. RBAC: audit.view (same as the list route). Unknown id -> 404.
+// alert. RBAC: audit.manage (wave C — acknowledgement is a WRITE; the
+// list route stays on the read key audit.view). Unknown id -> 404.
 const bodySchema = z.object({
   id: z.string().min(1).max(120),
 });
 
 export async function POST(req: Request) {
-  const guard = await requireAdmin("audit.view");
+  const guard = await requireAdmin("audit.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));

@@ -18,10 +18,10 @@ import { Card } from "@/components/ui/card";
 import { MediaFieldButton } from "@/media/MediaFieldButton";
 import { MEDIA_PICKER_STRINGS } from "@/media/picker-strings";
 import { Badge } from "@/components/ui/badge";
-import type { Product } from "@/catalog/types";
+import { publicVariantStockState, type Product } from "@/catalog/types";
 import {
   LANDING_SECTION_LABELS, LANDING_TRUST_PRESETS, createEmptySection,
-  type LandingPage, type LandingProductSource, type LandingSchedule, type LandingSection, type LandingSectionDesign, type LandingSectionType, type LandingSeo, type LandingStatus, type TrustPresetKey,
+  type LandingCatalogProduct, type LandingPage, type LandingProductSource, type LandingSchedule, type LandingSection, type LandingSectionDesign, type LandingSectionType, type LandingSeo, type LandingStatus, type TrustPresetKey,
 } from "@/landing/types";
 import { LANDING_TEMPLATES, buildTemplateSections, type LandingTemplateId } from "./templates";
 import { transitionLandingStatus, validateLandingPage } from "@/landing/validate";
@@ -109,6 +109,26 @@ function TextArea({ label, value, onChange, rows = 2 }: { label: string; value: 
  * pages) — the merge in the component prefers the server record
  * per section, exactly like L3's reviews/bundle convention.
  */
+/** Admin Product -> the public landing shape (Wave B stock booleans). */
+function toLandingCatalog(p: Product): LandingCatalogProduct {
+  return {
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    images: p.images.map((i) => ({ url: i.url })),
+    variants: p.variants.map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      pricePoisha: v.pricePoisha,
+      compareAtPoisha: v.compareAtPoisha,
+      ...publicVariantStockState(v.stock, p.lowStockThreshold),
+      isActive: v.isActive,
+      imageUrl: v.imageUrl,
+      attributes: v.attributes,
+    })),
+  };
+}
+
 function resolveCollectionsClient(page: LandingPage, products: Product[]): Record<string, Product[]> {
   const out: Record<string, Product[]> = {};
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -403,11 +423,28 @@ export default function LandingBuilder({
     () => pages.filter((p) => p.id !== selectedId).map((p) => p.slug),
     [pages, selectedId],
   );
+  // Wave B: the landing render/validate layer consumes the public
+  // landing shape (stock booleans, no exact counts) — map the admin
+  // Product prop into it once, mirroring src/landing/catalog's
+  // toLandingCatalogProduct (that module is server-only, so the
+  // mapping is inlined here with the same pure helper).
+  const landingCatalogProducts = useMemo<LandingCatalogProduct[]>(
+    () => catalogProducts.map(toLandingCatalog),
+    [catalogProducts],
+  );
   // L2 collections: client-side fill (instant for unsaved sections)
   // merged UNDER the server-resolved extras — the server record wins
   // per section (it carries best-sellers and the live gate).
   const clientCollections = useMemo(
-    () => (selected ? resolveCollectionsClient(selected, catalogProducts) : {}),
+    () =>
+      selected
+        ? Object.fromEntries(
+            Object.entries(resolveCollectionsClient(selected, catalogProducts)).map(([k, list]) => [
+              k,
+              list.map(toLandingCatalog),
+            ]),
+          )
+        : {},
     [selected, catalogProducts],
   );
   const mergedCollections = useMemo(
@@ -415,15 +452,15 @@ export default function LandingBuilder({
     [clientCollections, selected, initialExtras],
   );
   const validation = useMemo(
-    () => (selected ? validateLandingPage(selected, catalogProducts, otherSlugs, mergedCollections) : null),
-    [selected, otherSlugs, catalogProducts, mergedCollections],
+    () => (selected ? validateLandingPage(selected, landingCatalogProducts, otherSlugs, mergedCollections) : null),
+    [selected, otherSlugs, landingCatalogProducts, mergedCollections],
   );
   const view = useMemo(
     () =>
       selected
-        ? buildLandingViewModel(selected, catalogProducts, { ...(initialExtras?.[selected.id] ?? {}), collections: mergedCollections })
+        ? buildLandingViewModel(selected, landingCatalogProducts, { ...(initialExtras?.[selected.id] ?? {}), collections: mergedCollections })
         : null,
-    [selected, catalogProducts, initialExtras, mergedCollections],
+    [selected, landingCatalogProducts, initialExtras, mergedCollections],
   );
 
   function updateSelected(mutator: (page: LandingPage) => LandingPage) {
@@ -644,7 +681,7 @@ export default function LandingBuilder({
     }
     // Local transition check first (instant feedback, same rules the
     // API applies); the PATCH below is what actually persists.
-    const result = transitionLandingStatus(selected, to, catalogProducts, otherSlugs, mergedCollections);
+    const result = transitionLandingStatus(selected, to, landingCatalogProducts, otherSlugs, mergedCollections);
     if (!result.ok) {
       setNotice(`⚠ ${result.messageBn}${result.validation ? interpolate(s.transitionProblems, { count: result.validation.errors.length }) : ""}`);
       return;

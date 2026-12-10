@@ -9,7 +9,8 @@ import {
 } from "../store";
 
 // Audit log export — Agent 39, DB-backed since the Prisma persistence swap.
-// RBAC: audit.view. A reason is MANDATORY (Zod): audit exports are
+// RBAC: audit.manage (wave C — a bulk export is a write-class sensitive
+// action; audit.view now gates reads only). A reason is MANDATORY (Zod): audit exports are
 // sensitive actions per src/lib/audit.ts rules, and the export itself is
 // recorded as an audit entry in the AuditLog table (action "audit.export").
 // The CSV carries a watermark header: exported-by, exported-at
@@ -62,7 +63,7 @@ function rowToCsv(e: DemoAuditEntry): string {
 }
 
 export async function POST(req: Request) {
-  const guard = await requireAdmin("audit.view");
+  const guard = await requireAdmin("audit.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
 
   const body = await req.json().catch(() => null);

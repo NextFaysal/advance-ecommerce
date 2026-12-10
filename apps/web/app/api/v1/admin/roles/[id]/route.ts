@@ -12,17 +12,19 @@ import {
 
 // Role permission edit — Wave 2B (doc 36 item A5b).
 // PUT: staff.manage — the same permission that guards staff writes
-// today (the invite POST in ../staff/route.ts). There is a dedicated
-// roles.manage key in the catalogue, but no route has ever been gated
-// on it; staff.manage is the staff-write guard in force, so it gates
-// this write too (documented here rather than silently switching).
+// today (the invite POST in ../staff/route.ts). A dedicated
+// roles.manage key existed in the catalogue but no route was ever
+// gated on it; wave C (permission alignment) removed it from the
+// catalogue as a dead key. staff.manage is the staff-write guard in
+// force, so it gates this write too (documented here rather than
+// silently switching).
 //
 // Safety rails:
 // - The Owner role is NOT editable (422 OWNER_ROLE_LOCKED): Owner
 //   always holds the full catalogue EXCEPT the developer-only
 //   permissions (feature_flags.activate — see rbac.ts). This
-//   guarantees at least one role can never lose staff.manage /
-//   roles.manage, so the shop can never be locked out of role
+//   guarantees at least one role can never lose staff.manage,
+//   so the shop can never be locked out of role
 //   administration through this API. The first Owner is also outside
 //   this API entirely (created only by
 //   packages/db/scripts/create-first-owner.ts).

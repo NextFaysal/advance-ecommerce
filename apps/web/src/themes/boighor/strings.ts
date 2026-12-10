@@ -193,7 +193,7 @@ const bn = {
   noticeAddedCapped: "কার্টে যোগ হয়েছে — স্টকে যা ছিল সব নেওয়া হয়েছে।",
   noticeAdded: "কার্টে যোগ হয়েছে ✓",
   savePill: "সাশ্রয় {amount} ({pct}%)",
-  lowStockWarning: "মাত্র {count}টি বাকি — দ্রুত অর্ডার করুন",
+  lowStockWarning: "স্টক কম — দ্রুত অর্ডার করুন",
   quantityLabel: "পরিমাণ",
   weightApprox: "≈ {grams} গ্রাম (প্রতি ধাপ {step} গ্রাম)",
 
@@ -387,7 +387,7 @@ const en: BoighorStrings = {
   noticeAddedCapped: "Added to cart — all remaining stock was taken.",
   noticeAdded: "Added to cart ✓",
   savePill: "Save {amount} ({pct}%)",
-  lowStockWarning: "Only {count} left — order soon",
+  lowStockWarning: "Low stock — order soon",
   quantityLabel: "Quantity",
   weightApprox: "≈ {grams} g ({step} g per step)",
 

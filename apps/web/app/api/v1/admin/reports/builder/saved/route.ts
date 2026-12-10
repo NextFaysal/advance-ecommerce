@@ -12,9 +12,9 @@ import {
 // Saved report definitions (ADV-8) — persisted as one JSON document
 // in the Setting table (src/reports/saved-reports.ts; the CMS /
 // call-center scripts-store pattern — no new table).
-// GET: list (reports.view). POST: create/update (reports.export —
-// the closest write permission that exists for reports).
-// DELETE ?id=: remove (reports.export).
+// GET: list (reports.view). POST: create/update (reports.manage —
+// wave C: definition writes no longer ride on the export key).
+// DELETE ?id=: remove (reports.manage).
 
 export async function GET() {
   const guard = await requireAdmin("reports.view");
@@ -30,7 +30,7 @@ const saveBodySchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const guard = await requireAdmin("reports.export");
+  const guard = await requireAdmin("reports.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const parsed = saveBodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const guard = await requireAdmin("reports.export");
+  const guard = await requireAdmin("reports.manage");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const id = new URL(req.url).searchParams.get("id") ?? "";
   if (id === "") {

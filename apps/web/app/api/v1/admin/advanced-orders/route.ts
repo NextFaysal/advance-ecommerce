@@ -30,7 +30,7 @@ export async function GET() {
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   return NextResponse.json({
     data: {
-      preOrders: await advancedOrderStore.listPreOrders(),
+      preOrders: await advancedOrderStore.listPreOrders(guard.permissions),
       transfers: await advancedOrderStore.listTransfers(),
     },
     meta: { persistence: "database" },

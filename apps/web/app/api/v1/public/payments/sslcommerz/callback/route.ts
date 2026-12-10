@@ -8,9 +8,10 @@
  * POST body is NEVER trusted: on result=success the handler takes
  * only the val_id from it and confirms through the gateway's own
  * verify() — the validation API record (status + tran_id + amount)
- * is the sole evidence, checked against the persisted attempt whose
- * id IS the tran_id. On fail/cancel a still-UNPAID attempt is
- * resolved FAILED through the shared store. Every outcome ends in a
+ * id IS the tran_id. On fail/cancel the attempt state is NOT
+ * touched (audit wave D, item 10): this route is unauthenticated,
+ * so a browser-only signal must never kill an attempt — see the
+ * tail of handle() below. Every outcome ends in a
  * 303 redirect to /track, where the customer sees the order's real
  * persisted payment state.
  */
@@ -88,11 +89,19 @@ async function handle(req: Request) {
     }
   }
 
-  // fail / cancel: resolve the still-open attempt, then send the
-  // customer to the tracker with the honest outcome.
-  if (attempt.status === "UNPAID") {
-    await prismaLivePaymentStore.applyStatus(attempt.attemptId, "FAILED").catch(() => null);
-  }
+  // fail / cancel: a BROWSER-ONLY signal (audit wave D, item 10).
+  // This route is unauthenticated and tran_id (= the attempt id) is
+  // the only identifier, so anyone who learns one could kill a
+  // still-valid attempt by hitting this URL — the browser signal
+  // therefore moves NO state: the attempt stays UNPAID/pending.
+  // Per-gateway choice: SSLCommerz verify() is keyed by val_id,
+  // which fail/cancel callbacks do not carry, so there is nothing
+  // here to validate against the provider. The server-to-server IPN
+  // DOES carry a val_id and still resolves the attempt through
+  // verify() — including recording FAILED when the provider's
+  // validated record is not VALID. The customer still lands on the
+  // honest failed/cancelled track page; only the state transition
+  // is withheld.
   return trackRedirect(req, result === "cancel" ? "cancelled" : "failed");
 }
 

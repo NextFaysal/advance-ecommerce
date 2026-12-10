@@ -94,6 +94,45 @@ export function toPublicOrderView(order: EnrichedOrder): PublicEnrichedOrder {
   return publicOrder;
 }
 
+/** Minimal idempotent-replay view (Wave B data-exposure fix): what an
+ *  unauthenticated caller gets when they re-present a checkout
+ *  idempotency key for an order that already exists. The key is a
+ *  bearer UUID the checkout client generated — knowing it must NOT
+ *  unlock the full order (customerPhone, address, items, notes, risk
+ *  internals), the way /track demands orderNo + matching phone for
+ *  detail. This carries exactly what the legitimate duplicate-submit
+ *  consumers read (checkout page: id / orderNo / totalPoisha /
+ *  paymentMethod / advanceRequired / requiresOtp / couponStatus;
+ *  QuickOrderForm: orderNo / totalPoisha) — the checkout page takes
+ *  the phone from its own submitted form, never from this response. */
+export interface IdempotentReplayOrderView {
+  id: string;
+  orderNo: string;
+  status: EnrichedOrder["status"];
+  paymentStatus: EnrichedOrder["paymentStatus"];
+  paymentMethod: string;
+  totalPoisha: number;
+  advanceRequired: boolean;
+  requiresOtp: boolean;
+  couponStatus: CouponOutcomeStatus;
+  createdAt: string;
+}
+
+export function toIdempotentReplayView(order: EnrichedOrder): IdempotentReplayOrderView {
+  return {
+    id: order.id,
+    orderNo: order.orderNo,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
+    totalPoisha: order.totalPoisha,
+    advanceRequired: order.advanceRequired,
+    requiresOtp: order.requiresOtp,
+    couponStatus: order.couponStatus,
+    createdAt: order.createdAt,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Coupon evaluation                                                   */
 /* ------------------------------------------------------------------ */
