@@ -36,14 +36,38 @@ export interface OrganizationInput {
   logo?: string;
   phone?: string;
   email?: string;
+  /** Free-text store address (general.store_address). */
+  address?: string;
+  /** Public social profile URLs (social.*) → sameAs. Empty entries
+   *  are dropped; no sameAs key is emitted when none remain. */
+  sameAs?: string[];
+  /** Trade licence number (general.trade_licence) → identifier.
+   *  The non-public BIN is never emitted here. */
+  tradeLicence?: string;
 }
 
 export function buildOrganizationJsonLd(input: OrganizationInput): Record<string, unknown> {
+  const sameAs = [...new Set((input.sameAs ?? []).map((url) => url.trim()).filter(Boolean))];
   return {
     "@type": "Organization",
     name: input.name,
     ...(input.url ? { url: input.url } : {}),
     ...(input.logo ? { logo: input.logo } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+    ...(input.phone ? { telephone: input.phone } : {}),
+    ...(input.email ? { email: input.email } : {}),
+    ...(input.address
+      ? { address: { "@type": "PostalAddress", streetAddress: input.address } }
+      : {}),
+    ...(input.tradeLicence
+      ? {
+          identifier: {
+            "@type": "PropertyValue",
+            name: "Trade Licence",
+            value: input.tradeLicence,
+          },
+        }
+      : {}),
     ...(input.phone || input.email
       ? {
           contactPoint: {

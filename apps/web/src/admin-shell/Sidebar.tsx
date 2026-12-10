@@ -76,7 +76,14 @@ export function Sidebar({
       {/* Sidebar footer — collapse toggle + session chip */}
       <div className="border-t border-border px-3 py-3">
         <SidebarToggle collapseLabel={s.collapseSidebar} expandLabel={s.expandSidebar} />
-        <div className="mt-2 flex items-center gap-3 rounded-md px-2 py-1.5 group-data-[collapsed=true]/sidebar:justify-center group-data-[collapsed=true]/sidebar:px-0">
+        {/* Footer identity links to the self-service profile page
+            (own display-name edit), same as the topbar avatar. */}
+        <Link
+          href="/admin/profile"
+          aria-label={s.myProfile}
+          title={s.myProfile}
+          className="mt-2 flex min-h-[44px] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 group-data-[collapsed=true]/sidebar:justify-center group-data-[collapsed=true]/sidebar:px-0"
+        >
           {/* Real signed-in identity (doc 35 wave 3) — ShellIdentity
               fetches the caller's own session; the generic labels are
               only its failure fallback. */}
@@ -86,7 +93,7 @@ export function Sidebar({
             fallbackDetail={s.sessionActive}
             avatarLabel={s.adminAvatar}
           />
-        </div>
+        </Link>
       </div>
     </aside>
   );

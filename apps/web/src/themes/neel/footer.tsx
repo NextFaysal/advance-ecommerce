@@ -21,9 +21,10 @@
  * append to the last column — every CMS link keeps its real href
  * and none is dropped.
  *
- * Like SiteFooter, NO contact details are printed: support
- * phone/email/address are per-client settings surfaced on /contact,
- * never hardcoded in a theme.
+ * Identity (logo, tagline, support phone/WhatsApp/email, address,
+ * trade licence, social links) arrives as props from the per-client
+ * settings via the shell — rendered in the brand column when set,
+ * omitted when empty, never hardcoded in a theme.
  */
 import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
 import {
@@ -36,6 +37,7 @@ import { pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS, type NeelStrings } from "./strings";
 import { NEEL_COLORS } from "./tokens";
 import type { ThemeFooterProps } from "../slots";
+import { BrandLogo, FooterContact } from "../identity";
 
 const COLUMN_DEFS: ReadonlyArray<{
   /** Dictionary key for this column's heading (both locales). */
@@ -91,6 +93,14 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 
 export default function NeelFooter({
   brandName = "Advance Ecommerce",
+  logoUrl,
+  supportPhone,
+  supportEmail,
+  storeAddress,
+  tagline,
+  whatsappNumber,
+  tradeLicence,
+  socialLinks,
   showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
@@ -105,18 +115,36 @@ export default function NeelFooter({
     <footer className="text-white" style={{ backgroundColor: NEEL_COLORS.deepBlue }}>
       <div className="mx-auto max-w-[1440px] px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-12 sm:px-6">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr] lg:gap-10">
-          {/* Brand column — our own intro copy; contact channels live
-              on /contact (per-client settings), linked below. */}
+          {/* Brand column — merchant logo/tagline/contact identity
+              from settings when set, else our own intro copy. */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <a href={localePath(locale, "/")} className="flex items-center gap-2" aria-label={brandName}>
-              <span className="flex h-10 w-10 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30">
-                {brandName.charAt(0)}
-              </span>
-              <span className="text-base font-bold text-white">{brandName}</span>
+            <a href={localePath(locale, "/")} className="flex min-w-0 items-center gap-2" aria-label={brandName}>
+              <BrandLogo
+                brandName={brandName}
+                logoUrl={logoUrl}
+                monogramClassName="flex h-10 w-10 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30"
+                nameClassName="text-base font-bold text-white min-w-0 break-words"
+                logoBoxClassName="h-10 w-[160px] max-w-[60vw]"
+                logoSurfaceClassName="rounded-md bg-white px-2 py-1"
+              />
             </a>
             <p className="mt-3 max-w-xs break-words text-sm leading-6 text-white/75">
-              {s.footerIntro}
+              {tagline?.trim() ? tagline : s.footerIntro}
             </p>
+            <FooterContact
+              locale={locale}
+              brandName={brandName}
+              supportPhone={supportPhone}
+              supportEmail={supportEmail}
+              storeAddress={storeAddress}
+              whatsappNumber={whatsappNumber}
+              tradeLicence={tradeLicence}
+              socialLinks={socialLinks}
+              className="mt-2"
+              textClassName="text-white/75"
+              linkClassName="hover:text-white"
+              socialLinkClassName="border-white/30 text-white/80 hover:border-white hover:text-white"
+            />
             <div className="mt-4 flex flex-wrap gap-2">
               <a
                 href="/track"

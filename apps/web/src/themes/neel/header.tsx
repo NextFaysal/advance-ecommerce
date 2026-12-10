@@ -57,6 +57,7 @@ import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { openCartDrawer } from "../cart-drawer-events";
 import { NEEL_HEADER_GRADIENT } from "./tokens";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function WhiteBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -69,6 +70,7 @@ function WhiteBadge({ count }: { count: number }) {
 
 export default function NeelHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -151,12 +153,15 @@ export default function NeelHeader({
             footer={<LanguageSwitcher />}
           />
           <Link href={localePath(locale, "/")} className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0" aria-label={brandName}>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30">
-              {brandName.charAt(0)}
-            </span>
-            <span className="min-w-0 truncate text-lg font-bold leading-tight text-white">
-              {brandName}
-            </span>
+            {/* White chip behind a merchant logo: the deep-blue
+                header would swallow a dark-on-transparent logo. */}
+            <BrandLogo
+              brandName={brandName}
+              logoUrl={logoUrl}
+              monogramClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/15 text-lg font-bold text-white ring-1 ring-white/30"
+              nameClassName="min-w-0 truncate text-lg font-bold leading-tight text-white"
+              logoSurfaceClassName="rounded-md bg-white px-2 py-1"
+            />
           </Link>
 
           {/* Search — GET form to /search, SiteHeader's contract. */}

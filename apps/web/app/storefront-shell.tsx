@@ -20,6 +20,7 @@ import type {
   SiteContentConfigured,
   SiteMenuItem,
 } from "@/cms/site-content-types";
+import type { SocialLinks } from "@/identity/types";
 import ResellerRefCapture from "@/reseller/RefCapture";
 import AffiliateCapture from "@/loyalty/AffiliateCapture";
 import ReferralCapture from "@/loyalty/ReferralCapture";
@@ -86,6 +87,14 @@ interface PublicSettings {
   supportPhone?: string;
   supportEmail?: string;
   storeAddress?: string;
+  // Business identity (identity core slice): forwarded to the theme
+  // header/footer slots + ChatBubble. The favicon is server-side
+  // metadata now (app/layout.tsx) — faviconUrl is kept in the type
+  // for payload completeness but no longer swapped client-side.
+  tagline?: string;
+  whatsappNumber?: string;
+  tradeLicence?: string;
+  socialLinks?: SocialLinks;
 }
 
 export default function StorefrontShell({ children }: { children: ReactNode }) {
@@ -141,15 +150,9 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
       .then((json: { success?: boolean; data?: PublicSettings } | null) => {
         if (live && json?.data) {
           setSettings(json.data);
-          if (json.data.faviconUrl) {
-            let link = document.querySelector("link[rel*='icon']") as HTMLLinkElement | null;
-            if (!link) {
-              link = document.createElement("link");
-              link.rel = "shortcut icon";
-              document.getElementsByTagName("head")[0]?.appendChild(link);
-            }
-            link.href = json.data.faviconUrl;
-          }
+          // No client favicon swap: app/layout.tsx emits
+          // branding.favicon_url in the server metadata, so the
+          // tab icon is correct at first paint and never stale.
         }
       })
       .catch(() => {});
@@ -212,6 +215,10 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
   const headerProps = {
     brandName: settings?.storeName || undefined,
     logoUrl: settings?.logoUrl || undefined,
+    tagline: settings?.tagline || undefined,
+    whatsappNumber: settings?.whatsappNumber || undefined,
+    tradeLicence: settings?.tradeLicence || undefined,
+    socialLinks: settings?.socialLinks,
     categories,
     headerMenu: siteContent?.configured.headerMenu ? siteContent.headerMenu : undefined,
   };
@@ -221,6 +228,10 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
     supportPhone: settings?.supportPhone || undefined,
     supportEmail: settings?.supportEmail || undefined,
     storeAddress: settings?.storeAddress || undefined,
+    tagline: settings?.tagline || undefined,
+    whatsappNumber: settings?.whatsappNumber || undefined,
+    tradeLicence: settings?.tradeLicence || undefined,
+    socialLinks: settings?.socialLinks,
     footerMenu: siteContent?.configured.footerMenu ? siteContent.footerMenu : undefined,
   };
   return (
@@ -276,6 +287,7 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
       <ChatBubble
         storeName={settings?.storeName}
         supportPhone={settings?.supportPhone}
+        whatsappNumber={settings?.whatsappNumber}
         logoUrl={settings?.logoUrl}
       />
     </div>

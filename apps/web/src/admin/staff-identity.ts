@@ -25,6 +25,21 @@ export interface StaffSessionUser {
 
 let sessionPromise: Promise<StaffSessionUser | null> | null = null;
 
+/** Fired after a self rename so the shell re-reads the identity. */
+export const STAFF_IDENTITY_REFRESH_EVENT = "staff-identity-refresh";
+
+/**
+ * Drop the cached session fetch and tell listeners (ShellIdentity)
+ * to re-read it — used after the signed-in member renames
+ * themselves, so the shell shows the new name without a reload.
+ */
+export function refreshStaffSession(): void {
+  sessionPromise = null;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(STAFF_IDENTITY_REFRESH_EVENT));
+  }
+}
+
 export function fetchStaffSession(): Promise<StaffSessionUser | null> {
   if (!sessionPromise) {
     sessionPromise = fetch("/api/v1/admin/auth/session")

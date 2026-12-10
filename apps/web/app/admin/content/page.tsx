@@ -7,6 +7,9 @@ import { cmsStore, type CmsPage } from "@/reports/cms";
 import { readSiteContent } from "@/cms/site-content";
 import SiteContentEditor from "./site-content-editor";
 import ScheduleEditor from "./schedule-editor";
+import LegalPagesEditor from "./legal-pages-editor";
+import { readLegalEditorState } from "@/legal/storefront";
+import { isReservedLegalSlug } from "@/legal/pages";
 import { getRequestLocale } from "@/i18n/server";
 import { checkPagePermission } from "@/lib/page-auth";
 import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
@@ -22,6 +25,10 @@ import { CONTENT_STRINGS, type ContentStrings } from "./strings";
 // (schedule-editor.tsx, wave 4E): SCHEDULED + a time persists
 // scheduledAt and the worker's cms-scheduled-publish sweep publishes
 // the item automatically when the time comes.
+// Legal Pages (privacy/terms/about/refund/shipping) are edited in
+// their own section below (reserved CmsPage slugs legal-* via
+// /api/v1/admin/legal-pages) and excluded from the generic list +
+// schedule editor so they cannot be renamed/deleted from there.
 // Menus + homepage hero slides are REAL too: the site-content editor
 // below is seeded from the DB (Setting table, cms.* keys —
 // src/cms/site-content.ts) and saves through
@@ -48,7 +55,10 @@ export default async function AdminContentPage() {
     );
   }
   const s = pick(locale, CONTENT_STRINGS);
-  const all = await cmsStore.list();
+  const all = (await cmsStore.list()).filter(
+    (p) => !(p.kind === "page" && isReservedLegalSlug(p.slug)),
+  );
+  const legalPages = await readLegalEditorState();
   const redirects = await cmsStore.listRedirects();
   const siteContent = await readSiteContent();
   const pages = all.filter((p) => p.kind === "page");
@@ -83,6 +93,8 @@ export default async function AdminContentPage() {
         <StatCard label={s.statPublished} value={String(published)} delta={s.deltaLive} icon="✅" />
         <StatCard label={s.statDrafts} value={String(drafts)} delta={s.deltaUnpublished} deltaTone="down" icon="📝" />
       </div>
+
+      <LegalPagesEditor initial={legalPages} />
 
       <div className="space-y-3">
         <h2 className="font-display text-lg font-semibold text-text-main">{s.listTitle}</h2>

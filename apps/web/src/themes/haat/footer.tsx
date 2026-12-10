@@ -19,9 +19,10 @@
  * beyond four groups append to the last column — every CMS link
  * keeps its real href and none is dropped.
  *
- * Like SiteFooter, NO contact details are printed: support
- * phone/email/address are per-client settings surfaced on
- * /contact, never hardcoded in a theme. The service strip states
+ * Identity (logo, tagline, support phone/WhatsApp/email, address,
+ * trade licence, social links) arrives as props from the per-client
+ * settings via the shell — rendered in the brand column when set,
+ * omitted when empty, never hardcoded in a theme. The service strip states
  * only the platform's generic storefront promises (COD, delivery,
  * returns, payment) in this package's own words.
  */
@@ -37,6 +38,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { HAAT_COLORS } from "./tokens";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
 import type { ThemeFooterProps } from "../slots";
+import { BrandLogo, FooterContact } from "../identity";
 
 /* Our own generic service points (icon + line) — the same real
    platform promises the home trust language uses, in this
@@ -106,6 +108,14 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 
 export default function HaatFooter({
   brandName = "Advance Ecommerce",
+  logoUrl,
+  supportPhone,
+  supportEmail,
+  storeAddress,
+  tagline,
+  whatsappNumber,
+  tradeLicence,
+  socialLinks,
   showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
@@ -142,18 +152,34 @@ export default function HaatFooter({
 
       <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr] lg:gap-10">
-          {/* Brand column — our own intro copy; contact channels live
-              on /contact (per-client settings), linked below. */}
+          {/* Brand column — merchant logo/tagline/contact identity
+              from settings when set, else our own intro copy. */}
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <a href={localePath(locale, "/")} className="flex items-center gap-2" aria-label={brandName}>
-              <span className="flex h-10 w-10 items-center justify-center rounded bg-primary text-lg font-extrabold text-white shadow-sm">
-                {brandName.charAt(0)}
-              </span>
-              <span className="text-base font-extrabold text-text-main">{brandName}</span>
+            <a href={localePath(locale, "/")} className="flex min-w-0 items-center gap-2" aria-label={brandName}>
+              <BrandLogo
+                brandName={brandName}
+                logoUrl={logoUrl}
+                monogramClassName="flex h-10 w-10 items-center justify-center rounded bg-primary text-lg font-extrabold text-white shadow-sm"
+                nameClassName="text-base font-extrabold text-text-main min-w-0 break-words"
+                logoBoxClassName="h-10 w-[160px] max-w-[60vw]"
+              />
             </a>
             <p className="mt-3 max-w-xs break-words text-sm leading-6 text-text-muted">
-              {s.footerIntro}
+              {tagline?.trim() ? tagline : s.footerIntro}
             </p>
+            <FooterContact
+              locale={locale}
+              brandName={brandName}
+              supportPhone={supportPhone}
+              supportEmail={supportEmail}
+              storeAddress={storeAddress}
+              whatsappNumber={whatsappNumber}
+              tradeLicence={tradeLicence}
+              socialLinks={socialLinks}
+              className="mt-2"
+              linkClassName="hover:text-primary"
+              socialLinkClassName="border-border text-text-muted hover:border-primary hover:text-primary"
+            />
             <div className="mt-4 flex flex-wrap gap-2">
               <a
                 href="/track"

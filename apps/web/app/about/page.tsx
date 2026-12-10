@@ -1,23 +1,19 @@
 /**
- * /about — About Us. Agent 29.
- * PLACEHOLDER brand story in src/legal/content.ts — owner must replace.
- * Locale resolves per request (doc 30): visitor cookie → store default.
+ * /about — About Us.
+ * Renders the merchant-published legal page (Admin → Content →
+ * Legal Pages, reserved CmsPage slug) when one is live; otherwise
+ * the built-in DRAFT template from src/legal/content.ts with the
+ * DRAFT badge. Store identity (name/phone/email/address/trade
+ * licence) comes from Settings — see src/legal/.
  */
 import type { Metadata } from "next";
-import LegalPageView from "@/legal/LegalPageView";
-import { ABOUT_CONTENT } from "@/legal/content";
-import { getRequestLocale } from "@/i18n/server";
+import LegalRoute from "@/legal/LegalRoute";
+import { legalPageMetadata } from "@/legal/storefront";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const locale = await getRequestLocale();
-  const content = ABOUT_CONTENT[locale];
-  return {
-    title: `${content.title} — Advance Ecommerce`,
-    description: content.description,
-  };
+  return legalPageMetadata("about");
 }
 
-export default async function AboutPage() {
-  const locale = await getRequestLocale();
-  return <LegalPageView content={ABOUT_CONTENT[locale]} locale={locale} />;
+export default function AboutPage() {
+  return <LegalRoute pageKey="about" />;
 }

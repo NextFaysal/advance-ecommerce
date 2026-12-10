@@ -65,6 +65,7 @@ import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CIRCUIT_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function CountBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -119,6 +120,7 @@ function SearchForm({
 
 export default function CircuitHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -173,12 +175,15 @@ export default function CircuitHeader({
               className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0"
               aria-label={brandName}
             >
-              <span className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-white shadow-sm">
-                {brandName.charAt(0)}
-              </span>
-              <span className="min-w-0 truncate text-lg font-bold leading-tight text-white">
-                {brandName}
-              </span>
+              {/* White chip behind a merchant logo: the navy header
+                  would swallow a dark-on-transparent logo. */}
+              <BrandLogo
+                brandName={brandName}
+                logoUrl={logoUrl}
+                monogramClassName="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-white shadow-sm"
+                nameClassName="min-w-0 truncate text-lg font-bold leading-tight text-white"
+                logoSurfaceClassName="rounded-lg bg-white px-2 py-1"
+              />
             </Link>
 
             {/* Search (lg copy) — inside the sticky header, in the

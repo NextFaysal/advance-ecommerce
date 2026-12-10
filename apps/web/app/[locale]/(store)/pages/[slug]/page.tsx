@@ -17,6 +17,7 @@ import { renderDescriptionHtml } from "@/catalog/description";
 import { FALLBACK_LOCALE, localePath, normalizeLocale, type Locale } from "@/i18n/locale";
 import { localeAlternates } from "@/seo/alternates";
 import { BlogBody } from "../../blog/[slug]/BlogBody";
+import { legalPageByCmsSlug } from "@/legal/pages";
 
 /** The URL locale of this segment (the [locale] layout already
  *  404s unknown segments; the fallback only guards generateMetadata,
@@ -77,6 +78,10 @@ export default async function CmsPagePublicPage({
   params: { locale: string; slug: string };
 }) {
   const locale = pageLocale(params);
+  // Reserved legal slugs render on their own routes (/privacy, …),
+  // never as a duplicate generic CMS page.
+  const legal = legalPageByCmsSlug(params.slug);
+  if (legal) redirect(localePath(locale, legal.route));
   const page = await cmsStore.getPublishedPageBySlug(params.slug).catch(() => undefined);
   if (!page) {
     // Renamed in the CMS? Follow the recorded SEO redirect, but only

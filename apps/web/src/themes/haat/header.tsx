@@ -52,6 +52,7 @@ import { interpolate, pick, localePath } from "@/i18n/locale";
 import { HAAT_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function CountBadge({ count, digits }: { count: number; digits: (t: string) => string }) {
   if (count <= 0) return null;
@@ -64,6 +65,7 @@ function CountBadge({ count, digits }: { count: number; digits: (t: string) => s
 
 export default function HaatHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -156,12 +158,15 @@ export default function HaatHeader({
             className="order-1 flex min-h-[44px] min-w-0 flex-1 items-center gap-2 lg:flex-none"
             aria-label={brandName}
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-white text-lg font-extrabold text-primary shadow-sm">
-              {brandName.charAt(0)}
-            </span>
-            <span className="min-w-0 truncate text-lg font-extrabold leading-tight">
-              {brandName}
-            </span>
+            {/* White chip behind a merchant logo, matching the
+                white monogram tile on the orange header. */}
+            <BrandLogo
+              brandName={brandName}
+              logoUrl={logoUrl}
+              monogramClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-white text-lg font-extrabold text-primary shadow-sm"
+              nameClassName="min-w-0 truncate text-lg font-extrabold leading-tight"
+              logoSurfaceClassName="rounded bg-white px-2 py-1 shadow-sm"
+            />
           </Link>
 
           {/* Search — plain GET form to /search, SiteHeader's contract. */}

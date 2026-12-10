@@ -9,12 +9,16 @@ import { SHELL_STRINGS } from "./strings";
 interface ChatBubbleProps {
   storeName?: string;
   supportPhone?: string;
+  /** Dedicated WhatsApp number (general.whatsapp_number); the
+   *  support phone is the fallback when unset. */
+  whatsappNumber?: string;
   logoUrl?: string;
 }
 
 export function ChatBubble({
   storeName = "Advance Ecommerce",
   supportPhone,
+  whatsappNumber,
   logoUrl,
 }: ChatBubbleProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -23,10 +27,15 @@ export function ChatBubble({
   const { locale, t } = useLocale();
   const s = pick(locale, SHELL_STRINGS);
 
-  // If no support phone is configured, keep it minimal or hide
-  if (!supportPhone) return null;
+  const effectiveWhatsapp = whatsappNumber?.trim() || supportPhone;
+  // If neither a WhatsApp number nor a support phone is configured,
+  // keep it minimal or hide.
+  if (!effectiveWhatsapp) return null;
 
-  const cleanPhone = supportPhone.replace(/\D/g, "");
+  // wa.me needs the full international number: a local BD number
+  // entered as 01XXXXXXXXX gains the 880 country code.
+  const digits = effectiveWhatsapp.replace(/\D/g, "");
+  const cleanPhone = digits.startsWith("0") ? `880${digits.slice(1)}` : digits;
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
     interpolate(s.chatWhatsappGreeting, { storeName })
   )}`;
@@ -88,7 +97,9 @@ export function ChatBubble({
               </div>
             </a>
 
-            {/* Direct Call */}
+            {/* Direct Call (support phone only — the WhatsApp
+                number above may be a different line) */}
+            {supportPhone ? (
             <a
               href={`tel:${supportPhone}`}
               className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-xs font-semibold text-text-main hover:bg-surface-2 transition shadow-xs"
@@ -101,6 +112,7 @@ export function ChatBubble({
                 <div className="text-[11px] text-text-muted font-normal">{supportPhone}</div>
               </div>
             </a>
+            ) : null}
 
             {/* Track Order Shortcut */}
             <a

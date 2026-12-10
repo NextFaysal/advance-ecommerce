@@ -10,8 +10,12 @@
  *
  * Structure: Bangla (bn) is the default/primary locale, English (en) is
  * the fallback, matching the platform i18n rule (bn default, en fallback).
- * Pages render from this file only — when the CMS is wired, this content
- * moves into CmsPage rows with the same shape.
+ * These texts are the FALLBACK templates: each legal route renders the
+ * merchant's published page from Admin → Content → Legal Pages
+ * (reserved CmsPage slugs legal-*, see src/legal/pages.ts) when one is
+ * live, and this DRAFT template otherwise. The editor's "load
+ * template" action serializes a page below into the CMS body format
+ * as the merchant's starting point.
  */
 import { formatBdt } from "@advance-ecommerce/validators";
 
@@ -50,19 +54,6 @@ export const SHIPPING_ZONE_CONFIG = {
   insideDhakaDeliveryDaysEn: "1–2 working days",
   outsideDhakaDeliveryDaysBn: "২–৫ কর্মদিবস",
   outsideDhakaDeliveryDaysEn: "2–5 working days",
-} as const;
-
-/**
- * Contact placeholders — the owner MUST replace these before live.
- * The phone is deliberately NOT a real-looking number.
- */
-export const CONTACT_PLACEHOLDERS = {
-  phoneDisplay: "01XXX-XXXXXX",
-  emailDisplay: "PLACEHOLDER — shop@example.com",
-  addressDisplayBn: "PLACEHOLDER — দোকানের ঠিকানা এখানে বসাতে হবে",
-  addressDisplayEn: "PLACEHOLDER — shop address goes here",
-  hoursBn: "PLACEHOLDER — সকাল ৯টা – রাত ৯টা (উদাহরণ)",
-  hoursEn: "PLACEHOLDER — 9 AM – 9 PM (example)",
 } as const;
 
 /** Return window used by the refund policy — keep in sync with the
@@ -127,7 +118,7 @@ export const PRIVACY_CONTENT: Record<LegalLocale, LegalPageContent> = {
       {
         heading: "যোগাযোগ",
         paragraphs: [
-          "গোপনীয়তা সংক্রান্ত যেকোনো প্রশ্নে যোগাযোগ পেজ (/contact) ব্যবহার করুন। এই পেজে দেওয়া ফোন/ইমেইল বর্তমানে PLACEHOLDER — লাইভ হওয়ার আগে দোকানের আসল যোগাযোগের তথ্য বসানো হবে।",
+          "গোপনীয়তা সংক্রান্ত যেকোনো প্রশ্নে যোগাযোগ পেজ (/contact) ব্যবহার করুন, অথবা এই পেজের নিচে দেওয়া ফোন/ইমেইলে যোগাযোগ করুন।",
         ],
       },
     ],
@@ -179,7 +170,7 @@ export const PRIVACY_CONTENT: Record<LegalLocale, LegalPageContent> = {
       {
         heading: "Contact",
         paragraphs: [
-          "For any privacy question, use the contact page (/contact). The phone/email shown there are currently PLACEHOLDER values and will be replaced with the shop's real contact details before launch.",
+          "For any privacy question, use the contact page (/contact), or reach us on the phone/email shown at the bottom of this page.",
         ],
       },
     ],
@@ -514,7 +505,8 @@ export const ABOUT_CONTENT: Record<LegalLocale, LegalPageContent> = {
 };
 
 // ------------------------------------------------------------------
-// Contact — placeholders only; form submits nowhere (demo outline).
+// Contact — labels/intro only; identity values come from Settings
+// (src/legal/identity.ts), the form posts to /api/v1/public/contact.
 // ------------------------------------------------------------------
 
 export interface ContactContent {
@@ -522,16 +514,15 @@ export interface ContactContent {
   description: string;
   intro: string;
   phoneLabel: string;
+  whatsappLabel: string;
   emailLabel: string;
   addressLabel: string;
-  hoursLabel: string;
+  tradeLicenceLabel: string;
   formTitle: string;
-  formNote: string;
   nameLabel: string;
   phoneFieldLabel: string;
   messageLabel: string;
   submitLabel: string;
-  submitDemoNotice: string;
 }
 
 export const CONTACT_CONTENT: Record<LegalLocale, ContactContent> = {
@@ -539,37 +530,33 @@ export const CONTACT_CONTENT: Record<LegalLocale, ContactContent> = {
     title: "যোগাযোগ",
     description: "আমাদের সঙ্গে যোগাযোগ করুন — ফোন, ইমেইল বা বার্তা পাঠান।",
     intro:
-      "অর্ডার, ডেলিভারি বা রিটার্ন নিয়ে যেকোনো প্রশ্নে আমাদের জানান। নিচের ফোন/ইমেইল/ঠিকানা বর্তমানে PLACEHOLDER — লাইভ হওয়ার আগে দোকানের আসল তথ্য বসানো হবে।",
+      "অর্ডার, ডেলিভারি বা রিটার্ন নিয়ে যেকোনো প্রশ্নে আমাদের জানান — ফোন, হোয়াটসঅ্যাপ, ইমেইল অথবা নিচের ফর্মে বার্তা পাঠান।",
     phoneLabel: "ফোন",
+    whatsappLabel: "হোয়াটসঅ্যাপ",
     emailLabel: "ইমেইল",
     addressLabel: "ঠিকানা",
-    hoursLabel: "সময়",
+    tradeLicenceLabel: "ট্রেড লাইসেন্স নং",
     formTitle: "বার্তা পাঠান",
-    formNote:
-      "এই ফর্মটি এখন ডেমো — বার্তা কোথাও পাঠানো হয় না। জরুরি প্রয়োজনে উপরের নম্বরে ফোন করুন।",
     nameLabel: "আপনার নাম",
     phoneFieldLabel: "মোবাইল নম্বর",
     messageLabel: "বার্তা",
     submitLabel: "পাঠান",
-    submitDemoNotice: "ডেমো ফর্ম — বার্তাটি পাঠানো হয়নি। (ফর্মটি এখন কোথাও সাবমিট হয় না।)",
   },
   en: {
     title: "Contact Us",
     description: "Get in touch with us — by phone, email or message.",
     intro:
-      "Tell us about any question on orders, delivery or returns. The phone/email/address below are currently PLACEHOLDER values and will be replaced with the shop's real details before launch.",
+      "Tell us about any question on orders, delivery or returns — by phone, WhatsApp, email, or the message form below.",
     phoneLabel: "Phone",
+    whatsappLabel: "WhatsApp",
     emailLabel: "Email",
     addressLabel: "Address",
-    hoursLabel: "Hours",
+    tradeLicenceLabel: "Trade licence no.",
     formTitle: "Send a message",
-    formNote:
-      "This form is a demo for now — messages are not sent anywhere. For urgent needs, please call the number above.",
     nameLabel: "Your name",
     phoneFieldLabel: "Mobile number",
     messageLabel: "Message",
     submitLabel: "Send",
-    submitDemoNotice: "Demo form — your message was not sent. (This form does not submit anywhere yet.)",
   },
 };
 

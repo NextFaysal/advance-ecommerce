@@ -295,3 +295,50 @@ export async function listRoleNames(): Promise<string[]> {
   const roles = await prisma.role.findMany({ select: { name: true }, orderBy: { createdAt: "asc" } });
   return roles.map((r) => r.name);
 }
+
+export interface StaffRenameTarget {
+  member: StaffMember;
+  /** Permission keys of the member's role (for the caller-ceiling check). */
+  rolePermissions: string[];
+}
+
+/** One staff member plus their role's permission keys, or null. */
+export async function findStaffRenameTarget(id: string): Promise<StaffRenameTarget | null> {
+  const user = await prisma.user.findFirst({
+    where: { id, deletedAt: null },
+    include: {
+      role: { include: { permissions: { include: { permission: { select: { key: true } } } } } },
+      invitedBy: { select: { name: true, email: true } },
+    },
+  });
+  if (user === null) return null;
+  return {
+    member: toStaffMember(user),
+    rolePermissions: user.role?.permissions.map((rp) => rp.permission.key) ?? [],
+  };
+}
+
+/**
+ * Rename a staff member (display name only — role, credentials and
+ * status are untouched). Also returns the stored token HASHES of the
+ * member's live sessions so the caller can drop those entries from
+ * the in-process session-validation memo (src/lib/auth.ts); hashes
+ * only, never raw tokens, and they never leave the server.
+ */
+export async function renameStaffMember(input: {
+  userId: string;
+  name: string;
+}): Promise<{ member: StaffMember; sessionTokenHashes: string[] }> {
+  const [user, sessions] = await Promise.all([
+    prisma.user.update({
+      where: { id: input.userId },
+      data: { name: input.name },
+      include: staffInclude,
+    }),
+    prisma.session.findMany({
+      where: { userId: input.userId, revokedAt: null },
+      select: { tokenHash: true },
+    }),
+  ]);
+  return { member: toStaffMember(user), sessionTokenHashes: sessions.map((s) => s.tokenHash) };
+}

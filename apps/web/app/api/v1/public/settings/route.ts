@@ -42,6 +42,16 @@ const PUBLIC_SETTINGS_ALLOWLIST: ReadonlySet<string> = new Set([
   "general.support_phone",
   "general.support_email",
   "general.store_address",
+  // Business identity (identity core slice): public display data
+  // only. general.store_bin is deliberately NOT here — it stays
+  // non-public (admin card + invoices).
+  "general.tagline",
+  "general.whatsapp_number",
+  "general.trade_licence",
+  "social.facebook_url",
+  "social.instagram_url",
+  "social.youtube_url",
+  "social.tiktok_url",
   "branding.logo_url",
   "branding.favicon_url",
   "seo.default_description_bn",
@@ -81,6 +91,18 @@ export async function GET() {
           supportPhone: settings["general.support_phone"] || "",
           supportEmail: settings["general.support_email"] || "",
           storeAddress: settings["general.store_address"] || "",
+          tagline: settings["general.tagline"] || "",
+          // Dedicated WhatsApp number, falling back to the support
+          // phone (the pre-existing floating-button behaviour).
+          whatsappNumber:
+            settings["general.whatsapp_number"] || settings["general.support_phone"] || "",
+          tradeLicence: settings["general.trade_licence"] || "",
+          socialLinks: {
+            facebook: settings["social.facebook_url"] || "",
+            instagram: settings["social.instagram_url"] || "",
+            youtube: settings["social.youtube_url"] || "",
+            tiktok: settings["social.tiktok_url"] || "",
+          },
           currency: settings["general.currency"] || "BDT",
           locale: settings["general.locale"] || "bn",
           settings: allowlistedSettings(settings),
@@ -97,6 +119,10 @@ export async function GET() {
         supportPhone: "",
         supportEmail: "",
         storeAddress: "",
+        tagline: "",
+        whatsappNumber: "",
+        tradeLicence: "",
+        socialLinks: { facebook: "", instagram: "", youtube: "", tiktok: "" },
         currency: "BDT",
         locale: "bn",
         settings: {},

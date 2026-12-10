@@ -109,6 +109,26 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   "general.support_phone": { category: "general", value: "", isPublic: true },
   "general.support_email": { category: "general", value: "", isPublic: true },
   "general.store_address": { category: "general", value: "", isPublic: true },
+  // Business identity (identity core slice — resolver
+  // src/identity/business-identity.ts, edited in Admin → Settings →
+  // Store Branding & Profile). All public display data: tagline
+  // feeds theme header/footer props + the SEO description fallback
+  // (src/seo/store.ts); whatsapp_number is the dedicated floating-
+  // WhatsApp number (ChatBubble via the storefront shell, falling
+  // back to general.support_phone when empty); trade_licence feeds
+  // theme footer props + the JSON-LD Organization identifier; the
+  // social.* profile URLs feed theme footer/header props + JSON-LD
+  // sameAs. The category enum has no "social" member, so social.*
+  // rides "general" (settingCategoryForKey's unlisted-prefix
+  // fallback, like meta.* / call_center.*). Empty = not configured:
+  // consumers hide the field, never invent a value.
+  "general.tagline": { category: "general", value: "", isPublic: true },
+  "general.whatsapp_number": { category: "general", value: "", isPublic: true },
+  "general.trade_licence": { category: "general", value: "", isPublic: true },
+  "social.facebook_url": { category: "general", value: "", isPublic: true },
+  "social.instagram_url": { category: "general", value: "", isPublic: true },
+  "social.youtube_url": { category: "general", value: "", isPublic: true },
+  "social.tiktok_url": { category: "general", value: "", isPublic: true },
   // Store-level SEO defaults (SEO wave, 2026-12-06 — src/seo/store.ts).
   // Descriptions + the default OG image are public-safe (they are
   // printed into the storefront's own meta tags); the Search Console
@@ -699,6 +719,12 @@ export async function setSetting(input: {
     update: {
       value: storedValue,
       valueEncrypted: secret,
+      // An explicitly passed isPublic is honoured on update too
+      // (identity core slice): the Business Identity card saves
+      // general.store_bin with isPublic=false, and a row created
+      // earlier must not stay public just because it pre-exists.
+      // Omitted = leave the stored flag untouched, as before.
+      ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
       updatedById: input.actorId,
     },
   });

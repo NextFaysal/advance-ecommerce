@@ -2,9 +2,10 @@
 
 // SiteFooter — shared storefront footer (Agent 31, Storefront Shell).
 //
-// NO contact details are printed here on purpose: support phone/email/
-// address belong to the per-client settings and the /contact page,
-// never hardcoded in the shell (do not invent them).
+// Identity (logo, tagline, support phone/WhatsApp/email, address,
+// trade licence, social links) arrives as props from the per-client
+// settings via the shell — rendered when set, omitted when empty,
+// never hardcoded here (do not invent them).
 // Design refresh (Direction A): brand intro column, headings and links
 // in the ACTIVE locale (doc 30) — no mixed "দোকান Shop" style labels —
 // and a marked slot where the parent wires in real payment/courier
@@ -21,13 +22,22 @@ import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-ty
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { SHELL_STRINGS } from "./strings";
+import { FooterContact, type ThemeSocialLinks } from "@/themes/identity";
 
 export interface SiteFooterProps {
   brandName?: string;
-  logoUrl?: string;
-  supportPhone?: string;
-  supportEmail?: string;
-  storeAddress?: string;
+  logoUrl?: string | null;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+  storeAddress?: string | null;
+  /** Merchant tagline — replaces the generic footer intro when set. */
+  tagline?: string | null;
+  /** WhatsApp number; falls back to supportPhone for the wa.me link. */
+  whatsappNumber?: string | null;
+  /** Trade licence number, printed with a bn/en label when set. */
+  tradeLicence?: string | null;
+  /** Social profile URLs/handles; only set networks render. */
+  socialLinks?: ThemeSocialLinks | null;
   /** "Powered by" line — OFF by default (white-label installs). */
   showPoweredBy?: boolean;
   /** Owner-configured footer menu (Admin → Content, CMS site
@@ -43,6 +53,10 @@ export default function SiteFooter({
   supportPhone,
   supportEmail,
   storeAddress,
+  tagline,
+  whatsappNumber,
+  tradeLicence,
+  socialLinks,
   showPoweredBy = false,
   footerMenu,
 }: SiteFooterProps) {
@@ -88,23 +102,21 @@ export default function SiteFooter({
               )}
             </a>
             <p className="mt-3 max-w-xs break-words text-sm leading-6 text-text-muted">
-              {s.footerIntro}
+              {tagline?.trim() ? tagline : s.footerIntro}
             </p>
-            {(supportPhone || supportEmail || storeAddress) && (
-              <div className="mt-3 space-y-1 text-xs text-text-muted">
-                {storeAddress && <p>📍 {storeAddress}</p>}
-                {supportPhone && (
-                  <p>
-                    📞 <a href={`tel:${supportPhone}`} className="hover:text-brand-700">{supportPhone}</a>
-                  </p>
-                )}
-                {supportEmail && (
-                  <p>
-                    ✉️ <a href={`mailto:${supportEmail}`} className="hover:text-brand-700">{supportEmail}</a>
-                  </p>
-                )}
-              </div>
-            )}
+            <FooterContact
+              locale={locale}
+              brandName={brandName}
+              supportPhone={supportPhone}
+              supportEmail={supportEmail}
+              storeAddress={storeAddress}
+              whatsappNumber={whatsappNumber}
+              tradeLicence={tradeLicence}
+              socialLinks={socialLinks}
+              className="mt-2"
+              linkClassName="hover:text-brand-700"
+              socialLinkClassName="border-border text-text-muted hover:border-brand-300 hover:text-brand-700"
+            />
             <a
               href="/track"
               className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-brand-50 px-3.5 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-100 lg:min-h-0"

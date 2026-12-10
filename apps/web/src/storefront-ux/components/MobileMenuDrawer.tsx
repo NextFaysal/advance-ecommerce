@@ -54,6 +54,8 @@ import type { PublicCategoryNode } from "@/catalog/category-tree";
 export interface MobileMenuDrawerProps {
   /** Store name shown in the drawer header (headers already have it). */
   brandName?: string;
+  /** Merchant logo (branding.logo_url); drawer header shows it when set. */
+  logoUrl?: string | null;
   /** CMS header menu — the ThemeHeaderProps prop, passed through. */
   headerMenu?: ReadonlyArray<SiteMenuItem>;
   /** Public category tree roots — the ThemeHeaderProps prop. */
@@ -76,6 +78,7 @@ const HEADING_CLASS = "px-3 pb-1 pt-5 text-xs font-bold text-text-subtle";
 
 export function MobileMenuDrawer({
   brandName = "Advance Ecommerce",
+  logoUrl,
   headerMenu,
   categories,
   footer,
@@ -180,9 +183,18 @@ export function MobileMenuDrawer({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-3">
-              <span className="min-w-0 truncate font-display text-lg font-semibold text-text-main">
-                {brandName}
-              </span>
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- arbitrary merchant logo host
+                <img
+                  src={logoUrl}
+                  alt={brandName}
+                  className="h-10 w-[150px] max-w-[60vw] shrink object-contain object-left"
+                />
+              ) : (
+                <span className="min-w-0 truncate font-display text-lg font-semibold text-text-main">
+                  {brandName}
+                </span>
+              )}
               <button
                 ref={closeRef}
                 type="button"

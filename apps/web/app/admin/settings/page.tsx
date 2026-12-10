@@ -34,6 +34,7 @@ import { getRequestLocale } from "@/i18n/server";
 import { interpolate, isLocale, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_STRINGS, type SettingsStrings } from "./strings";
 import { StoreNameCard } from "./store-name-card";
+import { getBusinessIdentity } from "@/identity/business-identity";
 import { DefaultLanguageCard } from "./default-language-card";
 
 // Settings index — landing page for Admin > Settings.
@@ -151,6 +152,18 @@ export default async function AdminSettingsPage() {
   const currency = publicSettings["general.currency"] ?? SETTING_DEFAULTS["general.currency"]!.value;
   const timezone = publicSettings["general.timezone"] ?? SETTING_DEFAULTS["general.timezone"]!.value;
   const storeName = publicSettings["general.store_name"] ?? SETTING_DEFAULTS["general.store_name"]!.value;
+  // Business Identity card initials (identity core slice): the one
+  // resolver reads every identity key fail-soft, including the
+  // non-public BIN that getPublicSettings() deliberately excludes.
+  // The WhatsApp field shows the RAW dedicated number (not the
+  // resolver's support-phone fallback), so an untouched save never
+  // persists the fallback as a dedicated number.
+  // Started (not awaited) here so it overlaps the card probes
+  // below (speed wave S4 pattern); awaited with them.
+  const identityP = Promise.all([
+    getBusinessIdentity(),
+    getSetting("general.whatsapp_number").catch(() => null),
+  ]);
 
   /* Speed wave S4: the card probes below are INDEPENDENT — each one
    * resolves its own provider/settings keys and none consumes another
@@ -506,6 +519,7 @@ export default async function AdminSettingsPage() {
     privacy,
     connectors,
     templates,
+    [identity, rawWhatsappNumber],
   ] = await Promise.all([
     paymentsP,
     courierP,
@@ -520,6 +534,7 @@ export default async function AdminSettingsPage() {
     privacyP,
     connectorsP,
     templatesP,
+    identityP,
   ]);
 
   const cards: SettingsCardInfo[] = [
@@ -660,11 +675,16 @@ export default async function AdminSettingsPage() {
       <div className="mb-6">
         <StoreNameCard
           initial={storeName}
-          initialLogoUrl={publicSettings["branding.logo_url"] ?? ""}
-          initialFaviconUrl={publicSettings["branding.favicon_url"] ?? ""}
-          initialSupportPhone={publicSettings["general.support_phone"] ?? ""}
-          initialSupportEmail={publicSettings["general.support_email"] ?? ""}
-          initialStoreAddress={publicSettings["general.store_address"] ?? ""}
+          initialTagline={identity.tagline}
+          initialLogoUrl={identity.logoUrl}
+          initialFaviconUrl={identity.faviconUrl}
+          initialSupportPhone={identity.supportPhone}
+          initialWhatsappNumber={rawWhatsappNumber?.trim() ?? ""}
+          initialSupportEmail={identity.supportEmail}
+          initialStoreAddress={identity.storeAddress}
+          initialStoreBin={identity.storeBin}
+          initialTradeLicence={identity.tradeLicence}
+          initialSocialLinks={identity.socialLinks}
           dbReady={dbReady}
         />
       </div>

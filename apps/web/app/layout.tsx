@@ -32,15 +32,22 @@ import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getStoreSeoDefaults();
   const storeName = seo.storeName || "Store";
-  const description = seo.defaultDescription || fallbackDescription(seo.storeName, seo.locale);
+  const description =
+    seo.defaultDescription || fallbackDescription(seo.storeName, seo.locale, seo.tagline);
   const ogImage = seo.defaultOgImage || seo.logoUrl;
   return {
     ...(seo.baseUrl ? { metadataBase: new URL(seo.baseUrl) } : {}),
     title: { default: storeName, template: `%s | ${storeName}` },
     description,
     manifest: "/manifest.webmanifest",
+    // Merchant favicon (branding.favicon_url) server-side — the
+    // source of truth, no client swap. Type is left to the browser
+    // when a custom URL is set (it may be .ico/.png/.svg); the
+    // built-in fallback keeps its known SVG type.
     icons: [
-      { rel: "icon", type: "image/svg+xml", url: "/favicon.svg" },
+      seo.faviconUrl
+        ? { rel: "icon", url: seo.faviconUrl }
+        : { rel: "icon", type: "image/svg+xml", url: "/favicon.svg" },
       // iOS home-screen icon (Safari ignores the web manifest's icons).
       { rel: "apple-touch-icon", type: "image/png", url: "/icons/icon-192.png" },
     ],

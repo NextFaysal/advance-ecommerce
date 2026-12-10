@@ -57,6 +57,7 @@ import { openCartDrawer } from "../cart-drawer-events";
 import ShobjiFloatingCart from "./floating-cart";
 import { SHOBJI_COLORS } from "./tokens";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function PurpleBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -69,6 +70,7 @@ function PurpleBadge({ count }: { count: number }) {
 
 export default function ShobjiHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -120,6 +122,7 @@ export default function ShobjiHeader({
             the actions row keeps it at lg). */}
         <MobileMenuDrawer
           brandName={brandName}
+          logoUrl={logoUrl}
           headerMenu={headerMenu}
           categories={categories}
           footer={<LanguageSwitcher />}
@@ -131,12 +134,12 @@ export default function ShobjiHeader({
           className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 lg:flex-none"
           aria-label={brandName}
         >
-          <span className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white">
-            {brandName.charAt(0)}
-          </span>
-          <span className="min-w-0 truncate text-lg font-bold leading-tight text-text-main">
-            {brandName}
-          </span>
+          <BrandLogo
+            brandName={brandName}
+            logoUrl={logoUrl}
+            monogramClassName="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white"
+            nameClassName="min-w-0 truncate text-lg font-bold leading-tight text-text-main"
+          />
         </Link>
 
         {/* Search — GET form to /search, SiteHeader's contract. */}

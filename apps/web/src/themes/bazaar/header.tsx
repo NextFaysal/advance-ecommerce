@@ -68,6 +68,7 @@ import { BAZAAR_STRINGS } from "./strings";
 import { openCartDrawer } from "../cart-drawer-events";
 import { BAZAAR_COLORS } from "./tokens";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function OrangeBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -80,6 +81,7 @@ function OrangeBadge({ count }: { count: number }) {
 
 export default function BazaarHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -199,6 +201,7 @@ export default function BazaarHeader({
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:gap-x-4 sm:px-6 lg:flex-nowrap lg:py-3">
             <MobileMenuDrawer
               brandName={brandName}
+              logoUrl={logoUrl}
               headerMenu={headerMenu}
               categories={categories}
               footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
@@ -211,21 +214,20 @@ export default function BazaarHeader({
               aria-label={brandName}
               title={brandName}
             >
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white min-[420px]:h-10 min-[420px]:w-10"
-                style={{ backgroundColor: BAZAAR_COLORS.navGreen }}
-              >
-                {brandName.charAt(0)}
-              </span>
-              {/* Bundle A: no truncation on phones — the name wraps
-                  to two lines at a slightly smaller size (and the
-                  logo tile shrinks below 420px) so a typical store
-                  name stays fully readable at 360px; the `title`
-                  above is the floor. Desktop keeps the old
-                  single-line truncate. */}
-              <span className="min-w-0 text-base font-bold leading-tight text-text-main [overflow-wrap:anywhere] min-[420px]:text-lg lg:truncate">
-                {brandName}
-              </span>
+              {/* Merchant logo when set (fixed capped box, no shift);
+                  otherwise the monogram tile + name. Bundle A: no
+                  truncation on phones — the name wraps to two lines
+                  at a slightly smaller size (and the tile shrinks
+                  below 420px) so a typical store name stays fully
+                  readable at 360px; the `title` above is the floor.
+                  Desktop keeps the old single-line truncate. */}
+              <BrandLogo
+                brandName={brandName}
+                logoUrl={logoUrl}
+                monogramClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white min-[420px]:h-10 min-[420px]:w-10"
+                monogramStyle={{ backgroundColor: BAZAAR_COLORS.navGreen }}
+                nameClassName="min-w-0 text-base font-bold leading-tight text-text-main [overflow-wrap:anywhere] min-[420px]:text-lg lg:truncate"
+              />
             </Link>
 
             {/* Search — GET form to /search, SiteHeader's contract. */}
@@ -448,6 +450,7 @@ export default function BazaarHeader({
             <div className="relative flex flex-1">
               <MobileMenuDrawer
                 brandName={brandName}
+                logoUrl={logoUrl}
                 headerMenu={headerMenu}
                 categories={categories}
                 footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}

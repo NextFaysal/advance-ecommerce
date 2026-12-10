@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CommandPaletteTrigger } from "@/admin/command-palette-trigger";
 import { QuickCreateMenu } from "./QuickCreateMenu";
 import { pick, type Locale } from "@/i18n/locale";
@@ -64,14 +65,22 @@ export function Topbar({
         <QuickCreateMenu showPos={showQuickPos} />
         <ThemeToggle />
         <LanguageSwitcher />
-        <span className="ml-1">
+        {/* Avatar = entry point to the self-service profile page
+            (own display-name edit) — there is no user menu in this
+            shell, so the avatar itself is the link (44px target). */}
+        <Link
+          href="/admin/profile"
+          aria-label={s.myProfile}
+          title={s.myProfile}
+          className="ml-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+        >
           <ShellIdentity
             variant="avatar"
             fallbackName={s.admin}
             fallbackDetail={s.sessionActive}
             avatarLabel={s.adminAvatar}
           />
-        </span>
+        </Link>
       </span>
     </header>
   );

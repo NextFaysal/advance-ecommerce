@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cmsStore as store, pageInputSchema } from "@/reports/cms";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { isReservedLegalSlug } from "@/legal/pages";
 
 // CMS pages/blog — Step 29. RBAC: content.page.
 // DB-backed store (Prisma CmsPage/CmsPost); slug uniqueness +
@@ -19,6 +20,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const parsed = pageInputSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: { code: "INVALID_INPUT", message: "Invalid page.", details: parsed.error.issues } }, { status: 400 });
+  // Reserved legal slugs are owned by the Legal Pages editor.
+  if (parsed.data.kind === "page" && isReservedLegalSlug(parsed.data.slug)) {
+    return NextResponse.json({ error: { code: "RESERVED_SLUG", message: "This slug is reserved for a legal page — edit it under Admin → Content → Legal Pages." } }, { status: 409 });
+  }
   try {
     const page = await store.create(parsed.data);
     return NextResponse.json({ data: { page }, meta: { persistence: "database" } }, { status: 201 });

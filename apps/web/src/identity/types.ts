@@ -1,0 +1,89 @@
+/**
+ * Business identity — client-safe types (identity core slice).
+ *
+ * This module carries NO server imports (no settings store, no
+ * Prisma), so client components (storefront shell, theme slots via
+ * props) and server code share one shape. The server resolver that
+ * fills it from the Settings store is
+ * src/identity/business-identity.ts (getBusinessIdentity).
+ *
+ * Every field is a plain display string; "" means "not configured"
+ * and consumers must hide the corresponding UI rather than invent a
+ * value. No secret ever rides this shape. `storeBin` is the one
+ * non-public field: it is admin/invoice data (general.store_bin,
+ * isPublic=false) and must never be copied into a public payload —
+ * the public settings route deliberately does not serve it.
+ */
+
+/** The store's public social profile URLs ("" = not configured). */
+export interface SocialLinks {
+  facebook: string;
+  instagram: string;
+  youtube: string;
+  tiktok: string;
+}
+
+export const EMPTY_SOCIAL_LINKS: SocialLinks = {
+  facebook: "",
+  instagram: "",
+  youtube: "",
+  tiktok: "",
+};
+
+export interface BusinessIdentity {
+  /** general.store_name */
+  storeName: string;
+  /** general.tagline — short public strapline (footer/header/SEO). */
+  tagline: string;
+  /** branding.logo_url */
+  logoUrl: string;
+  /** branding.favicon_url ("" = the built-in /favicon.svg). */
+  faviconUrl: string;
+  /** general.support_phone */
+  supportPhone: string;
+  /**
+   * Effective WhatsApp number: general.whatsapp_number when set,
+   * otherwise general.support_phone (the pre-existing behaviour —
+   * the floating WhatsApp button used the support phone).
+   */
+  whatsappNumber: string;
+  /** general.support_email */
+  supportEmail: string;
+  /** general.store_address */
+  storeAddress: string;
+  /**
+   * general.store_bin — NON-PUBLIC (admin card + invoices only).
+   * Never include in public settings / JSON-LD / theme props.
+   */
+  storeBin: string;
+  /** general.trade_licence — public (footer / JSON-LD identifier). */
+  tradeLicence: string;
+  /** social.facebook_url / instagram_url / youtube_url / tiktok_url */
+  socialLinks: SocialLinks;
+}
+
+export const EMPTY_BUSINESS_IDENTITY: BusinessIdentity = {
+  storeName: "",
+  tagline: "",
+  logoUrl: "",
+  faviconUrl: "",
+  supportPhone: "",
+  whatsappNumber: "",
+  supportEmail: "",
+  storeAddress: "",
+  storeBin: "",
+  tradeLicence: "",
+  socialLinks: EMPTY_SOCIAL_LINKS,
+};
+
+/**
+ * Non-empty social URLs in a stable order — the JSON-LD `sameAs`
+ * list and any "follow us" row. Empty when nothing is configured,
+ * so callers can omit the key/row entirely (never emit `sameAs: []`).
+ */
+export function socialLinkUrls(links: SocialLinks): string[] {
+  const urls = [links.facebook, links.instagram, links.youtube, links.tiktok]
+    .map((url) => url.trim())
+    .filter((url) => url !== "");
+  return [...new Set(urls)];
+}

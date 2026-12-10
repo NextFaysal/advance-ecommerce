@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchStaffSession } from "../admin/staff-identity";
+import { fetchStaffSession, STAFF_IDENTITY_REFRESH_EVENT } from "../admin/staff-identity";
 
 /**
  * ShellIdentity — the signed-in staff member's real name, role and
@@ -44,11 +44,19 @@ function useStaffIdentity(): StaffIdentity | null | undefined {
   const [identity, setIdentity] = useState<StaffIdentity | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
-    void fetchStaffIdentity().then((id) => {
-      if (alive) setIdentity(id);
-    });
+    const load = () => {
+      void fetchStaffIdentity().then((id) => {
+        if (alive) setIdentity(id);
+      });
+    };
+    load();
+    // Self rename (profile page / staff list) drops the shared
+    // session cache and fires this event — re-read so the shell
+    // shows the new name without a page reload.
+    window.addEventListener(STAFF_IDENTITY_REFRESH_EVENT, load);
     return () => {
       alive = false;
+      window.removeEventListener(STAFF_IDENTITY_REFRESH_EVENT, load);
     };
   }, []);
   return identity;

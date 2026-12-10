@@ -8,12 +8,17 @@
 // is actually stored — a legacy flag without a secret reads as off)
 // and last login.
 //
-// Row actions: the staff API genuinely supports only invite
-// resend / revoke for members whose invite is still pending, and
-// those are wired here (resend returns a fresh one-time link — the
-// old link dies; revoke soft-deletes the never-activated row). There
-// is NO activate / suspend endpoint in the staff API, so no such
-// buttons are rendered — the note under the table says so plainly.
+// Row actions: invite resend / revoke for members whose invite is
+// still pending (resend returns a fresh one-time link — the old
+// link dies; revoke soft-deletes the never-activated row), plus
+// inline display-name edit. Name edit is offered on your own row
+// always (PATCH /api/v1/admin/profile) and on other rows only with
+// staff.manage AND within the caller-ceiling (the target role's
+// permissions, from the same GET's role catalogue, must be a subset
+// of yours — so Owner/Developer rows show no edit button to a
+// delegated manager; the API enforces the same rule server-side).
+// There is NO activate / suspend endpoint in the staff API, so no
+// such buttons are rendered — the note under the table says so.
 import { useCallback, useEffect, useState } from "react";
 import { StatCard } from "@/components/ui/stat-card";
 import { DataTable } from "@/components/ui/table";
@@ -25,6 +30,7 @@ import { interpolate, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { STAFF_STRINGS, type StaffStrings } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
+import { fetchStaffSession, refreshStaffSession } from "@/admin/staff-identity";
 
 interface StaffMember {
   id: string;
@@ -76,17 +82,32 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
   const [freshLink, setFreshLink] = useState<{ id: string; link: string; expiresAt?: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [caller, setCaller] = useState<{ id: string; permissions: string[] } | null>(null);
+  const [rolePerms, setRolePerms] = useState<Record<string, string[]> | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [savedNote, setSavedNote] = useState(false);
 
   const load = useCallback(async () => {
     setLoadState("loading");
     try {
       const res = await fetch("/api/v1/admin/staff?pageSize=100");
       const body = (await res.json().catch(() => null)) as
-        | { data?: { staff?: StaffMember[]; total?: number }; error?: { code: string; message: string } }
+        | {
+            data?: {
+              staff?: StaffMember[];
+              total?: number;
+              roles?: { name: string; permissions: string[] }[];
+            };
+            error?: { code: string; message: string };
+          }
         | null;
       if (res.ok && body?.data?.staff) {
         setMembers(body.data.staff);
         setTotal(body.data.total ?? body.data.staff.length);
+        if (body.data.roles) {
+          setRolePerms(Object.fromEntries(body.data.roles.map((r) => [r.name, r.permissions])));
+        }
         setLoadState("ready");
       } else {
         setLoadError(
@@ -103,6 +124,57 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchStaffSession().then((u) => {
+      if (alive && u?.id) setCaller({ id: u.id, permissions: u.permissions ?? [] });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  function canEditName(m: StaffMember): boolean {
+    if (!caller) return false;
+    if (m.id === caller.id) return true;
+    if (!caller.permissions.includes("staff.manage") || rolePerms === null) return false;
+    return (rolePerms[m.role] ?? []).every((key) => caller.permissions.includes(key));
+  }
+
+  async function handleRename(m: StaffMember) {
+    const name = draftName.trim();
+    if (name === "" || [...name].length > 80) {
+      setRowError(t.nameRequired);
+      return;
+    }
+    setRowError(null);
+    setSavedNote(false);
+    setBusyId(m.id);
+    try {
+      const isSelf = caller !== null && m.id === caller.id;
+      const res = await fetch(isSelf ? "/api/v1/admin/profile" : `/api/v1/admin/staff/${m.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | { data?: { member?: StaffMember }; error?: { code?: string; message?: string } }
+        | null;
+      if (!res.ok || json?.data?.member === undefined) {
+        setRowError(apiErrorText(json?.error, locale, t.renameFailed));
+      } else {
+        const updated = json.data.member;
+        setMembers((prev) => prev.map((row) => (row.id === updated.id ? { ...row, name: updated.name } : row)));
+        setEditingId(null);
+        setSavedNote(true);
+        if (isSelf) refreshStaffSession();
+      }
+    } catch {
+      setRowError(t.connectError);
+    }
+    setBusyId(null);
+  }
 
   async function handleResend(member: StaffMember) {
     setRowError(null);
@@ -153,7 +225,31 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
   const rows = members.map((m) => {
     const badge = statusBadge(m.status, t);
     return {
-      name: <span className="font-medium">{m.name}</span>,
+      name:
+        editingId === m.id ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <input
+              value={draftName}
+              maxLength={80}
+              autoFocus
+              aria-label={t.nameInputAria}
+              onChange={(e) => setDraftName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleRename(m);
+                if (e.key === "Escape") setEditingId(null);
+              }}
+              className="min-h-[44px] w-44 rounded-lg border border-border bg-card px-3 text-sm text-text-main focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            />
+            <Button type="button" disabled={busyId === m.id} onClick={() => void handleRename(m)}>
+              {t.saveName}
+            </Button>
+            <Button type="button" variant="secondary" disabled={busyId === m.id} onClick={() => setEditingId(null)}>
+              {t.cancelEdit}
+            </Button>
+          </span>
+        ) : (
+          <span className="font-medium">{m.name}</span>
+        ),
       identifier: (
         <span className="font-mono text-xs">{m.email !== "" ? m.email : m.phone !== "" ? m.phone : "—"}</span>
       ),
@@ -165,17 +261,35 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
       ) : (
         <Badge tone="warning">{t.totpOff}</Badge>
       ),
-      actions: m.invitePending ? (
+      actions: (
         <span className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" disabled={busyId === m.id} onClick={() => void handleResend(m)}>
-            {t.newLink}
-          </Button>
-          <Button type="button" variant="destructive" disabled={busyId === m.id} onClick={() => void handleRevoke(m)}>
-            {t.revoke}
-          </Button>
+          {canEditName(m) && editingId !== m.id ? (
+            <Button
+              type="button"
+              variant="secondary"
+              aria-label={interpolate(t.editNameAria, { name: m.name })}
+              onClick={() => {
+                setEditingId(m.id);
+                setDraftName(m.name);
+                setRowError(null);
+                setSavedNote(false);
+              }}
+            >
+              {t.editName}
+            </Button>
+          ) : null}
+          {m.invitePending ? (
+            <>
+              <Button type="button" variant="secondary" disabled={busyId === m.id} onClick={() => void handleResend(m)}>
+                {t.newLink}
+              </Button>
+              <Button type="button" variant="destructive" disabled={busyId === m.id} onClick={() => void handleRevoke(m)}>
+                {t.revoke}
+              </Button>
+            </>
+          ) : null}
+          {!canEditName(m) && !m.invitePending ? <span className="text-xs text-text-subtle">—</span> : null}
         </span>
-      ) : (
-        <span className="text-xs text-text-subtle">—</span>
       ),
     };
   });
@@ -262,6 +376,12 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
             aria-label={t.freshLinkAria}
           />
         </div>
+      ) : null}
+
+      {savedNote ? (
+        <p role="status" className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+          {t.renameSaved}
+        </p>
       ) : null}
 
       {rowError ? (

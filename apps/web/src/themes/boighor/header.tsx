@@ -64,6 +64,7 @@ import { interpolate, pick, localePath } from "@/i18n/locale";
 import { BOIGHOR_STRINGS, pickLocalized } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import type { ThemeHeaderProps } from "../slots";
+import { BrandLogo } from "../identity";
 
 function BlueBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -76,6 +77,7 @@ function BlueBadge({ count }: { count: number }) {
 
 export default function BoighorHeader({
   brandName = "Advance Ecommerce",
+  logoUrl,
   cartCount,
   categories,
   headerMenu,
@@ -169,12 +171,12 @@ export default function BoighorHeader({
             className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:shrink-0"
             aria-label={brandName}
           >
-            <span className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-white shadow-sm">
-              {brandName.charAt(0)}
-            </span>
-            <span className="min-w-0 truncate text-lg font-bold leading-tight text-text-main">
-              {brandName}
-            </span>
+            <BrandLogo
+              brandName={brandName}
+              logoUrl={logoUrl}
+              monogramClassName="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-white shadow-sm"
+              nameClassName="min-w-0 truncate text-lg font-bold leading-tight text-text-main"
+            />
           </Link>
 
           {/* Search — GET form to /search, SiteHeader's contract. */}

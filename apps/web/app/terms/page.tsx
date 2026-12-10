@@ -1,23 +1,19 @@
 /**
- * /terms — Terms & Conditions. Agent 29.
- * Content lives in src/legal/content.ts (DRAFT template, full {bn, en}).
- * Locale resolves per request (doc 30): visitor cookie → store default.
+ * /terms — Terms & Conditions.
+ * Renders the merchant-published legal page (Admin → Content →
+ * Legal Pages, reserved CmsPage slug) when one is live; otherwise
+ * the built-in DRAFT template from src/legal/content.ts with the
+ * DRAFT badge. Store identity (name/phone/email/address/trade
+ * licence) comes from Settings — see src/legal/.
  */
 import type { Metadata } from "next";
-import LegalPageView from "@/legal/LegalPageView";
-import { TERMS_CONTENT } from "@/legal/content";
-import { getRequestLocale } from "@/i18n/server";
+import LegalRoute from "@/legal/LegalRoute";
+import { legalPageMetadata } from "@/legal/storefront";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const locale = await getRequestLocale();
-  const content = TERMS_CONTENT[locale];
-  return {
-    title: `${content.title} — Advance Ecommerce`,
-    description: content.description,
-  };
+  return legalPageMetadata("terms");
 }
 
-export default async function TermsPage() {
-  const locale = await getRequestLocale();
-  return <LegalPageView content={TERMS_CONTENT[locale]} locale={locale} />;
+export default function TermsPage() {
+  return <LegalRoute pageKey="terms" />;
 }

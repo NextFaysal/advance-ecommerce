@@ -57,7 +57,20 @@ import { SHELL_STRINGS, TRENDING_TERMS } from "./strings";
 
 export interface SiteHeaderProps {
   brandName?: string;
-  logoUrl?: string;
+  /** Merchant logo from settings; unset renders the monogram + name. */
+  logoUrl?: string | null;
+  /** Business identity (identity core slice) — passed by the shell
+   *  to every theme header slot; a header renders what it uses and
+   *  ignores the rest. Empty/undefined = not configured. */
+  tagline?: string;
+  whatsappNumber?: string;
+  tradeLicence?: string;
+  socialLinks?: {
+    facebook: string;
+    instagram: string;
+    youtube: string;
+    tiktok: string;
+  };
   /** Overrides the guest-cart localStorage count when provided. */
   cartCount?: number;
   /** Public category TREE for the mega menu (Wave 13-2: roots with
@@ -477,7 +490,7 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
                 preset="thumb"
                 fit="contain"
                 aspectClassName="aspect-auto"
-                className="h-9 w-[150px] sm:h-10 sm:w-[180px]"
+                className="h-9 w-[104px] max-w-[28vw] sm:h-10 sm:w-[180px] sm:max-w-none"
               />
             ) : (
               <>
@@ -645,6 +658,7 @@ export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, c
                 footer slot so it stays reachable at every width. */}
             <MobileMenuDrawer
               brandName={brandName}
+              logoUrl={logoUrl}
               headerMenu={headerMenu}
               categories={categories}
               footer={<LanguageSwitcher />}

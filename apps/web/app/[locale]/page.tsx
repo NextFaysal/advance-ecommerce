@@ -14,6 +14,7 @@ import { FALLBACK_LOCALE, localePath, normalizeLocale, pick, type Locale } from 
 import { getStoreSeoDefaults } from "@/seo/store";
 import { localeAlternates } from "@/seo/alternates";
 import { buildHomeJsonLd, serializeJsonLd } from "@/seo/json-ld";
+import { socialLinkUrls } from "@/identity/types";
 import { STORE_STRINGS } from "../(store)/store-strings";
 
 // NOTE on location: the home lives under the [locale] segment
@@ -73,11 +74,13 @@ export async function generateMetadata({
     seo.defaultOgImage || heroSlides.find((slide) => slide.imageUrl)?.imageUrl || seo.logoUrl;
   return {
     title: s.homeMetaTitle,
-    description: s.homeMetaDescription,
+    // Explicit SEO description wins, then the store tagline, then
+    // the built-in generic copy (identity core slice).
+    description: seo.defaultDescription || seo.tagline || s.homeMetaDescription,
     alternates: localeAlternates(locale, "/"),
     openGraph: {
       title: seo.storeName || s.homeMetaTitle,
-      description: s.homeOgDescription,
+      description: seo.defaultDescription || seo.tagline || s.homeOgDescription,
       type: "website",
       ...(ogImage ? { images: [{ url: ogImage }] } : {}),
     },
@@ -187,6 +190,9 @@ export default async function Home({ params }: { params: { locale: string } }) {
     ...(seo.logoUrl ? { logo: seo.logoUrl } : {}),
     ...(seo.supportPhone ? { phone: seo.supportPhone } : {}),
     ...(seo.supportEmail ? { email: seo.supportEmail } : {}),
+    ...(seo.storeAddress ? { address: seo.storeAddress } : {}),
+    ...(seo.tradeLicence ? { tradeLicence: seo.tradeLicence } : {}),
+    sameAs: socialLinkUrls(seo.socialLinks),
   });
 
   return (
