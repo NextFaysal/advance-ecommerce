@@ -30,6 +30,7 @@
  * brand, address or BIN is ever printed.
  */
 import { prisma } from "@advance-ecommerce/db";
+import { intlLocale, normalizeLocale, type Locale } from "@/i18n/locale";
 import { getOrderByIdOrNo } from "@/orders/repository";
 import { getOrderAdvanceView } from "@/orders/advance";
 import { getSetting } from "@/lib/settings";
@@ -54,6 +55,19 @@ export interface InvoiceData {
   orderNo: string;
   status: string;
   paymentStatus: string;
+  /** Language wave L2 (audit 03 F9): human labels for the raw enum
+   *  values above, as a {bn, en} pair in the money-row pattern — the
+   *  PDF joins them with " / " instead of printing CONFIRMED /
+   *  UNPAID untranslated. Unknown enum values fall back to the raw
+   *  value in both slots (never an empty label). */
+  statusLabelBn: string;
+  statusLabelEn: string;
+  paymentStatusLabelBn: string;
+  paymentStatusLabelEn: string;
+  /** The document's locale: the order's own locale (Order.locale),
+   *  falling back to the store default. Drives date formatting —
+   *  pre-L2 every date was formatted en-GB regardless. */
+  locale: Locale;
   paymentMethodLabel: string;
   createdAtLabel: string;
   storeName: string;
@@ -94,10 +108,43 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   shurjopay: "ShurjoPay",
 };
 
-function dhakaDateTime(iso: string): string {
+/** Language wave L2 (audit 03 F9): order-status labels in both
+ *  languages, so the bilingual invoice never prints a raw enum. */
+const ORDER_STATUS_LABELS: Record<string, { bn: string; en: string }> = {
+  INCOMPLETE: { bn: "অসম্পূর্ণ", en: "Incomplete" },
+  PENDING: { bn: "অপেক্ষমাণ", en: "Pending" },
+  CONFIRMED: { bn: "নিশ্চিত", en: "Confirmed" },
+  PROCESSING: { bn: "প্রস্তুত হচ্ছে", en: "Processing" },
+  PACKED: { bn: "প্যাক করা হয়েছে", en: "Packed" },
+  SHIPPED: { bn: "কুরিয়ারে পাঠানো হয়েছে", en: "Shipped" },
+  DELIVERED: { bn: "ডেলিভারি সম্পন্ন", en: "Delivered" },
+  FAILED: { bn: "ডেলিভারি ব্যর্থ", en: "Delivery failed" },
+  RETURN_REQUESTED: { bn: "রিটার্ন অনুরোধ করা হয়েছে", en: "Return requested" },
+  RETURNING: { bn: "ফেরত আসছে", en: "Returning" },
+  RETURNED: { bn: "ফেরত এসেছে", en: "Returned" },
+  CANCELLED: { bn: "বাতিল", en: "Cancelled" },
+  REFUNDED: { bn: "রিফান্ড সম্পন্ন", en: "Refunded" },
+  EXCHANGED: { bn: "এক্সচেঞ্জ সম্পন্ন", en: "Exchanged" },
+};
+
+/** Language wave L2 (audit 03 F9): payment-status labels, same pattern. */
+const PAYMENT_STATUS_LABELS: Record<string, { bn: string; en: string }> = {
+  UNPAID: { bn: "অপরিশোধিত", en: "Unpaid" },
+  PARTIAL: { bn: "আংশিক পরিশোধিত", en: "Partially paid" },
+  PAID: { bn: "পরিশোধিত", en: "Paid" },
+  FAILED: { bn: "পেমেন্ট ব্যর্থ", en: "Payment failed" },
+  REFUNDED: { bn: "রিফান্ড সম্পন্ন", en: "Refunded" },
+  PARTIALLY_REFUNDED: { bn: "আংশিক রিফান্ড", en: "Partially refunded" },
+};
+
+function statusLabels(map: Record<string, { bn: string; en: string }>, raw: string): { bn: string; en: string } {
+  return map[raw] ?? { bn: raw, en: raw };
+}
+
+function dhakaDateTime(iso: string, locale: Locale = "en"): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "Asia/Dhaka",
     year: "numeric",
     month: "2-digit",
@@ -260,7 +307,7 @@ export async function buildInvoiceData(
 ): Promise<InvoiceData | null> {
   const order = await getOrderByIdOrNo(idOrNo);
   if (!order) return null;
-  const [advance, giftCard, rental, pod, storeName, storeAddress, storeBin, templateTexts] =
+  const [advance, giftCard, rental, pod, storeName, storeAddress, storeBin, templateTexts, orderLocaleRow, storeLocale] =
     await Promise.all([
       getOrderAdvanceView(order.id),
       getOrderGiftCardCoverage(order.id),
@@ -270,7 +317,17 @@ export async function buildInvoiceData(
       getSetting("general.store_address"),
       getSetting("general.store_bin"),
       resolveInvoiceTexts(),
+      // Language wave L2 (audit 03 F9): the repository read model
+      // does not carry the order's locale, so it is read directly —
+      // the document's locale is the customer's checkout language.
+      prisma.order.findUnique({ where: { id: order.id }, select: { locale: true } }),
+      getSetting("general.locale"),
     ]);
+  // Document locale: order -> store default -> bn (the L1 chain).
+  const locale: Locale =
+    normalizeLocale(orderLocaleRow?.locale) ?? normalizeLocale(storeLocale) ?? "bn";
+  const statusLabel = statusLabels(ORDER_STATUS_LABELS, order.status);
+  const paymentStatusLabel = statusLabels(PAYMENT_STATUS_LABELS, order.paymentStatus);
   const subtotalPoisha = order.items.reduce((sum, i) => sum + lineTotalPoisha(i.unitPricePoisha, i.quantity), 0);
   const a = order.address;
   return {
@@ -278,8 +335,13 @@ export async function buildInvoiceData(
     orderNo: order.orderNo,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    statusLabelBn: statusLabel.bn,
+    statusLabelEn: statusLabel.en,
+    paymentStatusLabelBn: paymentStatusLabel.bn,
+    paymentStatusLabelEn: paymentStatusLabel.en,
+    locale,
     paymentMethodLabel: PAYMENT_METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod,
-    createdAtLabel: dhakaDateTime(order.createdAt),
+    createdAtLabel: dhakaDateTime(order.createdAt, locale),
     storeName: (storeName ?? "").trim(),
     storeAddress: (storeAddress ?? "").trim(),
     storeBin: (storeBin ?? "").trim(),

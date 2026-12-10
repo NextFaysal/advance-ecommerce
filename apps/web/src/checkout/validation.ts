@@ -27,6 +27,8 @@ import { podSelectionSchema } from "../pod/selection";
 // working unchanged.
 import { BD_PHONE_REGEX, normalizeBdPhone } from "./phone";
 export { BD_PHONE_REGEX, maskPhone, normalizeBdPhone } from "./phone";
+import type { Locale } from "../i18n/locale";
+import { formatValidationIssues } from "./validation-messages";
 
 // Address values are canonicalised by construction, not by hard
 // schema membership (doc 17 O2): the storefront checkout picks
@@ -40,13 +42,19 @@ export { BD_PHONE_REGEX, maskPhone, normalizeBdPhone } from "./phone";
 // district into two spellings downstream; the shipping engine
 // derives the delivery zone from the district server-side and never
 // trusts a client-picked zone.
+// Language wave L5 (audit 03 F3): the human-readable messages are
+// NOT literals here any more — each message below is a stable code
+// from src/checkout/validation-messages.ts, localized at the point
+// of display (validateCheckoutForm's locale option, the public
+// orders route, the checkout page / QuickOrderForm). The schemas
+// stay locale-neutral; WHICH values pass/fail is unchanged.
 export const bdAddressSchema = z.object({
-  division: z.string().trim().min(1, "Division dite hobe"),
-  district: z.string().trim().min(1, "District dite hobe"),
-  upazila: z.string().trim().min(1, "Upazila dite hobe"),
+  division: z.string().trim().min(1, "checkout.divisionRequired"),
+  district: z.string().trim().min(1, "checkout.districtRequired"),
+  upazila: z.string().trim().min(1, "checkout.upazilaRequired"),
   /** Union optional per the platform spec. */
   union: z.string().trim().optional(),
-  addressLine: z.string().trim().min(5, "Purno thikana (basa/holding/area) dite hobe"),
+  addressLine: z.string().trim().min(5, "checkout.addressLineRequired"),
 });
 
 export type BdAddress = z.infer<typeof bdAddressSchema>;
@@ -59,32 +67,32 @@ export const checkoutItemSchema = z.object({
   // (src/orders/quantity-rules.ts), which knows the pack config.
   quantity: z
     .number()
-    .refine((v) => isValidQtyNumber(v), "Quantity sothik hote hobe (dhonattok, sorbochcho 3 doshomik)"),
+    .refine((v) => isValidQtyNumber(v), "checkout.quantityInvalid"),
 });
 
 export const checkoutFormSchema = z.object({
-  customerName: z.string().min(2, "Nam dite hobe"),
+  customerName: z.string().min(2, "checkout.nameRequired"),
   /** Phone required; email optional (phone-first checkout). */
   phone: z
     .string()
     .refine((v) => BD_PHONE_REGEX.test(v.replace(/[\s-]/g, "")), {
-      message: "Sothik Bangladesh mobile number din (01XXXXXXXXX)",
+      message: "checkout.phoneInvalid",
     })
     .transform((v) => normalizeBdPhone(v) as string),
-  email: z.string().email("Sothik email din").optional().or(z.literal("")),
+  email: z.string().email("checkout.emailInvalid").optional().or(z.literal("")),
   address: bdAddressSchema,
   note: z.string().max(500).optional(),
   shippingMethod: z.enum(["inside_dhaka", "outside_dhaka", "pickup"]),
   paymentMethod: z.enum(["cod", "bkash", "nagad", "rocket", "upay", "sslcommerz", "aamarpay", "shurjopay"]),
   items: z
     .array(checkoutItemSchema)
-    .min(1, "Cart khali — age product add korun")
+    .min(1, "checkout.cartEmpty")
     // Cap + duplicate guard (audit F6): the capture schema already
     // caps at 50 lines; the checkout form had no max, and duplicate
     // variantId lines reached per-line DB/stock/pricing work (the
     // stock snapshot check does not aggregate duplicates). One line
     // per variant — quantities live on the line itself.
-    .max(50, "Cart-e sorbochcho 50-ti item thakte parbe")
+    .max(50, "checkout.cartTooMany")
     .superRefine((items, ctx) => {
       const seen = new Set<string>();
       items.forEach((item, index) => {
@@ -92,14 +100,14 @@ export const checkoutFormSchema = z.object({
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: [index, "variantId"],
-            message: "Ek-i variant cart-e dubar ache — poriman barie din",
+            message: "checkout.duplicateVariant",
           });
         }
         seen.add(item.variantId);
       });
     }),
   /** Idempotency key: a UUID v4 generated once per checkout attempt. */
-  idempotencyKey: z.string().uuid("Idempotency key UUID hote hobe"),
+  idempotencyKey: z.string().uuid("checkout.idempotencyKeyInvalid"),
   couponCode: z.string().optional(),
   /**
    * Optional reseller attribution code (wave 6): captured client-side
@@ -312,24 +320,22 @@ export type CheckoutFormSingle = z.infer<typeof checkoutFormSingleSchema>;
 
 export function validateCheckoutForm(
   input: unknown,
-  options?: { addressMode?: "cascade" | "single" },
+  options?: { addressMode?: "cascade" | "single"; locale?: Locale },
 ): { ok: true; data: CheckoutForm } | { ok: false; errors: string[] } {
   // Address-mode-aware (wave 4F): single mode parses with the
   // single-address variant above; cascade (the default, and the
   // only mode every pre-existing caller knows) parses with the
   // strict shared schema, byte-identical to before.
+  // Language wave L5: the schema messages are locale-neutral codes
+  // (./validation-messages); the returned error strings are
+  // localized in `options.locale` (the caller's active locale;
+  // the store fallback locale when a caller passes none).
   if (options?.addressMode === "single") {
     const parsedSingle = checkoutFormSingleSchema.safeParse(input);
     if (parsedSingle.success) return { ok: true, data: parsedSingle.data };
-    return {
-      ok: false,
-      errors: parsedSingle.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
+    return { ok: false, errors: formatValidationIssues(parsedSingle.error.issues, options?.locale) };
   }
   const parsed = checkoutFormSchema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
-  return {
-    ok: false,
-    errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
-  };
+  return { ok: false, errors: formatValidationIssues(parsed.error.issues, options?.locale) };
 }

@@ -30,6 +30,7 @@ import {
   type StepOffer,
 } from "@/funnels/types";
 import { FUNNEL_ADMIN_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface FunnelPickerPage {
   id: string;
@@ -171,7 +172,7 @@ export default function FunnelBuilder({
       } else {
         const msgs = problemMessages(json?.error?.details, locale);
         if (msgs.length > 0) setProblems(msgs);
-        else setNotice(interpolate(s.saveFailed, { msg: json?.error?.message ?? String(res.status) }));
+        else setNotice(interpolate(s.saveFailed, { msg: apiErrorText(json?.error, locale, String(res.status))}));
       }
     } catch {
       setNotice(s.saveFailedNetwork);
@@ -204,7 +205,7 @@ export default function FunnelBuilder({
       } else {
         const msgs = problemMessages(json?.error?.details, locale);
         if (msgs.length > 0) setProblems(msgs);
-        else setNotice(interpolate(s.statusFailed, { msg: json?.error?.message ?? String(res.status) }));
+        else setNotice(interpolate(s.statusFailed, { msg: apiErrorText(json?.error, locale, String(res.status))}));
       }
     } catch {
       setNotice(s.statusFailedNetwork);
@@ -231,7 +232,7 @@ export default function FunnelBuilder({
         setSelectedId(null);
         setNotice(s.deletedMsg);
       } else {
-        setNotice(interpolate(s.deleteFailed, { msg: json?.error?.message ?? String(res.status) }));
+        setNotice(interpolate(s.deleteFailed, { msg: apiErrorText(json?.error, locale, String(res.status))}));
       }
     } catch {
       setNotice(s.deleteFailedNetwork);

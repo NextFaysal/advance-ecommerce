@@ -57,6 +57,8 @@ const bn = {
   couponColDiscount: "ছাড়",
   couponColMinCart: "ন্যূনতম কার্ট",
   couponColUsed: "ব্যবহৃত / সীমা",
+  couponColStatus: "অবস্থা",
+  couponColAction: "অ্যাকশন",
   couponEmpty: "এখনো কোনো কুপন তৈরি হয়নি — নিচের ফর্ম থেকে প্রথম কুপনটি তৈরি করুন।",
 
   // Coupon form
@@ -97,6 +99,7 @@ const bn = {
   campaignColEstimate: "আনুমানিক খরচ",
   campaignColSent: "পাঠানো / ডেলিভার্ড / ব্যর্থ",
   campaignColScheduled: "নির্ধারিত সময়",
+  campaignColStatus: "অবস্থা",
   campaignEmpty: "এখনো কোনো ক্যাম্পেইন রেকর্ড হয়নি — নিচের ফর্ম থেকে প্রথমটি তৈরি করুন।",
   campaignFormTitle: "নতুন ক্যাম্পেইন রেকর্ড করুন",
   campaignFormIntroBefore: "এই ফর্ম ক্যাম্পেইনটি ডাটাবেসে রেকর্ড করে ও খরচের হিসাব সংরক্ষণ করে — ",
@@ -150,6 +153,8 @@ const bn = {
     "ডাটাবেস পাওয়া যাচ্ছে না — ফ্ল্যাশ সেলের তালিকা লোড হয়নি। ডাটাবেস চালু হলে এই অংশে আসল তালিকা ও ফর্ম দেখা যাবে।",
   flashNew: "নতুন ফ্ল্যাশ সেল",
   flashEditTitle: "ফ্ল্যাশ সেল সম্পাদনা",
+  flashEdit: "সম্পাদনা",
+  flashCancel: "বাতিল",
   flashFormIntro:
     "সব সময় বাংলাদেশ সময় (Asia/Dhaka) অনুযায়ী। আইটেম বদলালে পুরো আইটেম তালিকা নতুন করে সংরক্ষিত হয়; বিক্রির হিসাব (soldCount) এখান থেকে বদলানো যায় না।",
   flashNameLabel: "সেলের নাম",
@@ -232,6 +237,8 @@ const en: MarketingStrings = {
   couponColDiscount: "Discount",
   couponColMinCart: "Minimum cart",
   couponColUsed: "Used / limit",
+  couponColStatus: "Status",
+  couponColAction: "Action",
   couponEmpty: "No coupons have been created yet — create the first one from the form below.",
 
   couponFormTitle: "Create a new coupon",
@@ -270,6 +277,7 @@ const en: MarketingStrings = {
   campaignColEstimate: "Estimated cost",
   campaignColSent: "Sent / delivered / failed",
   campaignColScheduled: "Scheduled time",
+  campaignColStatus: "Status",
   campaignEmpty: "No campaigns have been recorded yet — create the first one from the form below.",
   campaignFormTitle: "Record a new campaign",
   campaignFormIntroBefore: "This form records the campaign in the database and stores its cost estimate — ",
@@ -321,6 +329,8 @@ const en: MarketingStrings = {
     "The database is unavailable — the flash sale list did not load. The real list and form will appear here once the database is up.",
   flashNew: "New flash sale",
   flashEditTitle: "Edit flash sale",
+  flashEdit: "Edit",
+  flashCancel: "Cancel",
   flashFormIntro:
     "All times are in Bangladesh time (Asia/Dhaka). Changing items re-saves the whole item list; sales figures (soldCount) cannot be changed from here.",
   flashNameLabel: "Sale name",

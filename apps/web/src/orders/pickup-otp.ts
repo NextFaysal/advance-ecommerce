@@ -51,6 +51,7 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { hashSessionToken } from "../lib/auth";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import { PICKUP_NOTE_MARKER_PREFIX } from "../checkout/pickup-points";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES, type SmsJob } from "../jobs/queues";
@@ -385,7 +386,12 @@ export interface PickupOtpSmsSendDeps {
   smsProvider: (providerName: string | null) => Promise<SmsProvider>;
 }
 
-export function renderPickupOtpSms(orderNo: string, code: string): string {
+/** Language wave L2 (audit 03 F1): rendered in the order's own
+ *  locale (Order.locale, written at checkout); Bangla by default. */
+export function renderPickupOtpSms(orderNo: string, code: string, locale: Locale = "bn"): string {
+  if (locale === "en") {
+    return `Your order ${orderNo} is confirmed. Show this code when collecting it from the pickup point: ${code}. The code is valid for 24 hours. Do not share it with anyone.`;
+  }
   return `আপনার অর্ডার ${orderNo} নিশ্চিত হয়েছে। পিকআপ পয়েন্ট থেকে সংগ্রহের সময় এই কোডটি দেখাবেন: ${code}। কোডটি ২৪ ঘণ্টার জন্য বৈধ। কারো সাথে শেয়ার করবেন না।`;
 }
 
@@ -414,6 +420,7 @@ export async function processPickupOtpSmsJob(
       pickupOtpCodeHash: true,
       pickupOtpExpiresAt: true,
       pickupOtpVerifiedAt: true,
+      locale: true,
     },
   });
   if (order === null) return { status: "skipped", ref, detail: "order not found at send time" };
@@ -436,7 +443,7 @@ export async function processPickupOtpSmsJob(
   const provider = await deps.smsProvider(null);
   const result = await provider.send({
     toPhone: order.customerPhone,
-    message: renderPickupOtpSms(order.orderNo, code),
+    message: renderPickupOtpSms(order.orderNo, code, normalizeLocale(order.locale) ?? "bn"),
     templateKey: "pickup_otp",
     orderId,
   });

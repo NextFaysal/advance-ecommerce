@@ -112,6 +112,7 @@ import {
   type ScriptStep,
   type TaskView,
 } from "./workbench/shared";
+import { apiErrorText } from "@/admin/api-error";
 
 /* R2.2 bridge: the claim RESPONSE carries the true assignedAt, but
  * the store does not persist it (store.ts documents the drift — no
@@ -211,7 +212,7 @@ export function CallCenterWorkbench() {
       }
       if (!res.ok || !body.data) {
         setLoadState("error");
-        setLoadError(body.error?.message ?? interpolate(s.serverError, { status: res.status }));
+        setLoadError(apiErrorText(body.error, locale, interpolate(s.serverError, { status: res.status })));
         return;
       }
       setScript(body.data.script);
@@ -289,7 +290,7 @@ export function CallCenterWorkbench() {
         });
         const body = await readJson<ClaimResponse>(res);
         if (!res.ok || body.error) {
-          setActionError(body.error?.message ?? interpolate(s.claimFailed, { status: res.status }));
+          setActionError(apiErrorText(body.error, locale, interpolate(s.claimFailed, { status: res.status })));
           return;
         }
         if (!body.data?.task) {
@@ -383,7 +384,7 @@ export function CallCenterWorkbench() {
         });
         const body = await readJson<OutcomeResponse>(res);
         if (!res.ok || body.error || !body.data) {
-          setActionError(body.error?.message ?? interpolate(s.outcomeFailed, { status: res.status }));
+          setActionError(apiErrorText(body.error, locale, interpolate(s.outcomeFailed, { status: res.status })));
           return;
         }
         const effect = body.data.orderEffect;
@@ -493,7 +494,7 @@ export function CallCenterWorkbench() {
         });
         const body = await readJson<ManualResponse>(res);
         if (!res.ok || body.error || !body.data) {
-          setMError(body.error?.message ?? interpolate(s.manualFailed, { status: res.status }));
+          setMError(apiErrorText(body.error, locale, interpolate(s.manualFailed, { status: res.status })));
           return;
         }
         setMNotice(interpolate(s.manualCreated, { phone: body.data.task.phoneMasked }));

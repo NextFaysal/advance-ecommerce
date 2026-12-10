@@ -1,6 +1,6 @@
 import type { Locale } from "@/i18n/locale";
 const bn = {
-  title: "B2B / পাইকারি", lockedDesc: "Wholesale, quotations and credit (A12)",
+  title: "B2B / পাইকারি", lockedDesc: "পাইকারি বিক্রি, কোটেশন ও ক্রেডিট",
   locked: "এই মডিউলটি এই ইনস্টলে লক করা আছে। B2B / পাইকারি একটি পেইড অ্যাড-অন — খুলতে Admin > Settings থেকে module.b2b ফিচার ফ্ল্যাগ চালু করুন।",
   description: "আসল ডেটা — B2B গ্রাহক ও কোটেশন ডাটাবেস থেকে (B2B API-র একই স্টোর)। ক্রেডিট অবস্থা আসল checkCredit() দিয়ে হিসাব করা; ফোন মাস্ক করা।",
   breadcrumb: "Admin / Add-on Modules",
@@ -68,7 +68,7 @@ const bn = {
 };
 export type B2bStrings = { [K in keyof typeof bn]: string };
 const en: B2bStrings = {
-  title: "B2B / Wholesale", lockedDesc: "Wholesale, quotations and credit (A12)",
+  title: "B2B / Wholesale", lockedDesc: "Wholesale, quotations and credit",
   locked: "This module is locked for this install. B2B / Wholesale is a paid add-on — enable the module.b2b feature flag in Admin > Settings to unlock it.",
   description: "Real data — B2B customers and quotations from the database (the same store as the B2B API). Credit status is computed with the real checkCredit(); phones are masked.",
   breadcrumb: "Admin / Add-on Modules",

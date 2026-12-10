@@ -21,6 +21,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { WEBHOOKS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface EndpointView {
   id: string;
@@ -71,7 +72,7 @@ const DELIVERY_TONE: Record<string, "success" | "warning" | "danger" | "neutral"
   DEAD: "danger",
 };
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function api<T>(locale: Locale, path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
@@ -81,7 +82,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     error?: { code: string; message: string };
   };
   if (!res.ok || body.error) {
-    throw new Error(body.error?.message ?? `HTTP ${res.status}`);
+    throw new Error(apiErrorText(body.error, locale, `HTTP ${res.status}`));
   }
   return body.data as T;
 }
@@ -111,34 +112,36 @@ export function WebhooksPanel() {
 
   const loadEndpoints = useCallback(async () => {
     const data = await api<{ endpoints: EndpointView[]; eventCatalogue: string[] }>(
+      locale,
       "/api/v1/admin/webhooks/endpoints",
     );
     setEndpoints(data.endpoints);
     setCatalogue(data.eventCatalogue);
-  }, []);
+  }, [locale]);
 
   const loadDeliveries = useCallback(async () => {
     const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-    const data = await api<{ deliveries: DeliveryView[] }>(`/api/v1/admin/webhooks/deliveries${q}`);
+    const data = await api<{ deliveries: DeliveryView[] }>(locale, `/api/v1/admin/webhooks/deliveries${q}`);
     setDeliveries(data.deliveries);
-  }, [statusFilter]);
+  }, [statusFilter, locale]);
 
   const loadKeys = useCallback(async () => {
     const data = await api<{ apiKeys: ApiKeyView[]; scopeCatalogue: string[] }>(
+      locale,
       "/api/v1/admin/webhooks/api-keys",
     );
     setApiKeys(data.apiKeys);
     setScopeCatalogue(data.scopeCatalogue);
-  }, []);
+  }, [locale]);
 
   const reload = useCallback(async () => {
     try {
       setError("");
       await Promise.all([loadEndpoints(), loadDeliveries(), loadKeys()]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.loadFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
     }
-  }, [loadEndpoints, loadDeliveries, loadKeys]);
+  }, [loadEndpoints, loadDeliveries, loadKeys, locale, s]);
 
   useEffect(() => {
     void reload();
@@ -156,7 +159,7 @@ export function WebhooksPanel() {
     ev.preventDefault();
     setNotice("");
     try {
-      const data = await api<{ endpoint: CreatedEndpoint }>("/api/v1/admin/webhooks/endpoints", {
+      const data = await api<{ endpoint: CreatedEndpoint }>(locale, "/api/v1/admin/webhooks/endpoints", {
         method: "POST",
         body: JSON.stringify({ name: epName, url: epUrl, events: epEvents }),
       });
@@ -165,29 +168,29 @@ export function WebhooksPanel() {
       setEpUrl("");
       await loadEndpoints();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.createFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.createFailed));
     }
   };
 
   const onPatchEndpoint = async (id: string, patch: Record<string, unknown>) => {
     try {
-      await api(`/api/v1/admin/webhooks/endpoints/${id}`, {
+      await api(locale, `/api/v1/admin/webhooks/endpoints/${id}`, {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
       await loadEndpoints();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.updateFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.updateFailed));
     }
   };
 
   const onDeleteEndpoint = async (id: string) => {
     if (!window.confirm(s.confirmDeleteEndpoint)) return;
     try {
-      await api(`/api/v1/admin/webhooks/endpoints/${id}`, { method: "DELETE" });
+      await api(locale, `/api/v1/admin/webhooks/endpoints/${id}`, { method: "DELETE" });
       await Promise.all([loadEndpoints(), loadDeliveries()]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.deleteFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.deleteFailed));
     }
   };
 
@@ -195,6 +198,7 @@ export function WebhooksPanel() {
     setNotice("");
     try {
       const data = await api<{ delivery: DeliveryView | null }>(
+        locale,
         `/api/v1/admin/webhooks/endpoints/${id}/test`,
         { method: "POST", body: "{}" },
       );
@@ -205,23 +209,23 @@ export function WebhooksPanel() {
       );
       await loadDeliveries();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.testPingFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.testPingFailed));
     }
   };
 
   const onRedeliver = async (id: string) => {
     try {
-      await api(`/api/v1/admin/webhooks/deliveries/${id}/redeliver`, { method: "POST", body: "{}" });
+      await api(locale, `/api/v1/admin/webhooks/deliveries/${id}/redeliver`, { method: "POST", body: "{}" });
       await loadDeliveries();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.redeliverFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.redeliverFailed));
     }
   };
 
   const onCreateKey = async (ev: React.FormEvent) => {
     ev.preventDefault();
     try {
-      const data = await api<{ apiKey: CreatedApiKey }>("/api/v1/admin/webhooks/api-keys", {
+      const data = await api<{ apiKey: CreatedApiKey }>(locale, "/api/v1/admin/webhooks/api-keys", {
         method: "POST",
         body: JSON.stringify({ name: keyName, scopes: keyScopes }),
       });
@@ -229,17 +233,17 @@ export function WebhooksPanel() {
       setKeyName("");
       await loadKeys();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.createKeyFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.createKeyFailed));
     }
   };
 
   const onRevokeKey = async (id: string) => {
     if (!window.confirm(s.confirmRevokeKey)) return;
     try {
-      await api(`/api/v1/admin/webhooks/api-keys/${id}/revoke`, { method: "POST", body: "{}" });
+      await api(locale, `/api/v1/admin/webhooks/api-keys/${id}/revoke`, { method: "POST", body: "{}" });
       await loadKeys();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.revokeFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.revokeFailed));
     }
   };
 

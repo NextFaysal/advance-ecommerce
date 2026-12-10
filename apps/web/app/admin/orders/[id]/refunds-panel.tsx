@@ -28,6 +28,7 @@ import {
 } from "../../../../src/orders/components/labels";
 import type { RefundStatus as EngineRefundStatus } from "../../../../src/orders/refunds";
 import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 import { formatOrderDateTime } from "../list-helpers";
@@ -200,7 +201,7 @@ export function RefundsPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(json.error?.message ?? s.rfCreateFail);
+        setError(apiErrorText(json.error, locale, s.rfCreateFail));
         return;
       }
       setAmountTaka("");
@@ -233,7 +234,7 @@ export function RefundsPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(json.error?.message ?? s.rfMoveFail);
+        setError(apiErrorText(json.error, locale, s.rfMoveFail));
         return;
       }
       setMessage(

@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { formatPoisha } from "@/components/ui/money";
 import { lineTotalPoisha } from "@/lib/quantity";
 import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 
@@ -246,7 +247,7 @@ export function EditPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.edSaveFail);
+        setError(apiErrorText(json.error, locale, s.edSaveFail));
         return;
       }
       setOutcome(json.data);

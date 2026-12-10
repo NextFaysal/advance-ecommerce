@@ -56,6 +56,7 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { createCustomerWithReferralCode, ensureCustomerReferralCode } from "../loyalty/referral-code";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import { hashSessionToken } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { SMS_PROVIDERS, type SmsProvider, type SmsProviderName } from "@/integrations/sms";
@@ -369,7 +370,11 @@ export type SendAuthOtpSmsResult =
  * enqueued === true means the job sits in Redis. It does NOT mean
  * an SMS was delivered — see the file header.
  */
-export async function sendAuthOtpSms(otpId: string, code: string): Promise<SendAuthOtpSmsResult> {
+export async function sendAuthOtpSms(
+  otpId: string,
+  code: string,
+  requestLocale?: Locale,
+): Promise<SendAuthOtpSmsResult> {
   if (process.env.REDIS_URL === undefined || process.env.REDIS_URL === "") {
     return { enqueued: false, reason: "queue-unavailable: REDIS_URL not set" };
   }
@@ -379,6 +384,11 @@ export async function sendAuthOtpSms(otpId: string, code: string): Promise<SendA
     recipientRef: otpId,
     jobKind: "auth-otp",
     otpCode: code,
+    // Language wave L2 (audit 03 F1): the requesting visitor's locale
+    // rides the job as the send path's fallback — the recipient's
+    // STORED Customer.locale (resolved at send time) still wins when
+    // an account exists for the phone.
+    ...(requestLocale !== undefined ? { locale: requestLocale } : {}),
     idempotencyKey,
   };
   try {
@@ -408,7 +418,13 @@ export interface AuthOtpSmsSendDeps {
   smsProvider: (providerName: string | null) => Promise<SmsProvider>;
 }
 
-export function renderAuthOtpSms(code: string): string {
+/** Language wave L2 (audit 03 F1): the locale is resolved by the
+ *  send path (stored Customer.locale → request locale on the job →
+ *  Bangla) — there is no order to take it from for a login code. */
+export function renderAuthOtpSms(code: string, locale: Locale = "bn"): string {
+  if (locale === "en") {
+    return `Your login code is: ${code}. The code is valid for 10 minutes. Do not share it with anyone.`;
+  }
   return `আপনার লগইন কোড: ${code}। কোডটি ১০ মিনিটের জন্য বৈধ। কারো সাথে শেয়ার করবেন না।`;
 }
 
@@ -440,10 +456,26 @@ export async function processAuthOtpSmsJob(
     return { status: "skipped", ref, detail: "OTP code expired before send" };
   }
 
+  // Language wave L2 (audit 03 F1): no order exists for a login
+  // code, so the language chain is the account's stored preference
+  // (Customer.locale, by phone) → the request locale the producer
+  // captured on the job → Bangla. A lookup failure must never block
+  // the code — it just falls through to the next signal.
+  let locale: Locale = normalizeLocale(job.locale) ?? "bn";
+  try {
+    const customer = await prisma.customer.findUnique({
+      where: { phone: row.phone },
+      select: { locale: true },
+    });
+    locale = normalizeLocale(customer?.locale) ?? locale;
+  } catch {
+    // Keep the job/default locale — the code matters more.
+  }
+
   const provider = await deps.smsProvider(null);
   const result = await provider.send({
     toPhone: row.phone,
-    message: renderAuthOtpSms(code),
+    message: renderAuthOtpSms(code, locale),
     templateKey: "auth_otp",
     orderId: null,
   });

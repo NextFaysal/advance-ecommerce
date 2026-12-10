@@ -36,6 +36,7 @@ import { channelLabels, formatDate } from "./labels";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { BD_TOOLS_STRINGS, type BdToolsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface StoredClosingView {
   date: string;
@@ -321,7 +322,7 @@ export function CashClosingPanel({ todayYmd, recentClosings, suggested, initialD
         | { data?: { closing: DailyCashClosing; derived: DerivedDrawerCash }; error?: { message?: string } }
         | null;
       if (!res.ok || !payload?.data) {
-        setError(payload?.error?.message ?? interpolate(s.cashSaveFailedHttp, { status: res.status }));
+        setError(apiErrorText(payload?.error, locale, interpolate(s.cashSaveFailedHttp, { status: res.status })));
         return;
       }
       setClosing(payload.data.closing);

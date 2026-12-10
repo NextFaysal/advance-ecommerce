@@ -51,7 +51,7 @@ const bn = {
   depthSectionBody:
     "ব্যাচ/লট ও মেয়াদ, সিরিয়াল/IMEI হিসাব, ABC আয়-বিশ্লেষণ, ডেড স্টক এবং অটো রি-অর্ডার — সব সংখ্যা আসল রেকর্ড থেকে হিসাব করা। ব্যাচ ছাড়া রিসিভ করা স্টক এই বিশ্লেষণে আসে না (অনট্র্যাকড — শূন্য ধরা হয় না)।",
   footerNote:
-    "ডাটাবেস থেকে — API: GET/POST /api/v1/admin/inventory, POST /api/v1/admin/inventory/purchase-orders, GET /api/v1/admin/purchase-orders/[id], POST /api/v1/admin/purchase-orders/[id]/receive (RBAC + ledger, Prisma)। Adjustment-এর জন্য কারণ লাগে; স্টক বদলায় শুধু মুভমেন্টে।",
+    "ডাটাবেস থেকে পড়া হয়। Adjustment-এর জন্য কারণ লাগে; স্টক বদলায় শুধু মুভমেন্টে।",
 
   // ---- Depth panel (client) ----
   reportLoadFailed: "রিপোর্ট লোড করা যায়নি",
@@ -129,7 +129,7 @@ const bn = {
   detailLoadFailed: "বিস্তারিত লোড করা যায়নি",
   poEmptyTitle: "কোনো ক্রয় আদেশ নেই",
   poEmptyDesc:
-    "API দিয়ে তৈরি করা যায়: POST /api/v1/admin/inventory/purchase-orders (সাপ্লায়ার + গুদাম + ভ্যারিয়েন্ট লাইন)। তৈরি হলেই এখানে রিসিভ করা যাবে।",
+    "ক্রয় আদেশ তৈরি হয় সাপ্লায়ার + গুদাম + ভ্যারিয়েন্ট লাইন দিয়ে। তৈরি হলেই এখানে রিসিভ করা যাবে।",
   totalText: "মোট",
   receiveDetail: "রিসিভ / বিস্তারিত",
   warehouseText: "গুদাম:",
@@ -230,7 +230,7 @@ const en: InventoryStrings = {
   depthSectionBody:
     "Batches/lots and expiry, serial/IMEI accounting, ABC revenue analysis, dead stock and auto-reorder — every figure computed from real records. Stock received without a batch does not enter this analysis (untracked — not counted as zero).",
   footerNote:
-    "From the database — API: GET/POST /api/v1/admin/inventory, POST /api/v1/admin/inventory/purchase-orders, GET /api/v1/admin/purchase-orders/[id], POST /api/v1/admin/purchase-orders/[id]/receive (RBAC + ledger, Prisma). Adjustments require a reason; stock changes only through movements.",
+    "Read from the database. Adjustments require a reason; stock changes only through movements.",
 
   reportLoadFailed: "Could not load the report",
   depthLoadFailed: "Could not load the in-depth analysis: {error}",
@@ -306,7 +306,7 @@ const en: InventoryStrings = {
   detailLoadFailed: "Could not load the details",
   poEmptyTitle: "No purchase orders",
   poEmptyDesc:
-    "They can be created via the API: POST /api/v1/admin/inventory/purchase-orders (supplier + warehouse + variant lines). Once created, they can be received here.",
+    "Purchase orders are created with a supplier, a warehouse and variant lines. Once created, they can be received here.",
   totalText: "Total",
   receiveDetail: "Receive / Details",
   warehouseText: "Warehouse:",

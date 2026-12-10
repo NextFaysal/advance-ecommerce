@@ -44,6 +44,7 @@
  */
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import { hashSessionToken } from "../lib/auth";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES, type SmsJob } from "../jobs/queues";
@@ -359,7 +360,13 @@ export interface OrderOtpSmsSendDeps {
   smsProvider: (providerName: string | null) => Promise<SmsProvider>;
 }
 
-export function renderOrderOtpSms(orderNo: string, code: string): string {
+/** Language wave L2 (audit 03 F1): rendered in the order's own
+ *  locale (Order.locale, written at checkout) — Bangla stays the
+ *  default for jobs/orders without one. */
+export function renderOrderOtpSms(orderNo: string, code: string, locale: Locale = "bn"): string {
+  if (locale === "en") {
+    return `Your verification code for order ${orderNo} is: ${code}. The code is valid for 10 minutes. Do not share it with anyone.`;
+  }
   return `আপনার অর্ডার ${orderNo} যাচাইয়ের কোড: ${code}। কোডটি ১০ মিনিটের জন্য বৈধ। কারো সাথে শেয়ার করবেন না।`;
 }
 
@@ -393,6 +400,7 @@ export async function processOrderOtpSmsJob(
       otpCodeHash: true,
       otpExpiresAt: true,
       otpVerifiedAt: true,
+      locale: true,
     },
   });
   if (order === null) return { status: "skipped", ref, detail: "order not found at send time" };
@@ -411,7 +419,7 @@ export async function processOrderOtpSmsJob(
   const provider = await deps.smsProvider(null);
   const result = await provider.send({
     toPhone: order.customerPhone,
-    message: renderOrderOtpSms(order.orderNo, code),
+    message: renderOrderOtpSms(order.orderNo, code, normalizeLocale(order.locale) ?? "bn"),
     templateKey: "order_otp",
     orderId,
   });

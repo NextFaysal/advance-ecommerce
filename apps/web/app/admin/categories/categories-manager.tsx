@@ -13,8 +13,9 @@ import { Toast } from "@/components/ui/toast";
 import { MediaFieldButton } from "@/media/MediaFieldButton";
 import type { AdminCategory } from "@/catalog/taxonomy-admin";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { CATEGORIES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 // Categories manager (Wave P2a) — tree list + create/edit modal +
 // active toggle + guarded delete, all against the real
@@ -26,14 +27,14 @@ interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-async function api<T>(url: string, init?: RequestInit, fallback?: (status: number) => string): Promise<T> {
+async function api<T>(url: string, init: RequestInit | undefined, locale: Locale, fallback?: (status: number) => string): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as ApiErrorBody & { data?: T };
   if (!res.ok) {
-    throw new Error(body.error?.message ?? (fallback ? fallback(res.status) : `Request failed (${res.status})`));
+    throw new Error(apiErrorText(body.error, locale, (fallback ? fallback(res.status) : `Request failed (${res.status})`)));
   }
   return body.data as T;
 }
@@ -104,7 +105,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
   const { locale, t: common } = useLocale();
   const s = pick(locale, CATEGORIES_STRINGS);
   const apiL = <T,>(url: string, init?: RequestInit): Promise<T> =>
-    api<T>(url, init, (status) => interpolate(s.requestFailed, { status }));
+    api<T>(url, init, locale, (status) => interpolate(s.requestFailed, { status }));
   const [categories, setCategories] = useState<AdminCategory[]>(initial);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -185,7 +186,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
       setFormOpen(false);
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.saveFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed)});
     } finally {
       setBusyId(null);
     }
@@ -200,7 +201,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
       });
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.statusFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.statusFailed)});
     } finally {
       setBusyId(null);
     }
@@ -217,7 +218,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
     } catch (e) {
       // 409 refusals (has products / children) land here with the API's
       // own explanation — show it, keep the row.
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.deleteFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.deleteFailed)});
       setDeleteTarget(null);
     } finally {
       setBusyId(null);

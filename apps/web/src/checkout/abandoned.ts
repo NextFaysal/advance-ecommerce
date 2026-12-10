@@ -201,9 +201,18 @@ export const captureAbandonedSchema = z.object({
           .refine((v) => isValidQtyNumber(v) && v <= 99, "Quantity must be positive (max 99, up to 3 decimals)"),
       }),
     )
-    .min(1, "Cart khali — age product add korun")
+    // Wave L5: same locale-neutral code as checkoutFormSchema's
+    // items minimum (src/checkout/validation-messages.ts) — the
+    // capture route localizes issue messages at display.
+    .min(1, "checkout.cartEmpty")
     .max(50),
   address: looseAddressSchema.optional(),
+  // Language wave L1 (audit 03 F4): the visitor's active locale,
+  // sent by the checkout page; the capture route falls back to the
+  // request locale when absent. Stamped on the synced INCOMPLETE
+  // order below (a completed checkout overwrites it via
+  // createOrderRecord with the placement locale).
+  locale: z.enum(["bn", "en"]).optional(),
 });
 
 export type CaptureAbandonedInput = z.infer<typeof captureAbandonedSchema>;
@@ -352,6 +361,10 @@ export async function captureAbandonedCheckout(
   // Sync Incomplete Order into the Order table so it appears in the Admin Orders list
   try {
     const incompleteKey = `inc_${input.sessionKey}`;
+    // Language wave L1: the language this checkout session is being
+    // shopped in, recorded on the INCOMPLETE order from its first
+    // sync (schema-validated "bn"|"en"; absent = the DB default).
+    const captureLocale = input.locale;
     const existingOrder = await prisma.order.findUnique({
       where: { idempotencyKey: incompleteKey },
     });
@@ -388,6 +401,7 @@ export async function captureAbandonedCheckout(
             data: {
               customerName: input.name?.trim() || existingOrder.customerName,
               customerPhone: phone,
+              ...(captureLocale ? { locale: captureLocale } : {}),
               division: address?.division || existingOrder.division,
               district: address?.district || existingOrder.district,
               upazila: address?.upazila || existingOrder.upazila,
@@ -441,6 +455,7 @@ export async function captureAbandonedCheckout(
             upazila: address?.upazila || "Dhaka",
             union: address?.union || null,
             addressLine: address?.addressLine || "অসম্পূর্ণ চেকআউট (Incomplete address)",
+            ...(captureLocale ? { locale: captureLocale } : {}),
             status: "INCOMPLETE",
             paymentMethod: "COD",
             paymentStatus: "UNPAID",

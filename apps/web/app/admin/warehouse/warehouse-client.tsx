@@ -29,8 +29,9 @@ import type { PickList } from "@/warehouse/pick-lists";
 import type { ConfirmedQueue } from "@/warehouse/queue";
 import type { ScanResolution } from "@/warehouse/ship-scan";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, intlLocale, pick } from "@/i18n/locale";
+import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { WAREHOUSE_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type Tab = "pick" | "pack" | "ship";
 
@@ -40,14 +41,14 @@ interface ApiError {
   details?: unknown;
 }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function api<T>(locale: Locale, path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as { data?: T; error?: ApiError };
   if (!res.ok || body.error) {
-    throw new Error(body.error?.message ?? `Request failed (${res.status})`);
+    throw new Error(apiErrorText(body.error, locale, `Request failed (${res.status})`));
   }
   return body.data as T;
 }
@@ -97,12 +98,12 @@ export function WarehouseClient({
 
   const refresh = useCallback(async () => {
     const [q, l] = await Promise.all([
-      api<ConfirmedQueue>("/api/v1/admin/warehouse/queue"),
-      api<{ lists: PickList[] }>("/api/v1/admin/warehouse/pick-lists"),
+      api<ConfirmedQueue>(locale, "/api/v1/admin/warehouse/queue"),
+      api<{ lists: PickList[] }>(locale, "/api/v1/admin/warehouse/pick-lists"),
     ]);
     setQueue(q);
     setLists(l.lists);
-  }, []);
+  }, [locale]);
 
   const run = useCallback(
     async (fn: () => Promise<string | void>) => {
@@ -113,12 +114,12 @@ export function WarehouseClient({
         await refresh();
         if (ok) setNotice({ text: ok, tone: "ok" });
       } catch (e) {
-        setNotice({ text: e instanceof Error ? e.message : s.errorFallback, tone: "error" });
+        setNotice({ text: apiErrorText(e instanceof Error ? e : undefined, locale, s.errorFallback), tone: "error" });
       } finally {
         setBusy(false);
       }
     },
-    [refresh, s],
+    [refresh, s, locale],
   );
 
   const selectableToday = queue.todayOrderIds.filter((id) => {
@@ -128,7 +129,7 @@ export function WarehouseClient({
 
   const createList = (orderIds: string[]) =>
     run(async () => {
-      await api<{ list: PickList }>("/api/v1/admin/warehouse/pick-lists", {
+      await api<{ list: PickList }>(locale, "/api/v1/admin/warehouse/pick-lists", {
         method: "POST",
         body: JSON.stringify({ orderIds }),
       });
@@ -138,7 +139,7 @@ export function WarehouseClient({
 
   const completeList = (list: PickList) =>
     run(async () => {
-      await api<{ list: PickList }>(`/api/v1/admin/warehouse/pick-lists/${list.id}/complete`, {
+      await api<{ list: PickList }>(locale, `/api/v1/admin/warehouse/pick-lists/${list.id}/complete`, {
         method: "POST",
       });
       return s.pickListCompleted;
@@ -157,6 +158,7 @@ export function WarehouseClient({
   const tick = (list: PickList, orderId: string, orderItemId: string, packed: boolean) =>
     run(async () => {
       const res = await api<{ list: PickList; orderPackCompleted: boolean }>(
+        locale,
         `/api/v1/admin/warehouse/pick-lists/${list.id}/pack`,
         { method: "POST", body: JSON.stringify({ orderId, orderItemId, packed }) },
       );
@@ -453,6 +455,7 @@ function ShipScan() {
     setResult(null);
     try {
       const data = await api<ScanResolution>(
+        locale,
         `/api/v1/admin/warehouse/ship/resolve?code=${encodeURIComponent(value)}`,
       );
       setResult(data);
@@ -460,7 +463,7 @@ function ShipScan() {
         setNotice({ text: interpolate(s.shipNotFound, { code: data.code }), tone: "error" });
       }
     } catch (e) {
-      setNotice({ text: e instanceof Error ? e.message : s.errorFallback, tone: "error" });
+      setNotice({ text: apiErrorText(e instanceof Error ? e : undefined, locale, s.errorFallback), tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -471,6 +474,7 @@ function ShipScan() {
     setNotice(null);
     try {
       const res = await api<{ recorded: boolean; alreadyRecorded: boolean }>(
+        locale,
         "/api/v1/admin/warehouse/ship/handover",
         { method: "POST", body: JSON.stringify({ shipmentId }) },
       );
@@ -481,7 +485,7 @@ function ShipScan() {
       await resolve(code);
       inputRef.current?.focus();
     } catch (e) {
-      setNotice({ text: e instanceof Error ? e.message : s.errorFallback, tone: "error" });
+      setNotice({ text: apiErrorText(e instanceof Error ? e : undefined, locale, s.errorFallback), tone: "error" });
     } finally {
       setBusy(false);
     }

@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { ERP_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface StaffRow {
   id: string;
@@ -123,7 +124,7 @@ export function PayrollPanel() {
           setLocked(true);
           return;
         }
-        setError(json.error?.message ?? s.prLoadFailed);
+        setError(apiErrorText(json.error, locale, s.prLoadFailed));
         return;
       }
       const data = json.data;
@@ -204,7 +205,7 @@ export function PayrollPanel() {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? s.prSaveFailed);
+        setError(apiErrorText(json.error, locale, s.prSaveFailed));
         return;
       }
       setNotice(s.prSaved);
@@ -230,7 +231,7 @@ export function PayrollPanel() {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? s.prRunCreateFailed);
+        setError(apiErrorText(json.error, locale, s.prRunCreateFailed));
         return;
       }
       setNotice(interpolate(s.prRunCreated, { month: runMonth }));
@@ -255,7 +256,7 @@ export function PayrollPanel() {
         error?: { message: string };
       };
       if (!res.ok) {
-        setError(json.error?.message ?? s.prFinalizeFailed);
+        setError(apiErrorText(json.error, locale, s.prFinalizeFailed));
         return;
       }
       setNotice(

@@ -31,6 +31,7 @@ import { DataTableSkeleton } from "@/components/ui/table";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { INVENTORY_STRINGS, type InventoryStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface PoListRow {
   id: string;
@@ -139,12 +140,12 @@ export default function PurchaseOrdersPanel() {
     try {
       const res = await fetch("/api/v1/admin/inventory/purchase-orders");
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? s.listLoadFailed);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, s.listLoadFailed));
       setOrders(json.data.purchaseOrders as PoListRow[]);
       setCostMasked(json?.meta?.costMasked === true);
       setListError(null);
     } catch (e) {
-      setListError(e instanceof Error ? e.message : s.listLoadFailed);
+      setListError(apiErrorText(e instanceof Error ? e : undefined, locale, s.listLoadFailed));
     }
   }, [s.listLoadFailed]);
 
@@ -153,11 +154,11 @@ export default function PurchaseOrdersPanel() {
     try {
       const res = await fetch(`/api/v1/admin/purchase-orders/${poId}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? s.detailLoadFailed);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, s.detailLoadFailed));
       setDetail(json.data.purchaseOrder as PoDetail);
       setCostMasked(json?.meta?.costMasked === true);
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : s.detailLoadFailed);
+      setFormError(apiErrorText(e instanceof Error ? e : undefined, locale, s.detailLoadFailed));
       setDetail(null);
     } finally {
       setDetailLoading(false);
@@ -232,7 +233,7 @@ export default function PurchaseOrdersPanel() {
                 ? s.errDuplicateSerial
                 : code === "inventory_depth_disabled"
                   ? s.errDepthDisabled
-                  : (json?.error?.message ?? s.errReceiveFailed),
+                  : (apiErrorText(json?.error, locale, s.errReceiveFailed)),
         );
         return;
       }

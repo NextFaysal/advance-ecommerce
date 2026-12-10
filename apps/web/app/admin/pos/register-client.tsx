@@ -50,6 +50,7 @@ import type {
   PosSaleLine,
   PosShift,
 } from "@/pos/types";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface PosCatalogEntry {
   variantId: string;
@@ -335,7 +336,7 @@ export default function PosRegisterClient({
         error?: { message?: string };
       };
       if (!res.ok || !body.data?.shift) {
-        flashError(body.error?.message ?? s.errShiftOpenFailed);
+        flashError(apiErrorText(body.error, locale, s.errShiftOpenFailed));
         return;
       }
       setShift(body.data.shift);
@@ -381,7 +382,7 @@ export default function PosRegisterClient({
         error?: { message?: string };
       };
       if (!res.ok || !body.data?.shift) {
-        flashError(body.error?.message ?? s.errShiftCloseFailed);
+        flashError(apiErrorText(body.error, locale, s.errShiftCloseFailed));
         return;
       }
       setLastClosedShift(body.data.shift);

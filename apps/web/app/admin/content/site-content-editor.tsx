@@ -23,6 +23,7 @@ import {
   type SiteMenuChild,
   type SiteMenuItem,
 } from "@/cms/site-content-types";
+import { apiErrorText } from "@/admin/api-error";
 
 const inputCls = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
 const areaCls = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-brand-500";
@@ -106,7 +107,7 @@ export default function SiteContentEditor({
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as { error?: { message?: string; details?: unknown } } | null;
         const details = Array.isArray(json?.error?.details) ? interpolate(s.problemsSuffix, { count: json.error.details.length }) : "";
-        setNotice(`${interpolate(s.saveFailed, { msg: json?.error?.message ?? `HTTP ${res.status}` })}${details}`);
+        setNotice(`${interpolate(s.saveFailed, { msg: apiErrorText(json?.error, locale, `HTTP ${res.status}`)})}${details}`);
         return;
       }
       const json = (await res.json()) as { data: SiteContent & { configured: SiteContentConfigured } };

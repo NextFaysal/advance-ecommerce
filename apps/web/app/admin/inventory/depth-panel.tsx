@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { INVENTORY_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface AbcRow {
   variantId: string;
@@ -108,12 +109,12 @@ export default function InventoryDepthPanel() {
     try {
       const res = await fetch(`/api/v1/admin/inventory/depth?days=${rangeDays}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? s.reportLoadFailed);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, s.reportLoadFailed));
       setReport(json.data as DepthReport);
       setCostMasked(json?.meta?.costMasked === true);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.reportLoadFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.reportLoadFailed));
     }
   }, [s.reportLoadFailed]);
 
@@ -129,10 +130,10 @@ export default function InventoryDepthPanel() {
     try {
       const res = await fetch("/api/v1/admin/inventory/reorder/run", { method: "POST" });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? s.reorderRunFailed);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, s.reorderRunFailed));
       setReorderResult(json.data as ReorderResult);
     } catch (e) {
-      setReorderError(e instanceof Error ? e.message : s.reorderRunFailed);
+      setReorderError(apiErrorText(e instanceof Error ? e : undefined, locale, s.reorderRunFailed));
     } finally {
       setReordering(false);
     }

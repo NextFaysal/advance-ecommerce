@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "ভেন্ডর (মাল্টি-ভেন্ডর)",
-  lockedDesc: "Vendor management, approvals and payouts (A12)",
+  lockedDesc: "ভেন্ডর ব্যবস্থাপনা, অনুমোদন ও পেআউট",
   locked: "এই মডিউলটি এই ইনস্টলে লক করা আছে। মাল্টি-ভেন্ডর একটি পেইড অ্যাড-অন — খুলতে Admin > Settings থেকে module.multi_vendor ফিচার ফ্ল্যাগ চালু করুন।",
   description: "আসল ডেটা — Vendor, VendorProduct, VendorCommissionLine ও VendorRefund টেবিল থেকে। কমিশন ও পেআউট আসল সার্ভিস ফাংশন দিয়ে হিসাব করা; ফোন মাস্ক করা।",
   breadcrumb: "Admin / Add-on Modules",
@@ -33,8 +33,10 @@ const bn = {
   save: "সংরক্ষণ", saving: "হচ্ছে…", saved: "✅ সংরক্ষিত হয়েছে।",
   saveFailed: "সংরক্ষণ করা যায়নি।", saveFailedConn: "সংরক্ষণ করা যায়নি — সংযোগ পরীক্ষা করুন।",
   // documents
-  docsTitle: "রেকর্ডকৃত কাগজপত্র (মেটাডেটা মাত্র)",
-  docsDesc: "ভেন্ডরের কাছ থেকে যেভাবেই পাওয়া হোক (সরাসরি/ইমেইল), কাগজপত্র এখানে রেকর্ড করুন — ভেন্ডর পোর্টালে একই তালিকা দেখতে পাবেন। কোনো ফাইল আপলোড হয় না; আপলোডের ব্যবস্থা স্টোরেজ কনফিগার হওয়ার পর আসবে।",
+  docsTitle: "রেকর্ডকৃত কাগজপত্র",
+  docsDesc: "ভেন্ডরের কাছ থেকে যেভাবেই পাওয়া হোক (সরাসরি/ইমেইল), কাগজপত্র এখানে রেকর্ড করুন — ভেন্ডর পোর্টালে একই তালিকা দেখতে পাবেন। ফাইল থাকলে নিচের আপলোড দিয়ে private হিসেবে আপলোড করুন — ফাইলটি লাইব্রেরিতে private থাকে, ডাউনলোড প্রতিবার লগইন যাচাই করে হয়।",
+  docsUploadLabel: "ফাইল আপলোড (private)", docsUploadBtn: "ফাইল বেছে আপলোড করুন", docsUploading: "আপলোড হচ্ছে…",
+  docsUploadFailed: "ফাইল আপলোড করা যায়নি।", docsDownload: "ডাউনলোড",
   docsLoadFailed: "কাগজপত্রের তালিকা লোড করা যায়নি।", docsRecordFailed: "কাগজপত্র রেকর্ড করা যায়নি।", docsUpdateFailed: "অবস্থা আপডেট করা যায়নি।",
   noDocs: "এখনো কোনো কাগজপত্র রেকর্ড করা হয়নি।",
   kindTrade: "ট্রেড লাইসেন্স", kindNid: "জাতীয় পরিচয়পত্র (NID)", kindTin: "টিআইএন (TIN)", kindOther: "অন্যান্য",
@@ -66,7 +68,7 @@ const bn = {
 export type VendorsStrings = { [K in keyof typeof bn]: string };
 const en: VendorsStrings = {
   title: "Vendors (Multi-vendor)",
-  lockedDesc: "Vendor management, approvals and payouts (A12)",
+  lockedDesc: "Vendor management, approvals and payouts",
   locked: "This module is locked for this install. Multi-vendor is a paid add-on — enable the module.multi_vendor feature flag in Admin > Settings to unlock it.",
   description: "Real data — from the Vendor, VendorProduct, VendorCommissionLine and VendorRefund tables. Commissions and payouts are computed with the real service functions; phones are masked.",
   breadcrumb: "Admin / Add-on Modules",
@@ -96,8 +98,10 @@ const en: VendorsStrings = {
   decision: "Decision", noteVendorVisible: "Note (the vendor will see it)", notePlaceholder: "e.g. A copy of the trade licence is needed",
   save: "Save", saving: "Saving…", saved: "✅ Saved.",
   saveFailed: "Could not save.", saveFailedConn: "Could not save — check the connection.",
-  docsTitle: "Recorded documents (metadata only)",
-  docsDesc: "However a document was received from the vendor (in person / email), record it here — the vendor sees the same list in their portal. No file is uploaded; upload will come once storage is configured.",
+  docsTitle: "Recorded documents",
+  docsDesc: "However a document was received from the vendor (in person / email), record it here — the vendor sees the same list in their portal. If you have the file, upload it below as private — it stays private in the library and every download is authorized per request.",
+  docsUploadLabel: "Upload file (private)", docsUploadBtn: "Choose a file and upload", docsUploading: "Uploading…",
+  docsUploadFailed: "The file could not be uploaded.", docsDownload: "Download",
   docsLoadFailed: "The document list could not be loaded.", docsRecordFailed: "The document could not be recorded.", docsUpdateFailed: "The status could not be updated.",
   noDocs: "No documents have been recorded yet.",
   kindTrade: "Trade licence", kindNid: "National ID (NID)", kindTin: "TIN", kindOther: "Other",

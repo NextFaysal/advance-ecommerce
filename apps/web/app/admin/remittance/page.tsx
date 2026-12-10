@@ -29,6 +29,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDate } from "@/lib/format-date";
 import { REMITTANCE_STRINGS, type RemittanceStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface OutstandingOrder {
   paymentId: string;
@@ -229,12 +230,12 @@ export default function RemittancePage() {
     try {
       const res = await fetch("/api/v1/admin/remittances?pageSize=50");
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? s.loadFailed);
+      if (!res.ok) throw new Error(apiErrorText(json.error, locale, s.loadFailed));
       setBatches(json.data ?? []);
       setOutstanding(json.meta?.outstanding ?? null);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.loadFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
     } finally {
       setLoading(false);
     }
@@ -263,7 +264,7 @@ export default function RemittancePage() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? s.createFailed);
+      if (!res.ok) throw new Error(apiErrorText(json.error, locale, s.createFailed));
       setNotice(
         interpolate(s.batchCreated, {
           count: json.data.itemCount,
@@ -272,7 +273,7 @@ export default function RemittancePage() {
       );
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.createFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.createFailed));
     } finally {
       setCreating(false);
     }
@@ -316,7 +317,7 @@ export default function RemittancePage() {
         body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? s.actionFailed);
+      if (!res.ok) throw new Error(apiErrorText(json.error, locale, s.actionFailed));
       setNotice(
         kind === "receive"
           ? interpolate(s.receivedNotice, { amount: formatPoisha(json.data.variancePoisha ?? 0) })
@@ -325,7 +326,7 @@ export default function RemittancePage() {
       setOpenBatchId(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.actionFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.actionFailed));
     } finally {
       setActing(false);
     }

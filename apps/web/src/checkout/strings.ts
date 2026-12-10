@@ -13,9 +13,10 @@
  *   the page selects labelBn/labelEn by the resolved locale.
  * - Delivery-slot labels — admin config carrying labelBn/labelEn;
  *   the page renders only the active locale's label.
- * - Server/API error messages and the shared Zod validation
- *   messages (src/checkout/validation.ts) — server/schema content,
- *   unchanged by this slice.
+ * - Server/API error messages — localized server-side in the
+ *   request locale (src/i18n/public-error.ts, wave L5). The shared
+ *   Zod validation messages are locale-neutral codes localized at
+ *   display from src/checkout/validation-messages.ts (wave L5).
  * - Product/merchant data (item names, pickup-point names, geo
  *   dataset names) — content, not UI chrome. Geo option labels
  *   pick nameBn/nameEn from the dataset by locale at render time.

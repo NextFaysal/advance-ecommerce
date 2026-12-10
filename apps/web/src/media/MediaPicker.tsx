@@ -7,7 +7,9 @@
  *   - Library: image-only grid from GET /api/v1/admin/media?type=image
  *     with search + folder filter + load-more. Single mode: a click
  *     returns the asset URL and closes. Multi mode: clicks toggle a
- *     selection, confirmed with the footer button.
+ *     selection, confirmed with the footer button. The query carries
+ *     scope=picker, so the API forces public-only results (wave M9)
+ *     — private assets are never pickable into a public field.
  *   - Upload: dropzone + file input → uploadFilesToLibrary() (W1
  *     client helper, progress per file). When every file succeeds the
  *     uploaded asset(s) are returned immediately; partial failures
@@ -271,6 +273,10 @@ function PickerBody({
           page: String(targetPage),
           pageSize: String(PAGE_SIZE),
           type: "image",
+          // Wave M9: scope=picker makes the list API force
+          // public-only results server-side — private assets can
+          // never be picked into a public field.
+          scope: "picker",
         });
         if (debouncedQuery) params.set("q", debouncedQuery);
         if (folderFilter) params.set("folder", folderFilter);

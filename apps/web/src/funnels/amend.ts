@@ -158,6 +158,9 @@ interface AcceptContext {
     union: string | null;
     addressLine: string;
     totalPoisha: number;
+    /** The original order's recorded locale (language wave L1) —
+     *  the fallback companion order inherits it. */
+    locale: string;
   };
 }
 
@@ -638,6 +641,10 @@ async function createFallbackOrder(
   try {
     created = await createOrderRecord({
       idempotencyKey,
+      // Language wave L1: the fallback companion order inherits the
+      // ORIGINAL order's recorded locale — it is the same customer's
+      // same funnel session, so its comms follow the same language.
+      locale: order.locale,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
       address,
@@ -747,6 +754,8 @@ export async function acceptFunnelOffer(input: {
       paymentMethod: true,
       paymentStatus: true,
       totalPoisha: true,
+      // Language wave L1: the fallback companion order inherits it.
+      locale: true,
       createdAt: true,
     },
   });
@@ -873,6 +882,7 @@ export async function acceptFunnelOffer(input: {
       union: order.union,
       addressLine: order.addressLine,
       totalPoisha: order.totalPoisha,
+      locale: order.locale,
     },
   };
 

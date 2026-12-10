@@ -23,7 +23,8 @@
 import { useEffect, useState } from "react";
 import { isAdapterlessGatewayMethod } from "../../../../src/checkout/payment-methods";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -79,6 +80,7 @@ async function postJson(
   url: string,
   body: Record<string, string>,
   s: SettingsBStrings,
+  locale: Locale,
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch(url, {
@@ -96,7 +98,7 @@ async function postJson(
         message:
           res.status === 404
             ? s.payApiMissing
-            : (data.error?.message ?? interpolate(s.paySaveFailed, { status: res.status })),
+            : (apiErrorText(data.error, locale, interpolate(s.paySaveFailed, { status: res.status }))),
       };
     }
     return { ok: true, message: data.data?.message ?? s.paySaved };
@@ -204,6 +206,7 @@ function GatewayCredentialCard({
    *  page reload. */
   onSaved?: (keys: string[]) => void;
 }) {
+  const { locale } = useLocale();
   const fields = GATEWAY_CREDENTIAL_FIELDS[gateway];
   const keyOf = (field: string) => `payment.${gateway}.${field}`;
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -255,6 +258,7 @@ function GatewayCredentialCard({
         "/api/v1/admin/settings",
         { key, value, reason: `Update ${gateway} gateway credentials from Settings UI` },
         s,
+        locale,
       );
       if (!result.ok) {
         setStatus(result.message);
@@ -292,7 +296,7 @@ function GatewayCredentialCard({
     // grant; Nagad/SSLCommerz answer with their diagnosis (missing
     // fields named, or an explicit "no probe exists" notice) — this
     // card never relabels a non-probe as a pass.
-    const result = await postJson("/api/v1/admin/settings/test", { category: "payment", provider: gateway }, s);
+    const result = await postJson("/api/v1/admin/settings/test", { category: "payment", provider: gateway }, s, locale);
     setStatus(result.message);
     setBusy(false);
   }
@@ -371,6 +375,7 @@ function MethodSection({
    *  which counts as "not present" (the guard fails closed). */
   presence: Record<string, boolean> | null;
 }) {
+  const { locale } = useLocale();
   const [state, setState] = useState<MethodState>(() => initialState(s));
   const set = (patch: Partial<MethodState>) => setState((prev) => ({ ...prev, ...patch }));
   const adapterless = isAdapterlessGatewayMethod(methodKey);
@@ -409,6 +414,7 @@ function MethodSection({
         "/api/v1/admin/settings",
         { key, value, reason: `Update payment method ${methodKey} from Settings UI` },
         s,
+        locale,
       );
       if (!result.ok) {
         set({ status: result.message });
@@ -423,6 +429,7 @@ function MethodSection({
       "/api/v1/admin/settings/test",
       { category: "payment", provider: methodKey },
       s,
+      locale,
     );
     set({ status: result.ok ? s.payTestPassed : result.message });
   }

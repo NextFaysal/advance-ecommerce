@@ -35,6 +35,9 @@ import {
 } from "@/b2b/portal";
 import { listB2bPortalPriceList } from "@/b2b/group-pricing";
 import { formatDisplayDate } from "@/lib/format-date";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { ACCOUNT_STRINGS, type AccountStrings } from "../strings";
 import { Money } from "@/components/ui/money";
 import { Icon } from "@/components/ui/icon";
 import QuotationActions from "./quotation-actions";
@@ -42,35 +45,48 @@ import B2bRequestTools from "./request-tools";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "B2B পোর্টাল — Advance Ecommerce",
-  description: "আপনার কোম্পানির কোটেশন, ক্রেডিট ও অর্ডারের হিসাব।",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.b2bMetaTitle,
+    description: s.b2bMetaDescription,
+    robots: { index: false, follow: false },
+  };
+}
 
-const APPROVAL_BN: Record<string, string> = {
-  APPROVED: "অনুমোদিত",
-  PENDING: "অনুমোদনের অপেক্ষায়",
-  REJECTED: "প্রত্যাখ্যাত",
-  SUSPENDED: "স্থগিত",
-};
+function approvalLabel(s: AccountStrings, status: string): string {
+  switch (status) {
+    case "APPROVED": return s.b2bApprovalApproved;
+    case "PENDING": return s.b2bApprovalPending;
+    case "REJECTED": return s.b2bApprovalRejected;
+    case "SUSPENDED": return s.b2bApprovalSuspended;
+    default: return status;
+  }
+}
 
-const QUOTATION_STATUS_BN: Record<string, string> = {
-  DRAFT: "খসড়া (স্টোর এখনো পাঠায়নি)",
-  SENT: "পাঠানো হয়েছে — আপনার সিদ্ধান্তের অপেক্ষায়",
-  ACCEPTED: "গৃহীত — অর্ডার তৈরির প্রক্রিয়ায়",
-  REJECTED: "প্রত্যাখ্যাত",
-  EXPIRED: "মেয়াদোত্তীর্ণ",
-  CONVERTED: "অর্ডারে রূপান্তরিত",
-};
+function quotationStatusLabel(s: AccountStrings, status: string): string {
+  switch (status) {
+    case "DRAFT": return s.b2bQuoteDraft;
+    case "SENT": return s.b2bQuoteSent;
+    case "ACCEPTED": return s.b2bQuoteAccepted;
+    case "REJECTED": return s.b2bQuoteRejected;
+    case "EXPIRED": return s.b2bQuoteExpired;
+    case "CONVERTED": return s.b2bQuoteConverted;
+    default: return status;
+  }
+}
 
-const PAYMENT_STATUS_BN: Record<string, string> = {
-  UNPAID: "অপরিশোধিত",
-  PARTIAL: "আংশিক পরিশোধিত",
-  PAID: "পরিশোধিত",
-  REFUNDED: "রিফান্ড হয়েছে",
-  PARTIALLY_REFUNDED: "আংশিক রিফান্ড",
-};
+function paymentStatusLabel(s: AccountStrings, status: string): string {
+  switch (status) {
+    case "UNPAID": return s.b2bPayUnpaid;
+    case "PARTIAL": return s.b2bPayPartial;
+    case "PAID": return s.b2bPayPaid;
+    case "REFUNDED": return s.b2bPayRefunded;
+    case "PARTIALLY_REFUNDED": return s.b2bPayPartiallyRefunded;
+    default: return status;
+  }
+}
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -81,46 +97,44 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function QuotationBlock({ quotation }: { quotation: B2bPortalQuotation }) {
+function QuotationBlock({ quotation, locale, s }: { quotation: B2bPortalQuotation; locale: Locale; s: AccountStrings }) {
   const status = quotation.effectiveStatus;
   const isRfqDraft = quotation.request !== null && quotation.status === "DRAFT";
   return (
     <li className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-semibold text-text-main">
-          কোটেশন <span className="text-text-muted">#{quotation.id.slice(-8)}</span>
+          {s.b2bQuotation} <span className="text-text-muted">#{quotation.id.slice(-8)}</span>
         </p>
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-          {isRfqDraft
-            ? "RFQ — স্টাফের যাচাইয়ের অপেক্ষায়"
-            : (QUOTATION_STATUS_BN[status] ?? status)}
+          {isRfqDraft ? s.b2bRfqPendingReview : quotationStatusLabel(s, status)}
         </span>
       </div>
       <p className="mt-1 text-xs leading-5 text-text-muted">
-        {formatDisplayDate(quotation.createdAt, "bn")}
+        {formatDisplayDate(quotation.createdAt, locale)}
         {quotation.request
-          ? ` · আপনার জমা দেওয়া RFQ (${quotation.request.channel === "BULK_CSV" ? "বাল্ক CSV" : "পোর্টাল ফর্ম"})` +
+          ? ` · ${interpolate(s.b2bRfqSubmittedPrefix, { channel: quotation.request.channel === "BULK_CSV" ? s.b2bRfqSubmittedBulk : s.b2bRfqSubmittedForm })}` +
             (quotation.request.desiredDate
-              ? ` · কাঙ্ক্ষিত তারিখ: ${formatDisplayDate(quotation.request.desiredDate, "bn")}`
+              ? ` · ${interpolate(s.b2bDesiredDate, { date: formatDisplayDate(quotation.request.desiredDate, locale) })}`
               : "")
           : quotation.validUntil
-            ? ` · মেয়াদ: ${formatDisplayDate(quotation.validUntil, "bn")}`
+            ? ` · ${interpolate(s.b2bValidUntil, { date: formatDisplayDate(quotation.validUntil, locale) })}`
             : ""}
         {status === "CONVERTED" && quotation.convertedOrderId
-          ? " · নিচের অর্ডার তালিকায় অর্ডারটি দেখুন"
+          ? ` · ${s.b2bConvertedSeeOrders}`
           : ""}
       </p>
       {quotation.request?.note ? (
-        <p className="mt-1 text-xs leading-5 text-text-muted">আপনার নোট: {quotation.request.note}</p>
+        <p className="mt-1 text-xs leading-5 text-text-muted">{interpolate(s.b2bYourNote, { note: quotation.request.note })}</p>
       ) : null}
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="text-text-muted">
-              <th className="py-1 pr-3 font-medium">পণ্য</th>
-              <th className="py-1 pr-3 font-medium">পরিমাণ</th>
-              <th className="py-1 pr-3 font-medium">একক মূল্য</th>
-              <th className="py-1 font-medium">মোট</th>
+              <th className="py-1 pr-3 font-medium">{s.b2bColProduct}</th>
+              <th className="py-1 pr-3 font-medium">{s.b2bColQuantity}</th>
+              <th className="py-1 pr-3 font-medium">{s.b2bColUnitPrice}</th>
+              <th className="py-1 font-medium">{s.b2bColTotal}</th>
             </tr>
           </thead>
           <tbody>
@@ -138,7 +152,7 @@ function QuotationBlock({ quotation }: { quotation: B2bPortalQuotation }) {
         </table>
       </div>
       <p className="mt-2 text-sm font-bold text-text-main">
-        সর্বমোট: <Money poisha={quotation.totalPoisha} />
+        {s.b2bGrandTotal} <Money poisha={quotation.totalPoisha} />
       </p>
       {status === "SENT" ? (
         <div className="mt-3">
@@ -149,7 +163,7 @@ function QuotationBlock({ quotation }: { quotation: B2bPortalQuotation }) {
   );
 }
 
-function OrderRow({ order }: { order: B2bPortalOrder }) {
+function OrderRow({ order, locale, s }: { order: B2bPortalOrder; locale: Locale; s: AccountStrings }) {
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -159,23 +173,23 @@ function OrderRow({ order }: { order: B2bPortalOrder }) {
         >
           {order.orderNo}
         </a>
-        <span className="text-xs text-text-muted">{formatDisplayDate(order.createdAt, "bn")}</span>
+        <span className="text-xs text-text-muted">{formatDisplayDate(order.createdAt, locale)}</span>
       </div>
       <p className="mt-1 text-xs leading-5 text-text-muted">
-        অবস্থা: {order.status} · পেমেন্ট: {PAYMENT_STATUS_BN[order.paymentStatus] ?? order.paymentStatus}
-        {order.isB2bCreditOrder ? " · B2B ক্রেডিট অর্ডার" : ""}
+        {interpolate(s.b2bOrderStatusLine, { status: order.status })} · {interpolate(s.b2bOrderPaymentLine, { status: paymentStatusLabel(s, order.paymentStatus) })}
+        {order.isB2bCreditOrder ? ` ${s.b2bCreditOrderSuffix}` : ""}
       </p>
       <dl className="mt-1.5 grid grid-cols-3 gap-2 text-sm">
         <div>
-          <dt className="text-xs text-text-muted">মোট</dt>
+          <dt className="text-xs text-text-muted">{s.b2bColTotal}</dt>
           <dd className="font-semibold text-text-main"><Money poisha={order.totalPoisha} /></dd>
         </div>
         <div>
-          <dt className="text-xs text-text-muted">পরিশোধিত</dt>
+          <dt className="text-xs text-text-muted">{s.b2bPaid}</dt>
           <dd className="font-semibold text-text-main"><Money poisha={order.paidPoisha} /></dd>
         </div>
         <div>
-          <dt className="text-xs text-text-muted">বকেয়া</dt>
+          <dt className="text-xs text-text-muted">{s.b2bDue}</dt>
           <dd className="font-semibold text-text-main"><Money poisha={order.duePoisha} /></dd>
         </div>
       </dl>
@@ -184,17 +198,19 @@ function OrderRow({ order }: { order: B2bPortalOrder }) {
 }
 
 export default async function B2bPortalPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   if (!isB2bPortalEnabled()) {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-10">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
-          <h1 className="font-display text-xl font-bold text-text-main">B2B পোর্টাল</h1>
+          <h1 className="font-display text-xl font-bold text-text-main">{s.b2bPortal}</h1>
           <p role="status" className="mt-3 text-sm leading-7 text-text-muted">
-            🔒 এই মডিউলটি এই স্টোরে বন্ধ আছে। B2B পোর্টাল চালু করতে স্টোর কর্তৃপক্ষকে বলুন।
+            {s.b2bLockedNotice}
           </p>
           <p className="mt-3 text-sm">
             <a href="/account" className="font-semibold text-brand-700 hover:underline">
-              ← আমার অ্যাকাউন্টে ফিরুন
+              {s.backToMyAccount}
             </a>
           </p>
         </div>
@@ -210,16 +226,13 @@ export default async function B2bPortalPage() {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-10">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
-          <h1 className="font-display text-xl font-bold text-text-main">B2B অ্যাকাউন্ট নয়</h1>
+          <h1 className="font-display text-xl font-bold text-text-main">{s.b2bNotAccountHeading}</h1>
           <p className="mt-3 text-sm leading-7 text-text-muted">
-            আপনার অ্যাকাউন্ট ({customer.phoneMasked})-এর সঙ্গে কোনো B2B (পাইকারি) কোম্পানি
-            প্রোফাইল যুক্ত নেই। B2B অ্যাকাউন্ট স্টোর কর্তৃপক্ষ আবেদন যাচাই করে তৈরি করে —
-            ট্রেড লাইসেন্সসহ আবেদন করতে স্টোরে যোগাযোগ করুন। অনুমোদনের পর এই নম্বর দিয়েই
-            লগইন করে কোটেশন, ক্রেডিট ও অর্ডারের হিসাব এখানে দেখতে পাবেন।
+            {interpolate(s.b2bNotAccountBody, { phone: customer.phoneMasked })}
           </p>
           <p className="mt-3 text-sm">
             <a href="/account" className="font-semibold text-brand-700 hover:underline">
-              ← আমার অ্যাকাউন্টে ফিরুন
+              {s.backToMyAccount}
             </a>
           </p>
         </div>
@@ -237,7 +250,7 @@ export default async function B2bPortalPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
       <p className="text-sm">
         <a href="/account" className="font-semibold text-brand-700 hover:underline">
-          ← আমার অ্যাকাউন্ট
+          {s.backToAccount}
         </a>
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
@@ -249,74 +262,72 @@ export default async function B2bPortalPage() {
         </span>
         <h1 className="font-display text-2xl font-bold text-text-main">{company.businessName}</h1>
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-          {APPROVAL_BN[company.approvalStatus] ?? company.approvalStatus}
+          {approvalLabel(s, company.approvalStatus)}
         </span>
       </div>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        B2B ক্রেতা পোর্টাল — আপনার কোম্পানির কোটেশন, ক্রেডিট ও অর্ডারের হিসাব।
+        {s.b2bPortalIntro}
       </p>
 
-      <Card title="কোম্পানি ও ক্রেডিট">
+      <Card title={s.b2bCompanyCredit}>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-text-muted">যোগাযোগের ব্যক্তি</dt>
+            <dt className="text-text-muted">{s.b2bContactPerson}</dt>
             <dd className="mt-0.5 font-semibold text-text-main">{company.contactName}</dd>
           </div>
           <div>
-            <dt className="text-text-muted">ট্রেড লাইসেন্স নম্বর</dt>
+            <dt className="text-text-muted">{s.b2bTradeLicense}</dt>
             <dd className="mt-0.5 font-semibold text-text-main">{company.tradeLicenseNo ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-text-muted">ক্রেডিট সীমা</dt>
+            <dt className="text-text-muted">{s.b2bCreditLimit}</dt>
             <dd className="mt-0.5 font-semibold text-text-main"><Money poisha={company.creditLimitPoisha} /></dd>
           </div>
           <div>
-            <dt className="text-text-muted">ব্যবহৃত ক্রেডিট (রেকর্ড অনুযায়ী বকেয়া)</dt>
+            <dt className="text-text-muted">{s.b2bCreditUsed}</dt>
             <dd className="mt-0.5 font-semibold text-text-main"><Money poisha={company.creditUsedPoisha} /></dd>
           </div>
           <div>
-            <dt className="text-text-muted">ব্যবহারযোগ্য ক্রেডিট (হিসাব: সীমা − বকেয়া)</dt>
+            <dt className="text-text-muted">{s.b2bCreditAvailable}</dt>
             <dd className="mt-0.5 font-semibold text-text-main"><Money poisha={company.availableCreditPoisha} /></dd>
           </div>
           <div>
-            <dt className="text-text-muted">সবচেয়ে পুরনো বকেয়ার তারিখ</dt>
+            <dt className="text-text-muted">{s.b2bOldestDue}</dt>
             <dd className="mt-0.5 font-semibold text-text-main">
-              {company.oldestDueDate ? formatDisplayDate(company.oldestDueDate, "bn") : "—"}
+              {company.oldestDueDate ? formatDisplayDate(company.oldestDueDate, locale) : "—"}
             </dd>
           </div>
         </dl>
         {company.overdue ? (
           <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-sm leading-6 text-warning-solid" role="alert">
-            ⚠ আপনার মেয়াদোত্তীর্ণ বকেয়া আছে — বকেয়া পরিশোধ না হলে নতুন ক্রেডিট অর্ডার
-            (কোটেশন গ্রহণ) করা যাবে না।
+            {s.b2bOverdueWarning}
           </p>
         ) : null}
         {company.approvalStatus !== "APPROVED" ? (
           <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-sm leading-6 text-warning-solid" role="alert">
-            আপনার B2B অ্যাকাউন্টের অবস্থা: {APPROVAL_BN[company.approvalStatus] ?? company.approvalStatus} —
-            অনুমোদিত না হলে কোটেশন গ্রহণ করে ক্রেডিট অর্ডার করা যাবে না।
+            {s.b2bApprovalWarningBefore} {approvalLabel(s, company.approvalStatus)} {s.b2bApprovalWarningAfter}
           </p>
         ) : null}
       </Card>
 
-      <Card title="পাইকারি মূল্য তালিকা">
+      <Card title={s.b2bPriceList}>
         <p className="mt-2 text-sm leading-6 text-text-muted">
           {priceList.group
-            ? `আপনার গ্রুপ: ${priceList.group.name} — গ্রুপ ছাড় ${priceList.group.discountBps / 100}% (ওভাররাইড থাকলে সেই মূল্যই প্রযোজ্য)।`
-            : "আপনি কোনো মূল্য গ্রুপে নেই — ক্যাটালগ মূল্যই আপনার মূল্য।"}{" "}
-          RFQ জমার সময় এই মূল্যই কোটেশনে স্ন্যাপশট হয়।
+            ? interpolate(s.b2bPriceListGroup, { name: priceList.group.name, pct: priceList.group.discountBps / 100 })
+            : s.b2bPriceListNoGroup}{" "}
+          {s.b2bPriceListSuffix}
         </p>
         {priceList.products.length === 0 ? (
-          <p className="mt-3 text-sm leading-6 text-text-muted">এই মুহূর্তে কোনো সক্রিয় পণ্য নেই।</p>
+          <p className="mt-3 text-sm leading-6 text-text-muted">{s.b2bNoActiveProducts}</p>
         ) : (
           <div className="mt-3 max-h-96 overflow-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-text-muted">
-                  <th className="py-1 pr-3 font-medium">পণ্য / SKU</th>
-                  <th className="py-1 pr-3 font-medium">স্টক</th>
-                  <th className="py-1 pr-3 font-medium">ক্যাটালগ মূল্য</th>
-                  <th className="py-1 font-medium">আপনার মূল্য</th>
+                  <th className="py-1 pr-3 font-medium">{s.b2bColProductSku}</th>
+                  <th className="py-1 pr-3 font-medium">{s.b2bColStock}</th>
+                  <th className="py-1 pr-3 font-medium">{s.b2bColCataloguePrice}</th>
+                  <th className="py-1 font-medium">{s.b2bColYourPrice}</th>
                 </tr>
               </thead>
               <tbody>
@@ -330,7 +341,7 @@ export default async function B2bPortalPage() {
                       </span>
                       {product.priceOnRequest ? (
                         <span className="block text-xs text-text-muted">
-                          খুচরা পেজে মূল্য অনুরোধে — এখানে আপনার B2B মূল্য দেখানো হয়েছে
+                          {s.b2bPriceOnRequestNote}
                         </span>
                       ) : null}
                     </td>
@@ -342,10 +353,10 @@ export default async function B2bPortalPage() {
                       <Money poisha={product.effectivePricePoisha} />
                       <span className="block text-xs text-text-muted">
                         {product.pricingSource === "override"
-                          ? "গ্রুপ ওভাররাইড"
+                          ? s.b2bSourceOverride
                           : product.pricingSource === "group_discount"
-                            ? "গ্রুপ ছাড়"
-                            : "ক্যাটালগ মূল্য"}
+                            ? s.b2bSourceGroupDiscount
+                            : s.b2bSourceCatalogue}
                       </span>
                     </td>
                   </tr>
@@ -356,43 +367,39 @@ export default async function B2bPortalPage() {
         )}
       </Card>
 
-      <Card title="RFQ ও বাল্ক অর্ডার">
+      <Card title={s.b2bRfqCardTitle}>
         <p className="mt-2 text-sm leading-6 text-text-muted">
-          পণ্য বেছে RFQ দিন, অথবা একসঙ্গে অনেক পণ্যের জন্য CSV (sku,quantity) জমা দিন। জমা
-          দেওয়া প্রতিটি সারি যাচাই করে ফলাফল দেখানো হয়; বৈধ সারিগুলো আপনার গ্রুপ মূল্যে
-          একটি খসড়া কোটেশন (RFQ) হিসেবে স্টোরের কাছে যায়।
+          {s.b2bRfqIntro}
         </p>
         <B2bRequestTools products={priceList.products} />
       </Card>
 
-      <Card title="আমার কোটেশন">
+      <Card title={s.b2bMyQuotations}>
         {dashboard.quotations.length === 0 ? (
           <p className="mt-3 text-sm leading-6 text-text-muted">
-            এখনো কোনো কোটেশন নেই। উপরের ফর্ম বা বাল্ক CSV দিয়ে RFQ জমা দিলে তা এখানে দেখা যাবে।
+            {s.b2bNoQuotations}
           </p>
         ) : (
           <ul className="divide-y divide-border">
             {dashboard.quotations.map((q) => (
-              <QuotationBlock key={q.id} quotation={q} />
+              <QuotationBlock key={q.id} quotation={q} locale={locale} s={s} />
             ))}
           </ul>
         )}
       </Card>
 
-      <Card title="আমার অর্ডার">
+      <Card title={s.b2bMyOrders}>
         {dashboard.orders.length === 0 ? (
-          <p className="mt-3 text-sm leading-6 text-text-muted">এখনো কোনো অর্ডার নেই।</p>
+          <p className="mt-3 text-sm leading-6 text-text-muted">{s.b2bNoOrders}</p>
         ) : (
           <ul className="divide-y divide-border">
             {dashboard.orders.map((o) => (
-              <OrderRow key={o.id} order={o} />
+              <OrderRow key={o.id} order={o} locale={locale} s={s} />
             ))}
           </ul>
         )}
         <p className="mt-3 text-xs leading-5 text-text-muted">
-          অর্ডার নম্বরে ক্লিক করলে ট্র্যাকিং পেজে বিস্তারিত অবস্থা দেখা যাবে। চালান (ইনভয়েস)
-          স্টোর থেকে ইস্যু করা হয় — এই পেজে প্রতিটি অর্ডারের মোট, পরিশোধিত ও বকেয়া অঙ্ক
-          আসল রেকর্ড থেকে দেখানো হচ্ছে।
+          {s.b2bOrdersNote}
         </p>
       </Card>
     </main>

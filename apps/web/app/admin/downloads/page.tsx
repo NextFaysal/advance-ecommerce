@@ -34,6 +34,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { DOWNLOADS_STRINGS, type DownloadsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface ReissueItem {
   id: string;
@@ -132,13 +133,13 @@ export default function AdminDownloadsPage() {
       if (status) qs.set("status", status);
       const res = await fetch(`/api/v1/admin/downloads?${qs.toString()}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setRows(json.data ?? []);
       setTotal(json.meta?.total ?? 0);
       setCounts(json.meta?.counts ?? {});
       setLoadError(null);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : s.loadFailed);
+      setLoadError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
       setRows([]);
     }
   }, [page, status, s]);
@@ -164,7 +165,7 @@ export default function AdminDownloadsPage() {
         body: JSON.stringify(note ? { note } : {}),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       if (kind === "approve") {
         setNotice(s.approvedNotice);
         if (typeof json.data?.downloadPath === "string") {
@@ -175,7 +176,7 @@ export default function AdminDownloadsPage() {
       }
       await load();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : s.actionFailed);
+      setActionError(apiErrorText(e instanceof Error ? e : undefined, locale, s.actionFailed));
     } finally {
       setBusyId(null);
     }
@@ -190,10 +191,10 @@ export default function AdminDownloadsPage() {
     try {
       const res = await fetch(`/api/v1/admin/downloads/lookup?orderNo=${encodeURIComponent(ref)}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setLookupResult({ orderNo: json.data.orderNo, grants: json.data.grants ?? [] });
     } catch (e) {
-      setLookupError(e instanceof Error ? e.message : s.lookupFailed);
+      setLookupError(apiErrorText(e instanceof Error ? e : undefined, locale, s.lookupFailed));
     } finally {
       setLookupBusy(false);
     }

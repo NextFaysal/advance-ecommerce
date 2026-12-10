@@ -14,7 +14,8 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { formatPoisha } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
 import { PRODUCTS_STRINGS } from "../strings";
 
 const inputCls =
@@ -43,9 +44,9 @@ interface Selection {
   copies: number;
 }
 
-async function readError(res: Response, fallback: string): Promise<string> {
-  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return body?.error?.message ?? fallback;
+async function readError(res: Response, locale: Locale, fallback: string): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  return apiErrorText(body?.error, locale, fallback);
 }
 
 function attrsText(v: VariantView): string {
@@ -99,12 +100,12 @@ export function LabelsPanel() {
     setSearching(true);
     try {
       const res = await fetch(`/api/v1/admin/products?q=${encodeURIComponent(query)}&pageSize=50&status=ALL`);
-      if (!res.ok) throw new Error(await readError(res, s.labelsSearchFail));
+      if (!res.ok) throw new Error(await readError(res, locale, s.labelsSearchFail));
       const body = (await res.json()) as { data: ProductView[] };
       setProducts(body.data);
       setSearched(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.labelsSearchFail);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.labelsSearchFail));
     } finally {
       setSearching(false);
     }

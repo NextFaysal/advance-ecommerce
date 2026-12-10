@@ -475,7 +475,7 @@ const bn = {
   labelsLockedPre: "প্রোডাক্ট এক্সট্রা মডিউল বন্ধ আছে (",
   labelsLockedMid: ") — এটি একটি পেইড অ্যাড-অন। খুলতে Admin > Settings > Feature Flags থেকে",
   labelsLockedPost: "চালু করুন।",
-  labelsLockedNote: "(This module is locked — enable the module.product_extras feature flag to unlock it.)",
+  labelsLockedNote: "(এই মডিউলটি লক করা আছে — খুলতে module.product_extras ফিচার ফ্ল্যাগ চালু করুন।)",
   labelsPickTitle: "ভ্যারিয়েন্ট বাছাই করুন",
   labelsPickSub: "বারকোডওয়ালা ভ্যারিয়েন্টে টিক দিন, কপি ঠিক করুন",
   labelsSearchPh: "পণ্যের নাম বা SKU দিয়ে খুঁজুন (খালি রাখলে সাম্প্রতিক ৫০টি)",
@@ -1102,9 +1102,7 @@ const en: ProductsStrings = {
   labelsLockedPre: "The product extras module is off (",
   labelsLockedMid: ") — this is a paid add-on. To unlock it, enable",
   labelsLockedPost: "from Admin > Settings > Feature Flags.",
-  // The bn note is an English gloss shown under the Bangla text; in
-  // English mode the main text already says it, so the gloss is empty.
-  labelsLockedNote: "",
+  labelsLockedNote: "(This module is locked — enable the module.product_extras feature flag to unlock it.)",
   labelsPickTitle: "Pick variants",
   labelsPickSub: "Tick the variants that have barcodes and set the copies",
   labelsSearchPh: "Search by product name or SKU (leave blank for the latest 50)",

@@ -40,6 +40,7 @@
  * unknown.
  */
 import { prisma } from "@advance-ecommerce/db";
+import { normalizeLocale } from "../i18n/locale";
 import type { EmailProvider } from "../integrations/email";
 import { QUEUE_NAMES, type EmailJob } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
@@ -275,6 +276,36 @@ function emailSkip(ref: string, detail: string): HandlerResult {
   return { status: "skipped", ref, detail };
 }
 
+/** Language wave L2 (audit 03 F8): staff-addressed email renders in
+ *  the RECIPIENT staff member's own User.locale when the recipient
+ *  is a known user, instead of always using the store default.
+ *  staff_invite resolves the invitee by the job's user id
+ *  (recipientRef); report_delivery / daily_digest carry no user id,
+ *  so they resolve by the recipient email. An unknown recipient (an
+ *  external address on a schedule/digest list) — or any lookup
+ *  failure — resolves to null and the caller falls back to the store
+ *  default, the pre-L2 behaviour: locale must never block an email. */
+async function staffRecipientLocale(job: EmailJob): Promise<EmailLocale | null> {
+  try {
+    const user =
+      job.templateKey === "staff_invite"
+        ? await prisma.user.findFirst({
+            where: { id: job.recipientRef, deletedAt: null },
+            select: { locale: true },
+          })
+        : await prisma.user.findFirst({
+            where: {
+              email: { equals: (job.toEmail ?? "").trim(), mode: "insensitive" },
+              deletedAt: null,
+            },
+            select: { locale: true },
+          });
+    return normalizeLocale(user?.locale);
+  } catch {
+    return null;
+  }
+}
+
 /** Order + customer-email loading shared by every order email branch
  *  (order_confirmation / order_shipped / order_delivered /
  *  order_cancelled / automation_notice): the order id comes off the
@@ -297,6 +328,7 @@ async function loadOrderRecipient(job: EmailJob, ref: string) {
       totalPoisha: true,
       paymentMethod: true,
       customerId: true,
+      locale: true,
     },
   });
   if (order === null) {
@@ -304,13 +336,20 @@ async function loadOrderRecipient(job: EmailJob, ref: string) {
   }
   const customer = await prisma.customer.findFirst({
     where: { id: order.customerId, deletedAt: null },
-    select: { email: true },
+    select: { email: true, locale: true },
   });
   const toEmail = (customer?.email ?? "").trim();
+  // Language wave L1 (audit 03 F4): the recipient's language,
+  // resolved order -> customer (the store default is the caller's
+  // final fallback, applied where this returns null). Both columns
+  // are written at order creation (createOrderRecord); a value that
+  // is somehow neither "bn" nor "en" is treated as unset.
+  const locale: EmailLocale | null =
+    normalizeLocale(order.locale) ?? normalizeLocale(customer?.locale);
   if (toEmail === "") {
     return { ok: false as const, skip: emailSkip(ref, "customer has no email on file") };
   }
-  return { ok: true as const, order, toEmail };
+  return { ok: true as const, order, toEmail, locale };
 }
 
 /**
@@ -347,14 +386,16 @@ export async function processEmailJob(
     const loaded = await loadOrderRecipient(job, ref);
     if (!loaded.ok) return loaded.skip;
     const { order, toEmail } = loaded;
+    // Language wave L1: order -> customer -> store default.
+    const locale = loaded.locale ?? identity.locale;
     const rendered = renderOrderConfirmationEmail({
-      locale: identity.locale,
+      locale,
       storeName: identity.storeName,
       customerName: order.customerName,
       orderNo: order.orderNo,
       totalPoisha: order.totalPoisha,
       paymentMethod: String(order.paymentMethod),
-      copyOverride: await emailCopyOverride("order_confirmation", identity.locale),
+      copyOverride: await emailCopyOverride("order_confirmation", locale),
     });
     const result = await provider.send({
       to: toEmail,
@@ -381,6 +422,8 @@ export async function processEmailJob(
     const loaded = await loadOrderRecipient(job, ref);
     if (!loaded.ok) return loaded.skip;
     const { order, toEmail } = loaded;
+    // Language wave L1: order -> customer -> store default.
+    const locale = loaded.locale ?? identity.locale;
     const render =
       job.templateKey === "order_shipped"
         ? renderOrderShippedEmail
@@ -388,13 +431,13 @@ export async function processEmailJob(
           ? renderOrderDeliveredEmail
           : renderOrderCancelledEmail;
     const rendered = render({
-      locale: identity.locale,
+      locale,
       storeName: identity.storeName,
       customerName: order.customerName,
       orderNo: order.orderNo,
       totalPoisha: order.totalPoisha,
       paymentMethod: String(order.paymentMethod),
-      copyOverride: await emailCopyOverride(job.templateKey, identity.locale),
+      copyOverride: await emailCopyOverride(job.templateKey, locale),
     });
     const result = await provider.send({
       to: toEmail,
@@ -428,11 +471,25 @@ export async function processEmailJob(
     }
     const loaded = await loadOrderRecipient(job, ref);
     if (!loaded.ok) return loaded.skip;
+    // Language wave L6 (audit 03 F10): when the merchant authored the
+    // optional English pair on the rule action, an English-locale
+    // recipient gets that pair — picked whole, never mixed with the
+    // primary copy. Everyone else (and every rule without the pair)
+    // gets the primary subject + text verbatim, as before. The HTML
+    // wrapper's lang follows the same recipient chain (order ->
+    // customer -> store default).
+    const recipientLocale = loaded.locale ?? identity.locale;
+    const noticeSubjectEn = (job.noticeSubjectEn ?? "").trim();
+    const noticeTextEn = job.noticeTextEn ?? "";
+    const useEnglishPair =
+      recipientLocale === "en" && noticeSubjectEn !== "" && noticeTextEn.trim() !== "";
+    const finalSubject = useEnglishPair ? noticeSubjectEn : noticeSubject;
+    const finalText = useEnglishPair ? noticeTextEn : noticeText;
     const result = await provider.send({
       to: loaded.toEmail,
-      subject: noticeSubject,
-      body: noticeText,
-      html: plainTextToHtml(noticeText, identity.locale),
+      subject: finalSubject,
+      body: finalText,
+      html: plainTextToHtml(finalText, recipientLocale),
       templateKey: job.templateKey,
       orderId: loaded.order.id,
       idempotencyKey: providerIdempotencyKey,
@@ -447,14 +504,17 @@ export async function processEmailJob(
     if (toEmail === "" || inviteLink === "") {
       return { status: "skipped", ref, detail: "malformed staff_invite payload" };
     }
+    // Language wave L2 (audit 03 F8): the invitee's own User.locale
+    // when the recipient is a known user, else the store default.
+    const locale = (await staffRecipientLocale(job)) ?? identity.locale;
     const rendered = renderStaffInviteEmail({
-      locale: identity.locale,
+      locale,
       storeName: identity.storeName,
       inviteeName: job.inviteeName ?? "",
       roleName: job.roleName ?? "",
       inviteLink,
       expiresAtIso: job.expiresAt ?? "",
-      copyOverride: await emailCopyOverride("staff_invite", identity.locale),
+      copyOverride: await emailCopyOverride("staff_invite", locale),
     });
     const result = await provider.send({
       to: toEmail,
@@ -489,9 +549,13 @@ export async function processEmailJob(
     if (saved === undefined) {
       return { status: "skipped", ref, detail: "saved report no longer exists" };
     }
+    // Language wave L2 (audit 03 F8): the recipient staff member's
+    // own User.locale drives the email AND the CSV column labels;
+    // unknown recipients keep the store default.
+    const locale = (await staffRecipientLocale(job)) ?? identity.locale;
     const definition = { ...saved.definition, range: { from, to } };
     const rows = await fetchSalesRows({ from, to });
-    const built = buildReport(definition, rows, identity.locale);
+    const built = buildReport(definition, rows, locale);
     const watermark = buildExportWatermark({
       title: `SCHEDULED REPORT — ${saved.name}`,
       exportedBy: `schedule:${job.scheduleId ?? "unknown"}`,
@@ -503,13 +567,13 @@ export async function processEmailJob(
     });
     const csv = builtReportToCsv(built, watermark);
     const rendered = renderReportDeliveryEmail({
-      locale: identity.locale,
+      locale,
       storeName: identity.storeName,
       reportName: saved.name,
       periodFrom: from,
       periodTo: to,
       rowCount: built.rows.length,
-      copyOverride: await emailCopyOverride("report_delivery", identity.locale),
+      copyOverride: await emailCopyOverride("report_delivery", locale),
     });
     const result = await provider.send({
       to: toEmail,
@@ -538,11 +602,19 @@ export async function processEmailJob(
     }
     const { buildDailyDigest, renderDigestText } = await import("../team/digest");
     const digest = await buildDailyDigest(ymd);
-    const text = renderDigestText(digest, identity.locale);
+    // Language wave L2 (audit 03 F6 + F8): the digest recipient is
+    // staff — render in THEIR User.locale when known (store default
+    // otherwise), and the subject follows the same locale instead of
+    // the pre-L2 hardcoded Bangla subject over a possibly-English body.
+    const locale = (await staffRecipientLocale(job)) ?? identity.locale;
+    const text = renderDigestText(digest, locale);
     const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const result = await provider.send({
       to: toEmail,
-      subject: `${identity.storeName} — দৈনিক ডাইজেস্ট ${ymd}`,
+      subject:
+        locale === "en"
+          ? `${identity.storeName} — Daily digest ${ymd}`
+          : `${identity.storeName} — দৈনিক ডাইজেস্ট ${ymd}`,
       body: text,
       html: `<pre style="font-family:inherit;white-space:pre-wrap">${escaped}</pre>`,
       templateKey: job.templateKey,

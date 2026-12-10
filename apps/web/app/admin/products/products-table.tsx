@@ -51,6 +51,7 @@ import { interpolate, pick } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { PRODUCTS_STRINGS, type ProductsStrings } from "./strings";
 import { DuplicateProductButton } from "./duplicate-product-button";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface ProductRow {
   id: string;
@@ -330,7 +331,7 @@ export function ProductsTable({
         | null;
       if (seq !== loadSeq.current) return;
       if (!res.ok || !body?.data || !body.meta) {
-        setLoadError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setLoadError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
         setRows([]);
         setTotal(0);
         return;
@@ -568,7 +569,7 @@ export function ProductsTable({
       if (!res.ok || !body?.data) {
         setNotice({
           tone: "error",
-          text: body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`,
+          text: apiErrorText(body?.error, locale, `HTTP ${res.status}`),
         });
         return;
       }
@@ -651,7 +652,7 @@ export function ProductsTable({
       if (res.ok) return { ok: true };
       return {
         ok: false,
-        message: body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`,
+        message: apiErrorText(body?.error, locale, `HTTP ${res.status}`),
       };
     } catch {
       return { ok: false, message: s.netError };

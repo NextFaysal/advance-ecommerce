@@ -33,6 +33,7 @@ import type { CallOutcome, CallQueueSource } from "@/callcenter/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /** Saved QA score as a 5-star meter (display only — the editable
  *  draft lives in the number input beside it). */
@@ -146,7 +147,7 @@ export function QaTable() {
         if (cancelled) return;
         if (!res.ok || !json.data) {
           if (json.error?.code === "FEATURE_LOCKED") setLocked(true);
-          setLoadError(json.error?.message ?? interpolate(s.loadFailed, { status: res.status }));
+          setLoadError(apiErrorText(json.error, locale, interpolate(s.loadFailed, { status: res.status })));
           setLogs([]);
           return;
         }
@@ -177,7 +178,7 @@ export function QaTable() {
       const json = (await res.json().catch(() => ({}))) as QaResponse;
       if (!res.ok || !json.data) {
         // Loaded rows stay on screen; only the button area reports.
-        setMoreError(json.error?.message ?? interpolate(s.loadFailed, { status: res.status }));
+        setMoreError(apiErrorText(json.error, locale, interpolate(s.loadFailed, { status: res.status })));
         return;
       }
       const incoming = json.data.logs;
@@ -210,7 +211,7 @@ export function QaTable() {
       });
       const json = (await res.json().catch(() => ({}))) as QaResponse & { data?: { log: QaLog } };
       if (!res.ok || !json.data?.log) {
-        setRowError((p) => ({ ...p, [log.id]: json.error?.message ?? interpolate(s.saveFailed, { status: res.status }) }));
+        setRowError((p) => ({ ...p, [log.id]: apiErrorText(json.error, locale, interpolate(s.saveFailed, { status: res.status }))}));
         return;
       }
       const updated = json.data.log;

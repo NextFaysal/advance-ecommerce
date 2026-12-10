@@ -11,9 +11,15 @@
  * progress, then confirm the asset so the server persists its
  * MediaAsset row.
  *
- * PDFs upload as originals only (no renditions, no dimensions).
- * A failure on one file never kills the batch: every file resolves
- * to its own { ok, asset | error } result.
+ * PDFs and other files upload as originals only (no renditions).
+ * Videos (wave M7) upload as originals too — NO transcoding exists
+ * anywhere in the pipeline, the bytes are stored and served exactly
+ * as supplied — plus a poster frame the client captures from the
+ * video itself (stored as the thumb/medium renditions, so grids and
+ * galleries show the frame) and the duration/dimensions read from
+ * the file's own metadata. A failure on one file never kills the
+ * batch: every file resolves to its own { ok, asset | error }
+ * result.
  */
 import {
   makeRendition,
@@ -26,6 +32,7 @@ import {
   type MediaVariantKind,
   type MediaVariantSet,
 } from "./variants";
+import { fetchMediaWatermarkConfig, watermarkDecoratorFor } from "./watermark";
 
 export interface MediaLibraryAsset {
   id: string;
@@ -44,12 +51,20 @@ export interface MediaLibraryAsset {
   /** Focal point (wave M1): 0..1 fractions, null = unset (centre). */
   focalX: number | null;
   focalY: number | null;
+  /** Video duration in seconds (wave M7), read client-side from the
+   *  file's metadata at upload; null for non-videos and for videos
+   *  whose metadata could not be read. */
+  durationSeconds: number | null;
   hash: string | null;
   createdAt: string;
   updatedAt: string;
   /** Wave M3: soft-delete timestamp; null = live in the library,
    *  a date = the asset is in the trash. */
   deletedAt: string | null;
+  /** Wave M9: "private" assets live under the storage `private/`
+   *  prefix and their url is the authenticated app route
+   *  (/api/v1/media/private/<id>), never a bucket URL. */
+  visibility: "public" | "private";
 }
 
 export interface MediaUploadFileResult {
@@ -77,6 +92,9 @@ interface UploadTicket {
 }
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+/** Video types the library accepts (wave M7) — the formats browsers
+ *  can actually play, because nothing is transcoded server-side. */
+const VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
 
 async function sha256Hex(file: File): Promise<string | null> {
   try {
@@ -88,6 +106,131 @@ async function sha256Hex(file: File): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * The SHA-256 the upload flow would store for this file (wave M5) —
+ * used by the library to check for duplicates BEFORE uploading.
+ * Null when the browser cannot compute one (non-secure context);
+ * the duplicate check is then skipped, never faked.
+ */
+export async function computeFileHash(file: File): Promise<string | null> {
+  return sha256Hex(file);
+}
+
+/**
+ * Live library assets whose stored hash equals `hash` (wave M5) —
+ * the data behind the "already in library" prompt. The stored hash
+ * is client-supplied and unverifiable, so matches are HINTS for the
+ * admin to decide on, never proof of identical bytes. Any failure
+ * resolves to an empty list: a failed lookup must not block an
+ * upload, it just skips the prompt.
+ */
+export async function fetchMediaByHash(hash: string): Promise<MediaLibraryAsset[]> {
+  try {
+    const res = await fetch(`/api/v1/admin/media/by-hash?hash=${encodeURIComponent(hash)}`);
+    if (!res.ok) return [];
+    const body = (await res.json().catch(() => ({}))) as { data?: { assets?: MediaLibraryAsset[] } };
+    return body.data?.assets ?? [];
+  } catch {
+    return [];
+  }
+}
+
+interface VideoPosterCapture {
+  /** The captured frame at the video's natural size (WebP, PNG
+   *  fallback) — renditions are generated FROM this via makeRendition. */
+  poster: File;
+  width: number;
+  height: number;
+  durationSeconds: number | null;
+}
+
+/**
+ * Capture a poster frame + metadata from a video file (wave M7):
+ * load the file into an off-DOM <video>, read duration/dimensions
+ * from its metadata, seek to ~1s (the first frame for very short
+ * clips) and draw that frame to a canvas. Any failure — an
+ * undecodable codec, a metadata timeout — resolves null and the
+ * upload simply proceeds without a poster (the library then shows
+ * the plain file tile); it never blocks or fakes a poster.
+ */
+function captureVideoPoster(file: File): Promise<VideoPosterCapture | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const objectUrl = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (value: VideoPosterCapture | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(objectUrl);
+      video.removeAttribute("src");
+      video.load();
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), 15000);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.onerror = () => finish(null);
+    video.onloadedmetadata = () => {
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      const duration =
+        Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+      if (!width || !height) {
+        finish(null);
+        return;
+      }
+      const draw = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            finish(null);
+            return;
+          }
+          ctx.drawImage(video, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                finish(null);
+                return;
+              }
+              const stem = file.name.replace(/\.[^.]+$/, "") || "video";
+              const ext = blob.type === "image/png" ? "png" : "webp";
+              finish({
+                poster: new File([blob], `${stem}-poster.${ext}`, { type: blob.type }),
+                width,
+                height,
+                durationSeconds: duration,
+              });
+            },
+            "image/webp",
+            0.85,
+          );
+        } catch {
+          finish(null);
+        }
+      };
+      if (duration !== null && duration > 2) {
+        video.onseeked = draw;
+        try {
+          video.currentTime = 1;
+        } catch {
+          finish(null);
+        }
+      } else if (video.readyState >= 2) {
+        draw();
+      } else {
+        video.onloadeddata = draw;
+      }
+    };
+    video.src = objectUrl;
+  });
 }
 
 async function imageDimensions(file: File): Promise<{ width: number; height: number } | null> {
@@ -138,13 +281,16 @@ async function uploadOneFile(
   folder: string | null,
   onProgress?: (progress: MediaUploadProgress) => void,
   meta?: { title?: string | null; altText?: string | null },
+  visibility: "public" | "private" = "public",
 ): Promise<MediaUploadFileResult> {
   const fail = (error: string): MediaUploadFileResult => ({ ok: false, filename: file.name, error });
   try {
     const isImage = IMAGE_TYPES.has(file.type);
+    const isVideo = VIDEO_TYPES.has(file.type);
     const parts: PreparedPart[] = [];
     let width: number | null = null;
     let height: number | null = null;
+    let durationSeconds: number | null = null;
 
     if (isImage) {
       const original = await prepareLibraryOriginal(file);
@@ -160,9 +306,16 @@ async function uploadOneFile(
         height = dims.height;
       }
       const stem = original.name.replace(/\.[^.]+$/, "") || "image";
+      // Wave M6: when watermarking is enabled, the medium + large
+      // renditions are stamped while they are generated (the config
+      // fetch fails safe to disabled — it can never block or wrongly
+      // mark an upload). The thumb and the original are NEVER marked.
+      const watermarkConfig = await fetchMediaWatermarkConfig();
       for (const kind of MEDIA_VARIANT_KINDS) {
         const maxEdge = MEDIA_VARIANT_MAX_EDGE[kind];
-        const rendition = await makeRendition(file, maxEdge);
+        const decorate =
+          kind === "thumb" ? undefined : await watermarkDecoratorFor(watermarkConfig);
+        const rendition = await makeRendition(file, maxEdge, decorate ? { decorate } : undefined);
         if (!rendition) continue;
         const ext = rendition.contentType === "image/png" ? "png" : "webp";
         const renditionWidth =
@@ -174,6 +327,43 @@ async function uploadOneFile(
           kind,
           width: renditionWidth,
         });
+      }
+    } else if (isVideo) {
+      // Wave M7: the video itself uploads untouched (no transcoding
+      // exists — the stored bytes are the merchant's bytes). The
+      // poster frame becomes the thumb + medium renditions through
+      // the same ticket flow as image renditions, so library grids
+      // and the PDP gallery show the frame, not a blank tile. If the
+      // browser cannot decode the video, the upload still succeeds —
+      // just without a poster or dimensions.
+      parts.push({
+        prepared: { body: file, name: file.name, contentType: file.type, sizeBytes: file.size },
+        kind: "original",
+        width: 0,
+      });
+      const capture = await captureVideoPoster(file);
+      if (capture) {
+        width = capture.width;
+        height = capture.height;
+        durationSeconds = capture.durationSeconds;
+        const stem = file.name.replace(/\.[^.]+$/, "") || "video";
+        for (const kind of ["thumb", "medium"] as const) {
+          const maxEdge = MEDIA_VARIANT_MAX_EDGE[kind];
+          const rendition = await makeRendition(capture.poster, maxEdge);
+          if (!rendition) continue;
+          const ext = rendition.contentType === "image/png" ? "png" : "webp";
+          const renditionWidth = Math.max(
+            1,
+            Math.round(
+              capture.width * Math.min(1, maxEdge / Math.max(capture.width, capture.height)),
+            ),
+          );
+          parts.push({
+            prepared: { ...rendition, name: `${stem}-${kind}.${ext}` },
+            kind,
+            width: renditionWidth,
+          });
+        }
       }
     } else {
       parts.push({
@@ -191,6 +381,8 @@ async function uploadOneFile(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         folder,
+        // Wave M9: private batches mint keys under `private/`.
+        ...(visibility === "private" ? { visibility } : {}),
         files: parts.map((part) => ({
           filename: part.prepared.name,
           contentType: part.prepared.contentType,
@@ -253,11 +445,16 @@ async function uploadOneFile(
             sizeBytes: parts[0]?.prepared.sizeBytes ?? file.size,
             width,
             height,
+            durationSeconds,
             folder,
             ...(meta?.title !== undefined ? { title: meta.title } : {}),
             ...(meta?.altText !== undefined ? { altText: meta.altText } : {}),
             variants: Object.keys(variants).length > 0 ? variants : null,
             hash,
+            // Wave M9: for a private asset the server validates the
+            // bucket URL above as a minting proof, then stores the
+            // app-route URL instead — the returned asset carries it.
+            ...(visibility === "private" ? { visibility } : {}),
           },
         ],
       }),
@@ -291,10 +488,18 @@ export async function uploadFilesToLibrary(
      *  image editor (wave M1) so a derived asset is born titled
      *  "<original> (edited)" instead of untitled. */
     meta?: { title?: string | null; altText?: string | null };
+    /** Wave M9: upload as private media (private/ prefix; the
+     *  confirmed asset's url is the authenticated app route). Used
+     *  by the vendor-KYC upload; the library's upload toggle sets
+     *  it too. Default "public". */
+    visibility?: "public" | "private";
   } = {},
 ): Promise<MediaUploadFileResult[]> {
   const folder = options.folder ?? null;
-  return Promise.all(files.map((file) => uploadOneFile(file, folder, options.onProgress, options.meta)));
+  const visibility = options.visibility ?? "public";
+  return Promise.all(
+    files.map((file) => uploadOneFile(file, folder, options.onProgress, options.meta, visibility)),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -341,9 +546,16 @@ export async function regenerateMissingVariants(
 
     const parts: PreparedPart[] = [];
     const stem = asset.filename.replace(/\.[^.]+$/, "") || "image";
+    // Wave M6: regenerated medium/large renditions go through the
+    // same makeRendition call as fresh uploads, so the watermark
+    // (when enabled) is stamped on them too — this is the one way
+    // an existing asset's renditions pick the mark up.
+    const watermarkConfig = await fetchMediaWatermarkConfig();
     for (const kind of missing) {
       const maxEdge = MEDIA_VARIANT_MAX_EDGE[kind];
-      const rendition = await makeRendition(file, maxEdge);
+      const decorate =
+        kind === "thumb" ? undefined : await watermarkDecoratorFor(watermarkConfig);
+      const rendition = await makeRendition(file, maxEdge, decorate ? { decorate } : undefined);
       if (!rendition) continue;
       const ext = rendition.contentType === "image/png" ? "png" : "webp";
       const renditionWidth =

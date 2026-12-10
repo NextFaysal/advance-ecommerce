@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
 
 type SKey = keyof SettingsBStrings;
@@ -240,7 +241,7 @@ export default function IntegrationsSettingsPage() {
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             allOk = false;
-            errorMsg = data?.error?.message || interpolate(s.intSaveFieldFail, { label: fieldLabel(field) });
+            errorMsg = apiErrorText(data?.error, locale, interpolate(s.intSaveFieldFail, { label: fieldLabel(field) }));
             break;
           }
         } catch {

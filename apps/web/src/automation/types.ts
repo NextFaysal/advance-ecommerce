@@ -185,10 +185,22 @@ export type AutomationAction =
   | {
       type: "send_email";
       templateKey: string;
-      /** automation_notice only: the merchant-written email subject. */
+      /** automation_notice only: the merchant-written email subject
+       *  (primary copy — sent to every recipient unless the English
+       *  slot below applies). */
       subject?: string;
-      /** automation_notice only: the merchant-written email body text. */
+      /** automation_notice only: the merchant-written email body text
+       *  (primary copy, pairs with `subject`). */
       message?: string;
+      /** automation_notice only: optional English subject (language
+       *  wave L6, audit 03 F10). Sent — together with `messageEn` —
+       *  to recipients whose resolved locale is English; when either
+       *  English field is blank the primary pair goes to everyone,
+       *  exactly as before these slots existed. */
+      subjectEn?: string;
+      /** automation_notice only: optional English body text, pairs
+       *  with `subjectEn` (the pair is picked whole, never mixed). */
+      messageEn?: string;
     }
   | { type: "add_tag"; tag: string }
   | { type: "remove_tag"; tag: string }
@@ -390,6 +402,10 @@ export const automationActionSchema: z.ZodType<AutomationAction> = z.lazy(() =>
       // honestly when they are missing).
       subject: z.string().max(200).optional(),
       message: z.string().max(5000).optional(),
+      // Optional English pair (L6/F10) — never required; a blank or
+      // half-filled pair simply never gets picked at send time.
+      subjectEn: z.string().max(200).optional(),
+      messageEn: z.string().max(5000).optional(),
     }),
     z.object({ type: z.literal("add_tag"), tag: z.string().min(1).max(50) }),
     z.object({ type: z.literal("remove_tag"), tag: z.string().min(1).max(50) }),

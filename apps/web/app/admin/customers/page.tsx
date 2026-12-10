@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Customer, Order } from "../../../src/orders/types";
 import { customerAovPoisha, customerSuccessRate, displayPhone } from "../../../src/orders/customer";
 import { formatBdt } from "../../../src/checkout/pricing";
+import { apiErrorText } from "../../../src/admin/api-error";
 import { PageHeader } from "@/admin-shell/PageHeader";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -209,7 +210,7 @@ export default function AdminCustomersPage() {
         setLoadState("ready");
       } else {
         setLoadError(
-          body && "error" in body && body.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`,
+          body && "error" in body && body.error ? apiErrorText(body.error, locale, `HTTP ${res.status}`) : `HTTP ${res.status}`,
         );
         setLoadState("error");
       }
@@ -217,7 +218,7 @@ export default function AdminCustomersPage() {
       setLoadError(s.networkError);
       setLoadState("error");
     }
-  }, [s]);
+  }, [s, locale]);
 
   useEffect(() => {
     // ?search= lands here from the command palette's customer links.
@@ -321,7 +322,7 @@ export default function AdminCustomersPage() {
       // The add also lands in the audit log — refresh activity lazily
       // next time the customer is re-selected.
     } else {
-      setActionError(res.body?.error?.message ?? s.actionFailed);
+      setActionError(apiErrorText(res.body?.error, locale, s.actionFailed));
     }
   }
 
@@ -335,7 +336,7 @@ export default function AdminCustomersPage() {
       patchSelectedCustomer({ tags: res.body.data.tags as string[] });
       setTagText("");
     } else {
-      setActionError(res.body?.error?.message ?? s.actionFailed);
+      setActionError(apiErrorText(res.body?.error, locale, s.actionFailed));
     }
   }
 
@@ -347,7 +348,7 @@ export default function AdminCustomersPage() {
       const res = await fetch(`/api/v1/admin/customers/${selectedIdForFetch}/tags?tag=${encodeURIComponent(tag)}`, { method: "DELETE" });
       const parsed = (await res.json().catch(() => null)) as { data?: { tags?: string[] }; error?: { message: string } } | null;
       if (res.ok && parsed?.data?.tags) patchSelectedCustomer({ tags: parsed.data.tags });
-      else setActionError(parsed?.error?.message ?? s.actionFailed);
+      else setActionError(apiErrorText(parsed?.error, locale, s.actionFailed));
     } catch {
       setActionError(s.actionFailed);
     }
@@ -377,7 +378,7 @@ export default function AdminCustomersPage() {
       setBlockOpen(false);
       setBlockReason("");
     } else {
-      setActionError(res.body?.error?.message ?? s.actionFailed);
+      setActionError(apiErrorText(res.body?.error, locale, s.actionFailed));
     }
   }
 
@@ -392,7 +393,7 @@ export default function AdminCustomersPage() {
       setSmsFeedback(interpolate(s.smsSentOk, { status: String(res.body.data.status ?? "") }));
       setSmsText("");
     } else {
-      setActionError(res.body?.error?.message ?? s.smsFailed);
+      setActionError(apiErrorText(res.body?.error, locale, s.smsFailed));
     }
   }
 

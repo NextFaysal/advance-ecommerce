@@ -14,8 +14,9 @@ import { Icon } from "@/components/ui/icon";
 import { formatPoisha } from "@/components/ui/money";
 import { computeLandedCost, poishaToTakaInput, type LandedInputs, type LandedResult } from "@/sourcing/landed";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SOURCING_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
   "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
@@ -53,9 +54,9 @@ interface SavedCalculationView {
   createdAt: string;
 }
 
-async function readError(res: Response, fallback: string): Promise<string> {
+async function readError(res: Response, locale: Locale, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return body?.error?.message ?? fallback;
+  return apiErrorText(body?.error, locale, fallback);
 }
 
 function variantLabel(v: VariantView): string {
@@ -90,12 +91,12 @@ export function LandedCostPanel() {
   const loadHistory = async () => {
     try {
       const res = await fetch("/api/v1/admin/sourcing/calculations");
-      if (!res.ok) throw new Error(await readError(res, s.histLoadFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.histLoadFailed));
       const body = (await res.json()) as { data: SavedCalculationView[] };
       setHistory(body.data);
       setHistoryError(null);
     } catch (e) {
-      setHistoryError(e instanceof Error ? e.message : s.histLoadFailed);
+      setHistoryError(apiErrorText(e instanceof Error ? e : undefined, locale, s.histLoadFailed));
     }
   };
 
@@ -132,11 +133,11 @@ export function LandedCostPanel() {
           },
         }),
       });
-      if (!res.ok) throw new Error(await readError(res, s.saveCalcFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.saveCalcFailed));
       setSaveCalcMsg(s.savedCalcMsg);
       await loadHistory();
     } catch (e) {
-      setSaveCalcError(e instanceof Error ? e.message : s.saveCalcFailed);
+      setSaveCalcError(apiErrorText(e instanceof Error ? e : undefined, locale, s.saveCalcFailed));
     } finally {
       setSavingCalc(false);
     }
@@ -147,10 +148,10 @@ export function LandedCostPanel() {
     setHistoryError(null);
     try {
       const res = await fetch(`/api/v1/admin/sourcing/calculations?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(await readError(res, s.histDeleteFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.histDeleteFailed));
       setHistory((rows) => rows.filter((row) => row.id !== id));
     } catch (e) {
-      setHistoryError(e instanceof Error ? e.message : s.histDeleteFailed);
+      setHistoryError(apiErrorText(e instanceof Error ? e : undefined, locale, s.histDeleteFailed));
     } finally {
       setDeletingId(null);
     }
@@ -186,13 +187,13 @@ export function LandedCostPanel() {
     setSearching(true);
     try {
       const res = await fetch(`/api/v1/admin/products?q=${encodeURIComponent(query)}&pageSize=20&status=ALL`);
-      if (!res.ok) throw new Error(await readError(res, s.searchFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.searchFailed));
       const body = (await res.json()) as { data: ProductView[] };
       setResults(body.data);
       setProduct(null);
       setVariantId("");
     } catch (e) {
-      setApplyError(e instanceof Error ? e.message : s.searchFailed);
+      setApplyError(apiErrorText(e instanceof Error ? e : undefined, locale, s.searchFailed));
     } finally {
       setSearching(false);
     }
@@ -202,7 +203,7 @@ export function LandedCostPanel() {
     setApplyError(null);
     try {
       const res = await fetch(`/api/v1/admin/products/${id}`);
-      if (!res.ok) throw new Error(await readError(res, s.detailsFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.detailsFailed));
       const body = (await res.json()) as { data: ProductView };
       // Normalize: a cost the API withheld arrives as undefined —
       // coerce to null so the PATCH below always sends an explicit value.
@@ -220,7 +221,7 @@ export function LandedCostPanel() {
       setProduct(normalized);
       setVariantId(normalized.variants[0]?.id ?? "");
     } catch (e) {
-      setApplyError(e instanceof Error ? e.message : s.detailsFailed);
+      setApplyError(apiErrorText(e instanceof Error ? e : undefined, locale, s.detailsFailed));
     }
   };
 
@@ -255,13 +256,13 @@ export function LandedCostPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ variants, reason: reason.trim() }),
       });
-      if (!res.ok) throw new Error(await readError(res, s.applyFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.applyFailed));
       setApplyMsg(
         interpolate(s.appliedMsg, { label: variantLabel(target), landed: formatPoisha(result.breakdown.landedPoishaPerUnit), prev: target.costPoisha !== null ? formatPoisha(target.costPoisha) : "—" }),
       );
       await loadProduct(product.id);
     } catch (e) {
-      setApplyError(e instanceof Error ? e.message : s.applyFailed);
+      setApplyError(apiErrorText(e instanceof Error ? e : undefined, locale, s.applyFailed));
     } finally {
       setApplying(false);
     }

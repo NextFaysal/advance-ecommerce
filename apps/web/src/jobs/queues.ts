@@ -109,10 +109,11 @@
 //    dead-letter timeline rows, BullMQ dead-letter entries) and are
 //    not re-driven by the generic retry runner — their recipientRef
 //    is an entity id, not a sendable ref.
-//  - Idempotency + dead-letter stores default to in-memory
-//    implementations in the worker assembly (worker-deps.ts header);
-//    a multi-process worker deployment still needs the Redis/DB
-//    versions of those two stores.
+//  - Idempotency + dead-letter stores are DB-backed in the worker
+//    assembly since F3a (worker-deps.ts wires PrismaIdempotencyStore
+//    / PrismaDeadLetterSink over the JobIdempotency / JobDeadLetter
+//    tables); the in-memory implementations in handlers.ts remain
+//    only as createWorkers' default for tests / local runs.
 // =====================================================================
 
 export const QUEUE_NAMES = {
@@ -213,6 +214,15 @@ export interface SmsJob {
    * which then skip instead of sending a dead code).
    */
   otpCode?: string;
+  /**
+   * Language wave L2 (audit 03 F1): the request/visitor locale
+   * captured by the producer when no stored recipient locale exists
+   * yet (customer-login OTP for a phone with no account). Send paths
+   * prefer the recipient's STORED locale (Order.locale /
+   * Customer.locale) and use this only as the next fallback, then
+   * "bn". Jobs enqueued before this field existed omit it.
+   */
+  locale?: string;
   /** Automation flavour: NO_ANSWER_SMS / CALLBACK_REMINDER_SMS / RESCUE_SMS. */
   automationKind?: string;
   /** CallTask id the automation belongs to. */
@@ -272,6 +282,15 @@ export interface EmailJob {
    */
   noticeSubject?: string;
   noticeText?: string;
+  /**
+   * automation_notice only: the optional English pair from the rule
+   * action (language wave L6, audit 03 F10). The send path picks the
+   * pair whole when the recipient's resolved locale is English and
+   * both fields are non-blank; otherwise the primary pair above is
+   * sent, as before. Never logged, like the primary pair.
+   */
+  noticeSubjectEn?: string;
+  noticeTextEn?: string;
 }
 export interface WebhookJob { event: string; payloadId: string; }
 

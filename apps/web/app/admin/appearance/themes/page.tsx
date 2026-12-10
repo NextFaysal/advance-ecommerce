@@ -18,6 +18,7 @@ import { interpolate } from "@/i18n/locale";
 import { APPEARANCE_STRINGS } from "../strings";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonCard } from "@/components/ui/skeleton";
+import { apiErrorText } from "@/admin/api-error";
 
 /**
  * Packages that ship a ready-made starter instance (hand-authored
@@ -85,7 +86,7 @@ export default function AdminThemesPage() {
     fetch("/api/v1/admin/themes")
       .then((r) => r.json())
       .then((json: { data?: AppTheme[]; error?: { message: string } }) => {
-        if (json.error) setError(json.error.message);
+        if (json.error) setError(apiErrorText(json.error, locale, t.loadFailed));
         else setThemes(json.data ?? []);
       })
       .catch(() => setError(t.loadFailed))
@@ -143,7 +144,7 @@ export default function AdminThemesPage() {
       if (res.ok) {
         setPreviewNoteId(theme.id);
       } else {
-        alert(json?.error?.message ?? t.previewGrantFailed);
+        alert(apiErrorText(json?.error, locale, t.previewGrantFailed));
       }
     } catch {
       alert(t.networkError);
@@ -172,7 +173,7 @@ export default function AdminThemesPage() {
         setApplyReason("");
         loadThemes();
       } else {
-        alert(json?.error?.message ?? t.applyFailed);
+        alert(apiErrorText(json?.error, locale, t.applyFailed));
       }
     } catch {
       alert(t.networkError);
@@ -206,7 +207,7 @@ export default function AdminThemesPage() {
         loadThemes();
       } else {
         const json = await res.json().catch(() => null);
-        alert(json?.error?.message ?? t.addPackageFailed);
+        alert(apiErrorText(json?.error, locale, t.addPackageFailed));
       }
     } catch {
       alert(t.networkError);

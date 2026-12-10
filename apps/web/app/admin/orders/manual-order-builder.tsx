@@ -42,12 +42,14 @@ import {
   type ManualShippingMethod,
 } from "../../../src/orders/manual-order";
 import { formatBdt } from "../../../src/checkout/pricing";
+import { formatValidationIssues } from "../../../src/checkout/validation-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { interpolate, intlLocale, pick, type Locale } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
   "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
@@ -585,7 +587,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           }),
         );
       } else {
-        setDraftMsg(body?.error ? `${body.error.code}: ${body.error.message}` : interpolate(s.mobDraftSaveHttp, { status: res.status }));
+        setDraftMsg(apiErrorText(body?.error, locale, interpolate(s.mobDraftSaveHttp, { status: res.status })));
       }
     } catch {
       setDraftMsg(s.mobDraftSaveNet);
@@ -629,9 +631,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
         } | null;
         setResult({
           ok: false,
-          text: saveBody?.error
-            ? `${saveBody.error.code}: ${saveBody.error.message}`
-            : interpolate(s.mobDraftUpdateHttp, { status: saveRes.status }),
+          text: apiErrorText(saveBody?.error, locale, interpolate(s.mobDraftUpdateHttp, { status: saveRes.status })),
         });
         return;
       }
@@ -672,9 +672,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
       } else {
         setResult({
           ok: false,
-          text: body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.mobConvertHttp, { status: res.status }),
+          text: apiErrorText(body?.error, locale, interpolate(s.mobConvertHttp, { status: res.status })),
         });
       }
     } catch {
@@ -727,7 +725,10 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
     if (!parsed.success) {
       setResult({
         ok: false,
-        text: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(" | "),
+        // Wave L5: the shared bdAddressSchema's messages are
+        // locale-neutral codes — localize them in the staff locale
+        // (the manual schema's own messages pass through unchanged).
+        text: formatValidationIssues(parsed.error.issues, locale).join(" | "),
       });
       return;
     }
@@ -785,9 +786,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
       } else {
         setResult({
           ok: false,
-          text: body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.mobCreateHttp, { status: res.status }),
+          text: apiErrorText(body?.error, locale, interpolate(s.mobCreateHttp, { status: res.status })),
         });
       }
     } catch {

@@ -11,6 +11,7 @@
 // server-side. Every report is downloadable as JSON.
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS, type ProductsStrings } from "../strings";
 
@@ -268,7 +269,7 @@ function SourceCard({ def }: { def: SourceDef }) {
       };
       if (!res.ok || !data.data) {
         setPhase("idle");
-        setErrorMessage(data.error?.message ?? s.extDryRunFail);
+        setErrorMessage(apiErrorText(data.error, locale, s.extDryRunFail));
         return;
       }
       if (def.kind === "products") setProductReport(data.data as ProductReport);
@@ -298,7 +299,7 @@ function SourceCard({ def }: { def: SourceDef }) {
         };
         if (!res.ok || !data.data) {
           setPhase("dry-run");
-          setErrorMessage(data.error?.message ?? s.impConfirmFail);
+          setErrorMessage(apiErrorText(data.error, locale, s.impConfirmFail));
           return;
         }
         setProductResult(data.data);
@@ -314,7 +315,7 @@ function SourceCard({ def }: { def: SourceDef }) {
         };
         if (!res.ok || !data.data) {
           setPhase("dry-run");
-          setErrorMessage(data.error?.message ?? s.impConfirmFail);
+          setErrorMessage(apiErrorText(data.error, locale, s.impConfirmFail));
           return;
         }
         setOrderResult(data.data);
@@ -663,7 +664,7 @@ function FeedsCard() {
         };
         if (cancelled) return;
         if (!res.ok || !data.data) {
-          setError(data.error?.message ?? s.feedsLoadFail);
+          setError(apiErrorText(data.error, locale, s.feedsLoadFail));
           return;
         }
         setFeeds(data.data.feeds);
@@ -674,7 +675,7 @@ function FeedsCard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale, s.feedsLoadFail, s.feedsServerFail]);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 

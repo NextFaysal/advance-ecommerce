@@ -95,6 +95,7 @@
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { checkoutFormSchema } from "@/checkout/validation";
+import { formatApiValidationDetails, formatValidationIssues } from "@/checkout/validation-messages";
 import { newIdempotencyKey } from "@/checkout/idempotency";
 import {
   calculateShipping,
@@ -434,7 +435,9 @@ export function QuickOrderForm({
       setPhase({
         kind: "error",
         message: s.errorValidation,
-        details: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        // Wave L5: schema messages are locale-neutral codes —
+        // render them in the visitor's locale.
+        details: formatValidationIssues(parsed.error.issues, locale),
       });
       return;
     }
@@ -452,6 +455,10 @@ export function QuickOrderForm({
         // same additive pattern; the route's schema accepts both.
         body: JSON.stringify({
           ...parsed.data,
+          // Language wave L1: the visitor's active locale (this
+          // form's locale prop) — the orders route persists it on
+          // Order.locale so comms follow the language shopped in.
+          locale,
           ...(Object.keys(fieldAnswers).length > 0 ? { fieldAnswers } : {}),
           ...(funnel ? { funnel: { token: funnel.claim } } : {}),
           ...(funnel?.bump && bumpAccepted ? { bump: { token: funnel.bump.claim } } : {}),
@@ -489,15 +496,17 @@ export function QuickOrderForm({
       }
       const code = body?.error?.code ?? "";
       const serverMessage = body?.error?.message;
-      const details = Array.isArray(body?.error?.details)
-        ? (body.error.details as unknown[]).map((d) => String(d))
-        : [];
+      // Wave L5: VALIDATION_ERROR details arrive as { path, code,
+      // message } objects — re-localize by code in the visitor's
+      // locale (legacy string entries pass through).
+      const details = formatApiValidationDetails(body?.error?.details, locale);
       const errorKey = ERROR_KEYS[code];
       setPhase({
         kind: "error",
         // FRAUD_BLOCKED (and the doc-29 CHECKOUT_FIELD_* refusals)
-        // already carry the server's own generic bilingual message;
-        // other codes get the dictionary copy in the visitor's locale.
+        // already carry the server's own generic message, localized
+        // server-side in the request locale (wave L5); other codes
+        // get the dictionary copy in the visitor's locale.
         message:
           (code === "FRAUD_BLOCKED" || code.startsWith("CHECKOUT_FIELD_")) && serverMessage
             ? serverMessage

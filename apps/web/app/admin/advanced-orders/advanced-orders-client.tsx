@@ -20,6 +20,7 @@ import type { OrderItem } from "@/orders/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick, type Locale } from "@/i18n/locale";
 import { ADVANCED_ORDERS_STRINGS, type AdvancedOrdersStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /**
  * Advanced Orders panels — wired to the real API by W0-D (doc 21
@@ -127,11 +128,11 @@ interface ProductHit {
   variants: ProductVariantHit[];
 }
 
-async function getJson<T>(url: string): Promise<T> {
+async function getJson<T>(locale: Locale, url: string): Promise<T> {
   const res = await fetch(url);
   const body = (await res.json().catch(() => null)) as { data?: T; error?: { message?: string } } | null;
   if (!res.ok || body?.data === undefined) {
-    throw new Error(body?.error?.message ?? `GET ${url} failed (${res.status})`);
+    throw new Error(apiErrorText(body?.error, locale, `GET ${url} failed (${res.status})`));
   }
   return body.data;
 }
@@ -150,6 +151,7 @@ function PanelMessage({ ok, text }: { ok: boolean; text: string }) {
 }
 
 function useOrderDetail(orderId: string | null, refreshNonce = 0) {
+  const t = useStrings();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -160,17 +162,17 @@ function useOrderDetail(orderId: string | null, refreshNonce = 0) {
     let cancelled = false;
     setDetail(null);
     setError(null);
-    getJson<OrderDetail>(`/api/v1/admin/orders/${orderId}`)
+    getJson<OrderDetail>(t.locale, `/api/v1/admin/orders/${orderId}`)
       .then((d) => {
         if (!cancelled) setDetail(d);
       })
       .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
+        if (!cancelled) setError(apiErrorText(e, t.locale, t.detailLoadFailed));
       });
     return () => {
       cancelled = true;
     };
-  }, [orderId, refreshNonce]);
+  }, [orderId, refreshNonce, t]);
   return { detail, error };
 }
 
@@ -253,16 +255,16 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
         | { data?: { allocation: AllocationResult }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.planFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.planFailed} (${res.status})`));
       }
       setResult(body.data.allocation);
     } catch (e) {
-      setPlanError(e instanceof Error ? e.message : t.planFailedGeneric);
+      setPlanError(apiErrorText(e instanceof Error ? e : undefined, t.locale, t.planFailedGeneric));
       setResult(null);
     } finally {
       setPlanning(false);
     }
-  }, [detail, warehouses]);
+  }, [detail, warehouses, t]);
 
   useEffect(() => {
     setResult(null);
@@ -298,11 +300,11 @@ function SplitPlanner({ orders, inventory }: { orders: OrderRow[]; inventory: In
         | { data?: { results: SplitExecOutcome[] }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.splitExecFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.splitExecFailed} (${res.status})`));
       }
       setExecOutcomes(body.data.results);
     } catch (e) {
-      setExecError(e instanceof Error ? e.message : t.splitExecFailed);
+      setExecError(apiErrorText(e instanceof Error ? e : undefined, t.locale, t.splitExecFailed));
       setExecOutcomes(null);
     } finally {
       setExecuting(false);
@@ -435,7 +437,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
     let cancelled = false;
     setSummary(null);
     setSummaryFailed(false);
-    getJson<{ summary: { grossPaidPoisha: number; refundedPoisha: number } }>(
+    getJson<{ summary: { grossPaidPoisha: number; refundedPoisha: number } }>(t.locale, 
       `/api/v1/admin/orders/${selectedId}/refunds`,
     )
       .then((d) => {
@@ -450,7 +452,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, refreshNonce]);
+  }, [selectedId, refreshNonce, t]);
 
   const recordPayment = async () => {
     if (!selectedId || payBusy) return;
@@ -477,7 +479,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
         | { data?: { paymentStatus?: string }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.paymentRecordFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.paymentRecordFailed} (${res.status})`));
       }
       setPayMessage({ ok: true, text: `${t.paymentRecorded} — ${formatPoisha(amountPoisha)} (${body.data.paymentStatus ?? ""})` });
       setPayTaka("");
@@ -485,7 +487,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
       setPaySender("");
       setRefreshNonce((n) => n + 1);
     } catch (e) {
-      setPayMessage({ ok: false, text: e instanceof Error ? e.message : t.paymentRecordFailed });
+      setPayMessage({ ok: false, text: apiErrorText(e instanceof Error ? e : undefined, t.locale, t.paymentRecordFailed)});
     } finally {
       setPayBusy(false);
     }
@@ -515,7 +517,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
         | { data?: unknown; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.refundRecordFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.refundRecordFailed} (${res.status})`));
       }
       setRefundMessage({ ok: true, text: t.refundRecorded });
       setRefundTaka("");
@@ -523,7 +525,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
       setRefundReference("");
       setRefreshNonce((n) => n + 1);
     } catch (e) {
-      setRefundMessage({ ok: false, text: e instanceof Error ? e.message : t.refundRecordFailed });
+      setRefundMessage({ ok: false, text: apiErrorText(e instanceof Error ? e : undefined, t.locale, t.refundRecordFailed)});
     } finally {
       setRefundBusy(false);
     }
@@ -685,7 +687,7 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
     let cancelled = false;
     setReturnsList(null);
     setExecMessage(null);
-    getJson<{ returns: OrderReturnRow[] }>(`/api/v1/admin/orders/${selectedId}/returns`)
+    getJson<{ returns: OrderReturnRow[] }>(t.locale, `/api/v1/admin/orders/${selectedId}/returns`)
       .then((d) => {
         if (!cancelled) setReturnsList(d.returns ?? []);
       })
@@ -698,7 +700,7 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
     return () => {
       cancelled = true;
     };
-  }, [selectedId, returnsNonce]);
+  }, [selectedId, returnsNonce, t]);
 
   const exchangeable = (returnsList ?? []).filter(
     (r) => r.status === "APPROVED" || r.status === "RECEIVED",
@@ -776,7 +778,7 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
           }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.exchangeFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.exchangeFailed} (${res.status})`));
       }
       const parts = [
         `${t.exchangeExecuted} — ${t.exchangeReplacementOrder}: ${body.data.replacementOrderNo ?? ""}`,
@@ -786,7 +788,7 @@ function ExchangePanel({ orders, products }: { orders: OrderRow[]; products: Pro
       setExecMessage({ ok: true, text: parts.join(" · ") });
       setReturnsNonce((n) => n + 1);
     } catch (e) {
-      setExecMessage({ ok: false, text: e instanceof Error ? e.message : t.exchangeFailed });
+      setExecMessage({ ok: false, text: apiErrorText(e instanceof Error ? e : undefined, t.locale, t.exchangeFailed)});
     } finally {
       setExecBusy(false);
     }
@@ -945,7 +947,7 @@ function MergePanel({ orders, onMerged }: { orders: OrderRow[]; onMerged: () => 
         if (cancelled) return;
         if (!res.ok || !body?.data) {
           setPreflight(null);
-          setMessage({ ok: false, text: body?.error?.message ?? `${t.mergeFailed} (${res.status})` });
+          setMessage({ ok: false, text: apiErrorText(body?.error, t.locale, `${t.mergeFailed} (${res.status})`)});
           return;
         }
         setPreflight(body.data);
@@ -983,7 +985,7 @@ function MergePanel({ orders, onMerged }: { orders: OrderRow[]; onMerged: () => 
         | { data?: { sourceOrderNo?: string; targetOrderNo?: string }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        throw new Error(body?.error?.message ?? `${t.mergeFailed} (${res.status})`);
+        throw new Error(apiErrorText(body?.error, t.locale, `${t.mergeFailed} (${res.status})`));
       }
       setMessage({
         ok: true,
@@ -993,7 +995,7 @@ function MergePanel({ orders, onMerged }: { orders: OrderRow[]; onMerged: () => 
       setPreflight(null);
       onMerged();
     } catch (e) {
-      setMessage({ ok: false, text: e instanceof Error ? e.message : t.mergeFailed });
+      setMessage({ ok: false, text: apiErrorText(e instanceof Error ? e : undefined, t.locale, t.mergeFailed)});
     } finally {
       setMerging(false);
     }
@@ -1095,7 +1097,7 @@ function PreOrderPanel({ preOrders, onChanged }: { preOrders: PreOrder[]; onChan
         result = await post({ address: { division, district, upazila, addressLine } });
       }
       if (result.error) {
-        setMessage({ ok: false, text: `${pre.sku || pre.id}: ${result.error.message ?? result.error.code ?? t.fulfilFailed}` });
+        setMessage({ ok: false, text: `${pre.sku || pre.id}: ${apiErrorText(result.error, t.locale, t.fulfilFailed)}` });
         return;
       }
       setMessage({
@@ -1301,12 +1303,12 @@ export function AdvancedOrdersClient() {
   const [failedFeeds, setFailedFeeds] = useState<string[]>([]);
 
   const loadAdvanced = useCallback(async () => {
-    const data = await getJson<{ preOrders: PreOrder[]; transfers: StockTransfer[] }>(
+    const data = await getJson<{ preOrders: PreOrder[]; transfers: StockTransfer[] }>(t.locale, 
       "/api/v1/admin/advanced-orders",
     );
     setPreOrders(data.preOrders ?? []);
     setTransfers(data.transfers ?? []);
-  }, []);
+  }, [t]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -1321,25 +1323,25 @@ export function AdvancedOrdersClient() {
     };
     await attempt(t.feedPreorders, () => loadAdvanced(), undefined);
     setOrders(
-      await attempt(t.feedOrders, () => getJson<OrderRow[]>("/api/v1/admin/orders?page=1&pageSize=50"), []),
+      await attempt(t.feedOrders, () => getJson<OrderRow[]>(t.locale, "/api/v1/admin/orders?page=1&pageSize=50"), []),
     );
     setInventory(
       await attempt(
         t.feedInventory,
-        async () => (await getJson<{ items: InventoryRow[] }>("/api/v1/admin/inventory")).items ?? [],
+        async () => (await getJson<{ items: InventoryRow[] }>(t.locale, "/api/v1/admin/inventory")).items ?? [],
         [],
       ),
     );
     setProducts(
       await attempt(
         t.feedCatalog,
-        () => getJson<ProductHit[]>("/api/v1/admin/products?status=ALL&page=1&pageSize=50"),
+        () => getJson<ProductHit[]>(t.locale, "/api/v1/admin/products?status=ALL&page=1&pageSize=50"),
         [],
       ),
     );
     setFailedFeeds(failed);
     setLoading(false);
-  }, [loadAdvanced]);
+  }, [loadAdvanced, t]);
 
   useEffect(() => {
     void loadAll();

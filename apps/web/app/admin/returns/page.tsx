@@ -31,6 +31,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { RETURNS_STRINGS, type ReturnsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type ReturnStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "RECEIVED" | "COMPLETED" | "CLOSED";
 
@@ -125,13 +126,13 @@ export default function AdminReturnsPage() {
       if (status) qs.set("status", status);
       const res = await fetch(`/api/v1/admin/returns?${qs.toString()}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setRows(json.data ?? []);
       setTotal(json.meta?.total ?? 0);
       setCounts(json.meta?.counts ?? {});
       setLoadError(null);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : s.loadFailedFallback);
+      setLoadError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailedFallback));
       setRows([]);
     }
   }, [page, status, s]);
@@ -174,7 +175,7 @@ export default function AdminReturnsPage() {
         body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setNotice(
         to === "COMPLETED"
           ? interpolate(s.noticeCompleted, {
@@ -184,7 +185,7 @@ export default function AdminReturnsPage() {
       );
       await load();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : s.actionFailedFallback);
+      setActionError(apiErrorText(e instanceof Error ? e : undefined, locale, s.actionFailedFallback));
     } finally {
       setBusyId(null);
     }

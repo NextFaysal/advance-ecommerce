@@ -70,6 +70,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Tabs } from "@/components/ui/tabs";
+import { apiErrorText } from "@/admin/api-error";
 
 type DetailOrder = Order & {
   advance?: OrderAdvanceView;
@@ -239,7 +240,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
       } else if (res.status === 404) {
         setLoadState("notfound");
       } else {
-        setLoadError(body && "error" in body ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setLoadError(apiErrorText(body && "error" in body ? body.error : undefined, locale, `HTTP ${res.status}`));
         setLoadState("error");
       }
     } catch {
@@ -337,7 +338,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
         setMessage(
           interpolate(s.dtRejectedWith, {
             status: res.status,
-            error: `${body.error.code}: ${body.error.message}`,
+            error: apiErrorText(body.error, locale, `HTTP ${res.status}`),
           }),
         );
       } else {

@@ -51,6 +51,8 @@ import type { Order } from "@/orders/types";
 import { enqueueBulkJob, triggerBulkJobProcessing } from "@/jobs/bulk-actions";
 import { manualOrderSchema } from "@/orders/manual-order";
 import { createManualOrder } from "@/orders/manual-create";
+import { formatValidationIssues } from "@/checkout/validation-messages";
+import { getRequestLocale } from "@/i18n/server";
 import { isWorkflowStagesEnabled, loadWorkflowStagesConfig } from "@/orders/stages";
 import { restaurantSelectionSchema } from "@/restaurant/selection";
 import { serviceBookingSelectionSchema } from "@/services/selection";
@@ -342,7 +344,10 @@ async function handleManualCreate(req: Request, session: AdminSession, body: unk
       "VALIDATION_ERROR",
       "Manual order input invalid.",
       400,
-      parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      // Wave L5: the shared bdAddressSchema's messages are
+      // locale-neutral codes — localize them in the staff request
+      // locale so a raw code never reaches the admin UI.
+      formatValidationIssues(parsed.error.issues, await getRequestLocale()),
     );
   }
   const result = await createManualOrder(parsed.data, {

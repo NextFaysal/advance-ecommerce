@@ -27,6 +27,7 @@ import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { BD_TOOLS_STRINGS, type BdToolsStrings } from "./strings";
 import { reconciliationReason, reconciliationStatusLabels } from "./labels";
 import type { CourierInvoiceRun } from "@/bd/courier-invoice";
+import { apiErrorText } from "@/admin/api-error";
 
 const SAMPLE_CSV = `trackingId,orderId,codCollected,deliveryCharge,codFee,returnCharge,status
 STD10023451,ord_sample_01,1500.00,60.00,15.00,0,delivered
@@ -120,7 +121,7 @@ export function CourierReconciliationPanel({
       const json = await res.json().catch(() => null);
 
       if (!res.ok) {
-        setUploadError(json?.error?.message ?? (locale === "bn" ? "ফাইল আপলোডে সমস্যা হয়েছে।" : "Failed to import CSV."));
+        setUploadError(apiErrorText(json?.error, locale, (locale === "bn" ? "ফাইল আপলোডে সমস্যা হয়েছে।" : "Failed to import CSV.")));
         return;
       }
 

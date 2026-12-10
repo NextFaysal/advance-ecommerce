@@ -30,6 +30,7 @@ import { LandingView } from "@/landing/components/LandingView";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { LANDING_STRINGS, type LandingStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const SECTION_TYPES = Object.keys(LANDING_SECTION_LABELS) as LandingSectionType[];
 
@@ -457,7 +458,7 @@ export default function LandingBuilder({
   async function apiErrorMessage(res: Response): Promise<string> {
     const json = (await res.json().catch(() => null)) as { error?: { message?: string; details?: unknown } } | null;
     const details = Array.isArray(json?.error?.details) ? interpolate(s.problemsSuffix, { count: json.error.details.length }) : "";
-    return `${json?.error?.message ?? `HTTP ${res.status}`}${details}`;
+    return `${apiErrorText(json?.error, locale, `HTTP ${res.status}`)}${details}`;
   }
 
   /** Persist the selected page: POST for a not-yet-saved local draft,

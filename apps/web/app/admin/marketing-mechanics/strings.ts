@@ -25,6 +25,10 @@ const bn = {
   sendFailed: "পাঠানো যায়নি",
   saved: "সংরক্ষিত হয়েছে।",
   active: "সক্রিয়",
+  yes: "হ্যাঁ",
+  no: "না",
+  loading: "লোড হচ্ছে…",
+  saving: "সেভ হচ্ছে…",
 
   // Spin wheel
   spinTitle: "স্পিন হুইল",
@@ -123,6 +127,7 @@ const bn = {
   bcAudienceLine: "অডিয়েন্স {audience} · চেষ্টা {attempted}",
   bcSending: "পাঠানো হচ্ছে…",
   bcSend: "পাঠান",
+  bcSendRest: "বাকিদের পাঠান",
   bcNone: "কোনো ক্যাম্পেইন নেই।",
 
   // EMI
@@ -178,6 +183,10 @@ const en: MechanicsStrings = {
   sendFailed: "Could not send",
   saved: "Saved.",
   active: "Active",
+  yes: "Yes",
+  no: "No",
+  loading: "Loading…",
+  saving: "Saving…",
 
   spinTitle: "Spin Wheel",
   spinIntro:
@@ -271,6 +280,7 @@ const en: MechanicsStrings = {
   bcAudienceLine: "Audience {audience} · Attempted {attempted}",
   bcSending: "Sending…",
   bcSend: "Send",
+  bcSendRest: "Send to the rest",
   bcNone: "No campaigns.",
 
   emiTitle: "EMI Display",

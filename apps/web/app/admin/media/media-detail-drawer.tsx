@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
@@ -8,11 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
-import type { MediaLibraryAsset } from "@/media/upload-client";
+import { uploadFilesToLibrary, type MediaLibraryAsset } from "@/media/upload-client";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { MEDIA_STRINGS } from "./strings";
 import { MediaImageEditor } from "./media-image-editor";
+import { apiErrorText } from "@/admin/api-error";
 
 // Media detail drawer — preview + metadata + editable
 // altText/title/caption/folder (PATCH /api/v1/admin/media/[id]) and
@@ -35,6 +36,33 @@ export function formatBytes(bytes: number): string {
 
 export function isImageAsset(asset: Pick<MediaLibraryAsset, "mimeType">): boolean {
   return asset.mimeType.startsWith("image/");
+}
+
+export function isVideoAsset(asset: Pick<MediaLibraryAsset, "mimeType">): boolean {
+  return asset.mimeType.startsWith("video/");
+}
+
+/** "m:ss" (or "h:mm:ss" past an hour) for a duration in seconds. */
+export function formatDuration(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "—";
+  const rounded = Math.round(totalSeconds);
+  const h = Math.floor(rounded / 3600);
+  const m = Math.floor((rounded % 3600) / 60);
+  const sec = rounded % 60;
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** One usage row as returned by GET /api/v1/admin/media/[id]/usage
+ *  (wave M4) — mirrors src/media/usage.ts MediaUsage. */
+export interface MediaUsageItem {
+  kind: string;
+  id: string;
+  label: string;
+  field: string;
+  url: string;
+  href: string | null;
 }
 
 function CopyField({ label, value, copyLabel, copiedLabel }: {
@@ -112,6 +140,63 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
   const [focalDraft, setFocalDraft] = useState<{ x: number; y: number } | null>(null);
   const [focalBusy, setFocalBusy] = useState<"save" | "clear" | null>(null);
   const [focalNotice, setFocalNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  // Usage tracking + replace (wave M4).
+  const [usage, setUsage] = useState<{ count: number; usages: MediaUsageItem[] } | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageFailed, setUsageFailed] = useState(false);
+  const [replaceBusy, setReplaceBusy] = useState(false);
+  const [replaceResult, setReplaceResult] = useState<{
+    updated: number;
+    skipped: number;
+    newAsset: MediaLibraryAsset;
+  } | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  // AI tools (wave M8): configured-ness comes from GET
+  // /api/v1/admin/media/ai — when neither feature is configured the
+  // section below renders NOTHING (the seam stays hidden, per the
+  // wave's honesty contract). Suggestions are never auto-saved: a
+  // suggestion lands only when the admin clicks "use" on it.
+  const [aiStatus, setAiStatus] = useState<{ altText: boolean; bgRemove: boolean } | null>(null);
+  const [aiBusy, setAiBusy] = useState<"alt" | "bg" | null>(null);
+  const [altSuggestion, setAltSuggestion] = useState<{ bn: string; en: string } | null>(null);
+  const [aiNotice, setAiNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [bgResultAsset, setBgResultAsset] = useState<MediaLibraryAsset | null>(null);
+
+  async function loadAiStatus() {
+    try {
+      const res = await fetch("/api/v1/admin/media/ai");
+      if (!res.ok) throw new Error("ai status failed");
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { altText?: { configured?: boolean }; bgRemove?: { configured?: boolean } };
+      };
+      setAiStatus({
+        altText: body.data?.altText?.configured === true,
+        bgRemove: body.data?.bgRemove?.configured === true,
+      });
+    } catch {
+      // A failed status read hides the AI actions — never show a
+      // button whose backing configuration is unknown.
+      setAiStatus({ altText: false, bgRemove: false });
+    }
+  }
+
+  async function loadUsage(assetId: string) {
+    setUsageLoading(true);
+    setUsageFailed(false);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${assetId}/usage`);
+      if (!res.ok) throw new Error("usage lookup failed");
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { count: number; usages: MediaUsageItem[] };
+      };
+      setUsage(body.data ?? { count: 0, usages: [] });
+    } catch {
+      setUsage(null);
+      setUsageFailed(true);
+    } finally {
+      setUsageLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (asset) {
@@ -128,7 +213,17 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
       );
       setFocalDraft(null);
       setFocalNotice(null);
+      setUsage(null);
+      setUsageFailed(false);
+      setReplaceResult(null);
+      setAiStatus(null);
+      setAltSuggestion(null);
+      setAiNotice(null);
+      setBgResultAsset(null);
+      void loadUsage(asset.id);
+      if (isImageAsset(asset)) void loadAiStatus();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asset]);
 
   if (!asset) return null;
@@ -152,7 +247,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
       setNotice({ tone: "success", text: s.saved });
       onChanged();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
     } finally {
       setBusy(null);
     }
@@ -162,15 +257,160 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
     setBusy("delete");
     try {
       const res = await fetch(`/api/v1/admin/media/${current.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(interpolate(s.deleteFailed, { status: res.status }));
+      if (!res.ok) {
+        // Wave M4: a 409 carries the server's usage-guard message
+        // ("…is used in N place(s) — unlink it before deleting.").
+        const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.deleteFailed, { status: res.status })));
+      }
       setConfirmDelete(false);
       onClose();
       onChanged();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
       setConfirmDelete(false);
     } finally {
       setBusy(null);
+    }
+  }
+
+  // Replace (wave M4): upload the picked file as a NEW library
+  // asset through the normal flow, then ask the server to re-point
+  // every known usage of this asset at it. The result (updated /
+  // skipped) is shown verbatim — skipped references keep pointing
+  // at this (now trashed) file, whose storage objects remain.
+  async function onReplaceFile(file: File) {
+    setReplaceBusy(true);
+    setNotice(null);
+    setReplaceResult(null);
+    try {
+      const [uploaded] = await uploadFilesToLibrary([file], { folder: current.folder });
+      if (!uploaded || !uploaded.ok || !uploaded.asset) {
+        throw new Error(uploaded?.error ?? s.replaceUploadFailed);
+      }
+      const res = await fetch(`/api/v1/admin/media/${current.id}/replace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ newAssetId: uploaded.asset.id }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { updated?: unknown[]; skipped?: unknown[] };
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.replaceFailed, { status: res.status })));
+      }
+      setReplaceResult({
+        updated: body.data?.updated?.length ?? 0,
+        skipped: body.data?.skipped?.length ?? 0,
+        newAsset: uploaded.asset,
+      });
+      onChanged();
+      void loadUsage(current.id);
+    } catch (e) {
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
+    } finally {
+      setReplaceBusy(false);
+    }
+  }
+
+  // AI alt text (wave M8): fetch a suggestion, show both locales,
+  // and save ONLY the one the admin clicks "use" on — through the
+  // ordinary asset PATCH, exactly like a hand-typed save.
+  async function suggestAlt() {
+    setAiBusy("alt");
+    setAiNotice(null);
+    setAltSuggestion(null);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}/ai-alt`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { bn: string; en: string };
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.data) {
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.aiAltFailed, { status: res.status })));
+      }
+      setAltSuggestion(body.data);
+    } catch (e) {
+      setAiNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  async function applyAlt(value: string) {
+    setAiBusy("alt");
+    setAiNotice(null);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ altText: value }),
+      });
+      if (!res.ok) throw new Error(interpolate(s.saveFailed, { status: res.status }));
+      setAltText(value);
+      setAiNotice({ tone: "success", text: s.aiAltApplied });
+      onChanged();
+    } catch (e) {
+      setAiNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  // AI background removal (wave M8): the server stores the result
+  // as a NEW asset; this asset is untouched. The result is offered
+  // through the same "view new asset" path as replace/editor.
+  async function runBgRemove() {
+    setAiBusy("bg");
+    setAiNotice(null);
+    setBgResultAsset(null);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${current.id}/ai-bg`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { asset: MediaLibraryAsset };
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.data?.asset) {
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.aiBgFailed, { status: res.status })));
+      }
+      setBgResultAsset(body.data.asset);
+      setAiNotice({ tone: "success", text: s.aiBgDone });
+      onChanged();
+    } catch (e) {
+      setAiNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  function kindLabel(kind: string): string {
+    switch (kind) {
+      case "product": return s.usageKindProduct;
+      case "category": return s.usageKindCategory;
+      case "brand": return s.usageKindBrand;
+      case "review": return s.usageKindReview;
+      case "setting": return s.usageKindSetting;
+      case "heroSlide": return s.usageKindHeroSlide;
+      case "landing": return s.usageKindLanding;
+      case "vendorDocument": return s.usageKindVendorDocument;
+      default: return kind;
+    }
+  }
+
+  function fieldLabel(field: string): string {
+    switch (field) {
+      case "gallery": return s.usageFieldGallery;
+      case "ogImage": return s.usageFieldOgImage;
+      case "variantImage": return s.usageFieldVariantImage;
+      case "image": return s.usageFieldImage;
+      case "logo": return s.usageFieldLogo;
+      case "favicon": return s.usageFieldFavicon;
+      case "photo": return s.usageFieldPhoto;
+      case "hero": return s.usageFieldHero;
+      case "banner": return s.usageFieldBanner;
+      case "kycDocument": return s.usageFieldKycDocument;
+      default: return field;
     }
   }
 
@@ -191,7 +431,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
       onClose();
       onChanged();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
     } finally {
       setBusy(null);
     }
@@ -223,7 +463,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
       onClose();
       onChanged();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
       setConfirmPermanent(false);
     } finally {
       setBusy(null);
@@ -252,7 +492,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
       setFocalNotice({ tone: "success", text: mode === "save" ? s.focalSaved : s.focalCleared });
       onChanged();
     } catch (e) {
-      setFocalNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setFocalNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
     } finally {
       setFocalBusy(null);
     }
@@ -304,6 +544,15 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
                     <Icon name="crop" size={15} /> {s.editImageBtn}
                   </Button>
                 ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => replaceInputRef.current?.click()}
+                  disabled={busy !== null || replaceBusy || replaceResult !== null}
+                  loading={replaceBusy}
+                >
+                  <Icon name="refresh-ccw" size={15} /> {replaceBusy ? s.replaceRunning : s.replaceBtn}
+                </Button>
                 <span className="flex-1" />
                 <Button type="button" variant="gradient" onClick={save} loading={busy === "save"}>
                   {busy === "save" ? s.saving : s.save}
@@ -342,12 +591,31 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
                 ) : null}
               </span>
             </div>
+          ) : isVideoAsset(current) ? (
+            <div className="flex justify-center rounded-2xl bg-black ring-1 ring-border">
+              <video
+                src={current.url}
+                poster={current.variants?.medium?.url ?? current.variants?.thumb?.url ?? undefined}
+                controls
+                preload="metadata"
+                className="block max-h-72 w-full rounded-2xl"
+              />
+            </div>
           ) : (
             <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl bg-surface-2 ring-1 ring-border">
               <span className="rounded-md bg-brand-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-brand-600">
                 {current.mimeType.split("/")[1] ?? current.mimeType}
               </span>
               <span className="max-w-full truncate px-4 text-sm text-text-muted">{current.filename}</span>
+              <a
+                href={current.url}
+                target="_blank"
+                rel="noreferrer"
+                download={current.filename}
+                className="text-sm font-medium text-brand-600 hover:underline"
+              >
+                {s.openFile}
+              </a>
             </div>
           )}
 
@@ -408,6 +676,78 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
 
           {notice ? <Toast tone={notice.tone}>{notice.text}</Toast> : null}
 
+          {/* Usage tracking (wave M4): where this file's URL is
+              referenced, from GET /api/v1/admin/media/[id]/usage. */}
+          <div className="grid gap-2 rounded-2xl border border-border/60 bg-card px-4 py-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-text-main">
+              {s.usageTitle}
+              {usage ? (
+                <span className="tnum text-xs font-normal text-text-muted">
+                  {interpolate(s.usageCount, { count: usage.count })}
+                </span>
+              ) : null}
+            </p>
+            {usageLoading ? <p className="text-xs text-text-muted">{s.usageLoading}</p> : null}
+            {usageFailed ? <p className="text-xs text-danger">{s.usageFailed}</p> : null}
+            {usage && usage.count === 0 ? (
+              <p className="text-xs leading-relaxed text-text-muted">{s.usageNone}</p>
+            ) : null}
+            {usage && usage.count > 0 ? (
+              <ul className="grid gap-1.5">
+                {usage.usages.map((u, i) => (
+                  <li key={`${u.kind}-${u.id}-${u.field}-${i}`} className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate text-text-main" title={u.label}>
+                      <span className="text-text-muted">
+                        {kindLabel(u.kind)} · {fieldLabel(u.field)}:{" "}
+                      </span>
+                      {u.label}
+                    </span>
+                    {u.href ? (
+                      <a href={u.href} className="shrink-0 text-xs font-medium text-brand-600 hover:underline">
+                        {s.usageOpen}
+                      </a>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="text-xs leading-relaxed text-text-muted">{s.usageNote}</p>
+            {replaceResult ? (
+              <div className="grid gap-1.5 border-t border-border/60 pt-2">
+                <Toast tone="success">
+                  {interpolate(s.replaceDone, { count: replaceResult.updated })}
+                </Toast>
+                {replaceResult.skipped > 0 ? (
+                  <Toast tone="error">
+                    {interpolate(s.replaceSkippedLine, { count: replaceResult.skipped })}
+                  </Toast>
+                ) : null}
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onAssetCreated?.(replaceResult.newAsset)}
+                  >
+                    {s.replaceViewNew}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <input
+            ref={replaceInputRef}
+            type="file"
+            className="hidden"
+            accept={isImageAsset(current) ? "image/*" : isVideoAsset(current) ? "video/mp4,video/webm" : undefined}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void onReplaceFile(file);
+            }}
+          />
+
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             <div className="col-span-2 min-w-0">
               <dt className="text-xs font-medium text-text-muted">{s.fieldFilename}</dt>
@@ -425,12 +765,23 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
               <dt className="text-xs font-medium text-text-muted">{s.fieldSize}</dt>
               <dd className="tnum text-text-main">{formatBytes(current.sizeBytes)}</dd>
             </div>
+            {current.durationSeconds != null ? (
+              <div>
+                <dt className="text-xs font-medium text-text-muted">{s.fieldDuration}</dt>
+                <dd className="tnum text-text-main">{formatDuration(current.durationSeconds)}</dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-xs font-medium text-text-muted">{s.fieldUploaded}</dt>
               <dd className="text-text-main">{dateText}</dd>
             </div>
           </dl>
 
+          {current.visibility === "private" ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              <span className="font-bold uppercase tracking-wide">{s.privateBadge}</span> — {s.privateNote}
+            </p>
+          ) : null}
           <CopyField label={s.fieldUrl} value={current.url} copyLabel={s.copy} copiedLabel={s.copied} />
           {current.variants?.thumb ? (
             <CopyField label={s.fieldThumbUrl} value={current.variants.thumb.url} copyLabel={s.copy} copiedLabel={s.copied} />
@@ -440,6 +791,95 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
           ) : null}
           {current.variants?.large ? (
             <CopyField label={s.fieldLargeUrl} value={current.variants.large.url} copyLabel={s.copy} copiedLabel={s.copied} />
+          ) : null}
+
+          {/* AI tools (wave M8): rendered ONLY when the status
+              endpoint reports a configured provider — with no key
+              set, this section does not exist in the drawer at
+              all. Private assets are excluded here too (and the
+              API refuses them): their bytes never leave for an
+              external provider. */}
+          {canManage &&
+          !trashed &&
+          isImageAsset(current) &&
+          current.visibility !== "private" &&
+          aiStatus &&
+          (aiStatus.altText || aiStatus.bgRemove) ? (
+            <div className="grid gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3">
+              <p className="text-sm font-medium text-text-main">{s.aiToolsTitle}</p>
+              {aiStatus.altText ? (
+                <div className="grid gap-2">
+                  <div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={aiBusy !== null}
+                      loading={aiBusy === "alt"}
+                      onClick={() => void suggestAlt()}
+                    >
+                      {aiBusy === "alt" ? s.aiAltRunning : s.aiAltSuggestBtn}
+                    </Button>
+                  </div>
+                  {altSuggestion ? (
+                    <div className="grid gap-2">
+                      {(
+                        [
+                          { label: s.aiAltBnLabel, value: altSuggestion.bn },
+                          { label: s.aiAltEnLabel, value: altSuggestion.en },
+                        ] as const
+                      ).map((row) => (
+                        <div key={row.label} className="grid gap-1 rounded-xl bg-surface-2 px-3 py-2 ring-1 ring-border">
+                          <span className="text-xs font-medium text-text-muted">{row.label}</span>
+                          <span className="text-sm leading-relaxed text-text-main">{row.value}</span>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              disabled={aiBusy !== null}
+                              onClick={() => void applyAlt(row.value)}
+                            >
+                              {s.aiAltUseBtn}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {aiStatus.bgRemove ? (
+                <div className="grid gap-2 border-t border-border/60 pt-3">
+                  <div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={aiBusy !== null}
+                      loading={aiBusy === "bg"}
+                      onClick={() => void runBgRemove()}
+                    >
+                      {aiBusy === "bg" ? s.aiBgRunning : s.aiBgBtn}
+                    </Button>
+                  </div>
+                  <p className="text-xs leading-relaxed text-text-muted">{s.aiBgNote}</p>
+                  {bgResultAsset ? (
+                    <div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onAssetCreated?.(bgResultAsset)}
+                      >
+                        {s.aiBgViewResult}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {aiNotice ? <Toast tone={aiNotice.tone}>{aiNotice.text}</Toast> : null}
+            </div>
           ) : null}
 
           {!trashed ? (
@@ -513,6 +953,14 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
           </span>
           <p className="text-sm leading-relaxed text-text-muted">
             {interpolate(s.deleteBody, { name: current.filename })}
+            {usage && usage.count > 0 ? (
+              <>
+                {" "}
+                <span className="font-medium text-danger">
+                  {interpolate(s.deleteInUseWarning, { count: usage.count })}
+                </span>
+              </>
+            ) : null}
           </p>
         </div>
       </Modal>

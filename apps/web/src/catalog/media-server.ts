@@ -42,6 +42,9 @@ import {
   buildReviewImageKey,
   isAllowedDigitalMime,
   isAllowedImageMime,
+  maxMediaBytesForMime,
+  MEDIA_FILE_MIME_TYPES,
+  MEDIA_VIDEO_MIME_TYPES,
   type DigitalUploadTicket,
   type PresignedUploadTicket,
 } from "./media";
@@ -386,6 +389,51 @@ export async function deleteStorageObject(
     ok: false,
     status: res.status,
     message: s3ErrorMessage(body, `Storage delete failed (HTTP ${res.status}).`),
+  };
+}
+
+export type StoragePutResult =
+  | { ok: true }
+  | { ok: false; status: number; message: string };
+
+/**
+ * Upload bytes to storage SERVER-side (media wave M5 — import from
+ * URL): the bytes already live on this server (fetched from an
+ * external URL), so instead of handing the presigned URL to a
+ * browser we PUT through it ourselves, exactly like
+ * deleteStorageObject / listStorageObjects execute their presigned
+ * URLs. presignPutObject binds content-type + content-length as
+ * signed headers, so the request sends precisely those values;
+ * storage rejects anything else. Any non-2xx is reported with the
+ * store's own error message — the caller never registers an asset
+ * whose object did not actually land.
+ */
+export async function putStorageObject(
+  config: StorageConfig,
+  key: string,
+  contentType: string,
+  body: Uint8Array,
+): Promise<StoragePutResult> {
+  const url = presignPutObject({ config, key, contentType, sizeBytes: body.byteLength });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "PUT",
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(body.byteLength),
+      },
+      body: new Uint8Array(body),
+    });
+  } catch {
+    return { ok: false, status: 0, message: "Storage request failed (network error)." };
+  }
+  if (res.status >= 200 && res.status < 300) return { ok: true };
+  const text = await res.text().catch(() => "");
+  return {
+    ok: false,
+    status: res.status,
+    message: s3ErrorMessage(text, `Storage upload failed (HTTP ${res.status}).`),
   };
 }
 
@@ -740,8 +788,11 @@ export async function createDigitalFileUploads(input: {
 /* Media library (wave W1) — presigned PUT tickets under `media/`      */
 /* ------------------------------------------------------------------ */
 
-/** The library accepts the image allowlist plus PDF (tight list —
- *  images + documents a shop actually publishes; nothing else). */
+/** The library accepts the image allowlist plus the documents and
+ *  videos a shop actually publishes (tight list — nothing else).
+ *  Wave M7 widened the original image+PDF list with MP4/WebM video
+ *  and ZIP files. Videos are stored and served exactly as uploaded —
+ *  there is NO transcoding anywhere in the pipeline. */
 export const MEDIA_PDF_MIME = "application/pdf";
 /** One ticket request covers originals AND their renditions, so the
  *  library batch cap is higher than the product-image cap: 10 files
@@ -749,7 +800,8 @@ export const MEDIA_PDF_MIME = "application/pdf";
 export const MAX_MEDIA_UPLOADS_PER_REQUEST = 30;
 
 export function isAllowedMediaMime(contentType: string): boolean {
-  return isAllowedImageMime(contentType) || (contentType ?? "").toLowerCase() === MEDIA_PDF_MIME;
+  const mime = (contentType ?? "").toLowerCase();
+  return isAllowedImageMime(mime) || MEDIA_FILE_MIME_TYPES.has(mime) || MEDIA_VIDEO_MIME_TYPES.has(mime);
 }
 
 /** Slugify a library folder name into a single safe path segment
@@ -764,18 +816,35 @@ export function mediaFolderSlug(folder: string | null | undefined): string {
   return slug || "general";
 }
 
+function mediaSafeName(filename: string): string {
+  return (
+    filename
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/-\./g, ".")
+      .replace(/^-+|-+$/g, "") || "file"
+  );
+}
+
 /** Object key for one library original:
  *  `media/<folder-slug>/<Date.now()>-<rand>-<safeName>` — the same
  *  timestamp + random-infix discipline as the digital-file keys, so
  *  two same-named uploads never collide. */
 export function buildMediaKey(folder: string | null | undefined, filename: string): string {
-  const safeName =
-    filename
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, "-")
-      .replace(/-\./g, ".")
-      .replace(/^-+|-+$/g, "") || "file";
-  return `media/${mediaFolderSlug(folder)}/${Date.now()}-${randomBytes(4).toString("hex")}-${safeName}`;
+  return `media/${mediaFolderSlug(folder)}/${Date.now()}-${randomBytes(4).toString("hex")}-${mediaSafeName(filename)}`;
+}
+
+/** Object key for one PRIVATE library original (wave M9):
+ *  `private/<folder-slug>/<Date.now()>-<rand>-<safeName>`. Objects
+ *  under this prefix are never linked directly — the MediaAsset
+ *  row's url is the authenticated app route, which presigns a
+ *  short-lived GET per authorized request. NOTE: this is the
+ *  app-layer gate; the bucket policy must ALSO not publicly serve
+ *  the `private/` prefix for storage-layer privacy (the public
+ *  base URL must not expose it — see the M9 notes in
+ *  src/media/service.ts). */
+export function buildPrivateMediaKey(folder: string | null | undefined, filename: string): string {
+  return `private/${mediaFolderSlug(folder)}/${Date.now()}-${randomBytes(4).toString("hex")}-${mediaSafeName(filename)}`;
 }
 
 /** Rendition key derived from an original's key, matching the
@@ -814,14 +883,21 @@ export interface MediaUploadFileRequest extends UploadFileRequest {
  * file (originals + client-generated renditions). Same honesty rule
  * as every other minter here: no storage config -> STORAGE_NOT_
  * CONFIGURED and nothing is signed; any invalid file rejects the
- * WHOLE batch. Images and renditions obey the 5 MB signed cap; PDFs
- * (originals only) share the same cap to keep the library contract
- * uniform.
+ * WHOLE batch. Renditions (WebP stills, including video posters)
+ * obey the 5 MB signed cap; originals obey the per-kind cap of
+ * maxMediaBytesForMime (wave M7): images 5 MB, documents/files
+ * 25 MB, video 200 MB.
  */
 export async function createMediaUploads(input: {
   folder?: string | null;
+  /** Wave M9: "private" mints original keys under the `private/`
+   *  prefix (rendition keys derive from the original, so they land
+   *  under the same prefix). Default "public" — the `media/` prefix
+   *  every earlier wave used. */
+  visibility?: "public" | "private";
   files: MediaUploadFileRequest[];
 }): Promise<CreateUploadsResult> {
+  const visibility = input.visibility === "private" ? "private" : "public";
   if (input.files.length === 0) {
     return { ok: false, code: "INVALID_FILE", message: "কোনো ফাইল পাঠানো হয়নি।" };
   }
@@ -843,14 +919,18 @@ export async function createMediaUploads(input: {
       return {
         ok: false,
         code: "INVALID_FILE",
-        message: `অসমর্থিত ফাইলের ধরন: ${file.filename} (${file.contentType || "unknown"}) — JPEG, PNG, WebP, AVIF বা PDF ব্যবহার করুন।`,
+        message: `অসমর্থিত ফাইলের ধরন: ${file.filename} (${file.contentType || "unknown"}) — JPEG, PNG, WebP, AVIF, PDF, MP4, WebM বা ZIP ব্যবহার করুন।`,
       };
     }
-    if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0 || file.sizeBytes > MAX_UPLOAD_BYTES) {
+    // Renditions keep the uniform 5 MB cap; originals use the
+    // per-kind cap (image 5 MB / file 25 MB / video 200 MB, M7).
+    const isRendition = Boolean(file.variantOf || file.variantOfKey);
+    const maxBytes = isRendition ? MAX_UPLOAD_BYTES : maxMediaBytesForMime(file.contentType);
+    if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0 || file.sizeBytes > maxBytes) {
       return {
         ok: false,
         code: "INVALID_FILE",
-        message: `${file.filename}: ফাইলের আকার 0-এর বেশি এবং সর্বোচ্চ ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB হতে হবে।`,
+        message: `${file.filename}: ফাইলের আকার 0-এর বেশি এবং সর্বোচ্চ ${maxBytes / (1024 * 1024)} MB হতে হবে।`,
       };
     }
     if (file.variantOf && file.variantOfKey) {
@@ -870,7 +950,8 @@ export async function createMediaUploads(input: {
       }
       if (
         file.variantOfKey &&
-        (!file.variantOfKey.startsWith("media/") || file.variantOfKey.includes(".."))
+        ((!file.variantOfKey.startsWith("media/") && !file.variantOfKey.startsWith("private/")) ||
+          file.variantOfKey.includes(".."))
       ) {
         return {
           ok: false,
@@ -909,7 +990,12 @@ export async function createMediaUploads(input: {
   const originalKeys = new Map<string, string>();
   for (const file of input.files) {
     if (!file.variantOf && !file.variantOfKey) {
-      originalKeys.set(file.filename, buildMediaKey(input.folder, file.filename));
+      originalKeys.set(
+        file.filename,
+        visibility === "private"
+          ? buildPrivateMediaKey(input.folder, file.filename)
+          : buildMediaKey(input.folder, file.filename),
+      );
     }
   }
   const uploads: PresignedUploadTicket[] = input.files.map((file) => {
@@ -942,6 +1028,21 @@ export async function isStoreMediaUrl(url: string): Promise<boolean> {
   const config = await resolveStorageConfig();
   if (config === null) return false;
   return url.startsWith(`${config.publicBaseUrl}/media/`);
+}
+
+/**
+ * True when `url` is the would-be public URL of THIS store's
+ * storage under the PRIVATE media prefix (wave M9). Private asset
+ * rows never STORE this URL (their url is the authenticated app
+ * route) — the confirm flow uses this only as the fail-closed
+ * proof that the submitted key/URL pair is one this store's
+ * private minter could have issued, exactly like isStoreMediaUrl
+ * does for the public prefix.
+ */
+export async function isStorePrivateMediaUrl(url: string): Promise<boolean> {
+  const config = await resolveStorageConfig();
+  if (config === null) return false;
+  return url.startsWith(`${config.publicBaseUrl}/private/`);
 }
 
 /**

@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { TICKETS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface CannedReply {
   id: string;
@@ -154,7 +155,7 @@ export function CannedRepliesEditor() {
       const res = await fetch("/api/v1/admin/support/canned-replies");
       const json = (await res.json().catch(() => null)) as ListResponse<{ replies: CannedReply[] }> | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.cannedLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.cannedLoadFailed));
         return;
       }
       setItems(json.data.replies);
@@ -182,7 +183,7 @@ export function CannedRepliesEditor() {
       const json = (await res.json().catch(() => null)) as ListResponse<{ replies: CannedReply[] }> | null;
       if (!res.ok || !json?.data) {
         const extra = detailsText(json?.error?.details);
-        ed.setError((json?.error?.message ?? s.saveFailed) + (extra ? ` (${extra})` : ""));
+        ed.setError((apiErrorText(json?.error, locale, s.saveFailed)) + (extra ? ` (${extra})` : ""));
         return;
       }
       ed.setItems(json.data.replies);
@@ -290,7 +291,7 @@ export function KbArticlesEditor() {
       const res = await fetch("/api/v1/admin/support/kb-articles");
       const json = (await res.json().catch(() => null)) as ListResponse<{ articles: KbArticle[] }> | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.kbLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.kbLoadFailed));
         return;
       }
       setItems(json.data.articles);
@@ -318,7 +319,7 @@ export function KbArticlesEditor() {
       const json = (await res.json().catch(() => null)) as ListResponse<{ articles: KbArticle[] }> | null;
       if (!res.ok || !json?.data) {
         const extra = detailsText(json?.error?.details);
-        ed.setError((json?.error?.message ?? s.saveFailed) + (extra ? ` (${extra})` : ""));
+        ed.setError((apiErrorText(json?.error, locale, s.saveFailed)) + (extra ? ` (${extra})` : ""));
         return;
       }
       ed.setItems(json.data.articles);

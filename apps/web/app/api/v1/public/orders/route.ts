@@ -257,6 +257,10 @@ import {
   tierDiscountForBasePoisha,
 } from "@/marketing/membership-tiers";
 import type { Order } from "@/orders/types";
+import { getRequestLocale } from "@/i18n/server";
+import { normalizeLocale, type Locale } from "@/i18n/locale";
+import { pickBilingual, requestPublicError } from "@/i18n/public-error";
+import { validationIssueDetails } from "@/checkout/validation-messages";
 import { prepareKitchenTicket } from "@/restaurant/tickets";
 import { prepareServiceBooking } from "@/services/bookings";
 import { prepareRentalBooking, rentalOrderNoteText } from "@/rental/bookings";
@@ -306,6 +310,14 @@ const storefrontBodyExtensions = {
   // failure path drops the funnel piece — NEVER the order.
   funnel: z.object({ token: z.string().min(1) }).optional(),
   bump: z.object({ token: z.string().min(1) }).optional(),
+  // Language wave L1 (audit 03 F4): the visitor's ACTIVE storefront
+  // locale, sent by the checkout page / QuickOrderForm from their
+  // LocaleProvider state (the language the customer actually shopped
+  // in — never guessed from Accept-Language). Persisted on
+  // Order.locale via createOrderRecord so customer comms can follow
+  // it. Optional: an older client that sends nothing falls back to
+  // getRequestLocale() (visitor cookie → store default) at the call.
+  locale: z.enum(["bn", "en"]).optional(),
 };
 const createOrderBodySchema = checkoutFormSchema.extend(storefrontBodyExtensions);
 
@@ -470,6 +482,9 @@ type CheckoutFieldsGate =
 async function enforceCheckoutFields(
   form: CreateOrderBody,
   config: CheckoutFieldsConfig,
+  // Wave L5: refusal messages render in this locale (previously
+  // dual "bn / en" strings in a single message).
+  locale: Locale,
 ): Promise<CheckoutFieldsGate> {
   const effConfig: CheckoutFieldsConfig = { ...config, fields: effectiveFields(config) };
 
@@ -522,7 +537,10 @@ async function enforceCheckoutFields(
     refuse(
       "CHECKOUT_FIELD_REQUIRED",
       key,
-      `চেকআউটের আবশ্যক ঘরটি পূরণ করুন: ${key} / Please fill in the required checkout field: ${key}.`,
+      pickBilingual(locale, {
+        bn: `চেকআউটের আবশ্যক ঘরটি পূরণ করুন: ${key}`,
+        en: `Please fill in the required checkout field: ${key}.`,
+      }),
     );
   // Doc 29 validation of a present (non-empty) value; null = valid.
   const refuseInvalid = (def: CheckoutFieldDef, value: string): CheckoutFieldsGate | null => {
@@ -532,20 +550,29 @@ async function enforceCheckoutFields(
       return refuse(
         "CHECKOUT_FIELD_TOO_SHORT",
         def.key,
-        `উত্তরটি কমপক্ষে ${def.validation?.minLength ?? 0} অক্ষরের হতে হবে: ${def.key} / Answer must be at least ${def.validation?.minLength ?? 0} characters: ${def.key}.`,
+        pickBilingual(locale, {
+          bn: `উত্তরটি কমপক্ষে ${def.validation?.minLength ?? 0} অক্ষরের হতে হবে: ${def.key}`,
+          en: `Answer must be at least ${def.validation?.minLength ?? 0} characters: ${def.key}.`,
+        }),
       );
     }
     if (failure === "TOO_LONG") {
       return refuse(
         "CHECKOUT_FIELD_TOO_LONG",
         def.key,
-        `উত্তরটি সর্বোচ্চ ${def.validation?.maxLength ?? MAX_ANSWER_LENGTH} অক্ষরের মধ্যে হতে হবে: ${def.key} / Answer must be at most ${def.validation?.maxLength ?? MAX_ANSWER_LENGTH} characters: ${def.key}.`,
+        pickBilingual(locale, {
+          bn: `উত্তরটি সর্বোচ্চ ${def.validation?.maxLength ?? MAX_ANSWER_LENGTH} অক্ষরের মধ্যে হতে হবে: ${def.key}`,
+          en: `Answer must be at most ${def.validation?.maxLength ?? MAX_ANSWER_LENGTH} characters: ${def.key}.`,
+        }),
       );
     }
     return refuse(
       "CHECKOUT_FIELD_INVALID_FORMAT",
       def.key,
-      `উত্তরটির ধরন সঠিক নয়: ${def.key} / The answer format is not valid: ${def.key}.`,
+      pickBilingual(locale, {
+        bn: `উত্তরটির ধরন সঠিক নয়: ${def.key}`,
+        en: `The answer format is not valid: ${def.key}.`,
+      }),
     );
   };
 
@@ -649,6 +676,14 @@ const enrichmentByOrderId = new Map<string, EnrichedOrder>();
 export async function POST(req: Request) {
   await ensureDbFeatureFlags().catch(() => {});
   const body = await req.json().catch(() => null);
+  // Language wave L5 (audit 03 F5): every customer-visible message
+  // this route returns is resolved in ONE locale — the locale the
+  // client sent with the body (the language the customer shopped
+  // in, wave L1), else the request locale (visitor cookie → store
+  // default). This replaces the route's previous mix of
+  // English-only headlines and dual "bn / en" strings.
+  const requestLocale: Locale =
+    normalizeLocale((body as { locale?: unknown } | null)?.locale) ?? (await getRequestLocale());
   // The saved checkout.fields config picks the parse schema: in
   // single address mode the cascade fields are optional (default
   // ""); in cascade mode the strict schema parses exactly as
@@ -663,9 +698,15 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return errorResponse(
       "VALIDATION_ERROR",
-      "Checkout input invalid.",
+      pickBilingual(requestLocale, {
+        bn: "চেকআউটের তথ্য সঠিক নয়।",
+        en: "Checkout input invalid.",
+      }),
       400,
-      parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      // Wave L5: details carry { path, code, message } — the client
+      // re-localizes by code in its active locale; `message` is
+      // already localized here in the request locale.
+      validationIssueDetails(parsed.error.issues, requestLocale),
     );
   }
   const form = parsed.data;
@@ -694,7 +735,10 @@ export async function POST(req: Request) {
     if (!ipOrderLimit.allowed) {
       return errorResponse(
         "TOO_MANY_ORDER_ATTEMPTS",
-        "অল্প সময়ের মধ্যে অনেকগুলো অর্ডার চেষ্টা করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন। / Too many order attempts in a short period. Please try again later.",
+        pickBilingual(requestLocale, {
+          bn: "অল্প সময়ের মধ্যে অনেকগুলো অর্ডার চেষ্টা করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।",
+          en: "Too many order attempts in a short period. Please try again later.",
+        }),
         429,
       );
     }
@@ -706,13 +750,23 @@ export async function POST(req: Request) {
     if (!limit.allowed) {
       return errorResponse(
         "RATE_LIMITED",
-        "অনেকবার গিফট কার্ড যাচাইয়ের চেষ্টা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন। / Too many gift-card attempts — please try again later.",
+        pickBilingual(requestLocale, {
+          bn: "অনেকবার গিফট কার্ড যাচাইয়ের চেষ্টা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+          en: "Too many gift-card attempts — please try again later.",
+        }),
         429,
       );
     }
   }
   if (!idempotencyStore.claim(form.idempotencyKey)) {
-    return errorResponse("IDEMPOTENCY_CONFLICT", "This checkout attempt was already processed.", 409);
+    return errorResponse(
+      "IDEMPOTENCY_CONFLICT",
+      pickBilingual(requestLocale, {
+        bn: "এই চেকআউট প্রচেষ্টাটি আগেই প্রসেস হয়েছে।",
+        en: "This checkout attempt was already processed.",
+      }),
+      409,
+    );
   }
 
   // Wave 20: the claim is held only while this attempt can still
@@ -723,7 +777,7 @@ export async function POST(req: Request) {
   // real guarantee against duplicates. A success (201) or an
   // in-create replay (200) keeps the claim: an order exists for it.
   try {
-    const res = await processCreate(form, fieldsConfig);
+    const res = await processCreate(form, fieldsConfig, requestLocale);
     if (res.status >= 400) idempotencyStore.release(form.idempotencyKey);
     return res;
   } catch (err) {
@@ -735,6 +789,9 @@ export async function POST(req: Request) {
 async function processCreate(
   form: CreateOrderBody,
   fieldsConfig: CheckoutFieldsConfig,
+  // Wave L5: the request locale resolved by POST — every
+  // customer-visible refusal below renders in this one locale.
+  locale: Locale,
 ): Promise<NextResponse> {
   // Dynamic checkout fields (doc 28): enforce the merchant's saved
   // checkout.fields config before anything else — hidden
@@ -746,7 +803,7 @@ async function processCreate(
   // enforceCheckoutFields), so every downstream reader — shop
   // rules, the shipping engine, createOrderRecord — sees exactly
   // the address the order will store.
-  const fieldsGate = await enforceCheckoutFields(form, fieldsConfig);
+  const fieldsGate = await enforceCheckoutFields(form, fieldsConfig, locale);
   if (!fieldsGate.ok) {
     return errorResponse(fieldsGate.code, fieldsGate.message, 400, fieldsGate.details);
   }
@@ -804,7 +861,14 @@ async function processCreate(
   for (const item of form.items) {
     const server = serverPrices.get(item.variantId);
     if (!server) {
-      return errorResponse("VARIANT_NOT_FOUND", `Variant not found: ${item.variantId}`, 400);
+      return errorResponse(
+        "VARIANT_NOT_FOUND",
+        pickBilingual(locale, {
+          bn: `ভ্যারিয়েন্ট পাওয়া যায়নি: ${item.variantId}`,
+          en: `Variant not found: ${item.variantId}`,
+        }),
+        400,
+      );
     }
     const availableStock =
       typesOn && server.productType === "BUNDLE" && server.bundleAvailability !== null
@@ -813,7 +877,10 @@ async function processCreate(
     if (availableStock < item.quantity) {
       return errorResponse(
         "INSUFFICIENT_STOCK",
-        `Insufficient stock for ${server.sku}.`,
+        pickBilingual(locale, {
+          bn: `স্টক অপর্যাপ্ত: ${server.sku}।`,
+          en: `Insufficient stock for ${server.sku}.`,
+        }),
         400,
         { variantId: item.variantId, sku: server.sku, availableStock, requested: item.quantity },
       );
@@ -940,7 +1007,10 @@ async function processCreate(
   if (!ageRestrictionsLoad.ok) {
     return errorResponse(
       "AGE_GATE_UNAVAILABLE",
-      "বয়স-সীমাবদ্ধতার যাচাই এই মুহূর্তে সম্ভব হচ্ছে না — কিছুক্ষণ পরে আবার চেষ্টা করুন। / Age-restriction check is unavailable right now — please try again shortly.",
+      pickBilingual(locale, {
+        bn: "বয়স-সীমাবদ্ধতার যাচাই এই মুহূর্তে সম্ভব হচ্ছে না — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+        en: "Age-restriction check is unavailable right now — please try again shortly.",
+      }),
       503,
     );
   }
@@ -952,7 +1022,10 @@ async function processCreate(
   if (ageGate.required && !ageGate.ok) {
     return errorResponse(
       "AGE_ATTESTATION_REQUIRED",
-      `এই অর্ডারে বয়স-সীমাবদ্ধ পণ্য আছে — অর্ডার করতে বয়স নিশ্চিতকরণ (কমপক্ষে ${ageGate.minAge} বছর) আবশ্যক। / This order contains an age-restricted item — an age attestation (at least ${ageGate.minAge} years old) is required to place it.`,
+      pickBilingual(locale, {
+        bn: `এই অর্ডারে বয়স-সীমাবদ্ধ পণ্য আছে — অর্ডার করতে বয়স নিশ্চিতকরণ (কমপক্ষে ${ageGate.minAge} বছর) আবশ্যক।`,
+        en: `This order contains an age-restricted item — an age attestation (at least ${ageGate.minAge} years old) is required to place it.`,
+      }),
       400,
       { minAge: ageGate.minAge },
     );
@@ -986,7 +1059,10 @@ async function processCreate(
       if (!gate.ok) {
         return errorResponse(
           "PRESCRIPTION_REQUIRED",
-          "এই অর্ডারে প্রেসক্রিপশন-আবশ্যক পণ্য আছে — অর্ডার করতে প্রেসক্রিপশনের তথ্য (চিকিৎসকের নাম ও রেজিস্ট্রেশন নম্বর) দিন। / This order contains a prescription-required item — please provide the prescription record (prescriber name and registration number) to place the order.",
+          pickBilingual(locale, {
+            bn: "এই অর্ডারে প্রেসক্রিপশন-আবশ্যক পণ্য আছে — অর্ডার করতে প্রেসক্রিপশনের তথ্য (চিকিৎসকের নাম ও রেজিস্ট্রেশন নম্বর) দিন।",
+            en: "This order contains a prescription-required item — please provide the prescription record (prescriber name and registration number) to place the order.",
+          }),
           400,
           gate.errors,
         );
@@ -1005,7 +1081,10 @@ async function processCreate(
     if (isJunkText(form.customerName) || isJunkText(form.address.addressLine)) {
       return errorResponse(
         "INVALID_CUSTOMER_INFO",
-        "অনুগ্রহ করে সঠিক পূর্ণ নাম এবং বিস্তারিত ঠিকানা প্রদান করুন (অর্থহীন বা টেস্ট টেক্সট গ্রহণযোগ্য নয়)। / Please provide a valid full name and detailed address (test or junk characters are not accepted).",
+        pickBilingual(locale, {
+          bn: "অনুগ্রহ করে সঠিক পূর্ণ নাম এবং বিস্তারিত ঠিকানা প্রদান করুন (অর্থহীন বা টেস্ট টেক্সট গ্রহণযোগ্য নয়)।",
+          en: "Please provide a valid full name and detailed address (test or junk characters are not accepted).",
+        }),
         422,
         { field: isJunkText(form.customerName) ? "customerName" : "addressLine" },
       );
@@ -1020,8 +1099,14 @@ async function processCreate(
       return errorResponse(
         "COD_NOT_AVAILABLE",
         violation.rule === "orders.rules.cod_disabled_districts"
-          ? `এই জেলায় ক্যাশ অন ডেলিভারি (COD) সুবিধা নেই — অনুগ্রহ করে অনলাইন পেমেন্ট বেছে নিন। / Cash on Delivery is not available for the ${form.address.district} district — please choose an online payment method.`
-          : "এই অর্ডারের পণ্যের জন্য ক্যাশ অন ডেলিভারি (COD) সুবিধা নেই — অনুগ্রহ করে অনলাইন পেমেন্ট বেছে নিন। / Cash on Delivery is not available for one or more items in this order — please choose an online payment method.",
+          ? pickBilingual(locale, {
+              bn: "এই জেলায় ক্যাশ অন ডেলিভারি (COD) সুবিধা নেই — অনুগ্রহ করে অনলাইন পেমেন্ট বেছে নিন।",
+              en: `Cash on Delivery is not available for the ${form.address.district} district — please choose an online payment method.`,
+            })
+          : pickBilingual(locale, {
+              bn: "এই অর্ডারের পণ্যের জন্য ক্যাশ অন ডেলিভারি (COD) সুবিধা নেই — অনুগ্রহ করে অনলাইন পেমেন্ট বেছে নিন।",
+              en: "Cash on Delivery is not available for one or more items in this order — please choose an online payment method.",
+            }),
         422,
         { rule: violation.rule, match: violation.match },
       );
@@ -1030,7 +1115,10 @@ async function processCreate(
   if (belowMinimum(rules, subtotalPoisha)) {
     return errorResponse(
       "MIN_ORDER_NOT_MET",
-      `ন্যূনতম অর্ডার মূল্য ${formatBdt(rules.minOrderPoisha)} — আপনার পণ্যের মূল্য ${formatBdt(subtotalPoisha)}। / Minimum order value is ${formatBdt(rules.minOrderPoisha)} — your items total ${formatBdt(subtotalPoisha)}.`,
+      pickBilingual(locale, {
+        bn: `ন্যূনতম অর্ডার মূল্য ${formatBdt(rules.minOrderPoisha)} — আপনার পণ্যের মূল্য ${formatBdt(subtotalPoisha)}।`,
+        en: `Minimum order value is ${formatBdt(rules.minOrderPoisha)} — your items total ${formatBdt(subtotalPoisha)}.`,
+      }),
       422,
       { rule: "orders.rules.min_order_poisha", minOrderPoisha: rules.minOrderPoisha, subtotalPoisha },
     );
@@ -1157,7 +1245,10 @@ async function processCreate(
     // same key is scored fresh instead of 409ing on a poisoned claim.
     return errorResponse(
       "FRAUD_BLOCKED",
-      "দুঃখিত, এই অর্ডারটি গ্রহণ করা যাচ্ছে না। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন। / Sorry, this order cannot be accepted. Please contact support for help.",
+      pickBilingual(locale, {
+        bn: "দুঃখিত, এই অর্ডারটি গ্রহণ করা যাচ্ছে না। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।",
+        en: "Sorry, this order cannot be accepted. Please contact support for help.",
+      }),
       422,
     );
   }
@@ -1325,6 +1416,9 @@ async function processCreate(
     created = await createOrderRecord({
       incompleteSessionKey: form.checkoutSessionKey,
       idempotencyKey: form.idempotencyKey,
+    // Language wave L1: the client-sent active locale, else this
+    // request's resolved locale (cookie override → store default).
+    locale: form.locale ?? (await getRequestLocale()),
     customerName: form.customerName,
     customerPhone: form.phone, // already normalized to +8801XXXXXXXXX by Zod transform
     customerEmail: form.email || undefined,
@@ -1420,7 +1514,10 @@ async function processCreate(
     if (err instanceof GiftCardRedemptionError) {
       return errorResponse(
         "GIFT_CARD_REJECTED",
-        "গিফট কার্ডটি ব্যবহার করা যায়নি — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন। / The gift card could not be redeemed — the order was not created, please try again.",
+        pickBilingual(locale, {
+          bn: "গিফট কার্ডটি ব্যবহার করা যায়নি — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন।",
+          en: "The gift card could not be redeemed — the order was not created, please try again.",
+        }),
         422,
         { giftCardError: err.code },
       );
@@ -1861,6 +1958,10 @@ async function processCreate(
   );
 }
 
-export function GET() {
-  return errorResponse("METHOD_NOT_ALLOWED", "Use POST to create an order.", 405);
+export async function GET() {
+  return requestPublicError(
+    "METHOD_NOT_ALLOWED",
+    { bn: "অর্ডার করতে POST ব্যবহার করুন।", en: "Use POST to create an order." },
+    405,
+  );
 }

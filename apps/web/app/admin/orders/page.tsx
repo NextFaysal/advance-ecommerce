@@ -77,6 +77,7 @@ import {
   type SavedView,
 } from "../../../src/admin/table-prefs";
 import { interpolate, pick, type Locale } from "../../../src/i18n/locale";
+import { apiErrorText } from "../../../src/admin/api-error";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ORDER_STRINGS } from "./strings";
@@ -352,7 +353,7 @@ export default function AdminOrdersPage() {
       } else {
         const message =
           body && "error" in body && body.error
-            ? `${body.error.code}: ${body.error.message}`
+            ? apiErrorText(body.error, localeRef.current, `HTTP ${res.status}`)
             : `HTTP ${res.status}`;
         setLoadError(message);
         if (!readyRef.current) setLoadState("error");

@@ -23,6 +23,7 @@ import type { AttemptRecord, ConnectorChannel } from "@/connectors/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { intlLocale, interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
+import { apiErrorText } from "@/admin/api-error";
 
 type SKey = keyof SettingsBStrings;
 
@@ -133,7 +134,7 @@ export function ConnectorsCard({ initial, dbReady }: ConnectorsCardProps) {
     });
     if (res.ok) return null;
     const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    return data.error?.message ?? interpolate(s.saveFailedStatus, { status: res.status });
+    return apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status }));
   }
 
   async function handleSave() {
@@ -231,7 +232,7 @@ export function ConnectorsCard({ initial, dbReady }: ConnectorsCardProps) {
       };
       const message = res.ok
         ? (data.data?.message ?? s.connTestSent)
-        : (data.error?.message ?? interpolate(s.connTestFailed, { status: res.status }));
+        : (apiErrorText(data.error, locale, interpolate(s.connTestFailed, { status: res.status })));
       setTestResults((prev) => ({ ...prev, [channel]: message }));
       setAttempts((prev) =>
         [

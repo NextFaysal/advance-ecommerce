@@ -22,6 +22,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { SmsProviderName } from "@/integrations/sms";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
 
@@ -141,7 +142,7 @@ export function SmsSettingsCard({ initial, dbReady }: SmsSettingsCardProps) {
     });
     if (res.ok) return null;
     const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    return data.error?.message ?? interpolate(s.saveFailedStatus, { status: res.status });
+    return apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status }));
   }
 
   async function handleSave() {
@@ -241,7 +242,7 @@ export function SmsSettingsCard({ initial, dbReady }: SmsSettingsCardProps) {
       } else {
         setTestResults((prev) => ({
           ...prev,
-          [name]: data.error?.message ?? interpolate(s.smsTestFailed, { status: res.status }),
+          [name]: apiErrorText(data.error, locale, interpolate(s.smsTestFailed, { status: res.status })),
         }));
       }
     } catch {

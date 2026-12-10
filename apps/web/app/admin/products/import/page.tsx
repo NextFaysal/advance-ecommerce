@@ -18,6 +18,7 @@ import { ADMIN_STRINGS } from "@/admin/strings";
 import type { ImportMoneyUnits, ImportRow } from "@/catalog/import";
 import ExternalImports from "./external-imports";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS, type ProductsStrings } from "../strings";
 
@@ -216,7 +217,7 @@ export default function ProductImportPage() {
       };
       if (!res.ok || !data.data) {
         setPhase("pick");
-        setErrorMessage(data.error?.message ?? s.impPreviewFail);
+        setErrorMessage(apiErrorText(data.error, locale, s.impPreviewFail));
         return;
       }
       setPreview(data.data);
@@ -246,7 +247,7 @@ export default function ProductImportPage() {
       };
       if (!res.ok || !data.data) {
         setPhase("preview");
-        setErrorMessage(data.error?.message ?? s.impConfirmFail);
+        setErrorMessage(apiErrorText(data.error, locale, s.impConfirmFail));
         return;
       }
       setResult(data.data);

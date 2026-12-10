@@ -17,6 +17,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { Card } from "@/components/ui/card";
 import { REPORTS_STRINGS } from "../strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface PreviewData {
   columns: { key: string; label: string; type: string }[];
@@ -114,7 +115,7 @@ export function BuilderClient() {
         body: JSON.stringify({ definition }),
       });
       const json = await res.json();
-      if (!res.ok) { setError(json?.error?.message ?? str.bPreviewFailed); setPreview(null); return; }
+      if (!res.ok) { setError(apiErrorText(json?.error, locale, str.bPreviewFailed)); setPreview(null); return; }
       setPreview(json.data as PreviewData);
     } finally { setBusy(false); }
   }
@@ -127,7 +128,7 @@ export function BuilderClient() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ definition, reason: reason.trim() }),
       });
-      if (!res.ok) { const j = await res.json().catch(() => null); setError(j?.error?.message ?? str.bExportFailed); return; }
+      if (!res.ok) { const j = await res.json().catch(() => null); setError(apiErrorText(j?.error, locale, str.bExportFailed)); return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -147,7 +148,7 @@ export function BuilderClient() {
         body: JSON.stringify({ name: saveName.trim(), definition }),
       });
       const json = await res.json();
-      if (!res.ok) { setError(json?.error?.message ?? str.bSaveFailed); return; }
+      if (!res.ok) { setError(apiErrorText(json?.error, locale, str.bSaveFailed)); return; }
       setSaveName("");
       await refreshLists();
     } finally { setBusy(false); }
@@ -184,7 +185,7 @@ export function BuilderClient() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) { setError(json?.error?.message ?? str.bScheduleFailed); return; }
+      if (!res.ok) { setError(apiErrorText(json?.error, locale, str.bScheduleFailed)); return; }
       setRecipients("");
       await refreshLists();
     } finally { setBusy(false); }
@@ -200,7 +201,7 @@ export function BuilderClient() {
     try {
       const res = await fetch("/api/v1/admin/reports/builder/schedules/run-due", { method: "POST" });
       const json = await res.json();
-      if (!res.ok) { setRunResult(json?.error?.message ?? str.bRunFailed); return; }
+      if (!res.ok) { setRunResult(apiErrorText(json?.error, locale, str.bRunFailed)); return; }
       const outcomes = (json.data?.outcomes ?? []) as { outcome: string; detail: string }[];
       setRunResult(outcomes.length === 0 ? str.bNoSchedules : outcomes.map((o) => `${o.outcome}: ${o.detail}`).join(" · "));
       await refreshLists();

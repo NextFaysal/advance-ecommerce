@@ -22,6 +22,9 @@ import {
   type SubscriptionInterval,
 } from "@/subscriptions/labels";
 import type { SubscriptionView } from "@/subscriptions/service";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 import type { BoxSubscriptionExtra } from "@/boxes/service";
 
 export interface PurchasableOption {
@@ -61,6 +64,8 @@ const smallButton =
   "inline-flex items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function SubscriptionsManager({ purchasable }: { purchasable: PurchasableOption[] }) {
+  const { locale } = useLocale();
+  const str = pick(locale, ACCOUNT_STRINGS);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[] | null>(null);
   const [boxes, setBoxes] = useState<Record<string, BoxSubscriptionExtra>>({});
   const [addresses, setAddresses] = useState<AddressOption[]>([]);
@@ -81,7 +86,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
       const res = await fetch("/api/v1/public/account/subscriptions");
       const json = (await res.json().catch(() => null)) as ListResponse | null;
       if (!res.ok || json?.data === undefined) {
-        setLoadError(json?.error?.message ?? "সাবস্ক্রিপশন লোড করা যায়নি।");
+        setLoadError(json?.error?.message ?? str.subsLoadFailed);
         return;
       }
       setSubscriptions(json.data.subscriptions);
@@ -94,9 +99,9 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
         return preferred?.id ?? "";
       });
     } catch {
-      setLoadError("সাবস্ক্রিপশন লোড করা যায়নি — সংযোগ যাচাই করুন।");
+      setLoadError(str.subsLoadFailedConn);
     }
-  }, []);
+  }, [str]);
 
   useEffect(() => {
     void load();
@@ -113,13 +118,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setNotice(json?.error?.message ?? "পরিবর্তন করা যায়নি।");
+        setNotice(json?.error?.message ?? str.subsChangeFailed);
         return;
       }
       setNotice(okMessage);
       await load();
     } catch {
-      setNotice("পরিবর্তন করা যায়নি — সংযোগ যাচাই করুন।");
+      setNotice(str.subsChangeFailedConn);
     } finally {
       setBusyId(null);
     }
@@ -137,13 +142,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setNotice(json?.error?.message ?? "সাবস্ক্রিপশন তৈরি করা যায়নি।");
+        setNotice(json?.error?.message ?? str.subsCreateFailed);
         return;
       }
-      setNotice("সাবস্ক্রিপশন চালু হয়েছে।");
+      setNotice(str.subsCreated);
       await load();
     } catch {
-      setNotice("সাবস্ক্রিপশন তৈরি করা যায়নি — সংযোগ যাচাই করুন।");
+      setNotice(str.subsCreateFailedConn);
     } finally {
       setCreating(false);
     }
@@ -159,32 +164,31 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
 
       {/* Create */}
       <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
-        <h2 className="font-display text-base font-bold text-text-main">নতুন সাবস্ক্রিপশন</h2>
+        <h2 className="font-display text-base font-bold text-text-main">{str.subsNewHeading}</h2>
         {discountBps > 0 ? (
           <p className="mt-1 text-sm text-text-muted">
-            সাবস্ক্রিপশনের প্রতিটি অর্ডারে {formatBpsPercent(discountBps)}% ছাড় প্রযোজ্য।
+            {interpolate(str.subsDiscountNote, { pct: formatBpsPercent(discountBps) })}
           </p>
         ) : null}
         {purchasable.length === 0 ? (
           <p className="mt-2 text-sm leading-6 text-text-muted">
-            এখনো কোনো অর্ডার করেননি — যেকোনো পণ্যের পেজ থেকে &quot;সাবস্ক্রাইব&quot; করলেই এখানে দেখা যাবে।
-            কেনাকাটা করতে{" "}
+            {str.subsNoOrdersBefore}{" "}
             <Link href="/shop" className="font-semibold text-brand-700 hover:underline">
-              শপে যান
+              {str.subsGoShop}
             </Link>
-            ।
+            {locale === "bn" ? "।" : "."}
           </p>
         ) : addresses.length === 0 ? (
           <p className="mt-2 text-sm leading-6 text-text-muted">
-            সাবস্ক্রিপশনের জন্য একটি সংরক্ষিত ঠিকানা দরকার —{" "}
+            {str.subsNoAddressBefore}{" "}
             <Link href="/account" className="font-semibold text-brand-700 hover:underline">
-              অ্যাকাউন্টে ঠিকানা যোগ করুন
+              {str.subsAddAddress}
             </Link>
-            ।
+            {locale === "bn" ? "।" : "."}
           </p>
         ) : (
           <div className="mt-3 grid gap-2.5">
-            <select className={selectClass} value={variantId} onChange={(e) => setVariantId(e.target.value)} aria-label="পণ্য">
+            <select className={selectClass} value={variantId} onChange={(e) => setVariantId(e.target.value)} aria-label={str.subsProductAria}>
               {purchasable.map((p) => (
                 <option key={p.variantId} value={p.variantId}>
                   {p.label}
@@ -196,11 +200,11 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                 className={selectClass}
                 value={interval}
                 onChange={(e) => setInterval(e.target.value as SubscriptionInterval)}
-                aria-label="বিরতি"
+                aria-label={str.subsIntervalAria}
               >
                 {SUBSCRIPTION_INTERVALS.map((key) => (
                   <option key={key} value={key}>
-                    {INTERVAL_LABELS[key].bn}
+                    {INTERVAL_LABELS[key][locale]}
                   </option>
                 ))}
               </select>
@@ -208,16 +212,16 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                 className={selectClass}
                 value={quantity}
                 onChange={(e) => setQuantity(Number(e.target.value))}
-                aria-label="পরিমাণ"
+                aria-label={str.subsQuantityAria}
               >
                 {[1, 2, 3, 4, 5].map((n) => (
                   <option key={n} value={n}>
-                    {n}টি করে
+                    {interpolate(str.subsQtyEach, { n })}
                   </option>
                 ))}
               </select>
             </div>
-            <select className={selectClass} value={addressId} onChange={(e) => setAddressId(e.target.value)} aria-label="ডেলিভারির ঠিকানা">
+            <select className={selectClass} value={addressId} onChange={(e) => setAddressId(e.target.value)} aria-label={str.subsAddressAria}>
               {addresses.map((a) => (
                 <option key={a.id} value={a.id}>
                   {(a.label ? `${a.label}: ` : "") + `${a.addressLine}, ${a.upazila}, ${a.district}`}
@@ -230,7 +234,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
               onClick={create}
               className="brand-gradient inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-md transition disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {creating ? "তৈরি হচ্ছে…" : "সাবস্ক্রিপশন চালু করুন"}
+              {creating ? str.subsCreating : str.subsStart}
             </button>
           </div>
         )}
@@ -238,15 +242,15 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
 
       {/* List */}
       <section>
-        <h2 className="font-display text-base font-bold text-text-main">আমার সাবস্ক্রিপশনসমূহ</h2>
+        <h2 className="font-display text-base font-bold text-text-main">{str.subsMyListHeading}</h2>
         {loadError ? (
           <p role="alert" className="mt-3 text-sm font-medium text-danger">
             {loadError}
           </p>
         ) : subscriptions === null ? (
-          <p className="mt-3 text-sm text-text-muted">লোড হচ্ছে…</p>
+          <p className="mt-3 text-sm text-text-muted">{str.loading}</p>
         ) : subscriptions.length === 0 ? (
-          <p className="mt-3 text-sm text-text-muted">কোনো সাবস্ক্রিপশন নেই।</p>
+          <p className="mt-3 text-sm text-text-muted">{str.subsNone}</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {subscriptions.map((s) => (
@@ -257,13 +261,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                       {s.productName} — {s.variantLabel}
                       {boxes[s.id] ? (
                         <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">
-                          📦 বক্স
+                          {str.subsBoxBadge}
                         </span>
                       ) : null}
                     </p>
                     <p className="mt-0.5 text-sm text-text-muted">
-                      {formatBdt(s.unitPricePoisha)} × {s.quantity} · {INTERVAL_LABELS[s.interval as SubscriptionInterval]?.bn ?? s.interval} ·
-                      ক্যাশ অন ডেলিভারি
+                      {formatBdt(s.unitPricePoisha)} × {s.quantity} · {INTERVAL_LABELS[s.interval as SubscriptionInterval]?.[locale] ?? s.interval} ·
+                      {str.subsCod}
                     </p>
                   </div>
                   <span
@@ -275,16 +279,16 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                           : "rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-text-muted"
                     }
                   >
-                    {STATUS_LABELS[s.status]?.bn ?? s.status}
+                    {STATUS_LABELS[s.status]?.[locale] ?? s.status}
                   </span>
                 </div>
                 <p className="mt-2 text-sm text-text-muted">
-                  ঠিকানা: {s.address.addressLine}, {s.address.upazila}, {s.address.district}
+                  {str.subsAddressPrefix} {s.address.addressLine}, {s.address.upazila}, {s.address.district}
                 </p>
                 {boxes[s.id] ? (
                   <div className="mt-2 rounded-xl bg-surface-2/60 p-3 text-sm">
                     <p className="font-semibold text-text-main">
-                      📦 পরের বাক্স · সাইকেল {boxes[s.id]?.nextCycleKey}
+                      {interpolate(str.subsNextBox, { cycle: boxes[s.id]?.nextCycleKey ?? "" })}
                       {boxes[s.id]?.nextContents?.noteBn
                         ? ` — ${boxes[s.id]?.nextContents?.noteBn}`
                         : ""}
@@ -299,14 +303,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                       </ul>
                     ) : (
                       <p className="mt-1 text-text-muted">
-                        এই সাইকেলের বাক্সের তালিকা এখনো ঘোষণা হয়নি — তালিকা নির্ধারণ না হলে এই
-                        চক্রে অর্ডার তৈরি হবে না।
+                        {str.subsBoxNotAnnounced}
                       </p>
                     )}
                     {boxes[s.id]?.lastContents ? (
                       <>
                         <p className="mt-2 font-semibold text-text-main">
-                          আগের বাক্সে ছিল · সাইকেল {boxes[s.id]?.lastCycleKey}
+                          {interpolate(str.subsLastBox, { cycle: boxes[s.id]?.lastCycleKey ?? "" })}
                         </p>
                         <ul className="mt-1 list-inside list-disc space-y-0.5 text-text-muted">
                           {boxes[s.id]?.lastContents?.items.map((item) => (
@@ -321,13 +324,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                 ) : null}
                 {s.status === "ACTIVE" ? (
                   <p className="mt-1 text-sm text-text-muted">
-                    পরবর্তী অর্ডার: {formatSubscriptionDate(s.nextRunAt)}
-                    {s.lastRunAt ? ` · সর্বশেষ অর্ডার: ${formatSubscriptionDate(s.lastRunAt)}` : ""}
+                    {interpolate(str.subsNextOrder, { date: formatSubscriptionDate(s.nextRunAt, locale) })}
+                    {s.lastRunAt ? ` · ${interpolate(str.subsLastOrder, { date: formatSubscriptionDate(s.lastRunAt, locale) })}` : ""}
                   </p>
                 ) : null}
                 {s.lastError ? (
                   <p className="mt-1 text-sm font-medium text-danger">
-                    সর্বশেষ চক্রে সমস্যা: {s.lastError}
+                    {interpolate(str.subsLastCycleProblem, { error: s.lastError })}
                   </p>
                 ) : null}
                 {s.status !== "CANCELLED" ? (
@@ -337,13 +340,13 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                       value={s.interval}
                       disabled={busyId === s.id}
                       onChange={(e) =>
-                        patch(s.id, { interval: e.target.value }, "বিরতি বদলানো হয়েছে।")
+                        patch(s.id, { interval: e.target.value }, str.subsIntervalChanged)
                       }
-                      aria-label="বিরতি বদলান"
+                      aria-label={str.subsChangeIntervalAria}
                     >
                       {SUBSCRIPTION_INTERVALS.map((key) => (
                         <option key={key} value={key}>
-                          {INTERVAL_LABELS[key].bn}
+                          {INTERVAL_LABELS[key][locale]}
                         </option>
                       ))}
                     </select>
@@ -352,32 +355,32 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                       value={s.quantity}
                       disabled={busyId === s.id}
                       onChange={(e) =>
-                        patch(s.id, { quantity: Number(e.target.value) }, "পরিমাণ বদলানো হয়েছে।")
+                        patch(s.id, { quantity: Number(e.target.value) }, str.subsQuantityChanged)
                       }
-                      aria-label="পরিমাণ বদলান"
+                      aria-label={str.subsChangeQuantityAria}
                     >
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                         <option key={n} value={n}>
-                          {n}টি
+                          {interpolate(str.subsQtyOnly, { n })}
                         </option>
                       ))}
                     </select>
                     {s.status === "ACTIVE" ? (
-                      <button type="button" className={smallButton} disabled={busyId === s.id} onClick={() => patch(s.id, { action: "pause" }, "সাবস্ক্রিপশন থামানো হয়েছে।")}>
-                        সাময়িক থামান
+                      <button type="button" className={smallButton} disabled={busyId === s.id} onClick={() => patch(s.id, { action: "pause" }, str.subsPausedMsg)}>
+                        {str.subsPause}
                       </button>
                     ) : (
-                      <button type="button" className={smallButton} disabled={busyId === s.id} onClick={() => patch(s.id, { action: "resume" }, "সাবস্ক্রিপশন আবার চালু হয়েছে।")}>
-                        আবার চালু করুন
+                      <button type="button" className={smallButton} disabled={busyId === s.id} onClick={() => patch(s.id, { action: "resume" }, str.subsResumedMsg)}>
+                        {str.subsResume}
                       </button>
                     )}
                     <button
                       type="button"
                       className={smallButton + " border-danger/40 text-danger hover:bg-danger-soft"}
                       disabled={busyId === s.id}
-                      onClick={() => patch(s.id, { action: "cancel" }, "সাবস্ক্রিপশন বাতিল হয়েছে।")}
+                      onClick={() => patch(s.id, { action: "cancel" }, str.subsCancelledMsg)}
                     >
-                      বাতিল করুন
+                      {str.subsCancel}
                     </button>
                   </div>
                 ) : null}

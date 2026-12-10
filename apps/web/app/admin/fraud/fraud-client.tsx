@@ -29,6 +29,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate } from "@/i18n/locale";
 import { ACTION_LABEL, FRAUD_STRINGS, SIGNAL_TEXT, type FraudStrings } from "./strings";
 import type { FraudAssessment, FraudListEntry, FraudScoreInput, RiskLevel, SuggestedAction } from "@/fraud/types";
+import { apiErrorText } from "@/admin/api-error";
 
 const DHAKA = { division: "Dhaka", district: "Dhaka", upazila: "Mirpur" };
 
@@ -131,7 +132,7 @@ export function FraudClient() {
       if (!res.ok) {
         if (res.error?.code === "FEATURE_LOCKED") return setState("locked");
         if (res.status === 401) return setState("unauthenticated");
-        setErrorMessage(res.error?.message ?? interpolate(t.serverError, { status: res.status }));
+        setErrorMessage(apiErrorText(res.error, locale, interpolate(t.serverError, { status: res.status })));
         return setState("error");
       }
       if (res.data) setLists(res.data);
@@ -194,7 +195,7 @@ export function FraudClient() {
         setEntryStatus(t.entryAdded);
         setEntryForm({ list: "blacklist", kind: "phone", value: "", district: "", reason: "" });
       } else {
-        setEntryStatus(interpolate(t.addFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+        setEntryStatus(interpolate(t.addFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
     } catch {
       setEntryStatus(t.addNetwork);
@@ -211,7 +212,7 @@ export function FraudClient() {
         setLists((prev) => ({ ...prev, [listName]: prev[listName].filter((e) => e.id !== entry.id) }));
         setConfirmRemoveId(null);
       } else {
-        setEntryStatus(interpolate(t.removeFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+        setEntryStatus(interpolate(t.removeFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
     } catch {
       setEntryStatus(t.removeNetwork);

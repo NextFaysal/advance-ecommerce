@@ -28,6 +28,7 @@ import {
   type OrderActionResponse,
   type TaskContext,
 } from "./shared";
+import { apiErrorText } from "@/admin/api-error";
 
 export function Customer360Panel({
   taskId,
@@ -58,7 +59,7 @@ export function Customer360Panel({
         const body = await readJson<ContextResponse>(res);
         if (cancelled) return;
         if (!res.ok || !body.data) {
-          setLoadError(body.error?.message ?? interpolate(s.ctxLoadFailedMsg, { status: res.status }));
+          setLoadError(apiErrorText(body.error, locale, interpolate(s.ctxLoadFailedMsg, { status: res.status })));
           setCtx(null);
           return;
         }
@@ -105,7 +106,7 @@ export function Customer360Panel({
         if (!res.ok || body.error) {
           // The orders API's own verdict, verbatim (its guards decide —
           // a 403 for a missing permission lands here unchanged).
-          setOrderErr(body.error?.message ?? interpolate(s.orderUpdateFailed, { status: res.status }));
+          setOrderErr(apiErrorText(body.error, locale, interpolate(s.orderUpdateFailed, { status: res.status })));
           return;
         }
         setOrderMsg(

@@ -61,6 +61,51 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   "general.store_name": { category: "general", value: "", isPublic: true },
   "branding.logo_url": { category: "branding", value: "", isPublic: true },
   "branding.favicon_url": { category: "branding", value: "", isPublic: true },
+  // Media Library watermark (wave M6 — src/media/watermark.ts). When
+  // enabled, the browser rendition pipeline stamps the store's mark
+  // onto the medium + large renditions of NEW uploads and of
+  // renditions regenerated from the library — never the thumb and
+  // never the stored original, which always stays clean. The mark is
+  // branding.logo_url when set, otherwise the store name as text.
+  // opacity is a 0..1 fraction; scale is the mark's width as a
+  // PERCENT of the rendition width; position is one of bottom-right /
+  // bottom-left / centre. Readers fail safe: an unparsable stored
+  // value falls back to these defaults (the call_center.* pattern).
+  // The category enum has no "media" member, so these ride "general"
+  // via settingCategoryForKey's unlisted-prefix fallback. Not public:
+  // the admin rendition pipeline reads the resolved config through
+  // the media.view-gated GET /api/v1/admin/media/watermark.
+  // AI media seams (wave M8 — src/media/ai.ts). Alt-text
+  // suggestions and background removal run through ADMIN-CONFIGURED
+  // providers only: every key below defaults empty = NOT configured,
+  // in which case the media library hides both actions entirely and
+  // the API answers an honest NOT_CONFIGURED — nothing is generated
+  // locally, templated, or faked. These keys are deliberately
+  // SEPARATE from the content-AI keys (ai.api_key / general.ai.*): a
+  // shop may use a different provider for images than for copy.
+  // media.ai_api_key + media.bgremove_api_key are secrets by the
+  // suffix rule in isSecretSettingKey() ("api_key") — stored
+  // encrypted, never returned by any settings read. Provider choice:
+  // "" (none) / "openai" / "custom" (any OpenAI-compatible
+  // chat-completions endpoint, via media.ai_base_url).
+  "media.ai_provider": { category: "general", value: "", isPublic: false },
+  "media.ai_api_key": { category: "general", value: "", isPublic: false },
+  "media.ai_model": { category: "general", value: "gpt-4o-mini", isPublic: false },
+  "media.ai_base_url": { category: "general", value: "", isPublic: false },
+  // Background removal (wave M8): a generic multipart-POST provider
+  // contract — the server POSTs media.bgremove_endpoint with the
+  // image in the form field "image_file" and the API key in the
+  // header named by media.bgremove_api_key_header (default
+  // "X-Api-Key", the remove.bg / Photoroom convention); the endpoint
+  // must answer 200 with the cut-out image bytes (PNG expected).
+  // Empty endpoint or empty key = not configured.
+  "media.bgremove_endpoint": { category: "general", value: "", isPublic: false },
+  "media.bgremove_api_key": { category: "general", value: "", isPublic: false },
+  "media.bgremove_api_key_header": { category: "general", value: "X-Api-Key", isPublic: false },
+  "media.watermark_enabled": { category: "general", value: "false", isPublic: false },
+  "media.watermark_opacity": { category: "general", value: "0.35", isPublic: false },
+  "media.watermark_position": { category: "general", value: "bottom-right", isPublic: false },
+  "media.watermark_scale": { category: "general", value: "22", isPublic: false },
   "general.support_phone": { category: "general", value: "", isPublic: true },
   "general.support_email": { category: "general", value: "", isPublic: true },
   "general.store_address": { category: "general", value: "", isPublic: true },

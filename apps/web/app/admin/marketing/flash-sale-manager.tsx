@@ -13,11 +13,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatPoisha } from "@/components/ui/money";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { MARKETING_STRINGS, type MarketingStrings } from "./strings";
 import {
   flashSaleStatus,
   remainingFlashStock,
   type FlashSaleWithItems,
 } from "@/marketing/flash-sale";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface FlashSalePickerVariant {
   id: string;
@@ -56,8 +60,8 @@ function dhakaLocalToIso(local: string): string {
   return new Date(`${local}:00+06:00`).toISOString();
 }
 
-function formatDhaka(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", {
+function formatDhaka(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
     timeZone: "Asia/Dhaka",
     day: "numeric",
     month: "short",
@@ -68,12 +72,14 @@ function formatDhaka(iso: string): string {
   }).format(new Date(iso));
 }
 
-const STATUS_META: Record<string, { label: string; tone: "success" | "info" | "neutral" | "warning" }> = {
-  live: { label: "চলমান", tone: "success" },
-  upcoming: { label: "আসন্ন", tone: "info" },
-  ended: { label: "শেষ", tone: "neutral" },
-  inactive: { label: "বন্ধ", tone: "warning" },
-};
+function statusMeta(s: MarketingStrings): Record<string, { label: string; tone: "success" | "info" | "neutral" | "warning" }> {
+  return {
+    live: { label: s.flashStatusLive, tone: "success" },
+    upcoming: { label: s.flashStatusUpcoming, tone: "info" },
+    ended: { label: s.flashStatusEnded, tone: "neutral" },
+    inactive: { label: s.flashStatusInactive, tone: "warning" },
+  };
+}
 
 const inputClass = "mt-1 min-h-[44px] w-full rounded-xl border border-border bg-card px-3 py-2 text-text-main";
 
@@ -86,6 +92,8 @@ export default function FlashSaleManager({
   dbReady: boolean;
   products: FlashSalePickerProduct[];
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, MARKETING_STRINGS);
   const [sales, setSales] = useState<FlashSaleWithItems[]>(initialSales);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,10 +133,10 @@ export default function FlashSaleManager({
         await refresh();
         return true;
       }
-      setStatus(data.error?.message ?? `ব্যর্থ হয়েছে (${res.status}) — কিছুই সংরক্ষিত হয়নি।`);
+      setStatus(apiErrorText(data.error, locale, interpolate(s.failedNothingSaved, { status: res.status })));
       return false;
     } catch {
-      setStatus("নেটওয়ার্ক ত্রুটি — কিছুই সংরক্ষিত হয়নি।");
+      setStatus(s.networkNothingSaved);
       return false;
     } finally {
       setBusy(false);
@@ -194,7 +202,7 @@ export default function FlashSaleManager({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (itemRows.length === 0) {
-      setStatus("অন্তত একটি আইটেম যোগ করুন।");
+      setStatus(s.flashNeedItem);
       return;
     }
     const items = itemRows.map((r) => ({
@@ -204,7 +212,7 @@ export default function FlashSaleManager({
       stockCap: Number.parseInt(r.stockCap, 10),
     }));
     if (items.some((i) => !i.variantId || !Number.isFinite(i.salePricePoisha) || !Number.isFinite(i.stockCap))) {
-      setStatus("আইটেমের দাম ও স্টক ক্যাপ ঠিকমতো দিন।");
+      setStatus(s.flashItemInvalid);
       return;
     }
     const body = {
@@ -221,7 +229,7 @@ export default function FlashSaleManager({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-      editingId ? "ফ্ল্যাশ সেল হালনাগাদ হয়েছে।" : "ফ্ল্যাশ সেল তৈরি হয়েছে।",
+      editingId ? s.flashUpdated : s.flashCreated,
     );
     if (ok) setFormOpen(false);
   }
@@ -234,14 +242,14 @@ export default function FlashSaleManager({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ isActive: !sale.isActive }),
         }),
-      sale.isActive ? "ফ্ল্যাশ সেল বন্ধ করা হয়েছে।" : "ফ্ল্যাশ সেল সক্রিয় করা হয়েছে।",
+      sale.isActive ? s.flashTurnedOff : s.flashActivated,
     );
   }
 
   async function removeSale(sale: FlashSaleWithItems) {
     const ok = await callApi(
       () => fetch(`/api/v1/admin/flash-sales/${sale.id}`, { method: "DELETE" }),
-      "ফ্ল্যাশ সেল মুছে ফেলা হয়েছে।",
+      s.flashDeleted,
     );
     if (ok) setConfirmDeleteId(null);
   }
@@ -249,11 +257,8 @@ export default function FlashSaleManager({
   if (!dbReady) {
     return (
       <Card>
-        <h3 className="font-semibold text-text-main">ফ্ল্যাশ সেল</h3>
-        <p className="mt-2 text-sm text-text-muted">
-          ডাটাবেস পাওয়া যাচ্ছে না — ফ্ল্যাশ সেলের তালিকা লোড হয়নি। ডাটাবেস চালু হলে এই অংশে আসল
-          তালিকা ও ফর্ম দেখা যাবে।
-        </p>
+        <h3 className="font-semibold text-text-main">{s.flashDbTitle}</h3>
+        <p className="mt-2 text-sm text-text-muted">{s.flashDbText}</p>
       </Card>
     );
   }
@@ -262,7 +267,7 @@ export default function FlashSaleManager({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Button type="button" onClick={openCreate} disabled={busy}>
-          নতুন ফ্ল্যাশ সেল
+          {s.flashNew}
         </Button>
         {status ? (
           <p role="status" className="text-sm text-text-muted">
@@ -273,24 +278,21 @@ export default function FlashSaleManager({
 
       {formOpen ? (
         <Card className="mb-6">
-          <h3 className="mb-1 font-semibold text-text-main">{editingId ? "ফ্ল্যাশ সেল সম্পাদনা" : "নতুন ফ্ল্যাশ সেল"}</h3>
-          <p className="mb-4 text-xs text-text-muted">
-            সব সময় বাংলাদেশ সময় (Asia/Dhaka) অনুযায়ী। আইটেম বদলালে পুরো আইটেম তালিকা নতুন করে
-            সংরক্ষিত হয়; বিক্রির হিসাব (soldCount) এখান থেকে বদলানো যায় না।
-          </p>
+          <h3 className="mb-1 font-semibold text-text-main">{editingId ? s.flashEditTitle : s.flashNew}</h3>
+          <p className="mb-4 text-xs text-text-muted">{s.flashFormIntro}</p>
           <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">
-              সেলের নাম
+              {s.flashNameLabel}
               <input
                 className={inputClass}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="যেমন: ঈদ ফ্ল্যাশ সেল"
+                placeholder={s.flashNamePlaceholder}
                 required
               />
             </label>
             <label className="text-sm">
-              শুরু (বাংলাদেশ সময়)
+              {s.flashStartsLabel}
               <input
                 className={inputClass}
                 type="datetime-local"
@@ -300,7 +302,7 @@ export default function FlashSaleManager({
               />
             </label>
             <label className="text-sm">
-              শেষ (বাংলাদেশ সময়)
+              {s.flashEndsLabel}
               <input
                 className={inputClass}
                 type="datetime-local"
@@ -316,20 +318,18 @@ export default function FlashSaleManager({
                 onChange={(e) => setIsActive(e.target.checked)}
                 className="h-4 w-4"
               />
-              সক্রিয় রাখুন
+              {s.flashKeepActive}
             </label>
 
             <div className="sm:col-span-2">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-medium">আইটেমসমূহ</span>
+                <span className="text-sm font-medium">{s.flashItemsLabel}</span>
                 <Button type="button" variant="outline" size="sm" onClick={addItemRow} disabled={products.length === 0}>
-                  আইটেম যোগ করুন
+                  {s.flashAddItem}
                 </Button>
               </div>
               {products.length === 0 ? (
-                <p className="text-sm text-text-muted">
-                  ক্যাটালগে কোনো পণ্য নেই — আগে পণ্য যোগ করুন, তারপর ফ্ল্যাশ সেল তৈরি করা যাবে।
-                </p>
+                <p className="text-sm text-text-muted">{s.flashNoProducts}</p>
               ) : null}
               <div className="grid gap-3">
                 {itemRows.map((row, i) => {
@@ -337,7 +337,7 @@ export default function FlashSaleManager({
                   return (
                     <div key={i} className="grid gap-3 rounded-2xl border border-border/60 bg-surface-2/50 p-4 sm:grid-cols-2">
                       <label className="text-sm">
-                        পণ্য
+                        {s.flashProductLabel}
                         <select
                           className={inputClass}
                           value={row.productId}
@@ -345,13 +345,13 @@ export default function FlashSaleManager({
                         >
                           {products.map((p) => (
                             <option key={p.id} value={p.id}>
-                              {p.titleBn} ({p.status})
+                              {locale === "en" ? p.titleEn : p.titleBn} ({p.status})
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="text-sm">
-                        ভ্যারিয়েন্ট
+                        {s.flashVariantLabel}
                         <select
                           className={inputClass}
                           value={row.variantId}
@@ -361,14 +361,14 @@ export default function FlashSaleManager({
                             <option key={v.id} value={v.id}>
                               {v.sku}
                               {v.attributesLabel ? ` — ${v.attributesLabel}` : ""} —{" "}
-                              {formatPoisha(v.pricePoisha)} — স্টক {v.stock}
-                              {v.isActive ? "" : " (বন্ধ)"}
+                              {formatPoisha(v.pricePoisha)} — {s.flashStockWord} {v.stock}
+                              {v.isActive ? "" : s.flashVariantOff}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="text-sm">
-                        ফ্ল্যাশ দাম (টাকা)
+                        {s.flashPriceLabel}
                         <input
                           className={inputClass}
                           type="number"
@@ -380,7 +380,7 @@ export default function FlashSaleManager({
                         />
                       </label>
                       <label className="text-sm">
-                        স্টক ক্যাপ
+                        {s.flashStockCapLabel}
                         <input
                           className={inputClass}
                           type="number"
@@ -397,7 +397,7 @@ export default function FlashSaleManager({
                           size="sm"
                           onClick={() => setItemRows((rows) => rows.filter((_, j) => j !== i))}
                         >
-                          আইটেম সরান
+                          {s.flashRemoveItem}
                         </Button>
                       </div>
                     </div>
@@ -408,10 +408,10 @@ export default function FlashSaleManager({
 
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={busy}>
-                {busy ? "সংরক্ষণ হচ্ছে…" : editingId ? "হালনাগাদ করুন" : "ফ্ল্যাশ সেল তৈরি করুন"}
+                {busy ? s.flashSaving : editingId ? s.flashUpdateSubmit : s.flashCreateSubmit}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setFormOpen(false)} disabled={busy}>
-                বাতিল
+                {s.flashCancel}
               </Button>
             </div>
           </form>
@@ -420,16 +420,13 @@ export default function FlashSaleManager({
 
       {sales.length === 0 ? (
         <Card>
-          <p className="text-sm text-text-muted">
-            এখনো কোনো ফ্ল্যাশ সেল নেই। &quot;নতুন ফ্ল্যাশ সেল&quot; দিয়ে প্রথম সেল তৈরি করুন — সময় হলে তা
-            স্টোরফ্রন্টে স্বয়ংক্রিয়ভাবে দেখা যাবে।
-          </p>
+          <p className="text-sm text-text-muted">{s.flashEmpty}</p>
         </Card>
       ) : (
         <div className="grid gap-4">
           {sales.map((sale) => {
             const st = flashSaleStatus(sale, nowIso);
-            const meta = STATUS_META[st];
+            const meta = statusMeta(s)[st];
             const soldTotal = sale.items.reduce((sum, i) => sum + i.soldCount, 0);
             const capTotal = sale.items.reduce((sum, i) => sum + i.stockCap, 0);
             const pct = capTotal > 0 ? Math.min(100, Math.round((soldTotal / capTotal) * 100)) : 0;
@@ -439,7 +436,7 @@ export default function FlashSaleManager({
                   <div className="min-w-0">
                     <h3 className="font-semibold text-text-main">{sale.name}</h3>
                     <p className="mt-1 text-sm text-text-muted">
-                      {formatDhaka(sale.startsAt)} → {formatDhaka(sale.endsAt)} (বাংলাদেশ সময়)
+                      {formatDhaka(sale.startsAt, locale)} → {formatDhaka(sale.endsAt, locale)} {s.flashDhakaSuffix}
                     </p>
                   </div>
                   <Badge tone={meta.tone}>{meta.label}</Badge>
@@ -457,7 +454,7 @@ export default function FlashSaleManager({
                         </span>
                       ) : null}
                       <span className="text-xs text-text-muted">
-                        বিক্রি {item.soldCount} / {item.stockCap} (বাকি {remainingFlashStock(item)})
+                        {interpolate(s.flashSoldLine, { sold: item.soldCount, cap: item.stockCap, remaining: remainingFlashStock(item) })}
                       </span>
                     </li>
                   ))}
@@ -467,23 +464,23 @@ export default function FlashSaleManager({
                   <div className="h-full bg-brand-500" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="tnum mt-1 text-xs text-text-muted">
-                  মোট বিক্রি {soldTotal} / {capTotal}
+                  {interpolate(s.flashTotalSold, { sold: soldTotal, cap: capTotal })}
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => openEdit(sale)} disabled={busy}>
-                    সম্পাদনা
+                    {s.flashEdit}
                   </Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => toggleActive(sale)} disabled={busy}>
-                    {sale.isActive ? "বন্ধ করুন" : "সক্রিয় করুন"}
+                    {sale.isActive ? s.flashTurnOff : s.flashActivate}
                   </Button>
                   {confirmDeleteId === sale.id ? (
                     <>
                       <Button type="button" variant="destructive" size="sm" onClick={() => removeSale(sale)} disabled={busy}>
-                        নিশ্চিত মুছুন
+                        {s.flashConfirmDelete}
                       </Button>
                       <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={busy}>
-                        থাক
+                        {s.flashKeep}
                       </Button>
                     </>
                   ) : (
@@ -494,7 +491,7 @@ export default function FlashSaleManager({
                       onClick={() => setConfirmDeleteId(sale.id)}
                       disabled={busy}
                     >
-                      মুছুন
+                      {s.flashDelete}
                     </Button>
                   )}
                 </div>

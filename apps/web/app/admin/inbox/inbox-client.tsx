@@ -15,7 +15,7 @@ import Link from "next/link";
  *   OUTBOUND message the route returns, and a provider failure shows
  *   the provider's error with the draft kept — never a fake "sent".
  *   On an UNCONFIGURED channel the composer keeps the original demo
- *   behaviour exactly: "কিউতে রাখুন (ডেমো)" records the reply as an
+ *   behaviour exactly: "{s.queueButton}" records the reply as an
  *   intent in page state, labelled পাঠানো হয়নি, and nothing is sent.
  *   (If the config changed after page load, the route can still answer
  *   status "queued" on a live-looking channel — handled the same way.)
@@ -38,6 +38,10 @@ import { StatCard } from "@/components/ui/stat-card";
 import { maskPhone } from "@/checkout/validation";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { formatBdt } from "@/checkout/pricing";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
+import { INBOX_STRINGS, type InboxStrings } from "./strings";
 import type { DraftResult, OrderDraft } from "@/inbox/conversion";
 import BotDraftPanel from "./bot-draft-panel";
 import type {
@@ -66,48 +70,48 @@ const CHANNEL_TONE: Record<InboxChannel, "info" | "success" | "brand"> = {
   INSTAGRAM: "brand",
 };
 
-const STATUS_LABEL: Record<ConversationStatus, string> = {
-  OPEN: "খোলা",
-  PENDING: "অপেক্ষমাণ",
-  RESOLVED: "সমাধান হয়েছে",
-};
+function statusLabels(s: InboxStrings): Record<ConversationStatus, string> {
+  return { OPEN: s.statusOpen, PENDING: s.statusPending, RESOLVED: s.statusResolved };
+}
 
-const QUICK_REPLIES = [
-  { label: "🚚 ডেলিভারি চার্জ", text: "আমাদের ডেলিভারি চার্জ: ঢাকার ভেতরে ৬০ টাকা, ঢাকার বাইরে ১২০ টাকা।" },
-  { label: "💳 পেমেন্ট পদ্ধতি", text: "ক্যাশ অন ডেলিভারি এবং বিকাশ/নগদে পেমেন্ট করার সুবিধা রয়েছে।" },
-  { label: "📦 অর্ডার তথ্য", text: "অর্ডারটি নিশ্চিত করতে অনুগ্রহ করে আপনার নাম, মোবাইল নম্বর এবং সম্পূর্ণ ঠিকানা পাঠান।" },
-  { label: "🙏 ধন্যবাদ", text: "আমাদের সাথে থাকার জন্য ধন্যবাদ! আর কোনো তথ্য জানার থাকলে অবশ্যই জানাবেন।" },
+const QUICK_REPLIES: { labelKey: "qrDeliveryLabel" | "qrPaymentLabel" | "qrOrderInfoLabel" | "qrThanksLabel"; text: string }[] = [
+  { labelKey: "qrDeliveryLabel", text: "আমাদের ডেলিভারি চার্জ: ঢাকার ভেতরে ৬০ টাকা, ঢাকার বাইরে ১২০ টাকা।" },
+  { labelKey: "qrPaymentLabel", text: "ক্যাশ অন ডেলিভারি এবং বিকাশ/নগদে পেমেন্ট করার সুবিধা রয়েছে।" },
+  { labelKey: "qrOrderInfoLabel", text: "অর্ডারটি নিশ্চিত করতে অনুগ্রহ করে আপনার নাম, মোবাইল নম্বর এবং সম্পূর্ণ ঠিকানা পাঠান।" },
+  { labelKey: "qrThanksLabel", text: "আমাদের সাথে থাকার জন্য ধন্যবাদ! আর কোনো তথ্য জানার থাকলে অবশ্যই জানাবেন।" },
 ];
 
-const FILTERS: { id: ChannelFilter; label: string }[] = [
-  { id: "ALL", label: "সব" },
+function channelFilters(s: InboxStrings): { id: ChannelFilter; label: string }[] {
+  return [
+  { id: "ALL", label: s.filterAll },
   { id: "MESSENGER", label: "Messenger" },
   { id: "WHATSAPP", label: "WhatsApp" },
   { id: "INSTAGRAM", label: "Instagram" },
-];
+  ];
+}
 
-function messagePreview(m: InboxMessage | undefined): string {
+function messagePreview(m: InboxMessage | undefined, s: InboxStrings): string {
   if (!m) return "—";
   if (m.text) return m.text;
   switch (m.kind) {
     case "PRODUCT_CARD":
-      return "🛍️ পণ্যের কার্ড";
+      return s.previewProductCard;
     case "IMAGE":
-      return "🖼️ ছবি";
+      return s.previewImage;
     case "ORDER_CARD":
-      return "🧾 অর্ডারের কার্ড";
+      return s.previewOrderCard;
     default:
-      return "সিস্টেম বার্তা";
+      return s.previewSystem;
   }
 }
 
-function MessageBody({ message }: { message: InboxMessage }) {
+function MessageBody({ message, s }: { message: InboxMessage; s: InboxStrings }) {
   switch (message.kind) {
     case "PRODUCT_CARD":
       return (
         <div>
           <p>
-            🛍️ পণ্যের কার্ড{" "}
+{s.parserConfidenceLabel}{" "}
             {message.refId ? <span className="font-mono text-xs">({message.refId})</span> : null}
           </p>
           {message.text ? <p className="mt-1">{message.text}</p> : null}
@@ -116,7 +120,7 @@ function MessageBody({ message }: { message: InboxMessage }) {
     case "IMAGE":
       return (
         <div>
-          <p>🖼️ ছবি</p>
+          <p>{s.previewImage}</p>
           {message.text ? <p className="mt-1">{message.text}</p> : null}
         </div>
       );
@@ -124,14 +128,14 @@ function MessageBody({ message }: { message: InboxMessage }) {
       return (
         <div>
           <p>
-            🧾 অর্ডারের কার্ড{" "}
+            {s.previewOrderCard}{" "}
             {message.refId ? <span className="font-mono text-xs">({message.refId})</span> : null}
           </p>
           {message.text ? <p className="mt-1">{message.text}</p> : null}
         </div>
       );
     case "SYSTEM":
-      return <p className="italic">{message.text ?? "সিস্টেম বার্তা"}</p>;
+      return <p className="italic">{message.text ?? s.previewSystem}</p>;
     default:
       return <p>{message.text ?? ""}</p>;
   }
@@ -153,6 +157,9 @@ export default function InboxClient({
    *  channel -> the composer really sends; otherwise demo queueing. */
   channelLive: Record<InboxChannel, boolean>;
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, INBOX_STRINGS);
+  const statusLabel = statusLabels(s);
   const [liveConversations, setLiveConversations] = useState<ConversationView[]>(conversations);
   const [liveThreads, setLiveThreads] = useState<Record<string, InboxMessage[]>>(threads);
   // Speed wave S1: the page ships a FULL thread only for the
@@ -208,7 +215,7 @@ export default function InboxClient({
           }
         }
       }
-      setLastSyncTime(new Date().toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
+      setLastSyncTime(new Date().toLocaleTimeString(locale === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
     } catch {
       // non-blocking
     } finally {
@@ -556,13 +563,13 @@ export default function InboxClient({
       } else {
         setSendPhase({
           kind: "failed",
-          message: body?.error?.message ?? "পাঠানো যায়নি — আবার চেষ্টা করুন।",
+          message: apiErrorText(body?.error, locale, s.sendFailedFallback),
         });
       }
     } catch {
       setSendPhase({
         kind: "failed",
-        message: "সার্ভারে পৌঁছানো যায়নি — সংযোগ যাচাই করে আবার চেষ্টা করুন।",
+        message: s.serverUnreachable,
       });
     }
   };
@@ -576,7 +583,7 @@ export default function InboxClient({
       setDraftResult({
         ok: false,
         errors: [
-          "এই কথোপকথনে কোনো পণ্য যুক্ত নেই (product card থেকে শুরু হয়নি) — অর্ডার ড্রাফটের জন্য অন্তত একটি পণ্য দরকার।",
+          s.draftNoProduct,
         ],
       });
       return;
@@ -606,13 +613,13 @@ export default function InboxClient({
         const errors =
           Array.isArray(details) && details.every((d) => typeof d === "string")
             ? details
-            : [body?.error?.message ?? "ড্রাফট তৈরি করা যায়নি — আবার চেষ্টা করুন।"];
+            : [apiErrorText(body?.error, locale, s.serverUnreachable)];
         setDraftResult({ ok: false, errors });
       }
     } catch {
       setDraftResult({
         ok: false,
-        errors: ["সার্ভারে পৌঁছানো যায়নি — সংযোগ যাচাই করে আবার চেষ্টা করুন।"],
+        errors: [s.serverUnreachable],
       });
     } finally {
       setDraftSubmitting(false);
@@ -647,7 +654,7 @@ export default function InboxClient({
           : {}),
       }));
     if (items.length === 0) {
-      setConvResult({ ok: false, message: "অন্তত একটি আইটেমের variant ID দিন।" });
+      setConvResult({ ok: false, message: s.convNeedVariant });
       return;
     }
     setConvSubmitting(true);
@@ -687,13 +694,13 @@ export default function InboxClient({
       } else {
         setConvResult({
           ok: false,
-          message: body?.error?.message ?? "অর্ডার তৈরি করা যায়নি — আবার চেষ্টা করুন।",
+          message: apiErrorText(body?.error, locale, s.convOrderFailedFallback),
         });
       }
     } catch {
       setConvResult({
         ok: false,
-        message: "সার্ভারে পৌঁছানো যায়নি — সংযোগ যাচাই করে আবার চেষ্টা করুন।",
+        message: s.serverUnreachable,
       });
     } finally {
       setConvSubmitting(false);
@@ -705,16 +712,16 @@ export default function InboxClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {anyChannelLive ? (
           <div className="flex-1 rounded-xl border border-success-solid/30 bg-success-soft px-4 py-2.5 text-xs text-text-main">
-            ✅ যেসব চ্যানেলের Meta সেটিংস দেওয়া আছে সেগুলো <strong>লাইভ</strong> (Messenger · WhatsApp · Instagram)।
+            {s.liveBannerPrefix}<strong>{s.liveBannerStrong}</strong>{s.liveBannerSuffix}
             <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
-              মেটা সেটিংস পরিবর্তন করুন ↗
+              {s.liveSettingsLink}
             </Link>
           </div>
         ) : (
           <div className="flex-1 rounded-xl border border-warning-solid/30 bg-warning-soft px-4 py-2.5 text-xs text-text-main">
-            ⚠️ কোনো চ্যানেল API সংযুক্ত নেই।
+            {s.demoBannerText}
             <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
-              মেটা ইন্টিগ্রেশন সেটিংসে গিয়ে পেজ টোকেন ও ক্রেডেনশিয়াল কনফিগার করুন ↗
+              {s.demoSettingsLink}
             </Link>
           </div>
         )}
@@ -727,7 +734,7 @@ export default function InboxClient({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-text-main shadow-2xs hover:bg-surface-2 transition"
           >
             <span>{syncing ? "🔄" : "⚡"}</span>
-            <span>{syncing ? "সিঙ্ক হচ্ছে..." : "রিফ্রেশ"}</span>
+            <span>{syncing ? s.syncing : s.refresh}</span>
             {lastSyncTime && <span className="text-[10px] text-text-muted font-normal">({lastSyncTime})</span>}
           </button>
           <button
@@ -738,31 +745,31 @@ export default function InboxClient({
             }`}
           >
             <span className={`inline-block h-2 w-2 rounded-full ${autoSync ? "bg-emerald-500 animate-pulse" : "bg-neutral-400"}`} />
-            <span>{autoSync ? "লাইভ অটো-সিঙ্ক চালু" : "অটো-সিঙ্ক বন্ধ"}</span>
+            <span>{autoSync ? s.autoSyncOn : s.autoSyncOff}</span>
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="মোট কথোপকথন" value={String(views.length)} delta="ডাটাবেস" icon="💬" />
-        <StatCard label="অপঠিত বার্তা" value={String(totalUnread)} delta="ডাটাবেস" icon="🔔" />
-        <StatCard label="চ্যানেল" value="3" delta="Messenger · WhatsApp · Instagram" icon="🔌" />
+        <StatCard label={s.statTotalConversations} value={String(views.length)} delta={s.statDb} icon="💬" />
+        <StatCard label={s.statUnread} value={String(totalUnread)} delta={s.statDb} icon="🔔" />
+        <StatCard label={s.statChannels} value="3" delta={s.statChannelsDelta} icon="🔌" />
         <StatCard
-          label="চ্যানেল সংযোগ"
-          value={anyChannelLive ? "আংশিক লাইভ" : "নেই"}
+          label={s.statConnection}
+          value={anyChannelLive ? s.statPartialLive : s.statNone}
           delta={
             anyChannelLive
               ? (Object.keys(CHANNEL_LABEL) as InboxChannel[])
-                  .map((ch) => `${CHANNEL_LABEL[ch]} ${channelLive[ch] ? "✓" : "ডেমো"}`)
+                  .map((ch) => `${CHANNEL_LABEL[ch]} ${channelLive[ch] ? "✓" : s.statDemo}`)
                   .join(" · ")
-              : "টাইপ-অনলি ডেমো"
+              : s.statTypeOnlyDemo
           }
           icon="🔌"
         />
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="চ্যানেল ফিল্টার">
-        {FILTERS.map((f) => {
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={s.filterTablistLabel}>
+        {channelFilters(s).map((f) => {
           const count =
             f.id === "ALL" ? views.length : views.filter((v) => v.channel === f.id).length;
           const active = channelFilter === f.id;
@@ -784,11 +791,11 @@ export default function InboxClient({
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Card className={`h-fit ${mobileView === "thread" ? "hidden lg:block" : ""}`}>
-          <h2 className="mb-3 font-display text-base font-semibold text-text-main">কথোপকথন</h2>
+          <h2 className="mb-3 font-display text-base font-semibold text-text-main">{s.conversationsHeading}</h2>
           {filteredViews.length === 0 ? (
             <EmptyState
-              title="কোনো কথোপকথন নেই"
-              description="এই চ্যানেলে ডেমো কথোপকথন নেই। আসল সংযোগ এলে webhook থেকে থ্রেড এখানে আসবে।"
+              title={s.emptyConvTitle}
+              description={s.emptyConvDesc}
             />
           ) : (
             <ul className="divide-y divide-border">
@@ -810,20 +817,20 @@ export default function InboxClient({
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-medium">{v.customerDisplayName}</span>
                         {v.unreadCount > 0 ? (
-                          <Badge tone="danger">{v.unreadCount} অপঠিত</Badge>
+                          <Badge tone="danger">{interpolate(s.unreadBadge, { n: v.unreadCount })}</Badge>
                         ) : null}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
                         <Badge tone={CHANNEL_TONE[v.channel]}>{CHANNEL_LABEL[v.channel]}</Badge>
-                        <span>{STATUS_LABEL[v.status]}</span>
-                        <span>{formatDisplayDateTime(v.lastMessageAt, "bn", { variant: "compact" })}</span>
+                        <span>{statusLabel[v.status]}</span>
+                        <span>{formatDisplayDateTime(v.lastMessageAt, locale, { variant: "compact" })}</span>
                       </span>
                       <span className="mt-1 block truncate text-sm text-text-muted">
-                        {messagePreview(last)}
+                        {messagePreview(last, s)}
                       </span>
                       <span className="mt-1 block text-xs text-text-muted">
-                        ফোন: {v.phoneMasked ?? "এখনো পাওয়া যায়নি"} · দায়িত্বে:{" "}
-                        {v.assignedAgentId ?? "কেউ নির্ধারিত নয়"}
+{s.phoneLabel} {v.phoneMasked ?? s.phoneNotFound} · {s.assignedLabel}{" "}
+                        {v.assignedAgentId ?? s.assignedNone}
                       </span>
                     </button>
                   </li>
@@ -841,7 +848,7 @@ export default function InboxClient({
             onClick={() => setMobileView("list")}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-text-main shadow-xs transition hover:bg-surface-2 lg:hidden"
           >
-            ← সব কথোপকথন
+            {s.backToList}
           </button>
           {selected && selectedView ? (
             <>
@@ -853,7 +860,7 @@ export default function InboxClient({
                       {CHANNEL_LABEL[selected.channel]}
                     </Badge>
                     <span className="text-xs text-text-muted">
-                      📞 {selectedView.phoneMasked ?? "ফোন পাওয়া যায়নি"}
+                      📞 {selectedView.phoneMasked ?? s.phoneMissing}
                     </span>
                   </div>
 
@@ -876,20 +883,20 @@ export default function InboxClient({
                               : "text-text-muted hover:text-text-main hover:bg-surface-2"
                           }`}
                         >
-                          {STATUS_LABEL[st]}
+                          {statusLabel[st]}
                         </button>
                       ))}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-xs text-text-muted">
-                      <span>👤 দায়িত্বে:</span>
+                      <span>👤 {s.assignedLabel}</span>
                       <select
                         value={selected.assignedAgentId ?? ""}
                         onChange={(e) => void changeAssignee(e.target.value)}
                         disabled={statusUpdating}
                         className="rounded-lg border border-border bg-card px-2 py-1 text-xs outline-none focus:border-brand-500"
                       >
-                        <option value="">কারো নয় (Unassigned)</option>
+                        <option value="">{s.unassignedOption}</option>
                         {staffList.map((st) => (
                           <option key={st.id} value={st.id}>
                             {st.name}
@@ -913,13 +920,13 @@ export default function InboxClient({
                             : "bg-surface-2 text-text-main"
                         }`}
                       >
-                        <MessageBody message={m} />
+                        <MessageBody message={m} s={s} />
                         <p
                           className={`mt-1 text-right text-[11px] ${
                             m.direction === "OUTBOUND" ? "text-white/70" : "text-text-muted"
                           }`}
                         >
-                          {formatDisplayDateTime(m.sentAt, "bn", { variant: "compact" })}
+                          {formatDisplayDateTime(m.sentAt, locale, { variant: "compact" })}
                         </p>
                       </div>
                     </div>
@@ -929,21 +936,21 @@ export default function InboxClient({
                       <div className="max-w-[80%] rounded-2xl border border-dashed border-warning-solid/50 bg-warning-soft px-3 py-2 text-sm text-text-main">
                         <p>{q.text}</p>
                         <p className="mt-1 text-right text-[11px]">
-                          <Badge tone="warning">কিউ করা — পাঠানো হয়নি</Badge>{" "}
-                          {formatDisplayDateTime(q.queuedAt, "bn", { variant: "compact" })}
+                          <Badge tone="warning">{s.queuedBadge}</Badge>{" "}
+                          {formatDisplayDateTime(q.queuedAt, locale, { variant: "compact" })}
                         </p>
                       </div>
                     </div>
                   ))}
                   {selectedMessages.length === 0 && selectedQueued.length === 0 ? (
-                    <p className="text-sm text-text-muted">এই কথোপকথনে এখনো কোনো বার্তা নেই।</p>
+                    <p className="text-sm text-text-muted">{s.noMessages}</p>
                   ) : null}
                 </div>
 
                 <div className="mt-5 rounded-2xl border border-border/60 bg-surface-2/40 p-4">
                   {/* Quick Replies row */}
                   <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-text-muted">⚡ দ্রুত উত্তর (Quick Reply):</span>
+                    <span className="text-[11px] font-semibold text-text-muted">{s.quickReplyHeading}</span>
                     {QUICK_REPLIES.map((qr, idx) => (
                       <button
                         key={idx}
@@ -951,7 +958,7 @@ export default function InboxClient({
                         onClick={() => setReplyText((prev) => (prev ? `${prev} ${qr.text}` : qr.text))}
                         className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-text-main shadow-2xs hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition"
                       >
-                        {qr.label}
+                        {s[qr.labelKey]}
                       </button>
                     ))}
                     <button
@@ -959,31 +966,31 @@ export default function InboxClient({
                       onClick={() => setShowProductShare((prev) => !prev)}
                       className="ml-auto rounded-full border border-brand-300 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 transition"
                     >
-                      🛍️ পণ্য সুপারিশ করুন
+                      {s.recommendProduct}
                     </button>
                   </div>
 
                   {showProductShare && (
                     <div className="mb-3 rounded-xl border border-brand-200 bg-brand-soft/50 p-3 text-xs">
-                      <p className="font-semibold text-brand-900 mb-2 dark:text-brand-200">🛍️ চ্যাটে পণ্য সুপারিশ কার্ড পাঠান:</p>
+                      <p className="font-semibold text-brand-900 mb-2 dark:text-brand-200">{s.recommendCardTitle}</p>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
                           type="text"
-                          placeholder="পণ্যের ভেরিয়েন্ট আইডি (variantId)"
+                          placeholder={s.recommendVariantPh}
                           value={prodVariantId}
                           onChange={(e) => setProdVariantId(e.target.value)}
                           className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
                         />
                         <input
                           type="text"
-                          placeholder="পণ্যের নাম (যেমন: সুতি পাঞ্জাবি)"
+                          placeholder={s.recommendNamePh}
                           value={prodTitle}
                           onChange={(e) => setProdTitle(e.target.value)}
                           className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
                         />
                         <input
                           type="text"
-                          placeholder="পণ্য পেজ URL (ঐচ্ছিক)"
+                          placeholder={s.recommendUrlPh}
                           value={prodUrl}
                           onChange={(e) => setProdUrl(e.target.value)}
                           className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
@@ -995,7 +1002,7 @@ export default function InboxClient({
                           onClick={() => setShowProductShare(false)}
                           className="px-2.5 py-1 text-xs text-text-muted hover:text-text-main"
                         >
-                          বাতিল
+                          {s.cancel}
                         </button>
                         <button
                           type="button"
@@ -1003,7 +1010,7 @@ export default function InboxClient({
                           disabled={!prodVariantId.trim() || !prodTitle.trim() || prodSharing}
                           className="rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50"
                         >
-                          {prodSharing ? "পাঠানো হচ্ছে..." : "কার্ড পাঠান"}
+                          {prodSharing ? s.sendingCard : s.sendCard}
                         </button>
                       </div>
                     </div>
@@ -1011,15 +1018,15 @@ export default function InboxClient({
 
                   <label htmlFor="inbox-reply" className="mb-1 block text-xs font-medium text-text-muted">
                     {selectedLive
-                      ? `উত্তর লিখুন — ${CHANNEL_LABEL[selected.channel]} লাইভ, সত্যিকারে পাঠানো হবে`
-                      : "উত্তর লিখুন (ডেমো কম্পোজার)"}
+                      ? interpolate(s.replyLabelLive, { channel: CHANNEL_LABEL[selected.channel] })
+                      : s.replyLabelDemo}
                   </label>
                   <textarea
                     id="inbox-reply"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     rows={3}
-                    placeholder="উত্তর লিখুন…"
+                    placeholder={s.replyPlaceholder}
                     className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
                   />
                   {selectedLive ? (
@@ -1029,30 +1036,22 @@ export default function InboxClient({
                         onClick={sendReply}
                         disabled={replyText.trim().length === 0 || sendPhase.kind === "sending"}
                       >
-                        {sendPhase.kind === "sending" ? "পাঠানো হচ্ছে…" : "পাঠান"}
+                        {sendPhase.kind === "sending" ? s.sending : s.send}
                       </Button>
                       {sendPhase.kind === "failed" ? (
                         <p role="alert" className="text-xs font-medium text-danger">
-                          ⚠ পাঠানো যায়নি: {sendPhase.message} — লেখা রেখে দেওয়া হয়েছে, আবার
-                          চেষ্টা করুন।
-                        </p>
+                          {interpolate(s.sendFailedText, { message: sendPhase.message })}</p>
                       ) : (
                         <p className="text-xs text-text-muted">
-                          এই উত্তর Meta API দিয়ে সরাসরি গ্রাহকের {CHANNEL_LABEL[selected.channel]}
-                          -এ যাবে এবং কথোপকথনে সংরক্ষিত হবে। পাঠানো ব্যর্থ হলে Meta-র ত্রুটি এখানে
-                          দেখানো হবে।
-                        </p>
+{interpolate(s.liveSendNote, { channel: CHANNEL_LABEL[selected.channel] })}</p>
                       )}
                     </div>
                   ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-3">
                       <Button type="button" onClick={queueReply} disabled={replyText.trim().length === 0}>
-                        কিউতে রাখুন (ডেমো)
+                        {s.queueButton}
                       </Button>
-                      <p className="text-xs text-text-muted">
-                        আসল পাঠানো বন্ধ আছে — এই চ্যানেলের Meta সেটিংস দেওয়া হয়নি। কিউ করা উত্তর
-                        শুধু এই পেজের state-এ থাকে, গ্রাহকের কাছে যায় না।
-                      </p>
+                      <p className="text-xs text-text-muted">{s.queueNote}</p>
                     </div>
                   )}
                 </div>
@@ -1061,22 +1060,19 @@ export default function InboxClient({
               {selected ? <BotDraftPanel conversationId={selected.id} /> : null}
 
               <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">অর্ডার ড্রাফটে রূপান্তর</h2>
+                <h2 className="mb-1 font-display text-base font-semibold text-text-main">{s.draftHeading}</h2>
                 <p className="mb-4 text-sm text-text-muted">
-                  কথোপকথন থেকে নাম ও ঠিকানা পাঠালে সার্ভারে <code>buildOrderDraft()</code> দিয়ে
-                  ড্রাফট তৈরি হয় — ফোন চ্যাটের বার্তা থেকে সার্ভারেই শনাক্ত করা হয় (এখানে শুধু
-                  মাস্ক করা দেখানো হচ্ছে, সম্পূর্ণ নম্বর ব্রাউজারে আসে না)।
-                  ড্রাফটটি <strong>অর্ডার নয়</strong> এবং জমা হয় না।
+                  {s.draftDescA}<code>buildOrderDraft()</code>{s.draftDescB}<strong>{s.draftDescNotOrder}</strong>{s.draftDescC}
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
-                    label="গ্রাহকের নাম"
+                    label={s.customerNameLabel}
                     name="draft-name"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
                   />
                   <Input
-                    label="পরিমাণ"
+                    label={s.qtyLabel}
                     name="draft-qty"
                     type="number"
                     min={1}
@@ -1084,14 +1080,14 @@ export default function InboxClient({
                     onChange={(e) => setDraftQty(Math.max(1, Number(e.target.value) || 1))}
                     helper={
                       selected.productRefId
-                        ? `পণ্য (variant): ${selected.productRefId}`
-                        : "এই কথোপকথনে কোনো পণ্য যুক্ত নেই"
+                        ? interpolate(s.draftProductHelper, { id: selected.productRefId })
+                        : s.draftNoProductHelper
                     }
                   />
                 </div>
                 <div className="mt-3">
                   <label htmlFor="draft-address" className="mb-1 block text-xs font-medium text-text-muted">
-                    ঠিকানার লেখা (চ্যাট থেকে)
+                    {s.draftAddressLabel}
                   </label>
                   <textarea
                     id="draft-address"
@@ -1102,11 +1098,11 @@ export default function InboxClient({
                   />
                 </div>
                 <p className="mt-2 text-xs text-text-muted">
-                  শনাক্ত করা ফোন:{" "}
+                  {s.detectedPhoneLabel}{" "}
                   <span className="font-mono tabular-nums">
                     {detectedPhoneMasked[selected.id] ??
                       selectedView.phoneMasked ??
-                      "পাওয়া যায়নি — ড্রাফট তৈরি হবে না"}
+                      s.detectedPhoneNone}
                   </span>
                 </p>
                 <div className="mt-3">
@@ -1116,7 +1112,7 @@ export default function InboxClient({
                     onClick={buildDraft}
                     disabled={draftSubmitting}
                   >
-                    {draftSubmitting ? "ড্রাফট তৈরি হচ্ছে…" : "ড্রাফট তৈরি করুন"}
+                    {draftSubmitting ? s.draftBuilding : s.draftBuild}
                   </Button>
                 </div>
 
@@ -1124,19 +1120,19 @@ export default function InboxClient({
                   draftResult.ok ? (
                     <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
                       <p className="font-semibold">
-                        ✅ ড্রাফট তৈরি হয়েছে — এটি অর্ডার নয়, কোথাও জমা হয়নি।
+{s.draftDoneTitle}
                       </p>
                       <ul className="mt-2 list-disc space-y-1 pl-5">
-                        <li>নাম: {draftResult.draft.customerName}</li>
+                        <li>{s.nameLineLabel} {draftResult.draft.customerName}</li>
                         <li>
-                          ফোন:{" "}
+                          {s.phoneLineLabel}{" "}
                           <span className="font-mono tabular-nums">
                             {maskPhone(draftResult.draft.phone)}
                           </span>{" "}
-                          (সম্পূর্ণ নম্বর শুধু ম্যানুয়াল অর্ডার ফর্মে যাবে)
+                          {s.fullPhoneNote}
                         </li>
                         <li>
-                          ঠিকানা: {draftResult.draft.address.addressLine},{" "}
+{s.addressLineLabel} {draftResult.draft.address.addressLine},{" "}
                           {draftResult.draft.address.upazila}, {draftResult.draft.address.district},{" "}
                           {draftResult.draft.address.division}
                           {draftResult.draft.address.union
@@ -1144,20 +1140,20 @@ export default function InboxClient({
                             : ""}
                         </li>
                         <li>
-                          আইটেম:{" "}
+                          {s.itemsLineLabel}{" "}
                           {draftResult.draft.items
                             .map((i) => `${i.variantId} × ${i.quantity}`)
                             .join(", ")}
                         </li>
                         <li>
-                          ঠিকানা পার্সারের আত্মবিশ্বাস:{" "}
+                          {s.parserConfidenceLabel}{" "}
                           {Math.round(draftResult.draft.addressConfidence * 100)}%
                         </li>
                       </ul>
                       {draftResult.draft.needsStaffConfirmation ? (
                         <p className="mt-2">
                           <Badge tone="warning">
-                            ⚠ স্টাফ নিশ্চিতকরণ দরকার — পার্স করা ঠিকানা অর্ডারের আগে যাচাই করুন
+                            {s.staffConfirmBadge}
                           </Badge>
                         </p>
                       ) : null}
@@ -1166,16 +1162,16 @@ export default function InboxClient({
                           href="/admin/orders"
                           className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
                         >
-                          ম্যানুয়াল অর্ডার তৈরি করুন →
+                          {s.manualOrderCta}
                         </Link>{" "}
                         <span className="text-xs">
-                          (ড্রাফটের তথ্য ফর্মে বসিয়ে নিশ্চিত করুন — ড্রাফট নিজে থেকে অর্ডার হয় না)
+                          {s.manualOrderNote}
                         </span>
                       </p>
                     </div>
                   ) : (
                     <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">⚠ ড্রাফট তৈরি হয়নি:</p>
+                      <p className="font-semibold">{s.draftFailedTitle}</p>
                       <ul className="mt-2 list-disc space-y-1 pl-5">
                         {draftResult.errors.map((err, i) => (
                           <li key={i}>{err}</li>
@@ -1193,17 +1189,14 @@ export default function InboxClient({
                   persists. The phone is resolved server-side from the
                   conversation; no full number is held or sent here. */}
               <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">অর্ডার তৈরি করুন (আসল অর্ডার)</h2>
+                <h2 className="mb-1 font-display text-base font-semibold text-text-main">{s.convHeading}</h2>
                 <p className="mb-4 text-sm text-text-muted">
-                  এটি ড্রাফট নয় — জমা দিলে <strong>আসল অর্ডার</strong> তৈরি হবে (সোর্স: ইনবক্স)
-                  এবং অর্ডার নম্বর এখানেই দেখা যাবে। ফোন নম্বর সার্ভারে কথোপকথন থেকে নেওয়া হয় —
-                  চ্যাটে ফোন না থাকলে সার্ভার অর্ডার তৈরি করবে না। দাম খালি রাখলে ক্যাটালগ দাম বসবে;
-                  টাকায় দাম দিলে তা কর্মীর নির্ধারিত দাম হিসেবে অর্ডার নোটে লেখা থাকবে।
+                  {s.convDescA}<strong>{s.convDescStrong}</strong>{s.convDescB}
                 </p>
                 {draftResult?.ok ? (
                   <div className="mb-3">
                     <Button type="button" variant="outline" size="sm" onClick={fillConvertFromDraft}>
-                      উপরের ড্রাফট থেকে ঠিকানা ও আইটেম পূরণ করুন
+                      {s.fillFromDraft}
                     </Button>
                   </div>
                 ) : null}
@@ -1223,7 +1216,7 @@ export default function InboxClient({
                         placeholder="variant id"
                       />
                       <Input
-                        label={idx === 0 ? "পরিমাণ" : undefined}
+                        label={idx === 0 ? s.qtyLabel : undefined}
                         name={`conv-qty-${idx}`}
                         type="number"
                         min={1}
@@ -1237,7 +1230,7 @@ export default function InboxClient({
                         }
                       />
                       <Input
-                        label={idx === 0 ? "দাম (টাকা, ঐচ্ছিক)" : undefined}
+                        label={idx === 0 ? s.priceLabel : undefined}
                         name={`conv-price-${idx}`}
                         type="number"
                         min={0}
@@ -1247,7 +1240,7 @@ export default function InboxClient({
                             prev.map((p, j) => (j === idx ? { ...p, priceTaka: e.target.value } : p)),
                           )
                         }
-                        placeholder="ক্যাটালগ দাম"
+                        placeholder={s.pricePlaceholder}
                       />
                       <div className={idx === 0 ? "pt-6" : ""}>
                         <Button
@@ -1260,7 +1253,7 @@ export default function InboxClient({
                             )
                           }
                         >
-                          মুছুন
+                          {s.removeItem}
                         </Button>
                       </div>
                     </div>
@@ -1273,38 +1266,38 @@ export default function InboxClient({
                       setConvItems((prev) => [...prev, { variantId: "", quantity: 1, priceTaka: "" }])
                     }
                   >
-                    + আরেকটি আইটেম
+                    {s.addItem}
                   </Button>
                 </div>
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <Input
-                    label="বিভাগ"
+                    label={s.divisionLabel}
                     name="conv-division"
                     value={convDivision}
                     onChange={(e) => setConvDivision(e.target.value)}
                   />
                   <Input
-                    label="জেলা"
+                    label={s.districtLabel}
                     name="conv-district"
                     value={convDistrict}
                     onChange={(e) => setConvDistrict(e.target.value)}
                   />
                   <Input
-                    label="উপজেলা"
+                    label={s.upazilaLabel}
                     name="conv-upazila"
                     value={convUpazila}
                     onChange={(e) => setConvUpazila(e.target.value)}
                   />
                   <Input
-                    label="পূর্ণ ঠিকানা (বাসা/রোড/এলাকা)"
+                    label={s.fullAddressLabel}
                     name="conv-address-line"
                     value={convAddressLine}
                     onChange={(e) => setConvAddressLine(e.target.value)}
                   />
                   <div>
                     <label htmlFor="conv-payment" className="mb-1 block text-xs font-medium text-text-muted">
-                      পেমেন্ট
+                      {s.paymentLabel}
                     </label>
                     <select
                       id="conv-payment"
@@ -1312,14 +1305,14 @@ export default function InboxClient({
                       onChange={(e) => setConvPayment(e.target.value as "cod" | "bkash" | "nagad")}
                       className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
                     >
-                      <option value="cod">ক্যাশ অন ডেলিভারি</option>
-                      <option value="bkash">বিকাশ</option>
-                      <option value="nagad">নগদ</option>
+                      <option value="cod">{s.payCod}</option>
+                      <option value="bkash">{s.payBkash}</option>
+                      <option value="nagad">{s.payNagad}</option>
                     </select>
                   </div>
                   <div>
                     <label htmlFor="conv-shipping" className="mb-1 block text-xs font-medium text-text-muted">
-                      ডেলিভারি এলাকা
+                      {s.shippingLabel}
                     </label>
                     <select
                       id="conv-shipping"
@@ -1329,9 +1322,9 @@ export default function InboxClient({
                       }
                       className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
                     >
-                      <option value="inside_dhaka">ঢাকার ভিতরে</option>
-                      <option value="outside_dhaka">ঢাকার বাইরে</option>
-                      <option value="pickup">পিকআপ</option>
+                      <option value="inside_dhaka">{s.shipInsideDhaka}</option>
+                      <option value="outside_dhaka">{s.shipOutsideDhaka}</option>
+                      <option value="pickup">{s.shipPickup}</option>
                     </select>
                   </div>
                 </div>
@@ -1343,16 +1336,16 @@ export default function InboxClient({
                     onClick={convertOrder}
                     disabled={convSubmitting}
                   >
-                    {convSubmitting ? "অর্ডার তৈরি হচ্ছে…" : "অর্ডার তৈরি করুন"}
+                    {convSubmitting ? s.convSubmitting : s.convSubmit}
                   </Button>
                 </div>
 
                 {convResult ? (
                   convResult.ok ? (
                     <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">✅ অর্ডার তৈরি হয়েছে।</p>
+                      <p className="font-semibold">{s.convDoneTitle}</p>
                       <p className="mt-1">
-                        অর্ডার নম্বর:{" "}
+                        {s.convOrderNoLabel}{" "}
                         <Link
                           href={`/admin/orders/${convResult.orderId}`}
                           className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline"
@@ -1360,13 +1353,13 @@ export default function InboxClient({
                           {convResult.orderNo}
                         </Link>
                         {convResult.totalPoisha !== null
-                          ? ` · মোট: ${formatBdt(convResult.totalPoisha)}`
+                          ? ` · ${interpolate(s.convTotalSuffix, { amount: formatBdt(convResult.totalPoisha) })}`
                           : ""}
                       </p>
                     </div>
                   ) : (
                     <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">⚠ অর্ডার তৈরি হয়নি:</p>
+                      <p className="font-semibold">{s.convFailedTitle}</p>
                       <p className="mt-1">{convResult.message}</p>
                     </div>
                   )
@@ -1375,8 +1368,8 @@ export default function InboxClient({
             </>
           ) : (
             <EmptyState
-              title="কোনো কথোপকথন বাছাই হয়নি"
-              description="বাম পাশের তালিকা থেকে একটি কথোপকথন বাছাই করুন।"
+              title={s.noSelectionTitle}
+              description={s.noSelectionDesc}
             />
           )}
         </div>

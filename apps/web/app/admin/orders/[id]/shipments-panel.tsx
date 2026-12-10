@@ -43,6 +43,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { qtyNumber } from "@/lib/quantity";
 import { formatPoisha } from "@/components/ui/money";
 import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 import { formatOrderDate } from "../list-helpers";
@@ -285,7 +286,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? interpolate(s.shRecFail, { status: res.status }));
+        setError(apiErrorText(json.error, locale, interpolate(s.shRecFail, { status: res.status })));
         return;
       }
       setRecommendation(json.data);
@@ -336,7 +337,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? interpolate(s.shBookingFail, { status: res.status }));
+        setError(apiErrorText(json.error, locale, interpolate(s.shBookingFail, { status: res.status })));
         return;
       }
       setMessage(interpolate(s.shBookingCreated, { tracking: json.data.trackingId ?? json.data.id }));
@@ -364,7 +365,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(json.error?.message ?? interpolate(s.shDeliverFail, { status: res.status }));
+        setError(apiErrorText(json.error, locale, interpolate(s.shDeliverFail, { status: res.status })));
         return;
       }
       setMessage(json.data?.fullyDelivered ? s.shAllDeliveredMsg : s.shPartialDeliveredMsg);

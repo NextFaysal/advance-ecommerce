@@ -41,6 +41,7 @@ const bn = {
   paymentLabel: "পেমেন্ট:",
   deliveryPartnerLabel: "ডেলিভারি পার্টনার:",
   copyrightLine: "© {year} {brand} — সর্বস্বত্ব সংরক্ষিত।",
+  poweredBy: "চালনায় Advance Ecommerce",
   contactHint: "যোগাযোগের জন্য এখানে দেখুন",
 
   // Cart drawer
@@ -258,6 +259,7 @@ const en: BazaarStrings = {
   paymentLabel: "Payment:",
   deliveryPartnerLabel: "Delivery partners:",
   copyrightLine: "© {year} {brand} — All rights reserved.",
+  poweredBy: "Powered by Advance Ecommerce",
   contactHint: "See here for contact details",
 
   // Cart drawer

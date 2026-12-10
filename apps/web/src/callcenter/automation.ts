@@ -51,6 +51,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { ensureDbFeatureFlags } from "../lib/feature-flags-db";
 import { getSetting } from "../lib/settings";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES, type SmsJob } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
@@ -207,6 +208,9 @@ export interface AutomationSmsContext {
   callbackAt?: string;
   /** Public tracking page URL (rescue SMS). */
   trackUrl: string;
+  /** Language wave L2 (audit 03 F1): the task's order locale,
+   *  resolved by the send path. Absent = Bangla (pre-L2 behaviour). */
+  locale?: Locale;
 }
 
 function bnTime(iso: string): string {
@@ -217,10 +221,41 @@ function bnTime(iso: string): string {
   });
 }
 
-/** Render the Bangla SMS body for an automation kind. No phone
- *  numbers are ever interpolated — order number + public links only. */
+function enTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-GB", {
+    timeZone: DHAKA_TZ,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Render the SMS body for an automation kind in the customer's
+ *  locale (ctx.locale — the task's order locale; Bangla by default).
+ *  No phone numbers are ever interpolated — order number + public
+ *  links only. */
 export function renderAutomationSms(kind: AutomationSmsKind, ctx: AutomationSmsContext): string {
   const store = ctx.storeName.trim();
+  if (ctx.locale === "en") {
+    const fromStore = store ? ` from ${store}` : "";
+    const orderPartEn = ctx.orderNo ? ` (Order no: ${ctx.orderNo})` : "";
+    switch (kind) {
+      case "NO_ANSWER_SMS":
+        return (
+          `Hello, we called${fromStore} to confirm your order${orderPartEn}, ` +
+          `but could not reach you. We will try again — please keep your phone nearby. Thank you.`
+        );
+      case "CALLBACK_REMINDER_SMS":
+        return (
+          `Hello, as you requested, we will call you again${ctx.callbackAt ? ` today at ${enTime(ctx.callbackAt)}` : ""}` +
+          `${fromStore}${orderPartEn}. Please be ready. Thank you.`
+        );
+      case "RESCUE_SMS":
+        return (
+          `Sorry, your order${orderPartEn} could not be delivered. We will call you soon to arrange a new time. ` +
+          `Track your order: ${ctx.trackUrl}${orderPartEn}`
+        );
+    }
+  }
   const fromStore = store ? `আমরা ${store} থেকে` : "আমরা";
   const orderPart = ctx.orderNo ? ` (অর্ডার নম্বর: ${ctx.orderNo})` : "";
   switch (kind) {
@@ -734,12 +769,24 @@ export async function processCallCenterSmsJob(
 
   const storeName = await storeNameSetting();
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  // Language wave L2 (audit 03 F1): the SMS language is the task's
+  // ORDER locale (Order.locale, written at checkout). Tasks without
+  // an order — or whose order vanished — stay Bangla (pre-L2).
+  let smsLocale: Locale = "bn";
+  if (task.orderId) {
+    const order = await prisma.order.findUnique({
+      where: { id: task.orderId },
+      select: { locale: true },
+    });
+    smsLocale = normalizeLocale(order?.locale) ?? "bn";
+  }
   const message = renderAutomationSms(kind, {
     customerName: task.customerName,
     orderNo: task.orderNo,
     storeName,
     callbackAt: task.callbackAt,
     trackUrl: `${baseUrl}/track`,
+    locale: smsLocale,
   });
 
   const provider = await deps.smsProvider(null);

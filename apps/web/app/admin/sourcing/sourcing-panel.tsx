@@ -16,8 +16,9 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { takaStringToPoisha } from "@/catalog/import";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SOURCING_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
   "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
@@ -47,9 +48,9 @@ interface CreatedProduct {
   status: string;
 }
 
-async function readError(res: Response, fallback: string): Promise<string> {
+async function readError(res: Response, locale: Locale, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return body?.error?.message ?? fallback;
+  return apiErrorText(body?.error, locale, fallback);
 }
 
 export function SourcingPanel() {
@@ -105,7 +106,7 @@ export function SourcingPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: url.trim() }),
       });
-      if (!res.ok) throw new Error(await readError(res, s.previewFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.previewFailed));
       const body = (await res.json()) as { data: PreviewData };
       const p = body.data;
       setPreview(p);
@@ -120,7 +121,7 @@ export function SourcingPanel() {
       setSku("");
       setStock("0");
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.previewFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.previewFailed));
     } finally {
       setLoading(false);
     }
@@ -171,13 +172,13 @@ export function SourcingPanel() {
           imageUrls: preview.images.filter((img) => pickedImages.has(img)),
         }),
       });
-      if (!res.ok) throw new Error(await readError(res, s.createFailed));
+      if (!res.ok) throw new Error(await readError(res, locale, s.createFailed));
       const body = (await res.json()) as { data: { product: CreatedProduct } };
       setCreated(body.data.product);
       setPreview(null);
       setUrl("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.createFailed);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.createFailed));
     } finally {
       setCreating(false);
     }

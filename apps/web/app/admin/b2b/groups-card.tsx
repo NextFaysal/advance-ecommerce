@@ -26,6 +26,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { B2B_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface PriceGroup {
   id: string;
@@ -100,7 +101,7 @@ export function B2bGroupsCard() {
         const body = (await res.json().catch(() => ({}))) as GroupsResponse;
         if (cancelled) return;
         if (!res.ok || !body.data) {
-          setError(body.error?.message ?? s.loadFailed);
+          setError(apiErrorText(body.error, locale, s.loadFailed));
           return;
         }
         setDoc(body.data.groups);
@@ -201,7 +202,7 @@ export function B2bGroupsCard() {
       });
       const body = (await res.json().catch(() => ({}))) as GroupsResponse;
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? s.saveFailed);
+        setError(apiErrorText(body.error, locale, s.saveFailed));
         if (Array.isArray(body.error?.details)) {
           setErrorDetails(body.error.details.filter((x): x is string => typeof x === "string"));
         }

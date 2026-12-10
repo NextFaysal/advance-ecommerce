@@ -71,6 +71,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
+import { getStoreDefaultLocale } from "@/i18n/server";
 import {
   CouponLimitError,
   RentalCapacityError,
@@ -583,6 +584,14 @@ export async function createManualOrder(
   try {
     created = await createOrderRecord({
       idempotencyKey,
+      // Language wave L1 (audit 03 F4): a staff-created order has no
+      // visitor session, so it takes the STORE DEFAULT locale
+      // (general.locale) — the store's customer-facing language.
+      // Deliberately NOT the staff member's own User.locale: the
+      // comms go to the customer, not to the staff member. Inside
+      // createOrderRecord the customer's saved preference / stored
+      // locale still refresh Customer.locale as usual.
+      locale: await getStoreDefaultLocale(),
       customerName: data.customerName,
       customerPhone: phone,
       address: data.address,

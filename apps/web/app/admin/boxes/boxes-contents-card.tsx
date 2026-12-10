@@ -25,6 +25,7 @@ import type { BoxContentItem } from "@/boxes/contents";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { BOXES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface CycleDraft {
   cycleKey: string;
@@ -76,14 +77,14 @@ export function BoxesContentsCard() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? "নোটিফিকেশন পাঠানো যায়নি।");
+        setError(apiErrorText(json?.error, locale, s.notifyFailed));
       } else {
         setNotice(
-          `সাইকেল ${cycleKey}: ${json.data?.sentCount ?? 0} জন সাবস্ক্রাইবারকে সফলভাবে নোটিফাই করা হয়েছে।`
+          interpolate(s.notifyDone, { cycle: cycleKey, count: json.data?.sentCount ?? 0 })
         );
       }
     } catch {
-      setError("সার্ভারের সাথে সংযোগে সমস্যা হয়েছে।");
+      setError(s.notifyNetwork);
     } finally {
       setNotifyingCycle(null);
     }
@@ -106,7 +107,7 @@ export function BoxesContentsCard() {
       });
       const json = (await res.json().catch(() => null)) as ContentsResponse | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.contentsLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.contentsLoadFailed));
         return;
       }
       setCycles(
@@ -131,7 +132,7 @@ export function BoxesContentsCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.boxesLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.boxesLoadFailed));
         return;
       }
       setBoxes(json.data.boxes);
@@ -229,7 +230,7 @@ export function BoxesContentsCard() {
         error?: { message?: string; details?: unknown };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.contentsSaveFailed);
+        setError(apiErrorText(json?.error, locale, s.contentsSaveFailed));
         return;
       }
       setNotice(s.contentsSaved);
@@ -338,7 +339,7 @@ export function BoxesContentsCard() {
                     className={SMALL_BUTTON + " border-brand-500/30 text-brand-600 hover:bg-brand-soft dark:text-brand-300 dark:hover:bg-brand-900/30"}
                     onClick={() => notifySubscribers(cycle.cycleKey)}
                   >
-                    {notifyingCycle === cycle.cycleKey ? "পাঠানো হচ্ছে…" : "📢 গ্রাহকদের নোটিফাই করুন"}
+                    {notifyingCycle === cycle.cycleKey ? s.notifySending : s.notifyCustomers}
                   </button>
                 ) : null}
               </div>

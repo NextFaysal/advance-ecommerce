@@ -70,6 +70,7 @@ import { formatFileSize, type ProductTypeValue, type ProductWithTypeFields } fro
 import type { Product, ProductAttribute, ProductStatus } from "@/catalog/types";
 import { prepareImageForUpload, type PreparedImageUpload } from "@/lib/prepare-image-upload";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { MediaFieldButton } from "@/media/MediaFieldButton";
 import { MEDIA_PICKER_STRINGS } from "@/media/picker-strings";
@@ -674,7 +675,7 @@ export function ProductEditor({
       if (!res.ok || !json?.data) {
         // Server message verbatim — the 503 AI_NOT_CONFIGURED text
         // must reach the admin exactly as the API states it.
-        setAiError(json?.error?.message ?? interpolate(s.aiRequestFail, { status: res.status }));
+        setAiError(apiErrorText(json?.error, locale, interpolate(s.aiRequestFail, { status: res.status })));
         return;
       }
       if (kind === "description") {
@@ -1280,7 +1281,7 @@ export function ProductEditor({
             )
           : [];
         setSaveErrors(details);
-        setSaveMessage(data.error?.message ?? s.saveFailedDefault);
+        setSaveMessage(apiErrorText(data.error, locale, s.saveFailedDefault));
         return;
       }
       if (mode === "create") {
@@ -1407,7 +1408,7 @@ export function ProductEditor({
         error?: { code?: string; message?: string };
       };
       if (!res.ok) {
-        const message = data.error?.message ?? s.uploadStartFail;
+        const message = apiErrorText(data.error, locale, s.uploadStartFail);
         if (data.error?.code === "STORAGE_NOT_CONFIGURED") setUploadNotice(message);
         markAllError(message);
         return;
@@ -1503,7 +1504,7 @@ export function ProductEditor({
         error?: { code?: string; message?: string };
       };
       if (!res.ok) {
-        const message = data.error?.message ?? s.uploadStartFail;
+        const message = apiErrorText(data.error, locale, s.uploadStartFail);
         if (data.error?.code === "STORAGE_NOT_CONFIGURED") setDigitalUploadNotice(message);
         markAllError(message);
         return;
@@ -1546,7 +1547,7 @@ export function ProductEditor({
         error?: { message?: string };
       };
       if (!res.ok) {
-        setLicenseNotice(json.error?.message ?? s.licenseLoadFail);
+        setLicenseNotice(apiErrorText(json.error, locale, s.licenseLoadFail));
         setLicenseLoaded(true);
         return;
       }
@@ -1569,7 +1570,7 @@ export function ProductEditor({
       setLicenseNotice(s.licenseLoadNetwork);
       setLicenseLoaded(true);
     }
-  }, [mode, productId]);
+  }, [mode, productId, locale, s.licenseLoadFail, s.licenseLoadNetwork]);
 
   useEffect(() => {
     if (showTypeUi && productType === "DIGITAL" && mode === "edit" && !licenseLoaded) {
@@ -1600,7 +1601,7 @@ export function ProductEditor({
         error?: { message?: string };
       };
       if (!res.ok) {
-        setLicenseNotice(json.error?.message ?? s.licenseAddFail);
+        setLicenseNotice(apiErrorText(json.error, locale, s.licenseAddFail));
         return;
       }
       const added = json.data?.added ?? json.data?.inserted ?? keys.length;

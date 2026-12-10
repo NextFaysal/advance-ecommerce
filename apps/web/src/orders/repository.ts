@@ -106,6 +106,8 @@ import type {
   PaymentStatus,
 } from "./types";
 import { addQty, qtyNumber, qtyToDecimalString, stockClaimUnits } from "../lib/quantity";
+import { normalizeLocale, type Locale } from "../i18n/locale";
+import { loadCustomerPreferences } from "../customer-auth/preferences";
 import type { BdAddress } from "../checkout/validation";
 import type { EnrichedOrder } from "../checkout/order-enrichment";
 
@@ -943,6 +945,16 @@ export interface CreateOrderRecordInput {
   /** Create channel stored on Order.source. Defaults to "website"
    *  (public checkout); the admin manual-create route passes "manual". */
   source?: string;
+  /** Checkout language (language wave L1, audit 03 F4): the locale
+   *  the visitor was shopping in, persisted on Order.locale and used
+   *  to refresh Customer.locale. The public checkout route passes the
+   *  client-sent active locale (falling back to the request locale);
+   *  manual create passes the store default. Omitted/invalid values
+   *  fall back inside the create to the customer's saved account
+   *  preference, then their stored Customer.locale, then "bn" — so a
+   *  path with no session signal (abandoned-checkout conversion)
+   *  still addresses the customer in their known language. */
+  locale?: string;
   /** Reseller attribution stored on Order.resellerId (wave 6): the
    *  public checkout route and the admin manual-create route resolve
    *  the submitted ?ref= code via resolveResellerAttribution (ACTIVE
@@ -1248,6 +1260,34 @@ export async function createOrderRecord(
   const vatRateBps = await readConfiguredVatRateBps();
   const vatSplit =
     vatRateBps !== null ? computeVatInclusiveSplit(input.pricing.totalPoisha, vatRateBps) : null;
+  // Language wave L1 (audit 03 F4): resolve the order's locale and
+  // the customer's standing locale BEFORE the transaction.
+  //   Order.locale    = the caller-supplied session locale, else the
+  //                     customer's saved account preference, else
+  //                     their stored Customer.locale, else "bn".
+  //   Customer.locale = the saved account preference when one exists
+  //                     (an explicit choice outranks a single
+  //                     session), else the order's locale — i.e. the
+  //                     latest order refreshes it.
+  // The lookups are read-only and FAIL-SAFE: a locale must never be
+  // the reason an order cannot be placed.
+  const requestedLocale = normalizeLocale(input.locale);
+  let preferenceLocale: Locale | null = null;
+  let storedCustomerLocale: Locale | null = null;
+  try {
+    const existingCustomer = await prisma.customer.findUnique({
+      where: { phone: input.customerPhone },
+      select: { id: true, locale: true },
+    });
+    if (existingCustomer !== null) {
+      storedCustomerLocale = normalizeLocale(existingCustomer.locale);
+      preferenceLocale = (await loadCustomerPreferences(existingCustomer.id)).locale;
+    }
+  } catch {
+    // Keep both null — the "bn" fallback below applies.
+  }
+  const orderLocale: Locale = requestedLocale ?? preferenceLocale ?? storedCustomerLocale ?? "bn";
+  const customerLocale: Locale = preferenceLocale ?? orderLocale;
   let noteId: string | null = null;
   let giftCardBalanceAfterPoisha: number | null = null;
   try {
@@ -1282,9 +1322,11 @@ export async function createOrderRecord(
           phone: input.customerPhone,
           email: input.customerEmail || null,
           referralCode: newCustomerReferralCode,
+          locale: customerLocale,
         },
         update: {
           name: input.customerName,
+          locale: customerLocale,
           ...(input.customerEmail ? { email: input.customerEmail } : {}),
         },
       });
@@ -1345,6 +1387,7 @@ export async function createOrderRecord(
               requiresOtp: input.requiresOtp ?? false,
               deliverySlot: input.deliverySlot ?? null,
               giftMessage: input.giftMessage ?? null,
+              locale: orderLocale,
               source: input.source ?? "website",
               resellerId: input.resellerId ?? null,
               affiliatePartnerId: input.affiliatePartnerId ?? null,
@@ -1390,6 +1433,7 @@ export async function createOrderRecord(
               requiresOtp: input.requiresOtp ?? false,
               deliverySlot: input.deliverySlot ?? null,
               giftMessage: input.giftMessage ?? null,
+              locale: orderLocale,
               source: input.source ?? "website",
               resellerId: input.resellerId ?? null,
               affiliatePartnerId: input.affiliatePartnerId ?? null,

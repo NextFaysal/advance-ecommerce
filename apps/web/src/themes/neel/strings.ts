@@ -47,7 +47,7 @@ const bn = {
   deliveryPartnerLabel: "ডেলিভারি পার্টনার:",
   rightsReserved: "সর্বস্বত্ব সংরক্ষিত।",
   contactPrompt: "যোগাযোগের জন্য এখানে দেখুন",
-  poweredBy: "Powered by Advance Ecommerce",
+  poweredBy: "চালনায় Advance Ecommerce",
 
   // Cart drawer
   yourCart: "আপনার কার্ট",

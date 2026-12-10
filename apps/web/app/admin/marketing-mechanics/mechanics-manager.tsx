@@ -10,21 +10,22 @@ import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { MECHANICS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /* ------------------------------------------------------------------ */
 /* Shared helpers                                                      */
 /* ------------------------------------------------------------------ */
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function api<T>(locale: Locale, path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const message = (json as { error?: { message?: string } } | null)?.error?.message ?? `HTTP ${res.status}`;
+    const message = apiErrorText((json as { error?: { message?: string } } | null)?.error, locale, `HTTP ${res.status}`);
     throw new Error(message);
   }
   return (json as { data: T }).data;
@@ -59,6 +60,8 @@ interface SpinData {
 }
 
 function SpinSection() {
+  const { locale } = useLocale();
+  const s = pick(locale, MECHANICS_STRINGS);
   const [data, setData] = useState<SpinData | null>(null);
   const [segments, setSegments] = useState<SpinSegmentRow[]>([]);
   const [enabled, setEnabled] = useState(true);
@@ -69,7 +72,7 @@ function SpinSection() {
 
   const load = useCallback(async () => {
     try {
-      const d = await api<SpinData>("/api/v1/admin/marketing/spin-config");
+      const d = await api<SpinData>(locale, "/api/v1/admin/marketing/spin-config");
       setData(d);
       setEnabled(d.config.enabled);
       setDailyLimit(d.config.dailyLimit);
@@ -83,9 +86,9 @@ function SpinSection() {
         })),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "load failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
     }
-  }, []);
+  }, [s, locale]);
 
   useEffect(() => {
     void load();
@@ -95,7 +98,7 @@ function SpinSection() {
     setMessage(null);
     setError(null);
     try {
-      await api("/api/v1/admin/marketing/spin-config", {
+      await api(locale, "/api/v1/admin/marketing/spin-config", {
         method: "PUT",
         body: JSON.stringify({
           version: 1,
@@ -110,10 +113,10 @@ function SpinSection() {
           })),
         }),
       });
-      setMessage("সংরক্ষিত হয়েছে।");
+      setMessage(s.saved);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "save failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed));
     }
   };
 
@@ -121,27 +124,24 @@ function SpinSection() {
 
   return (
     <Card className="mt-6">
-      <h2 className="text-lg font-bold text-text-main">স্পিন হুইল</h2>
-      <p className="mt-1 text-sm text-text-muted">
-        ওজন অনুযায়ী সার্ভার ফলাফল ঠিক করে। অন্তত একটি &ldquo;পুরস্কার নেই&rdquo; সেগমেন্ট (কুপন খালি) থাকতেই হবে —
-        ছাড়া সেভ হবে না। যেসব পুরস্কার-সেগমেন্টের কুপন এখন সক্রিয় নয়, সেগুলো ড্র থেকে বাদ যায় (নিচে দেখুন)।
-      </p>
+      <h2 className="text-lg font-bold text-text-main">{s.spinTitle}</h2>
+      <p className="mt-1 text-sm text-text-muted">{s.spinIntro}</p>
       {error !== null ? <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
       {message !== null ? <p className="mt-3 rounded-xl bg-success-soft px-3 py-2 text-sm text-success-solid">{message}</p> : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <label className={labelCls}>
-          চালু আছে
+          {s.spinEnabledLabel}
           <select className={inputCls} value={enabled ? "on" : "off"} onChange={(e) => setEnabled(e.target.value === "on")}>
-            <option value="on">হ্যাঁ</option>
-            <option value="off">না</option>
+            <option value="on">{s.yes}</option>
+            <option value="off">{s.no}</option>
           </select>
         </label>
         <label className={labelCls}>
-          দৈনিক স্পিন সীমা (জনপ্রতি)
+          {s.spinDailyLimitLabel}
           <input type="number" min={1} max={10} className={inputCls} value={dailyLimit} onChange={(e) => setDailyLimit(Number(e.target.value))} />
         </label>
         <label className={labelCls}>
-          জেতা কুপনের মেয়াদ (দিন)
+          {s.spinClaimExpiryLabel}
           <input type="number" min={1} max={30} className={inputCls} value={claimExpiryDays} onChange={(e) => setClaimExpiryDays(Number(e.target.value))} />
         </label>
       </div>
@@ -149,21 +149,21 @@ function SpinSection() {
         {segments.map((segment, i) => (
           <div key={segment.id} className="grid items-end gap-2 rounded-2xl border border-border/60 bg-surface-2/50 p-3 sm:grid-cols-[1fr_1fr_110px_110px_36px]">
             <label className={labelCls}>
-              লেবেল
+              {s.spinSegmentLabel}
               <input className={inputCls} value={segment.labelBn} onChange={(e) => setSegments((rows) => rows.map((r, j) => (j === i ? { ...r, labelBn: e.target.value } : r)))} />
             </label>
             <label className={labelCls}>
-              কুপন কোড (খালি = পুরস্কার নেই)
+              {s.spinCouponLabel}
               <input className={inputCls} value={segment.couponCode} placeholder="WELCOME10" onChange={(e) => setSegments((rows) => rows.map((r, j) => (j === i ? { ...r, couponCode: e.target.value } : r)))} />
             </label>
             <label className={labelCls}>
-              ওজন (bps)
+              {s.spinWeightLabel}
               <input type="number" min={1} max={10000} className={inputCls} value={segment.weightBps} onChange={(e) => setSegments((rows) => rows.map((r, j) => (j === i ? { ...r, weightBps: Number(e.target.value) } : r)))} />
             </label>
             <p className="tnum pb-2 text-xs text-text-muted">
-              আসল সম্ভাবনা: {oddsFor(segment.id) !== undefined ? `${oddsFor(segment.id)}%` : "ড্রতে নেই"}
+              {s.spinOddsPrefix} {oddsFor(segment.id) !== undefined ? `${oddsFor(segment.id)}%` : s.spinNotInDraw}
             </p>
-            <button type="button" aria-label="সেগমেন্ট মুছুন" className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-text-muted hover:text-danger" onClick={() => setSegments((rows) => rows.filter((_, j) => j !== i))}>
+            <button type="button" aria-label={s.spinDeleteSegmentAria} className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-text-muted hover:text-danger" onClick={() => setSegments((rows) => rows.filter((_, j) => j !== i))}>
               ✕
             </button>
           </div>
@@ -173,20 +173,20 @@ function SpinSection() {
           className="min-h-[44px] rounded-xl bg-surface-2 px-3 py-1.5 text-sm font-semibold text-text-main hover:bg-brand-soft"
           onClick={() => setSegments((rows) => [...rows, { id: `seg-${rows.length + 1}-${Date.now().toString(36)}`, labelBn: "", couponCode: "", weightBps: 1000 }])}
         >
-          + সেগমেন্ট যোগ করুন
+          {s.spinAddSegment}
         </button>
       </div>
       {data !== null && data.display.excludedPrizeSegments.length > 0 ? (
         <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          ড্র থেকে বাদ: {data.display.excludedPrizeSegments.map((x) => `${x.couponCode} (${x.reason})`).join(", ")}
+          {s.spinExcludedPrefix} {data.display.excludedPrizeSegments.map((x) => `${x.couponCode} (${x.reason})`).join(", ")}
         </p>
       ) : null}
       <button type="button" onClick={() => void save()} className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700">
-        সংরক্ষণ করুন
+        {s.spinSave}
       </button>
       {data !== null && data.recentSpins.length > 0 ? (
         <div className="mt-5">
-          <h3 className="text-sm font-bold text-text-main">সাম্প্রতিক স্পিন (Redis অডিট লগ — সাময়িক)</h3>
+          <h3 className="text-sm font-bold text-text-main">{s.spinRecentTitle}</h3>
           <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs text-text-muted">
             {data.recentSpins.map((entry, i) => (
               <li key={i} className="rounded-lg bg-surface-2 px-2 py-1 font-mono">
@@ -275,12 +275,12 @@ function ExperimentsSection() {
 
   const load = useCallback(async () => {
     try {
-      const d = await api<{ doc: { experiments: ExperimentRow[] } }>("/api/v1/admin/marketing/experiments");
+      const d = await api<{ doc: { experiments: ExperimentRow[] } }>(locale, "/api/v1/admin/marketing/experiments");
       setExperiments(d.doc.experiments);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "load failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, "load failed"));
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     void load();
@@ -292,8 +292,8 @@ function ExperimentsSection() {
   const loadLists = useCallback(async () => {
     try {
       const [f, p] = await Promise.all([
-        api<{ funnels: FunnelOption[] }>("/api/v1/admin/funnels"),
-        api<{ pages: LandingPageOption[] }>("/api/v1/admin/landing"),
+        api<{ funnels: FunnelOption[] }>(locale, "/api/v1/admin/funnels"),
+        api<{ pages: LandingPageOption[] }>(locale, "/api/v1/admin/landing"),
       ]);
       setFunnels(f.funnels);
       setLandingPages(p.pages);
@@ -303,7 +303,7 @@ function ExperimentsSection() {
     } finally {
       setListsLoaded(true);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     if (!listsLoaded && (targetKind === "funnel_step" || experiments.some((e) => e.target !== "hero"))) {
@@ -322,7 +322,7 @@ function ExperimentsSection() {
   const funnelName = (id: string): string => funnels.find((f) => f.id === id)?.name ?? id;
 
   const putDoc = async (next: ExperimentRow[]) => {
-    await api("/api/v1/admin/marketing/experiments", {
+    await api(locale, "/api/v1/admin/marketing/experiments", {
       method: "PUT",
       body: JSON.stringify({ version: 1, experiments: next }),
     });
@@ -372,7 +372,7 @@ function ExperimentsSection() {
       setMessage(s.expCreated);
       setName("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "create failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, "create failed"));
     }
   };
 
@@ -381,13 +381,14 @@ function ExperimentsSection() {
     try {
       await putDoc(experiments.map((e) => (e.id === id ? { ...e, status } : e)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "update failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, "update failed"));
     }
   };
 
   const loadStats = async (id: string) => {
     try {
       const d = await api<{ stats: ExpStats | null; statsRevenue: ExpRevenueStats | null }>(
+        locale,
         `/api/v1/admin/marketing/experiments?stats=${encodeURIComponent(id)}`,
       );
       if (d.stats !== null) setStats((prev) => ({ ...prev, [id]: d.stats as ExpStats }));
@@ -395,7 +396,7 @@ function ExperimentsSection() {
         setRevenueStats((prev) => ({ ...prev, [id]: d.statsRevenue as ExpRevenueStats }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "stats failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, "stats failed"));
     }
   };
 
@@ -628,6 +629,8 @@ interface BroadcastData {
 }
 
 function BroadcastSection() {
+  const { locale } = useLocale();
+  const s = pick(locale, MECHANICS_STRINGS);
   const [data, setData] = useState<BroadcastData | null>(null);
   const [title, setTitle] = useState("");
   const [messageText, setMessageText] = useState("");
@@ -637,11 +640,11 @@ function BroadcastSection() {
 
   const load = useCallback(async () => {
     try {
-      setData(await api<BroadcastData>("/api/v1/admin/marketing/broadcasts"));
+      setData(await api<BroadcastData>(locale, "/api/v1/admin/marketing/broadcasts"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "load failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
     }
-  }, []);
+  }, [s, locale]);
 
   useEffect(() => {
     void load();
@@ -651,13 +654,13 @@ function BroadcastSection() {
     setError(null);
     setNotice(null);
     try {
-      await api("/api/v1/admin/marketing/broadcasts", { method: "POST", body: JSON.stringify({ title, message: messageText }) });
+      await api(locale, "/api/v1/admin/marketing/broadcasts", { method: "POST", body: JSON.stringify({ title, message: messageText }) });
       setTitle("");
       setMessageText("");
-      setNotice("ক্যাম্পেইন ড্রাফট হিসেবে সংরক্ষিত হয়েছে।");
+      setNotice(s.bcDraftSaved);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "create failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.createFailed));
     }
   };
 
@@ -666,15 +669,15 @@ function BroadcastSection() {
     setNotice(null);
     setSendingId(id);
     try {
-      const d = await api<{ campaign: CampaignRow }>(`/api/v1/admin/marketing/broadcasts/${id}/send`, { method: "POST" });
+      const d = await api<{ campaign: CampaignRow }>(locale, `/api/v1/admin/marketing/broadcasts/${id}/send`, { method: "POST" });
       setNotice(
         d.campaign.status === "NOT_SENT"
-          ? `পাঠানো হয়নি: ${d.campaign.notSentReason ?? ""}`
-          : `ক্যাম্পেইনের অবস্থা: ${d.campaign.status} (চেষ্টা ${d.campaign.attemptedCount} জন)`,
+          ? interpolate(s.bcNotSent, { reason: d.campaign.notSentReason ?? "" })
+          : interpolate(s.bcStatusLine, { status: d.campaign.status, count: d.campaign.attemptedCount }),
       );
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "send failed");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.sendFailed));
     } finally {
       setSendingId(null);
     }
@@ -682,18 +685,17 @@ function BroadcastSection() {
 
   return (
     <Card className="mt-6">
-      <h2 className="text-lg font-bold text-text-main">WhatsApp ব্রডকাস্ট</h2>
+      <h2 className="text-lg font-bold text-text-main">{s.bcTitle}</h2>
       <p className="mt-1 text-sm text-text-muted">
-        অডিয়েন্স: নিউজলেটারে সাবস্ক্রাইব করা ইমেইলের সঙ্গে মিলে যাওয়া, ফোন-সহ অ্যাক্টিভ কাস্টমাররাই শুধু — আলাদা
-        WhatsApp সম্মতির কোনো ফিল্ড সিস্টেমে নেই, তাই এর বাইরে কাউকে পাঠানো হয় না। বর্তমান অডিয়েন্স:{" "}
-        <strong className="text-text-main">{data?.audienceCount ?? "…"}</strong> জন। একবারে সর্বোচ্চ ৫০ জনকে পাঠানো হয়
-        (ব্যাচ সীমা)। Meta-র নিয়মে ২৪ ঘণ্টার উইন্ডোর বাইরে ফ্রি-ফর্ম টেক্সট বাতিল হতে পারে — অনুমোদিত টেমপ্লেট ব্যবহারই
-        নিরাপদ।
+        {s.bcIntroBefore}
+        <strong className="text-text-main">{data?.audienceCount ?? "…"}</strong>
+        {s.bcIntroAfter}
       </p>
       {data !== null && !data.channel.configured ? (
         <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          WhatsApp চ্যানেল কনফিগার করা নেই — অনুপস্থিত Settings: {data.channel.missingSettings.join(", ") || "—"}।
-          ক্যাম্পেইন পাঠালে NOT_SENT হিসেবে রেকর্ড হবে, পাঠানো হয়েছে বলে দেখানো হবে না।
+          {s.bcNotConfiguredBefore}
+          {data.channel.missingSettings.join(", ") || "—"}
+          {s.bcNotConfiguredAfter}
         </p>
       ) : null}
       {error !== null ? <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
@@ -701,16 +703,16 @@ function BroadcastSection() {
 
       <div className="mt-4 grid gap-3 rounded-2xl border border-border/60 bg-surface-2/50 p-4">
         <label className={labelCls}>
-          ক্যাম্পেইনের নাম
+          {s.bcNameLabel}
           <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className={labelCls}>
-          মেসেজ
+          {s.bcMessageLabel}
           <textarea className={inputCls} rows={3} value={messageText} onChange={(e) => setMessageText(e.target.value)} />
         </label>
         <div>
           <button type="button" onClick={() => void create()} disabled={title.trim() === "" || messageText.trim() === ""} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-50">
-            ড্রাফট তৈরি করুন
+            {s.bcCreateDraft}
           </button>
         </div>
       </div>
@@ -722,7 +724,7 @@ function BroadcastSection() {
               <p className="font-bold text-text-main">{campaign.title}</p>
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-text-muted">{campaign.status}</span>
               <span className="tnum text-xs text-text-subtle">
-                অডিয়েন্স {campaign.audienceCount} · চেষ্টা {campaign.attemptedCount}
+                {interpolate(s.bcAudienceLine, { audience: campaign.audienceCount, attempted: campaign.attemptedCount })}
               </span>
               {campaign.status === "DRAFT" || campaign.status === "NOT_SENT" || campaign.status === "FAILED" || campaign.status === "PARTIALLY_SENT" ? (
                 <button
@@ -732,10 +734,10 @@ function BroadcastSection() {
                   onClick={() => void send(campaign.id)}
                 >
                   {sendingId === campaign.id
-                    ? "পাঠানো হচ্ছে…"
+                    ? s.bcSending
                     : campaign.status === "PARTIALLY_SENT"
-                      ? "বাকিদের পাঠান"
-                      : "পাঠান"}
+                      ? s.bcSendRest
+                      : s.bcSend}
                 </button>
               ) : null}
             </div>
@@ -755,7 +757,7 @@ function BroadcastSection() {
             ) : null}
           </div>
         ))}
-        {data !== null && data.campaigns.length === 0 ? <p className="text-sm text-text-subtle">কোনো ক্যাম্পেইন নেই।</p> : null}
+        {data !== null && data.campaigns.length === 0 ? <p className="text-sm text-text-subtle">{s.bcNone}</p> : null}
       </div>
     </Card>
   );
@@ -766,16 +768,18 @@ function BroadcastSection() {
 /* ------------------------------------------------------------------ */
 
 function EmiSection() {
+  const { locale } = useLocale();
+  const s = pick(locale, MECHANICS_STRINGS);
   return (
     <Card className="mt-6">
-      <h2 className="text-lg font-bold text-text-main">EMI ডিসপ্লে</h2>
+      <h2 className="text-lg font-bold text-text-main">{s.emiTitle}</h2>
       <p className="mt-1 text-sm text-text-muted">
-        EMI শুধু প্রদর্শনের জন্য — কোনো গেটওয়ে নেই, চার্জের পরিমাণ বদলায় না। কনফিগারেশন: Admin → Settings → Payment —
-        কীগুলো: <code className="font-mono text-[13px]">payments.emi.enabled</code>,{" "}
+        {s.emiBefore}
+        <code className="font-mono text-[13px]">payments.emi.enabled</code>,{" "}
         <code className="font-mono text-[13px]">payments.emi.months</code>,{" "}
         <code className="font-mono text-[13px]">payments.emi.surcharge_bps</code>,{" "}
-        <code className="font-mono text-[13px]">payments.emi.min_order_poisha</code>। BNPL-এর কোনো প্রোভাইডার সিস্টেমে নেই,
-        তাই BNPL কোথাও দেখানো হয় না।
+        <code className="font-mono text-[13px]">payments.emi.min_order_poisha</code>
+        {s.emiAfter}
       </p>
     </Card>
   );

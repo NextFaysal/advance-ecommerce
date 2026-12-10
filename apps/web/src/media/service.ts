@@ -21,20 +21,71 @@
  * library never claims a deletion storage did not perform), and an
  * orphan sweep comparing bucket objects under `media/` against the
  * keys the DB tracks.
+ *
+ * Wave M4 guards both delete paths with usage: src/media/usage.ts
+ * scans the known fields that store asset URLs (product gallery /
+ * OG / variant images, category, brand, reviews, branding + SEO
+ * settings, hero slides, landing pages). Soft delete refuses an
+ * in-use asset (MediaInUseError); permanent delete reports the
+ * refusal per asset and keeps the row. Replace lives in usage.ts.
+ *
+ * Wave M5 adds the by-hash duplicate lookup (a prompt hint only —
+ * the hash is client-supplied), the bulk metadata tools below
+ * (move / alt-text template / rename — display fields only, the
+ * storageKey is never renamed), and import-from-URL, whose
+ * SSRF-guarded fetcher lives in src/media/import-url.ts.
+ *
+ * Wave M9 adds PRIVATE media: an asset confirmed with
+ * visibility "private" is stored under the `private/` prefix and
+ * its row's url (and every variant url) is rewritten at confirm
+ * time to the authenticated app route /api/v1/media/private/<id> —
+ * the bucket URL is never stored on the row, so nothing that reads
+ * the row can leak a direct link. That route authorizes EVERY
+ * request (staff with media.view, or an owner context such as the
+ * vendor whose KYC document references the asset) and 302s to a
+ * presigned GET valid for 10 minutes; downloads are audit-logged
+ * (media.private_download). The picker list is forced public-only
+ * server-side (publicOnly), so private assets can never be picked
+ * into a public field. Bucket-policy note: this is the app-layer
+ * gate — for storage-layer privacy the bucket must not publicly
+ * serve the `private/` prefix either.
  */
 import { prisma } from "@advance-ecommerce/db";
 import {
+  buildMediaVariantKey,
   createMediaUploads,
   deleteStorageObject,
   isStoreMediaUrl,
+  isStorePrivateMediaUrl,
   listStorageObjects,
   mediaPublicUrl,
+  presignGetObject,
   resolveStorageConfig,
   type CreateUploadsResult,
   type MediaUploadFileRequest,
 } from "@/catalog/media-server";
 
+import { getMediaUsageCounts } from "./usage";
+
 export type { CreateUploadsResult, MediaUploadFileRequest };
+
+/** Asset visibility (wave M9). "public" = direct bucket URL (the
+ *  pre-M9 behaviour of every row); "private" = `private/` prefix +
+ *  the authenticated app route as the row's url. */
+export type MediaVisibility = "public" | "private";
+
+/** The app route a private asset's url points at. The route
+ *  authorizes per request and 302s to a short-lived presigned GET —
+ *  it is the ONLY url a private row ever exposes. */
+export function privateMediaUrl(assetId: string): string {
+  return `/api/v1/media/private/${assetId}`;
+}
+
+/** The url stored for one rendition of a private asset: the same
+ *  app route, selecting the rendition via ?variant=. */
+function privateVariantUrl(assetId: string, kind: string): string {
+  return `${privateMediaUrl(assetId)}?variant=${kind}`;
+}
 // Row/arg types are INFERRED from the generated client (house pattern:
 // apps/web has no direct @prisma/client dependency).
 export type MediaAssetRow = Awaited<ReturnType<typeof prisma.mediaAsset.create>>;
@@ -55,7 +106,13 @@ export async function writeMediaAudit(input: {
     | "media.restore"
     | "media.permanent_delete"
     | "media.orphan_sweep"
-    | "media.orphan_delete";
+    | "media.orphan_delete"
+    | "media.replace"
+    | "media.bulk_update"
+    | "media.import"
+    | "media.ai_alt_text"
+    | "media.ai_bg_remove"
+    | "media.private_download";
   entityId?: string | null;
   beforeJson?: Record<string, unknown> | null;
   afterJson?: Record<string, unknown> | null;
@@ -77,6 +134,8 @@ export async function writeMediaAudit(input: {
 
 export async function createMediaUploadTickets(input: {
   folder?: string | null;
+  /** Wave M9: mint the batch under the `private/` prefix. */
+  visibility?: MediaVisibility;
   files: MediaUploadFileRequest[];
 }): Promise<CreateUploadsResult> {
   // Wave M2: a rendition ticket against an EXISTING original
@@ -103,7 +162,7 @@ export async function createMediaUploadTickets(input: {
       }
     }
   }
-  return createMediaUploads(input);
+  return createMediaUploads({ folder: input.folder, visibility: input.visibility, files: input.files });
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,6 +185,10 @@ export interface ConfirmMediaAssetInput {
   sizeBytes: number;
   width?: number | null;
   height?: number | null;
+  /** Video duration in seconds (wave M7), read client-side from the
+   *  file's metadata. Client-supplied and unverifiable (the server
+   *  never sees the bytes) — stored as a display hint only. */
+  durationSeconds?: number | null;
   altText?: string | null;
   title?: string | null;
   caption?: string | null;
@@ -136,6 +199,13 @@ export interface ConfirmMediaAssetInput {
    *  server never sees the bytes, so it cannot verify it. */
   hash?: string | null;
   uploadedById?: string | null;
+  /** Wave M9: "private" stores the object under the `private/`
+   *  prefix and rewrites the row's url (+ variant urls) to the
+   *  authenticated app route — the submitted bucket URL is used
+   *  ONLY as the fail-closed proof that the key was minted by this
+   *  store's private minter, and is never persisted. Default
+   *  "public" (the pre-M9 behaviour). */
+  visibility?: MediaVisibility;
 }
 
 export class MediaValidationError extends Error {
@@ -158,20 +228,33 @@ export async function confirmMediaAsset(input: ConfirmMediaAssetInput): Promise<
   if (config === null) {
     throw new MediaValidationError("Storage is not configured; cannot confirm a media asset.");
   }
-  if (!input.storageKey.startsWith("media/") || input.storageKey.includes("..")) {
+  const visibility: MediaVisibility = input.visibility === "private" ? "private" : "public";
+  const keyPrefix = visibility === "private" ? "private/" : "media/";
+  if (!input.storageKey.startsWith(keyPrefix) || input.storageKey.includes("..")) {
     throw new MediaValidationError(`Invalid storage key: ${input.storageKey}`);
   }
-  if (!(await isStoreMediaUrl(input.url)) || input.url !== mediaPublicUrl(config, input.storageKey)) {
+  const urlBelongs =
+    visibility === "private" ? await isStorePrivateMediaUrl(input.url) : await isStoreMediaUrl(input.url);
+  if (!urlBelongs || input.url !== mediaPublicUrl(config, input.storageKey)) {
     throw new MediaValidationError("Asset URL does not belong to this store's media storage.");
   }
   const variants: Record<string, MediaVariantInput> = {};
   for (const [name, variant] of Object.entries(input.variants ?? {})) {
     if (!variant) continue;
     if (
-      !variant.key.startsWith("media/") ||
+      !variant.key.startsWith(keyPrefix) ||
       variant.url !== mediaPublicUrl(config, variant.key) ||
       !Number.isInteger(variant.width) ||
-      variant.width <= 0
+      variant.width <= 0 ||
+      // Private renditions must be THE derived rendition of this
+      // original (buildMediaVariantKey) — a private row may never
+      // point at an arbitrary private/ object.
+      (visibility === "private" &&
+        name !== "thumb" &&
+        name !== "medium" &&
+        name !== "large") ||
+      (visibility === "private" &&
+        variant.key !== buildMediaVariantKey(input.storageKey, name as "thumb" | "medium" | "large"))
     ) {
       throw new MediaValidationError(`Invalid ${name} variant for media asset.`);
     }
@@ -179,24 +262,77 @@ export async function confirmMediaAsset(input: ConfirmMediaAssetInput): Promise<
   }
   const hash =
     typeof input.hash === "string" && /^[a-f0-9]{64}$/i.test(input.hash) ? input.hash.toLowerCase() : null;
+  // Duration is client-read metadata: keep only a sane finite value,
+  // anything else stores NULL (same fail-soft discipline as `hash`).
+  const durationSeconds =
+    typeof input.durationSeconds === "number" &&
+    Number.isFinite(input.durationSeconds) &&
+    input.durationSeconds > 0 &&
+    input.durationSeconds <= 86400
+      ? Math.round(input.durationSeconds * 1000) / 1000
+      : null;
 
-  return prisma.mediaAsset.create({
-    data: {
-      storageKey: input.storageKey,
-      url: input.url,
-      filename: input.filename,
-      mimeType: input.mimeType,
-      sizeBytes: input.sizeBytes,
-      width: input.width ?? null,
-      height: input.height ?? null,
-      altText: input.altText ?? null,
-      title: input.title ?? null,
-      caption: input.caption ?? null,
-      folder: input.folder ?? null,
-      variants: Object.keys(variants).length > 0 ? variants : undefined,
-      hash,
-      uploadedById: input.uploadedById ?? null,
-    },
+  const data = {
+    storageKey: input.storageKey,
+    url: input.url,
+    filename: input.filename,
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    width: input.width ?? null,
+    height: input.height ?? null,
+    durationSeconds,
+    altText: input.altText ?? null,
+    title: input.title ?? null,
+    caption: input.caption ?? null,
+    folder: input.folder ?? null,
+    variants: Object.keys(variants).length > 0 ? variants : undefined,
+    hash,
+    uploadedById: input.uploadedById ?? null,
+    visibility,
+  };
+  if (visibility === "public") {
+    return prisma.mediaAsset.create({ data });
+  }
+  // Private: the row is created with the (validated) bucket URL
+  // only as a stepping stone — in the SAME transaction its url and
+  // every variant url are rewritten to the authenticated app
+  // route, so the bucket URL is never the persisted state anyone
+  // can read. The storage KEYS stay on the row: the private route
+  // resolves them server-side per authorized request.
+  return prisma.$transaction(async (tx) => {
+    const created = await tx.mediaAsset.create({ data });
+    const rewrittenVariants: Record<string, MediaVariantInput> = {};
+    for (const [name, variant] of Object.entries(variants)) {
+      rewrittenVariants[name] = { ...variant, url: privateVariantUrl(created.id, name) };
+    }
+    return tx.mediaAsset.update({
+      where: { id: created.id },
+      data: {
+        url: privateMediaUrl(created.id),
+        variants: Object.keys(rewrittenVariants).length > 0 ? rewrittenVariants : undefined,
+      },
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Duplicate lookup by content hash (wave M5)                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Live assets whose stored SHA-256 equals `hash` — the dedupe HINT
+ * behind the upload flow's "already in library" prompt. The hash is
+ * client-supplied and unverifiable (uploads never pass through this
+ * server), so a match is only ever a prompt for the admin, never a
+ * silent merge or a block. A malformed hash matches nothing.
+ * Trashed rows are excluded: a trashed twin should not warn.
+ */
+export async function findLiveMediaAssetsByHash(hash: string): Promise<MediaAssetRow[]> {
+  if (!/^[a-f0-9]{64}$/i.test(hash)) return [];
+  return prisma.mediaAsset.findMany({
+    where: { hash: hash.toLowerCase(), deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    take: 10,
   });
 }
 
@@ -214,6 +350,13 @@ export interface ListMediaAssetsInput {
   /** Wave M3: list the trash (soft-deleted rows) instead of the
    *  live library. Trash rows sort by deletion time, newest first. */
   trash?: boolean;
+  /** Wave M9: restrict to one visibility. Unset = both. */
+  visibility?: MediaVisibility | null;
+  /** Wave M9: force public-only results regardless of any other
+   *  filter — the MediaPicker queries with this so a private asset
+   *  can never be picked into a public field, enforced here in the
+   *  service (not just hidden in the picker UI). */
+  publicOnly?: boolean;
 }
 
 export async function listMediaAssets(input: ListMediaAssetsInput): Promise<{
@@ -225,6 +368,8 @@ export async function listMediaAssets(input: ListMediaAssetsInput): Promise<{
   const page = Math.max(1, Math.floor(input.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 24)));
   const where: MediaAssetWhere = input.trash ? { deletedAt: { not: null } } : { deletedAt: null };
+  if (input.publicOnly) where.visibility = "public";
+  else if (input.visibility) where.visibility = input.visibility;
   if (input.folder) where.folder = input.folder;
   if (input.type) {
     // "image/png" = exact mime; "image", "image/" = prefix filter.
@@ -299,6 +444,8 @@ export async function updateMediaAsset(
     if (config === null) {
       throw new MediaValidationError("Storage is not configured; cannot update media variants.");
     }
+    const isPrivate = existing.visibility === "private";
+    const keyPrefix = isPrivate ? "private/" : "media/";
     const merged: Record<string, MediaVariantInput> = {};
     const existingVariants = existing.variants;
     if (typeof existingVariants === "object" && existingVariants !== null) {
@@ -312,15 +459,26 @@ export async function updateMediaAsset(
     for (const [name, variant] of Object.entries(input.variants)) {
       if (!variant) continue;
       if (
-        !variant.key.startsWith("media/") ||
+        !variant.key.startsWith(keyPrefix) ||
         variant.key.includes("..") ||
         variant.url !== mediaPublicUrl(config, variant.key) ||
         !Number.isInteger(variant.width) ||
-        variant.width <= 0
+        variant.width <= 0 ||
+        // Private renditions must be the derived rendition of THIS
+        // asset's original (same rule as confirm, wave M9).
+        (isPrivate &&
+          (name !== "thumb" && name !== "medium" && name !== "large")) ||
+        (isPrivate &&
+          variant.key !== buildMediaVariantKey(existing.storageKey, name as "thumb" | "medium" | "large"))
       ) {
         throw new MediaValidationError(`Invalid ${name} variant for media asset.`);
       }
-      merged[name] = { key: variant.key, url: variant.url, width: variant.width };
+      // A private row never stores a bucket URL: the merged entry
+      // keeps the app-route url (the submitted bucket URL was only
+      // the ownership proof above).
+      merged[name] = isPrivate
+        ? { key: variant.key, url: privateVariantUrl(id, name), width: variant.width }
+        : { key: variant.key, url: variant.url, width: variant.width };
     }
     data.variants = merged;
   }
@@ -338,14 +496,131 @@ export async function updateMediaAsset(
   return prisma.mediaAsset.update({ where: { id }, data });
 }
 
+/* ------------------------------------------------------------------ */
+/* Bulk metadata tools (wave M5)                                       */
+/* ------------------------------------------------------------------ */
+
+export interface BulkUpdateMediaAssetsInput {
+  ids: string[];
+  /** Move to this folder (null = clear the folder). Undefined = no move. */
+  folder?: string | null;
+  /** Alt-text template applied per asset. Placeholders: {filename}
+   *  (the asset's filename without its extension) and {folder} (its
+   *  folder AFTER any move in the same call; empty when none). */
+  altTextTemplate?: string;
+  /** Rename pattern: new filename = prefix + zero-padded sequence +
+   *  the asset's ORIGINAL extension; the title follows the new stem.
+   *  Display metadata only — storageKey (and therefore every URL and
+   *  variant key) is NEVER touched, so nothing that references the
+   *  asset can break. */
+  rename?: { prefix: string; start?: number };
+}
+
+/** File extension (with dot) of a filename, "" when it has none. */
+function filenameExtension(filename: string): string {
+  const match = /\.[a-z0-9]{1,10}$/i.exec(filename.trim());
+  return match ? match[0].toLowerCase() : "";
+}
+
+function filenameStem(filename: string): string {
+  const ext = filenameExtension(filename);
+  return ext ? filename.slice(0, -ext.length) : filename;
+}
+
+/**
+ * Apply the library's bulk tools to a set of live assets in ONE
+ * transaction: move-to-folder, alt-text template, rename pattern.
+ * Assets are processed newest-first (the library's own order), which
+ * is also the order rename sequences are handed out in. Ids that are
+ * missing or trashed are skipped silently — the response reports how
+ * many rows were actually updated. Values are trimmed and capped
+ * here as well as at the route (defence in depth).
+ */
+export async function bulkUpdateMediaAssets(
+  input: BulkUpdateMediaAssetsInput,
+): Promise<{ updated: number; assets: MediaAssetRow[] }> {
+  const unique = [...new Set(input.ids)];
+  if (unique.length === 0) return { updated: 0, assets: [] };
+  const rows = await prisma.mediaAsset.findMany({
+    where: { id: { in: unique }, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+  });
+  if (rows.length === 0) return { updated: 0, assets: [] };
+
+  const folder = input.folder === undefined ? undefined : input.folder?.trim().slice(0, 128) || null;
+  const template = input.altTextTemplate?.trim().slice(0, 500);
+  const renamePrefix = input.rename ? input.rename.prefix.trim().slice(0, 100) : null;
+  const renameStart = input.rename ? Math.max(0, Math.floor(input.rename.start ?? 1)) : 0;
+  // Zero-pad to at least 3 digits, wider when the batch needs it.
+  const padWidth = Math.max(3, String(renameStart + rows.length - 1).length);
+
+  const updates = rows.map((row, index) => {
+    const data: MediaAssetUpdateData = {};
+    const effectiveFolder = folder !== undefined ? folder : row.folder;
+    if (folder !== undefined) data.folder = folder;
+    if (renamePrefix !== null && input.rename) {
+      const stem = `${renamePrefix}${String(renameStart + index).padStart(padWidth, "0")}`;
+      data.filename = `${stem}${filenameExtension(row.filename)}`;
+      data.title = stem;
+    }
+    if (template) {
+      const stemForAlt = typeof data.filename === "string" ? filenameStem(data.filename) : filenameStem(row.filename);
+      data.altText = template
+        .replaceAll("{filename}", stemForAlt)
+        .replaceAll("{folder}", effectiveFolder ?? "")
+        .trim()
+        .slice(0, 500);
+    }
+    return prisma.mediaAsset.update({ where: { id: row.id }, data });
+  });
+  const assets = await prisma.$transaction(updates);
+  return { updated: assets.length, assets };
+}
+
+/**
+ * Thrown by the delete paths (wave M4) when an asset is still
+ * referenced by a known field somewhere in the system. Carries the
+ * per-asset usage counts so the API can refuse with a clear,
+ * actionable error instead of silently breaking live pages.
+ */
+export class MediaInUseError extends Error {
+  readonly code = "MEDIA_IN_USE";
+  readonly blocked: { id: string; filename: string; usageCount: number }[];
+  constructor(blocked: { id: string; filename: string; usageCount: number }[]) {
+    super(
+      blocked
+        .map((b) => `"${b.filename}" is used in ${b.usageCount} place(s)`)
+        .join("; ") + " — unlink it before deleting.",
+    );
+    this.name = "MediaInUseError";
+    this.blocked = blocked;
+  }
+}
+
 /**
  * Soft-delete assets (sets deletedAt). Storage objects are NOT
  * deleted at this step — the row lands in the trash, from where it
  * can be restored or permanently deleted (wave M3, below).
  * Returns how many rows were newly soft-deleted.
+ *
+ * Wave M4 guard: if ANY candidate asset is still used by a known
+ * field (see src/media/usage.ts), the whole call is refused with a
+ * MediaInUseError — deleting it would break the pages referencing
+ * its URL. The admin unlinks (or replaces) first, then deletes.
  */
 export async function softDeleteMediaAssets(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
+  const candidates = await prisma.mediaAsset.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, filename: true },
+  });
+  if (candidates.length > 0) {
+    const counts = await getMediaUsageCounts(candidates.map((c) => c.id));
+    const blocked = candidates
+      .filter((c) => (counts[c.id] ?? 0) > 0)
+      .map((c) => ({ id: c.id, filename: c.filename, usageCount: counts[c.id] as number }));
+    if (blocked.length > 0) throw new MediaInUseError(blocked);
+  }
   const result = await prisma.mediaAsset.updateMany({
     where: { id: { in: ids }, deletedAt: null },
     data: { deletedAt: new Date() },
@@ -413,6 +688,13 @@ export async function permanentlyDeleteMediaAssets(
   const rows = await prisma.mediaAsset.findMany({ where: { id: { in: unique } } });
   const byId = new Map(rows.map((row) => [row.id, row]));
   const config = await resolveStorageConfig();
+  // Wave M4 guard: an asset whose URL is still referenced by a
+  // known field must never be permanently deleted — its storage
+  // objects are what those pages load. (A trashed asset can still
+  // gain references: the URL keeps working from the trash, and a
+  // replace may have honestly skipped some.) Checked per asset;
+  // the outcome carries the refusal, the row stays in the trash.
+  const usageCounts = await getMediaUsageCounts(unique);
 
   const outcomes: PermanentDeleteOutcome[] = [];
   for (const id of unique) {
@@ -425,6 +707,17 @@ export async function permanentlyDeleteMediaAssets(
         deletedKeys: [],
         failedKeys: [],
         error: "Media asset not found.",
+      });
+      continue;
+    }
+    if ((usageCounts[id] ?? 0) > 0) {
+      outcomes.push({
+        id,
+        filename: row.filename,
+        ok: false,
+        deletedKeys: [],
+        failedKeys: [],
+        error: `Still in use in ${usageCounts[id]} place(s) — unlink it before permanent deletion.`,
       });
       continue;
     }
@@ -526,7 +819,10 @@ export async function sweepMediaOrphans(): Promise<MediaOrphanSweepResult> {
   const bucketKeys = new Set(listed.objects.map((o) => o.key));
   const orphanedObjects = listed.objects.filter((o) => !tracked.has(o.key));
   const missingObjects = rows
-    .filter((row) => !bucketKeys.has(row.storageKey))
+    // Wave M9: rows under the `private/` prefix are outside this
+    // sweep's scope (it lists `media/` only) — without this filter
+    // every private asset would falsely report as missing.
+    .filter((row) => row.storageKey.startsWith("media/") && !bucketKeys.has(row.storageKey))
     .map((row) => ({
       assetId: row.id,
       filename: row.filename,
@@ -610,4 +906,86 @@ export async function deleteOrphanedObjects(keys: string[]): Promise<DeleteOrpha
     );
   }
   return { ok: true, outcomes };
+}
+
+/* ------------------------------------------------------------------ */
+/* Private downloads (wave M9)                                         */
+/* ------------------------------------------------------------------ */
+
+/** Presigned GET lifetime for private downloads: 10 minutes — long
+ *  enough for a browser redirect + download start, short enough
+ *  that a leaked link dies quickly. */
+export const PRIVATE_DOWNLOAD_EXPIRES_SECONDS = 600;
+
+export type PrivateDownloadResult =
+  | { ok: true; asset: MediaAssetRow; downloadUrl: string; expiresInSeconds: number }
+  | { ok: false; code: "NOT_FOUND" | "NOT_PRIVATE" | "VARIANT_NOT_FOUND" | "STORAGE_NOT_CONFIGURED"; message: string };
+
+/**
+ * Resolve one private asset (or one of its renditions) to a
+ * short-lived presigned GET URL. AUTHORIZATION IS THE CALLER'S
+ * JOB — this function only answers "does this private asset exist
+ * and where do its bytes live"; the route must have authorized the
+ * requester for THIS asset before calling it. Trashed rows and
+ * public rows both refuse: the private route serves private,
+ * live assets only.
+ */
+export async function resolvePrivateMediaDownload(
+  assetId: string,
+  variant?: string | null,
+): Promise<PrivateDownloadResult> {
+  const asset = await prisma.mediaAsset.findUnique({ where: { id: assetId } });
+  if (!asset || asset.deletedAt !== null) {
+    return { ok: false, code: "NOT_FOUND", message: "Media asset not found." };
+  }
+  if (asset.visibility !== "private") {
+    return { ok: false, code: "NOT_PRIVATE", message: "Media asset is not private." };
+  }
+  let key = asset.storageKey;
+  if (variant) {
+    if (variant !== "thumb" && variant !== "medium" && variant !== "large") {
+      return { ok: false, code: "VARIANT_NOT_FOUND", message: "Unknown variant." };
+    }
+    const variants = asset.variants;
+    const entry =
+      typeof variants === "object" && variants !== null
+        ? (variants as Record<string, unknown>)[variant]
+        : undefined;
+    const variantKey = (entry as { key?: unknown } | null)?.key;
+    if (typeof variantKey !== "string" || variantKey === "") {
+      return { ok: false, code: "VARIANT_NOT_FOUND", message: "This asset has no such rendition." };
+    }
+    key = variantKey;
+  }
+  const config = await resolveStorageConfig();
+  if (config === null) {
+    return {
+      ok: false,
+      code: "STORAGE_NOT_CONFIGURED",
+      message: "Storage is not configured; the file cannot be downloaded right now.",
+    };
+  }
+  return {
+    ok: true,
+    asset,
+    downloadUrl: presignGetObject({ config, key, expiresInSeconds: PRIVATE_DOWNLOAD_EXPIRES_SECONDS }),
+    expiresInSeconds: PRIVATE_DOWNLOAD_EXPIRES_SECONDS,
+  };
+}
+
+/** The live-or-trashed private asset behind one storage key, or
+ *  null. Used by owner-context authorization (wave M9 vendor KYC):
+ *  a VendorDocument stores the asset's storageKey, and the private
+ *  route checks the document → key → asset chain per request. */
+export async function findMediaAssetByStorageKey(storageKey: string): Promise<MediaAssetRow | null> {
+  if (!storageKey) return null;
+  return prisma.mediaAsset.findUnique({ where: { storageKey } });
+}
+
+/** One asset row by id (any state), or null — the private route
+ *  loads the row first so it can authorize against the asset's
+ *  storageKey before resolving any download URL. */
+export async function getMediaAssetRow(id: string): Promise<MediaAssetRow | null> {
+  if (!id) return null;
+  return prisma.mediaAsset.findUnique({ where: { id } });
 }

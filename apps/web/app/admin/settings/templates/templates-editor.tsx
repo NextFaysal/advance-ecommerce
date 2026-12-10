@@ -27,7 +27,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { pick } from "@/i18n/locale";
+import { pick, type Locale } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
 
 type SKey = keyof SettingsBStrings;
@@ -93,9 +94,9 @@ const primaryBtnCls =
 const ghostBtnCls =
   "rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text-main disabled:opacity-50";
 
-function errorMessage(body: unknown, fallback: string): string {
-  const b = body as { error?: { message?: string } } | null;
-  return typeof b?.error?.message === "string" ? b.error.message : fallback;
+function errorMessage(body: unknown, locale: Locale, fallback: string): string {
+  const b = body as { error?: { code?: string; message?: string } } | null;
+  return apiErrorText(b?.error, locale, fallback);
 }
 
 export function TemplatesEditor() {
@@ -116,12 +117,14 @@ export function TemplatesEditor() {
 
   const sRef = { current: s };
   sRef.current = s;
+  const localeRef = { current: locale };
+  localeRef.current = locale;
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/admin/settings/templates");
       const body = await res.json().catch(() => null);
       if (!res.ok) {
-        setLoadError(errorMessage(body, sRef.current.tplLoadFailed));
+        setLoadError(errorMessage(body, localeRef.current, sRef.current.tplLoadFailed));
         return;
       }
       const data = (body as { data: TemplatesPayload }).data;
@@ -138,7 +141,7 @@ export function TemplatesEditor() {
       const res = await fetch("/api/v1/admin/settings/templates/preview");
       const body = await res.json().catch(() => null);
       if (!res.ok) {
-        setPreviewError(errorMessage(body, sRef.current.tplPreviewFailed));
+        setPreviewError(errorMessage(body, localeRef.current, sRef.current.tplPreviewFailed));
         return;
       }
       const data = (body as { data: { invoice: InvoiceData; sample: boolean } }).data;
@@ -172,7 +175,7 @@ export function TemplatesEditor() {
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         setInvoiceOk(false);
-        setInvoiceStatus(errorMessage(body, s.tplSaveFailed));
+        setInvoiceStatus(errorMessage(body, locale, s.tplSaveFailed));
         return;
       }
       setInvoiceOk(true);
@@ -205,7 +208,7 @@ export function TemplatesEditor() {
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         setInvoiceOk(false);
-        setInvoiceStatus(errorMessage(body, s.tplResetFailed));
+        setInvoiceStatus(errorMessage(body, locale, s.tplResetFailed));
         return;
       }
       setInvoiceOk(true);
@@ -408,7 +411,7 @@ function InvoicePreview({ invoice, sample }: { invoice: InvoiceData; sample: boo
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
         <p className="font-semibold">{s.tplOrderWord}: {invoice.orderNo}</p>
         <p className="text-text-muted">
-          {invoice.status} · {invoice.paymentMethodLabel} · {invoice.paymentStatus}
+          {invoice.statusLabelBn} / {invoice.statusLabelEn} · {invoice.paymentMethodLabel} · {invoice.paymentStatusLabelBn} / {invoice.paymentStatusLabelEn}
         </p>
       </div>
       <div className="mt-2 text-sm leading-relaxed">
@@ -501,7 +504,7 @@ function EmailTemplateCard({
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         setOk(false);
-        setStatus(errorMessage(body, s.tplSaveFailed));
+        setStatus(errorMessage(body, locale, s.tplSaveFailed));
         return;
       }
       setOk(true);
@@ -536,7 +539,7 @@ function EmailTemplateCard({
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         setOk(false);
-        setStatus(errorMessage(body, s.tplResetFailed));
+        setStatus(errorMessage(body, locale, s.tplResetFailed));
         return;
       }
       const next = { ...doc, [locale]: { ...doc[locale], [field]: "" } };

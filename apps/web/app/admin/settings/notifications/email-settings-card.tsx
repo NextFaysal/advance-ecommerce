@@ -22,6 +22,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS } from "../strings-b";
 
@@ -77,7 +78,7 @@ export function EmailSettingsCard({ initial, dbReady }: EmailSettingsCardProps) 
     });
     if (res.ok) return null;
     const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    return data.error?.message ?? interpolate(s.saveFailedStatus, { status: res.status });
+    return apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status }));
   }
 
   async function handleSave() {
@@ -163,7 +164,7 @@ export function EmailSettingsCard({ initial, dbReady }: EmailSettingsCardProps) 
       setTestResult(
         res.ok && data.data
           ? (data.data.message ?? "OK")
-          : (data.error?.message ?? interpolate(s.saveFailedStatus, { status: res.status })),
+          : (apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status }))),
       );
     } catch {
       setTestResult(s.networkOnly);

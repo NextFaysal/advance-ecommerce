@@ -35,6 +35,7 @@ import {
   type CheckoutFieldValidation,
   type CheckoutFieldsConfig,
 } from "@/checkout/fields";
+import { apiErrorText } from "@/admin/api-error";
 
 const INPUT_CLASS =
   "w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
@@ -340,7 +341,7 @@ export function CheckoutFieldsPanel() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.chfLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.chfLoadFailed));
         return;
       }
       // Pass whatever the API returned through the shared coercion —
@@ -455,7 +456,7 @@ export function CheckoutFieldsPanel() {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.chfSaveFailed);
+        setError(apiErrorText(json?.error, locale, s.chfSaveFailed));
         return;
       }
       setReason("");

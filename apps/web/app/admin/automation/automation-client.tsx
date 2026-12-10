@@ -51,6 +51,7 @@ import {
   type ConditionOperator,
   type ConditionValue,
 } from "@/automation/types";
+import { apiErrorText } from "@/admin/api-error";
 
 const NUMERIC_FIELDS: ReadonlySet<ConditionField> = new Set([
   "totalPoisha",
@@ -118,7 +119,7 @@ function actionParam(action: AutomationAction): string {
 function buildAction(
   type: AutomationAction["type"],
   param: string,
-  email?: { subject: string; message: string },
+  email?: { subject: string; message: string; subjectEn?: string; messageEn?: string },
 ): AutomationAction {
   switch (type) {
     case "confirm_order":
@@ -129,9 +130,17 @@ function buildAction(
       return { type, templateKey: param };
     case "send_email":
       // automation_notice carries the merchant's own subject + message
-      // on the action; the order templates take neither.
+      // on the action; the order templates take neither. The English
+      // pair is included only when the merchant typed it (L6/F10).
       return param === "automation_notice"
-        ? { type, templateKey: param, subject: email?.subject ?? "", message: email?.message ?? "" }
+        ? {
+            type,
+            templateKey: param,
+            subject: email?.subject ?? "",
+            message: email?.message ?? "",
+            ...(email?.subjectEn ? { subjectEn: email.subjectEn } : {}),
+            ...(email?.messageEn ? { messageEn: email.messageEn } : {}),
+          }
         : { type, templateKey: param };
     case "add_tag":
       return { type, tag: param };
@@ -203,6 +212,9 @@ interface RuleFormState {
   /** send_email + automation_notice only: the merchant-written text. */
   emailSubject: string;
   emailMessage: string;
+  /** Optional English pair (L6/F10) — blank sends the primary pair to everyone. */
+  emailSubjectEn: string;
+  emailMessageEn: string;
 }
 
 const EMPTY_FORM: RuleFormState = {
@@ -218,6 +230,8 @@ const EMPTY_FORM: RuleFormState = {
   actionParam: "",
   emailSubject: "",
   emailMessage: "",
+  emailSubjectEn: "",
+  emailMessageEn: "",
 };
 
 function parseConditionValue(form: RuleFormState): ConditionValue | undefined {
@@ -265,7 +279,7 @@ export function AutomationClient() {
       if (first) {
         if (first.error?.code === "FEATURE_LOCKED") return setState("locked");
         if (first.status === 401) return setState("unauthenticated");
-        setErrorMessage(first.error?.message ?? interpolate(t.serverError, { status: first.status }));
+        setErrorMessage(apiErrorText(first.error, locale, interpolate(t.serverError, { status: first.status })));
         return setState("error");
       }
       setRules(rulesRes.data?.rules ?? []);
@@ -296,7 +310,7 @@ export function AutomationClient() {
       if (res.ok && res.data?.rule) {
         setRules((prev) => prev.map((r) => (r.id === rule.id ? res.data!.rule : r)));
       } else {
-        setFormStatus(interpolate(t.toggleFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+        setFormStatus(interpolate(t.toggleFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
     } catch {
       setFormStatus(t.toggleNetwork);
@@ -317,7 +331,7 @@ export function AutomationClient() {
           setForm(EMPTY_FORM);
         }
       } else {
-        setFormStatus(interpolate(t.deleteFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+        setFormStatus(interpolate(t.deleteFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
     } catch {
       setFormStatus(t.deleteNetwork);
@@ -343,6 +357,8 @@ export function AutomationClient() {
       actionParam: simpleAction ? actionParam(simpleAction) : "",
       emailSubject: simpleAction?.type === "send_email" ? (simpleAction.subject ?? "") : "",
       emailMessage: simpleAction?.type === "send_email" ? (simpleAction.message ?? "") : "",
+      emailSubjectEn: simpleAction?.type === "send_email" ? (simpleAction.subjectEn ?? "") : "",
+      emailMessageEn: simpleAction?.type === "send_email" ? (simpleAction.messageEn ?? "") : "",
     });
     setEditingId(rule.id);
     setFormStatus(null);
@@ -382,6 +398,8 @@ export function AutomationClient() {
             buildAction(form.actionType, form.actionParam.trim(), {
               subject: form.emailSubject.trim(),
               message: form.emailMessage.trim(),
+              subjectEn: form.emailSubjectEn.trim(),
+              messageEn: form.emailMessageEn.trim(),
             }),
           ];
         }
@@ -395,7 +413,7 @@ export function AutomationClient() {
           setFormStatus(interpolate(t.savedEdit, { name: res.data.rule.name }));
           cancelEdit();
         } else {
-          setFormStatus(interpolate(t.saveFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+          setFormStatus(interpolate(t.saveFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
         }
       } else {
         const condition: Condition = { kind: "condition", field: form.field, operator: form.operator };
@@ -411,6 +429,8 @@ export function AutomationClient() {
               buildAction(form.actionType, form.actionParam.trim(), {
                 subject: form.emailSubject.trim(),
                 message: form.emailMessage.trim(),
+                subjectEn: form.emailSubjectEn.trim(),
+                messageEn: form.emailMessageEn.trim(),
               }),
             ],
           }),
@@ -420,7 +440,7 @@ export function AutomationClient() {
           setFormStatus(interpolate(t.created, { name: res.data.rule.name }));
           setForm(EMPTY_FORM);
         } else {
-          setFormStatus(interpolate(t.createFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+          setFormStatus(interpolate(t.createFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
         }
       }
     } catch {
@@ -445,7 +465,7 @@ export function AutomationClient() {
       if (res.ok && res.data?.log) {
         setDryResult(res.data.log);
       } else {
-        setDryStatus(interpolate(t.dryFailed, { message: res.error?.message ?? `HTTP ${res.status}` }));
+        setDryStatus(interpolate(t.dryFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
     } catch {
       setDryStatus(t.dryNetwork);
@@ -656,6 +676,8 @@ export function AutomationClient() {
             <>
               <Input label={t.fEmailSubject} name="rule-email-subject" disabled={editingComplex} maxLength={200} value={form.emailSubject} onChange={(e) => setForm({ ...form, emailSubject: e.target.value })} />
               <Textarea label={t.fEmailMessage} name="rule-email-message" disabled={editingComplex} maxLength={5000} rows={4} helper={t.emailNoticeHelp} value={form.emailMessage} onChange={(e) => setForm({ ...form, emailMessage: e.target.value })} />
+              <Input label={t.fEmailSubjectEn} name="rule-email-subject-en" disabled={editingComplex} maxLength={200} value={form.emailSubjectEn} onChange={(e) => setForm({ ...form, emailSubjectEn: e.target.value })} />
+              <Textarea label={t.fEmailMessageEn} name="rule-email-message-en" disabled={editingComplex} maxLength={5000} rows={4} helper={t.emailNoticeEnHelp} value={form.emailMessageEn} onChange={(e) => setForm({ ...form, emailMessageEn: e.target.value })} />
             </>
           ) : null}
           <label className="flex items-center gap-2 text-sm">

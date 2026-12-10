@@ -67,7 +67,12 @@ import {
 } from "../../../src/checkout/geo-tree";
 import { parseAddress } from "../../../src/bd/address-parser";
 import { useDigitText } from "@/components/ui/numerals";
-import { newIdempotencyKey, normalizeBdPhone, validateCheckoutForm } from "../../../src/checkout";
+import {
+  formatApiValidationDetails,
+  newIdempotencyKey,
+  normalizeBdPhone,
+  validateCheckoutForm,
+} from "../../../src/checkout";
 import { BkashMark, CodMark, NagadMark, RocketMark, SslCommerzMark, UpayMark } from "@/components/brand-marks";
 import RocketPaymentPanel from "./RocketPaymentPanel";
 import { Icon } from "@/components/ui/icon";
@@ -897,6 +902,9 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           sessionKey: checkoutSessionKey,
           phone,
+          // Language wave L1: the visitor's active locale, stamped
+          // on the capture's INCOMPLETE order (capture schema field).
+          locale,
           ...(name ? { name } : {}),
           items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
           address: {
@@ -910,7 +918,7 @@ export default function CheckoutPage() {
         keepalive,
       }).catch(() => {});
     },
-    [cart, checkoutSessionKey, division, district, upazila],
+    [cart, checkoutSessionKey, division, district, upazila, locale],
   );
 
   const scheduleCapture = useCallback(() => {
@@ -1344,7 +1352,7 @@ export default function CheckoutPage() {
       // validator must use the single-address schema (the same one
       // the orders route parses with) — the strict cascade schema
       // rejected every single-mode submit before it reached the API.
-    }, { addressMode: fieldsConfig.addressMode });
+    }, { addressMode: fieldsConfig.addressMode, locale });
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -1356,9 +1364,13 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
+          // Language wave L1: the visitor's active locale rides
+          // along so the order records the language it was placed
+          // in (the route's schema accepts it; customer comms
+          // resolve from Order.locale).
           Object.keys(fieldAnswers).length > 0
-            ? { ...result.data, fieldAnswers }
-            : result.data,
+            ? { ...result.data, fieldAnswers, locale }
+            : { ...result.data, locale },
         ),
       });
       const json = (await res.json().catch(() => null)) as {
@@ -1444,7 +1456,9 @@ export default function CheckoutPage() {
         // never succeed — a fresh page load mints a new key.
         setErrors([s.errIdempotency]);
       } else if (apiError?.code === "VALIDATION_ERROR" && Array.isArray(apiError.details)) {
-        setErrors(apiError.details.map((d) => String(d)));
+        // Wave L5: details arrive as { path, code, message } objects —
+        // re-localize by code in THIS page's active locale.
+        setErrors(formatApiValidationDetails(apiError.details, locale));
       } else if (apiError?.message) {
         setErrors([apiError.message]);
       } else {
@@ -2077,22 +2091,23 @@ export default function CheckoutPage() {
 
       {/* Progress header (OD3): the four steps of the single-page
           form below, as a slim visual rhythm — not links or pages.
-          The step numerals stay Bangla digits on purpose: digit
-          script is the separate numerals preference (doc 30), not
-          coupled to the UI locale. */}
+          The step numerals render as Latin digits and pass through
+          the same `digits()` converter as the rest of this page, so
+          they follow the visitor's numerals preference (doc 30)
+          instead of being pinned to Bengali digits. */}
       <nav aria-label={s.stepsAria} className="mt-4 sm:mt-5">
         <ol className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {(
             [
-              { n: "১", label: s.stepInfo, icon: "user" },
-              { n: "২", label: s.stepAddress, icon: "home" },
-              { n: "৩", label: s.stepDelivery, icon: "truck" },
-              { n: "৪", label: s.stepPayment, icon: "credit-card" },
+              { n: "1", label: s.stepInfo, icon: "user" },
+              { n: "2", label: s.stepAddress, icon: "home" },
+              { n: "3", label: s.stepDelivery, icon: "truck" },
+              { n: "4", label: s.stepPayment, icon: "credit-card" },
             ] as const
           ).map((step) => (
             <li key={step.n} className="flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-sm">
               <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white shadow-sm">
-                {step.n}
+                {digits(step.n)}
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-text-main">
                 <Icon name={step.icon} size={15} className="shrink-0 text-brand-600" />
@@ -2182,7 +2197,7 @@ export default function CheckoutPage() {
         {/* Step ১ — তথ্য */}
         <section aria-label={s.step1Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">১</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("1")}</span>
             {s.step1Title}
           </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -2192,7 +2207,7 @@ export default function CheckoutPage() {
         {/* Step ২ — ঠিকানা */}
         <section aria-label={s.step2Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">২</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("2")}</span>
             {t.address}
           </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -2239,7 +2254,7 @@ export default function CheckoutPage() {
         {/* Step ৩ — ডেলিভারি */}
         <section aria-label={s.step3Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">৩</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("3")}</span>
             {s.stepDelivery}
           </h2>
           <div className="mt-5 grid gap-4">
@@ -2664,7 +2679,7 @@ export default function CheckoutPage() {
         {/* Step ৪ — পেমেন্ট */}
         <section aria-label={s.step4Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">৪</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("4")}</span>
             {s.stepPayment}
           </h2>
           <div className="mt-5 grid gap-4">

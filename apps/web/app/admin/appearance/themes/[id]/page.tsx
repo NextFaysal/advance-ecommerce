@@ -17,6 +17,7 @@ import { interpolate, type Locale } from "@/i18n/locale";
 import { APPEARANCE_STRINGS, TOKEN_GROUP_LABELS, TOKEN_META_LABELS, type AppearanceStrings } from "../../strings";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonPage } from "@/components/ui/skeleton";
+import { apiErrorText } from "@/admin/api-error";
 
 /* ------------------------------------------------------------------ */
 /* Customizer-lite (wave S2) — the package options form.              */
@@ -56,7 +57,7 @@ function ThemeCustomizerSection({ themeId, t, locale }: { themeId: string; t: Ap
       .then(
         (json: { data?: ThemeOptionsData; error?: { message: string } }) => {
           if (json.error) {
-            setLoadError(json.error.message);
+            setLoadError(apiErrorText(json.error, locale, t.optionsLoadFailed));
           } else if (json.data) {
             setData(json.data);
             setValues(json.data.values);
@@ -104,7 +105,7 @@ function ThemeCustomizerSection({ themeId, t, locale }: { themeId: string; t: Ap
         error?: { message: string; details?: unknown };
       } | null;
       if (!res.ok) {
-        setSaveError(json?.error?.message ?? t.optionsSaveFailed);
+        setSaveError(apiErrorText(json?.error, locale, t.optionsSaveFailed));
         if (Array.isArray(json?.error?.details)) {
           setSaveDetails(json.error.details.map(String));
         }
@@ -377,7 +378,7 @@ export default function EditThemePage({ params }: Props) {
       });
       const json = (await res.json()) as { data?: { id: string }; error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? t.cloneFailed);
+        setError(apiErrorText(json.error, locale, t.cloneFailed));
         return;
       }
       router.push("/admin/appearance/themes");
@@ -411,7 +412,7 @@ export default function EditThemePage({ params }: Props) {
       });
       const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? t.saveFailed);
+        setError(apiErrorText(json.error, locale, t.saveFailed));
         return;
       }
       setSuccess(true);

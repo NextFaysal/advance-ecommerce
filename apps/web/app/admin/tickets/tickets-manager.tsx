@@ -19,6 +19,7 @@ import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { CannedReplyPicker } from "./support-tools";
 import { TICKETS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type TicketStatus = "OPEN" | "PENDING" | "CLOSED";
 
@@ -127,7 +128,7 @@ export function TicketsManager() {
       const json = (await res.json().catch(() => null)) as ListResponse | null;
       if (!res.ok || !json?.data) {
         setLoadState("error");
-        setLoadError(json?.error?.message ?? s.loadFailed);
+        setLoadError(apiErrorText(json?.error, locale, s.loadFailed));
         return;
       }
       setTickets(json.data.tickets);
@@ -151,7 +152,7 @@ export function TicketsManager() {
       const res = await fetch(`/api/v1/admin/tickets/${id}`);
       const json = (await res.json().catch(() => null)) as DetailResponse | null;
       if (!res.ok || !json?.data) {
-        setActionError(json?.error?.message ?? s.openFailed);
+        setActionError(apiErrorText(json?.error, locale, s.openFailed));
         return;
       }
       setSelected(json.data.ticket);
@@ -174,7 +175,7 @@ export function TicketsManager() {
       });
       const json = (await res.json().catch(() => null)) as DetailResponse | null;
       if (!res.ok || !json?.data) {
-        setActionError(json?.error?.message ?? s.replyFailed);
+        setActionError(apiErrorText(json?.error, locale, s.replyFailed));
         return;
       }
       setSelected(json.data.ticket);
@@ -199,7 +200,7 @@ export function TicketsManager() {
       });
       const json = (await res.json().catch(() => null)) as DetailResponse | null;
       if (!res.ok || !json?.data) {
-        setActionError(json?.error?.message ?? s.statusFailed);
+        setActionError(apiErrorText(json?.error, locale, s.statusFailed));
         return;
       }
       setSelected(json.data.ticket);

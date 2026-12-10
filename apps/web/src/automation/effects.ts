@@ -64,6 +64,7 @@
  */
 import { prisma } from "@advance-ecommerce/db";
 import { formatBdt } from "@advance-ecommerce/validators";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import type { EnqueueEmailResult } from "../email/send";
 import type { SmsProvider } from "../integrations/sms";
 import { prismaIdempotencyStore } from "../jobs/idempotency-store";
@@ -122,7 +123,46 @@ const ORDER_STATUS_BN: Record<string, string> = {
   REFUNDED: "রিফান্ড সম্পন্ন হয়েছে",
 };
 
-export function renderAutomationSms(templateKey: string, event: AutomationEvent): string {
+/** English counterpart of ORDER_STATUS_BN (language wave L2,
+ *  audit 03 F1). */
+const ORDER_STATUS_EN: Record<string, string> = {
+  PENDING: "received, awaiting confirmation",
+  CONFIRMED: "confirmed",
+  PROCESSING: "being prepared",
+  PACKED: "packed",
+  SHIPPED: "handed to the courier",
+  DELIVERED: "delivered",
+  CANCELLED: "cancelled",
+  RETURNED: "returned",
+  REFUNDED: "refunded",
+};
+
+/** Language wave L2 (audit 03 F1): `locale` is the recipient's own
+ *  language, resolved by the caller (see resolveSmsLocale) — the
+ *  event snapshot carries no locale, so the renderer takes it as a
+ *  parameter and Bangla remains the default. */
+export function renderAutomationSms(
+  templateKey: string,
+  event: AutomationEvent,
+  locale: Locale = "bn",
+): string {
+  if (locale === "en") {
+    if (event.customer) {
+      return "Welcome! Your account has been created successfully. Visit our website to start shopping — thank you!";
+    }
+    if (event.order) {
+      const orderNo = event.order.orderNo;
+      if (templateKey === "order_confirmation") {
+        return `Order ${orderNo}: Your order has been received successfully. Total ${formatBdt(event.order.totalPoisha)}. Thank you!`;
+      }
+      const statusEn = ORDER_STATUS_EN[event.order.status] ?? event.order.status;
+      return `Order ${orderNo}: Your order status has been updated — the order is now ${statusEn}.`;
+    }
+    if (event.checkout) {
+      return `You left items worth ${formatBdt(event.checkout.totalPoisha)} in your cart. Complete your order before stock runs out — come back to our website.`;
+    }
+    return "Your order status has been updated. Track your order on our website for details.";
+  }
   if (event.customer) {
     return "স্বাগতম! আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে। কেনাকাটা শুরু করতে আমাদের ওয়েবসাইটে যান — ধন্যবাদ!";
   }
@@ -156,6 +196,50 @@ async function resolveSmsRecipient(event: AutomationEvent): Promise<string | nul
     return capture?.customerPhone ?? null;
   }
   return null;
+}
+
+/**
+ * Language wave L2 (audit 03 F1): the SMS language for an event,
+ * resolved from the stored rows — the event snapshot itself carries
+ * no locale. Order events use Order.locale; customer events use
+ * Customer.locale; abandoned-checkout events have neither (the
+ * capture stores only a phone), so the account's Customer.locale is
+ * looked up by phone when one exists. Anything unresolved is Bangla,
+ * the pre-L2 behaviour. A lookup failure never blocks the send.
+ */
+async function resolveSmsLocale(event: AutomationEvent): Promise<Locale> {
+  try {
+    if (event.order) {
+      const order = await prisma.order.findUnique({
+        where: { id: event.order.id },
+        select: { locale: true },
+      });
+      return normalizeLocale(order?.locale) ?? "bn";
+    }
+    if (event.customer) {
+      const customer = await prisma.customer.findUnique({
+        where: { id: event.customer.id },
+        select: { locale: true },
+      });
+      return normalizeLocale(customer?.locale) ?? "bn";
+    }
+    if (event.checkout) {
+      const capture = await prisma.abandonedCheckout.findUnique({
+        where: { id: event.checkout.id },
+        select: { customerPhone: true },
+      });
+      if (capture !== null) {
+        const customer = await prisma.customer.findUnique({
+          where: { phone: capture.customerPhone },
+          select: { locale: true },
+        });
+        return normalizeLocale(customer?.locale) ?? "bn";
+      }
+    }
+  } catch {
+    // Fall through to Bangla — the message matters more than its language.
+  }
+  return "bn";
 }
 
 /* ------------------------------------------------------------------ */
@@ -235,7 +319,7 @@ async function executeSmsEffect(
     const provider = await resolveProvider(null);
     const result = await provider.send({
       toPhone: phone,
-      message: renderAutomationSms(templateKey, event),
+      message: renderAutomationSms(templateKey, event, await resolveSmsLocale(event)),
       templateKey,
       orderId: event.order?.id ?? null,
     });
@@ -357,8 +441,17 @@ async function executeEmailEffect(
       recipientRef: event.order.id,
       // automation_notice carries the merchant's own text on the job;
       // the worker renders it to the order's customer (the recipient
-      // is resolved from the order, like order_confirmation).
-      ...(templateKey === "automation_notice" ? { noticeSubject, noticeText } : {}),
+      // is resolved from the order, like order_confirmation). The
+      // optional English pair (L6/F10) rides along when the merchant
+      // filled it in; the send path picks per recipient locale.
+      ...(templateKey === "automation_notice"
+        ? {
+            noticeSubject,
+            noticeText,
+            noticeSubjectEn: effect.action.subjectEn?.trim() || undefined,
+            noticeTextEn: effect.action.messageEn?.trim() || undefined,
+          }
+        : {}),
       // F3a: the key is per-EVENT, not per-run. It used to embed the
       // run log id — a fresh random id per evaluation — so the same
       // event re-emitted (or a scheduled rule's re-invocation)

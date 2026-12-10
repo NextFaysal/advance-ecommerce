@@ -140,8 +140,9 @@ export default async function VendorPortalPage() {
           </dl>
           <p className="mt-3 text-xs leading-6 text-text-muted">
             KYC মানে আপনার দোকানের কাগজপত্র (ট্রেড লাইসেন্স, NID ইত্যাদি) স্টোরের কাছে যাচাই করা।
-            কাগজপত্র আপলোডের ব্যবস্থা এখনো তৈরি হয়নি — কাগজপত্র স্টোরে জমা দিয়ে নিচের বাটনে জমা
-            নিশ্চিত করুন; স্টাফ যাচাই করে অবস্থা আপডেট করে দেবেন।
+            নিজে আপলোডের ব্যবস্থা এখনো নেই — কাগজপত্র স্টোরে জমা দিয়ে নিচের বাটনে জমা
+            নিশ্চিত করুন; স্টাফ ফাইলটি private হিসেবে আপলোড করে যাচাই করে অবস্থা আপডেট করে দেবেন।
+            আপলোড করা ফাইল থাকলে তালিকা থেকে নিজের কাগজপত্র ডাউনলোডও করতে পারবেন।
           </p>
           {d.documents.length > 0 ? (
             <div className="mt-3 border-t border-border pt-3">
@@ -156,8 +157,20 @@ export default async function VendorPortalPage() {
                         {doc.note ? ` · ${doc.note}` : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs font-medium text-text-main">
-                      {vendorDocumentStatusLabel(doc.status, locale)}
+                    <span className="flex shrink-0 items-center gap-2">
+                      {doc.mediaAssetId ? (
+                        <a
+                          href={`/api/v1/media/private/${doc.mediaAssetId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-semibold text-brand-600 underline"
+                        >
+                          ডাউনলোড
+                        </a>
+                      ) : null}
+                      <span className="text-xs font-medium text-text-main">
+                        {vendorDocumentStatusLabel(doc.status, locale)}
+                      </span>
                     </span>
                   </li>
                 ))}

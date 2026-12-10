@@ -613,6 +613,20 @@ model MediaAsset {
   // null = no focal point (renderer default, centre).
   focalX       Float?
   focalY       Float?
+  // Video duration in seconds (media wave M7), read client-side from
+  // the file's own metadata at upload (the server never sees bytes,
+  // so like `hash` it is client-supplied and unverified). NULL for
+  // non-video assets and for videos whose metadata could not be read.
+  durationSeconds Float?
+  // Visibility (media wave M9): "public" (default — the asset's url
+  // is the direct bucket URL, as every row behaved before this
+  // column existed) or "private" — the object lives under the
+  // `private/` storage prefix and the row's url is NOT a bucket URL
+  // but the authenticated app route /api/v1/media/private/<id>,
+  // which authorizes per request and 302s to a short-lived
+  // presigned GET. Private assets never appear in the public
+  // MediaPicker (enforced server-side in the list API).
+  visibility   String    @default("public")
   // Client-supplied SHA-256 hex of the original file, when the browser
   // could compute one. Unverifiable server-side (bytes never pass
   // through the server) — stored for dedupe hints only, never trusted.
@@ -626,6 +640,7 @@ model MediaAsset {
   @@index([mimeType])
   @@index([createdAt])
   @@index([deletedAt])
+  @@index([visibility])
 }
 
 // ---------------------------------------------------------------------------
@@ -820,6 +835,13 @@ model Customer {
   // layer stores UTC midnight and reads back the YYYY-MM-DD part.
   // Feeds the birthday-offer job (src/marketing/birthday.ts).
   birthDate           DateTime?
+  // Customer language (language wave L1, audit 03 F4): the language
+  // this customer should be ADDRESSED in. Written at order creation
+  // (account preference from src/customer-auth/preferences when one
+  // exists, else the latest order's locale — see createOrderRecord)
+  // and kept in sync when the customer saves a locale preference.
+  // "bn" default matches the existing customer base.
+  locale              String    @default("bn")
   tags                String[]
   blocked             Boolean   @default(false)
   blacklistReason     String?
@@ -1059,6 +1081,12 @@ model Order {
   // reversal hook VOIDs it on return/refund.
   affiliatePartnerId String?
   affiliatePartner   AffiliatePartner? @relation(fields: [affiliatePartnerId], references: [id])
+  // Checkout language (language wave L1, audit 03 F4): the locale the
+  // visitor was shopping in when this order was placed, captured at
+  // creation by every create path (public checkout / funnel / manual
+  // / abandoned conversion — see createOrderRecord). Customer comms
+  // resolve order.locale -> Customer.locale -> store general.locale.
+  locale           String       @default("bn")
   source           String?
   idempotencyKey   String       @unique
   deletedAt        DateTime?
@@ -2142,6 +2170,10 @@ model BackInStockSignup {
   productId String
   variantId String?
   phone     String
+  // Signup language (language wave L1, audit 03 F7): the locale the
+  // visitor was browsing in at signup; the notify send path renders
+  // the SMS in it (with the locale-appropriate product title).
+  locale    String    @default("bn")
   notifiedAt DateTime?
   createdAt DateTime  @default(now())
   @@unique([productId, variantId, phone])
