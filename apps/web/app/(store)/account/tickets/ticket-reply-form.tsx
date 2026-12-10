@@ -8,6 +8,9 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 
 interface ReplyResponse {
   error?: { message?: string };
@@ -15,6 +18,8 @@ interface ReplyResponse {
 
 export function TicketReplyForm({ ticketId }: { ticketId: string }) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +36,13 @@ export function TicketReplyForm({ ticketId }: { ticketId: string }) {
       });
       const json = (await res.json().catch(() => null)) as ReplyResponse | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? "উত্তর পাঠানো যায়নি — আবার চেষ্টা করুন।");
+        setError(json?.error?.message ?? s.ticketReplyFailed);
         return;
       }
       setBody("");
       router.refresh();
     } catch {
-      setError("নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।");
+      setError(s.ticketNetworkError);
     } finally {
       setSubmitting(false);
     }
@@ -46,7 +51,7 @@ export function TicketReplyForm({ ticketId }: { ticketId: string }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <label className="block text-sm font-medium text-text-main" htmlFor="ticket-reply-body">
-        উত্তর লিখুন
+        {s.ticketReplyLabel}
       </label>
       <textarea
         id="ticket-reply-body"
@@ -56,7 +61,7 @@ export function TicketReplyForm({ ticketId }: { ticketId: string }) {
         minLength={1}
         maxLength={5000}
         rows={3}
-        placeholder="আপনার বার্তা লিখুন…"
+        placeholder={s.ticketReplyPlaceholder}
         className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-brand-500"
       />
       {error ? (
@@ -69,7 +74,7 @@ export function TicketReplyForm({ ticketId }: { ticketId: string }) {
         disabled={submitting}
         className="brand-gradient h-11 rounded-xl px-5 text-sm font-bold text-white shadow-md transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70"
       >
-        {submitting ? "পাঠানো হচ্ছে…" : "উত্তর পাঠান"}
+        {submitting ? s.ticketReplySending : s.ticketReplySend}
       </button>
     </form>
   );

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { BOOKINGS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface ServicesConfig {
   slotMinutes: 15 | 30 | 60;
@@ -60,7 +61,7 @@ export function BookingsConfigCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.configLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.configLoadFailed));
         return;
       }
       const cfg = json.data.config;
@@ -123,7 +124,7 @@ export function BookingsConfigCard() {
       } | null;
       if (!res.ok || !json?.data) {
         setError(
-          json?.error?.details?.join("; ") ?? json?.error?.message ?? s.configSaveFailed,
+          json?.error?.details?.join("; ") ?? apiErrorText(json?.error, locale, s.configSaveFailed),
         );
         return;
       }

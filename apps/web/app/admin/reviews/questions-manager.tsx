@@ -17,6 +17,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDate } from "@/lib/format-date";
 import { REVIEWS_ADMIN_STRINGS, type ReviewsAdminStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type QuestionStatus = "PENDING" | "ANSWERED" | "HIDDEN";
 
@@ -91,7 +92,7 @@ export function QuestionsManager() {
       const json = (await res.json().catch(() => null)) as QuestionsResponse | null;
       if (!res.ok || !json?.data) {
         setLoadState("error");
-        setLoadError(json?.error?.message ?? s.qLoadFailed);
+        setLoadError(apiErrorText(json?.error, locale, s.qLoadFailed));
         return;
       }
       setQuestions(json.data.questions);
@@ -118,7 +119,7 @@ export function QuestionsManager() {
       });
       const json = (await res.json().catch(() => null)) as PatchResponse | null;
       if (!res.ok || !json?.data) {
-        setRowError(json?.error?.message ?? s.qActionFailed);
+        setRowError(apiErrorText(json?.error, locale, s.qActionFailed));
         return;
       }
       void load(tab);

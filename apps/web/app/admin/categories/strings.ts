@@ -4,7 +4,7 @@ const bn = {
   pageTitle: "ক্যাটাগরি",
   pageDescription: "পণ্যের ক্যাটাগরি ও সাব-ক্যাটাগরি পরিচালনা — তৈরি, এডিট, ক্রম, চালু/বন্ধ ও মোছা। পণ্য থাকা ক্যাটাগরি মোছা যায় না; প্রয়োজনে শুধু বন্ধ করে রাখা যায়। (Categories — products.view / products.create / products.edit / products.delete)",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে ক্যাটাগরি পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না। (Could not read categories from the database.)",
+  dbError: "ডাটাবেস থেকে ক্যাটাগরি পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "ক্যাটাগরি আপডেট হয়েছে।",
   created: "নতুন ক্যাটাগরি তৈরি হয়েছে।",

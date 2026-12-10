@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
 
@@ -98,7 +99,7 @@ export function VatRateCard({ initialBps, initialRaw, dbReady }: VatRateCardProp
       const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
         setStatusOk(false);
-        setStatus(data.error?.message ?? interpolate(s.saveFailedDot, { status: res.status }));
+        setStatus(apiErrorText(data.error, locale, interpolate(s.saveFailedDot, { status: res.status })));
         return;
       }
       setCurrentBps(nextBps);

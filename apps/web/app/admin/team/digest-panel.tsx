@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { TEAM_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface DigestData {
   textBn: string;
@@ -51,7 +52,7 @@ export function DigestPanel() {
       const res = await fetch(`/api/v1/admin/team/digest?date=${d}`, { cache: "no-store" });
       const json = (await res.json()) as { data?: DigestData; error?: { message: string } };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.digestLoadFailed);
+        setError(apiErrorText(json.error, locale, s.digestLoadFailed));
         return;
       }
       setText(json.data.textBn);
@@ -77,7 +78,7 @@ export function DigestPanel() {
         body: JSON.stringify({ emails }),
       });
       const json = (await res.json()) as { error?: { message: string } };
-      setNote(res.ok ? s.recipientsSaved : (json.error?.message ?? s.digestSaveFailed));
+      setNote(res.ok ? s.recipientsSaved : (apiErrorText(json.error, locale, s.digestSaveFailed)));
     } catch {
       setNote(s.networkError);
     } finally {
@@ -96,7 +97,7 @@ export function DigestPanel() {
       });
       const json = (await res.json()) as { data?: SendResult; error?: { message: string } };
       if (!res.ok || !json.data) {
-        setNote(json.error?.message ?? s.sendFailed);
+        setNote(apiErrorText(json.error, locale, s.sendFailed));
         return;
       }
       setSendResult(json.data);

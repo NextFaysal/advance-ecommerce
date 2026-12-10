@@ -12,7 +12,6 @@ import { dateRangeSchema } from "@/reports/types";
 import { writeAudit } from "@/lib/audit";
 import { getSetting } from "@/lib/settings";
 import { renderReportPdf } from "@/pdf/report";
-import { getRequestLocale } from "@/i18n/server";
 
 // POST /api/v1/admin/reports/pdf — PDF export of a custom report
 // (ADV-29, doc 22), beside the builder's CSV export and under the
@@ -66,7 +65,8 @@ export async function POST(req: Request) {
   }
   const definition = validated.definition;
   const rows = await fetchSalesRows(definition.range);
-  const built = buildReport(definition, rows, await getRequestLocale());
+  // L6/F11: column labels follow the signed-in staff user's locale.
+  const built = buildReport(definition, rows, guard.locale);
   await writeAudit({
     actorId: guard.userId,
     action: "reports.builder.pdf",

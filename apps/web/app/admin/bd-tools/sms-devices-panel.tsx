@@ -24,6 +24,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { BD_TOOLS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface DeviceView {
   id: string;
@@ -56,7 +57,7 @@ export function SmsDevicesPanel() {
       const res = await fetch("/api/v1/admin/bd/devices", { cache: "no-store" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setLoadError(json?.error?.message ?? interpolate(s.devLoadFailedHttp, { status: res.status }));
+        setLoadError(apiErrorText(json?.error, locale, interpolate(s.devLoadFailedHttp, { status: res.status })));
         return;
       }
       setDevices(json.data.devices as DeviceView[]);
@@ -83,7 +84,7 @@ export function SmsDevicesPanel() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setCreateError(json?.error?.message ?? interpolate(s.devCreateFailedHttp, { status: res.status }));
+        setCreateError(apiErrorText(json?.error, locale, interpolate(s.devCreateFailedHttp, { status: res.status })));
         return;
       }
       setFreshToken({ label: json.data.device.label as string, token: json.data.token as string });
@@ -110,7 +111,7 @@ export function SmsDevicesPanel() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setRevokeError(json?.error?.message ?? interpolate(s.devRevokeFailedHttp, { status: res.status }));
+        setRevokeError(apiErrorText(json?.error, locale, interpolate(s.devRevokeFailedHttp, { status: res.status })));
         return;
       }
       setConfirmingId(null);

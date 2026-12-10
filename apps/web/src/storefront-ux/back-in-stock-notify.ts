@@ -28,7 +28,8 @@
  *  - SEND PATH (worker process): processBackInStockSmsJob, wired via
  *    HandlerDeps.backInStockSmsSend (src/jobs/worker-deps.ts). It
  *    re-reads the signup at send time (gone or already notified ->
- *    skip), composes the Bangla message from the product's current
+ *    skip), composes the message in the signup's recorded locale
+ *    from the product's current
  *    title, sends through the platform's SMS adapter seam, and only
  *    then stamps BackInStockSignup.notifiedAt.
  */
@@ -179,10 +180,11 @@ export interface BackInStockSmsSendDeps {
 }
 
 /**
- * Doc 30 note: the signup row stores NO locale, so the send path has no
- * per-customer language to honour — it keeps the bn copy (the store's
- * built-in fallback locale) and passes the product's bn title. The en
- * renderer exists for the day signups record a locale.
+ * Language wave L1 (audit 03 F7): the signup row now records the
+ * visitor's locale (BackInStockSignup.locale, stamped by the signup
+ * route), so the send path renders in THAT language with the
+ * locale-appropriate product title. Rows created before the column
+ * existed carry the "bn" default — the store's built-in fallback.
  */
 export function renderBackInStockSms(productTitle: string, locale: "bn" | "en" = "bn"): string {
   return locale === "en"
@@ -212,7 +214,7 @@ export async function processBackInStockSmsJob(
 
   const signup = await prisma.backInStockSignup.findUnique({
     where: { id: signupId },
-    select: { id: true, productId: true, phone: true, notifiedAt: true },
+    select: { id: true, productId: true, phone: true, notifiedAt: true, locale: true },
   });
   if (signup === null) return { status: "skipped", ref, detail: "signup not found at send time" };
   if (signup.notifiedAt !== null) {
@@ -220,14 +222,21 @@ export async function processBackInStockSmsJob(
   }
   const product = await prisma.product.findFirst({
     where: { id: signup.productId, deletedAt: null },
-    select: { titleBn: true },
+    select: { titleBn: true, titleEn: true },
   });
   if (product === null) return { status: "skipped", ref, detail: "product not found at send time" };
+
+  // F7 fix: the signup's own locale drives BOTH the message language
+  // and the product title (previously this call site passed no locale
+  // and always titleBn, leaving the en renderer unreachable).
+  const locale = signup.locale === "en" ? "en" : "bn";
+  const productTitle =
+    locale === "en" ? product.titleEn.trim() || product.titleBn : product.titleBn;
 
   const provider = await deps.smsProvider(null);
   const result = await provider.send({
     toPhone: signup.phone,
-    message: renderBackInStockSms(product.titleBn),
+    message: renderBackInStockSms(productTitle, locale),
     templateKey: job.templateKey !== "" ? job.templateKey : "back_in_stock",
     orderId: null,
   });

@@ -29,6 +29,7 @@ import {
 import { interpolate, intlLocale, pick, type Locale } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const PAYMENT_METHOD_LABEL: Record<string, Record<Locale, string>> = {
   cod: { bn: "ক্যাশ অন ডেলিভারি", en: "Cash on Delivery" },
@@ -127,9 +128,7 @@ export function OrderPreviewDrawer({
           setState("ready");
         } else {
           const message =
-            body && "error" in body && body.error
-              ? `${body.error.code}: ${body.error.message}`
-              : `HTTP ${res.status}`;
+            apiErrorText(body && "error" in body ? body.error : undefined, locale, `HTTP ${res.status}`);
           setError(message);
           setState("error");
         }

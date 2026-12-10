@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 interface SmsTemplate {
   id: string;
@@ -43,6 +45,13 @@ const TEMPLATES: SmsTemplate[] = [
 
 export function OrderSmsPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
+  const tplLabels: Record<string, string> = {
+    tpl_1: s.osTplConfirm,
+    tpl_2: s.osTplShipped,
+    tpl_3: s.osTplAdvance,
+    tpl_4: s.osTplDelivery,
+  };
   const [selectedTemplate, setSelectedTemplate] = useState<SmsTemplate>(TEMPLATES[0]);
   const [smsText, setSmsText] = useState(TEMPLATES[0].text);
   const [recipientPhone, setRecipientPhone] = useState("01712345678");
@@ -88,11 +97,7 @@ export function OrderSmsPanel() {
 
     setTimeout(() => {
       setSending(false);
-      setSendSuccess(
-        locale === "bn"
-          ? `${recipientPhone} নম্বরে সফলভাবে এসএমএস পাঠানো হয়েছে (${provider})!`
-          : `SMS sent successfully to ${recipientPhone} via ${provider}!`
-      );
+      setSendSuccess(interpolate(s.osSuccess, { phone: recipientPhone, provider }));
     }, 600);
   };
 
@@ -100,14 +105,8 @@ export function OrderSmsPanel() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "অর্ডার এসএমএস ও বাংলা নোটিফিকেশন টেমপ্লেট" : "Bangla Order SMS & Notification Templates"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "অর্ডার কনফার্ম, কুরিয়ার ট্র্যাকিং ও অগ্রিম পেমেন্টের জন্য প্রি-বিল্ট এসএমএস টেমপ্লেট ও সরাসরি পাঠানোর টুল"
-            : "Pre-configured Bangla order SMS templates with dynamic tags and BD gateway integration"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.osTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.osIntro}</p>
       </div>
 
       {/* Template Selection Tabs */}
@@ -123,7 +122,7 @@ export function OrderSmsPanel() {
                 : "border-border bg-card text-text-main hover:bg-surface-2"
             }`}
           >
-            {t.name}
+            {tplLabels[t.id] ?? t.name}
           </button>
         ))}
       </div>
@@ -133,9 +132,9 @@ export function OrderSmsPanel() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-text-main">
-              {locale === "bn" ? "টেমপ্লেট এডিটর" : "Template Editor"}
+              {s.osEditorTitle}
             </h3>
-            <span className="text-[11px] text-text-muted">ট্যাগ: {"{customerName}, {orderNumber}, {amount}, {trackingId}, {paymentLink}"}</span>
+            <span className="text-[11px] text-text-muted">{s.osTagsPrefix} {"{customerName}, {orderNumber}, {amount}, {trackingId}, {paymentLink}"}</span>
           </div>
 
           <textarea
@@ -147,7 +146,7 @@ export function OrderSmsPanel() {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-xs">
             <div>
-              <label className="mb-1 block text-text-muted">কাস্টমার নাম</label>
+              <label className="mb-1 block text-text-muted">{s.osCustomerLabel}</label>
               <input
                 type="text"
                 value={customerName}
@@ -156,7 +155,7 @@ export function OrderSmsPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">অর্ডার নম্বর</label>
+              <label className="mb-1 block text-text-muted">{s.osOrderLabel}</label>
               <input
                 type="text"
                 value={orderNumber}
@@ -165,7 +164,7 @@ export function OrderSmsPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">টাকার পরিমাণ (৳)</label>
+              <label className="mb-1 block text-text-muted">{s.osAmountLabel}</label>
               <input
                 type="text"
                 value={amount}
@@ -174,7 +173,7 @@ export function OrderSmsPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">কুরিয়ার</label>
+              <label className="mb-1 block text-text-muted">{s.osCourierLabel}</label>
               <input
                 type="text"
                 value={courier}
@@ -183,7 +182,7 @@ export function OrderSmsPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">ট্র্যাকিং কোড</label>
+              <label className="mb-1 block text-text-muted">{s.osTrackingLabel}</label>
               <input
                 type="text"
                 value={trackingId}
@@ -192,7 +191,7 @@ export function OrderSmsPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">দোকানের নাম</label>
+              <label className="mb-1 block text-text-muted">{s.osStoreLabel}</label>
               <input
                 type="text"
                 value={storeName}
@@ -208,17 +207,17 @@ export function OrderSmsPanel() {
           <div>
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <h3 className="text-sm font-semibold text-text-main">
-                {locale === "bn" ? "এসএমএস প্রিভিউ ও মিটার" : "SMS Preview & Meter"}
+                {s.osPreviewTitle}
               </h3>
               <Badge tone={isUnicode ? "info" : "neutral"}>
-                {isUnicode ? "বাংলা ইউনিকোড (৭০ অক্ষর/SMS)" : "ইংরেজি ASCII (১৬০ অক্ষর/SMS)"}
+                {isUnicode ? s.osUnicodeBadge : s.osAsciiBadge}
               </Badge>
             </div>
 
             {/* Simulated Phone Message Bubble */}
             <div className="my-4 rounded-2xl border border-brand-200 bg-card p-4 shadow-sm">
               <p className="text-xs text-brand-600 font-semibold mb-1 dark:text-brand-300">
-                {storeName} (SMS Preview):
+                {storeName} {s.osPreviewFrom}
               </p>
               <p className="text-sm text-text-main leading-relaxed select-all">
                 {renderedPreview}
@@ -228,12 +227,12 @@ export function OrderSmsPanel() {
             {/* Character & Count Meter */}
             <div className="flex items-center justify-between rounded-xl bg-card p-3 border border-border text-xs">
               <div>
-                <span className="text-text-muted">অক্ষর সংখ্যা: </span>
+                <span className="text-text-muted">{s.osCharCount} </span>
                 <span className="font-bold text-text-main">{charCount}</span>
                 <span className="text-text-muted"> / {charLimit * smsCount}</span>
               </div>
               <div>
-                <span className="text-text-muted">কাউন্ট: </span>
+                <span className="text-text-muted">{s.osCountLabel} </span>
                 <span className="font-bold text-brand-600 dark:text-brand-300">{smsCount} SMS</span>
               </div>
             </div>
@@ -243,7 +242,7 @@ export function OrderSmsPanel() {
           <form onSubmit={handleSend} className="space-y-3 pt-3 border-t border-border">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-text-muted">গেটওয়ে প্রোভাইডার</label>
+                <label className="mb-1 block text-xs font-medium text-text-muted">{s.osGatewayLabel}</label>
                 <select
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
@@ -256,7 +255,7 @@ export function OrderSmsPanel() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-text-muted">টেস্ট মোবাইল নম্বর</label>
+                <label className="mb-1 block text-xs font-medium text-text-muted">{s.osTestPhoneLabel}</label>
                 <input
                   type="text"
                   value={recipientPhone}
@@ -268,11 +267,11 @@ export function OrderSmsPanel() {
 
             <Button type="submit" disabled={sending} className="w-full">
               {sending ? (
-                locale === "bn" ? "পাঠানো হচ্ছে..." : "Sending..."
+                s.osSending
               ) : (
                 <>
                   <Icon name="phone" size={15} className="mr-1.5 inline" />
-                  {locale === "bn" ? "এসএমএস পাঠান (Test Send)" : "Send SMS"}
+                  {s.osSend}
                 </>
               )}
             </Button>

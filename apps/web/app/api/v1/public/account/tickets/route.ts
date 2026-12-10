@@ -9,6 +9,9 @@ import { NextResponse } from "next/server";
 import { errorResponse, methodNotAllowed, requireCustomer, unauthorized } from "@/customer-auth/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createTicketSchema } from "@/support/schema";
+import { localizeSupportIssues } from "@/support/messages";
+import { getRequestLocale } from "@/i18n/server";
+import { pickBilingual, type BilingualMessage } from "@/i18n/public-error";
 import {
   createTicket,
   listTicketsForCustomer,
@@ -32,18 +35,31 @@ export async function POST(req: Request) {
   const customer = await requireCustomer();
   if (customer === null) return unauthorized();
 
+  // Wave L5 (audit 03 F5): this route's messages follow the request
+  // locale via the shared public-error convention.
+  const locale = await getRequestLocale();
+  const msg = (m: BilingualMessage) => pickBilingual(locale, m);
+
   const limit = await checkRateLimit(`ticket-create:${customer.id}`, 5, 3_600_000);
   if (!limit.allowed) {
     return errorResponse(
       "RATE_LIMITED",
-      "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+      msg({
+        bn: "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+        en: "Too many attempts — please try again in a little while.",
+      }),
       429,
     );
   }
 
   const parsed = createTicketSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
-    return errorResponse("VALIDATION_ERROR", "বিষয় ও বার্তা সঠিকভাবে লিখুন।", 400, parsed.error.issues);
+    return errorResponse(
+      "VALIDATION_ERROR",
+      msg({ bn: "বিষয় ও বার্তা সঠিকভাবে লিখুন।", en: "Please write the subject and message correctly." }),
+      400,
+      localizeSupportIssues(parsed.error.issues, locale),
+    );
   }
 
   try {
@@ -56,7 +72,10 @@ export async function POST(req: Request) {
     if (error instanceof TicketOrderNotOwnedError) {
       return errorResponse(
         "ORDER_NOT_OWNED",
-        "এই অর্ডারটি আপনার অ্যাকাউন্টের নয় — নিজের অর্ডার বেছে নিন।",
+        msg({
+          bn: "এই অর্ডারটি আপনার অ্যাকাউন্টের নয় — নিজের অর্ডার বেছে নিন।",
+          en: "That order doesn't belong to your account — please choose one of your own orders.",
+        }),
         400,
       );
     }

@@ -19,6 +19,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate } from "@/i18n/locale";
 
 interface AgeGateProps {
   productId: string;
@@ -28,6 +30,7 @@ interface AgeGateProps {
 }
 
 export function AgeGate({ productId, minAge, children }: AgeGateProps) {
+  const { t } = useLocale();
   const storageKey = `age-gate:${productId}`;
   const [unlocked, setUnlocked] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -48,12 +51,10 @@ export function AgeGate({ productId, minAge, children }: AgeGateProps) {
     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/30 dark:bg-amber-500/10">
       <p className="flex items-center gap-2 text-sm font-bold text-text-main">
         <Icon name="alert" size={16} />
-        বয়স-সীমাবদ্ধ পণ্য / Age-restricted product
+        {t.ageGateTitle}
       </p>
       <p className="mt-2 text-sm leading-6 text-text-muted">
-        এই পণ্যটি কিনতে আপনার বয়স কমপক্ষে {minAge} বছর হতে হবে। আপনি নিশ্চিত করছেন আপনার বয়স {minAge}+
-        — এটি একটি স্ব-ঘোষণা (attestation); আমরা কোনো পরিচয়পত্র বা জন্মতারিখ যাচাই করি না। চেকআউটের
-        সময়ও এই নিশ্চিতকরণটি অর্ডারে রেকর্ড হবে।
+        {interpolate(t.ageGateBody, { minAge })}
       </p>
       <label className="mt-3 flex items-start gap-2.5 text-sm leading-6 text-text-main">
         <input
@@ -62,7 +63,7 @@ export function AgeGate({ productId, minAge, children }: AgeGateProps) {
           checked={checked}
           onChange={(e) => setChecked(e.target.checked)}
         />
-        <span>আপনি নিশ্চিত করছেন আপনার বয়স {minAge}+ / I confirm I am at least {minAge} years old.</span>
+        <span>{interpolate(t.ageGateConfirm, { minAge })}</span>
       </label>
       <button
         type="button"
@@ -77,7 +78,7 @@ export function AgeGate({ productId, minAge, children }: AgeGateProps) {
         }}
         className="brand-gradient mt-3 inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        নিশ্চিত করে এগিয়ে যান / Confirm & continue
+        {t.ageGateContinue}
       </button>
     </div>
   );

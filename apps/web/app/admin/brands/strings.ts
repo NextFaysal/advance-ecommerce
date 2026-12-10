@@ -4,7 +4,7 @@ const bn = {
   pageTitle: "ব্র্যান্ড",
   pageDescription: "ব্র্যান্ড পরিচালনা — তৈরি, এডিট, লোগো ও মোছা। কোনো ব্র্যান্ডে পণ্য থাকলে তা মোছা যায় না। (Brands — products.view / products.create / products.edit / products.delete)",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে ব্র্যান্ড পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না। (Could not read brands from the database.)",
+  dbError: "ডাটাবেস থেকে ব্র্যান্ড পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "ব্র্যান্ড আপডেট হয়েছে।",
   created: "নতুন ব্র্যান্ড তৈরি হয়েছে।",

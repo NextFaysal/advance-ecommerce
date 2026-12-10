@@ -13,15 +13,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { BlogPostSummary } from "@/cms/blog";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { localePath, type Locale } from "@/i18n/locale";
+import { interpolate, intlLocale, localePath, pick, type Locale } from "@/i18n/locale";
+import { BLOG_STRINGS } from "./strings";
 
 /** Mirrors BLOG_PAGE_SIZE in src/cms/blog.ts (a runtime import of
  *  that module would pull Prisma into the client bundle, so the
  *  constant is restated here — keep the two in sync). */
 const PAGE_SIZE = 9;
 
-function formatBlogDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("bn-BD", {
+function formatBlogDate(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleDateString(intlLocale(locale), {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -39,6 +40,7 @@ function pageHref(page: number, category: string | null, locale: Locale): string
 
 function PostCard({ post }: { post: BlogPostSummary }) {
   const { locale } = useLocale();
+  const s = pick(locale, BLOG_STRINGS);
   return (
     <article className="flex flex-col rounded-3xl border border-border bg-card p-6 shadow-card">
       {post.category ? (
@@ -55,8 +57,16 @@ function PostCard({ post }: { post: BlogPostSummary }) {
         </Link>
       </h2>
       <p className="mt-1.5 text-xs text-text-muted">
-        {formatBlogDate(post.publishedDate)}
-        {post.readingTimeMinutes > 0 ? <> · পড়তে {post.readingTimeMinutes.toLocaleString("bn-BD")} মিনিট</> : null}
+        {formatBlogDate(post.publishedDate, locale)}
+        {post.readingTimeMinutes > 0 ? (
+          <>
+            {" "}
+            ·{" "}
+            {interpolate(s.readMinutes, {
+              n: post.readingTimeMinutes.toLocaleString(intlLocale(locale)),
+            })}
+          </>
+        ) : null}
       </p>
       <p className="mt-3 line-clamp-3 text-sm leading-7 text-text-muted">{post.excerpt}</p>
       <div className="mt-auto pt-4">
@@ -64,7 +74,7 @@ function PostCard({ post }: { post: BlogPostSummary }) {
           href={localePath(locale, `/blog/${post.slug}`)}
           className="text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"
         >
-          পুরোটা পড়ুন →
+          {s.readMore}
         </Link>
       </div>
     </article>
@@ -79,6 +89,7 @@ export function BlogBrowser({
   categories: { category: string; count: number }[];
 }) {
   const { locale } = useLocale();
+  const s = pick(locale, BLOG_STRINGS);
   const searchParams = useSearchParams();
   const categoryRaw = searchParams?.get("category");
   const category = categoryRaw?.trim() ? categoryRaw.trim() : null;
@@ -94,7 +105,7 @@ export function BlogBrowser({
   return (
     <>
       {categories.length > 0 ? (
-        <nav aria-label="ব্লগের বিষয়" className="mt-6 flex flex-wrap gap-2">
+        <nav aria-label={s.categoriesAria} className="mt-6 flex flex-wrap gap-2">
           <Link
             href={localePath(locale, "/blog")}
             className={`focus-ring inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold transition ${
@@ -103,7 +114,7 @@ export function BlogBrowser({
                 : "border border-border bg-card text-text-muted hover:text-text-main"
             }`}
           >
-            সব
+            {s.allChip}
           </Link>
           {categories.map(({ category: name, count }) => (
             <Link
@@ -115,7 +126,7 @@ export function BlogBrowser({
                   : "border border-border bg-card text-text-muted hover:text-text-main"
               }`}
             >
-              {name} ({count.toLocaleString("bn-BD")})
+              {name} ({count.toLocaleString(intlLocale(locale))})
             </Link>
           ))}
         </nav>
@@ -124,18 +135,16 @@ export function BlogBrowser({
       {pagePosts.length === 0 ? (
         <section className="mt-10 rounded-3xl border border-dashed border-border bg-card p-10 text-center">
           <h2 className="font-display text-xl font-bold text-text-main">
-            {category ? "এই বিষয়ে এখনো কোনো লেখা নেই" : "শীঘ্রই আসছে"}
+            {category ? s.emptyCategoryTitle : s.emptyTitle}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-text-muted">
-            {category
-              ? "অন্য বিষয়ের লেখাগুলো দেখুন — নতুন লেখা প্রকাশ হলেই এখানে পাবেন।"
-              : "আমাদের প্রথম ব্লগ লেখাগুলো তৈরির কাজ চলছে। প্রকাশ হলেই সেগুলো এখানে দেখা যাবে — ততক্ষণ দোকান ঘুরে দেখুন!"}
+            {category ? s.emptyCategoryBody : s.emptyBody}
           </p>
           <Link
             href={category ? localePath(locale, "/blog") : "/shop"}
             className="mt-5 inline-flex min-h-[44px] items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
           >
-            {category ? "সব লেখা দেখুন" : "দোকানে যান"}
+            {category ? s.emptyCategoryCta : s.emptyCta}
           </Link>
         </section>
       ) : (
@@ -147,13 +156,13 @@ export function BlogBrowser({
           </div>
 
           {totalPages > 1 ? (
-            <nav aria-label="ব্লগ পেজিনেশন" className="mt-10 flex flex-wrap items-center justify-center gap-2">
+            <nav aria-label={s.paginationAria} className="mt-10 flex flex-wrap items-center justify-center gap-2">
               {page > 1 ? (
                 <Link
                   href={pageHref(page - 1, category, locale)}
                   className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 text-sm font-semibold text-text-muted transition hover:text-text-main"
                 >
-                  ← আগের
+                  {s.prevPage}
                 </Link>
               ) : null}
               {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
@@ -167,7 +176,7 @@ export function BlogBrowser({
                       : "border border-border bg-card text-text-muted hover:text-text-main"
                   }`}
                 >
-                  {n.toLocaleString("bn-BD")}
+                  {n.toLocaleString(intlLocale(locale))}
                 </Link>
               ))}
               {page < totalPages ? (
@@ -175,7 +184,7 @@ export function BlogBrowser({
                   href={pageHref(page + 1, category, locale)}
                   className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 text-sm font-semibold text-text-muted transition hover:text-text-main"
                 >
-                  পরের →
+                  {s.nextPage}
                 </Link>
               ) : null}
             </nav>

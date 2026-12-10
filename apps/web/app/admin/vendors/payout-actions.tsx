@@ -13,6 +13,7 @@ import { formatBdt } from "@/checkout/pricing";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { VENDORS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface AdminVendorPayoutRow {
   id: string;
@@ -49,7 +50,7 @@ export default function VendorPayoutActions() {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(body.error?.message ?? s.payoutLoadFailed);
+        setError(apiErrorText(body.error, locale, s.payoutLoadFailed));
         setRows([]);
         return;
       }
@@ -79,7 +80,7 @@ export default function VendorPayoutActions() {
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      if (!res.ok) setError(body.error?.message ?? s.decisionFailed);
+      if (!res.ok) setError(apiErrorText(body.error, locale, s.decisionFailed));
       else await load();
     } catch {
       setError(s.decisionFailedConn);

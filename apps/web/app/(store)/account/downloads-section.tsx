@@ -22,6 +22,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { formatDisplayDate } from "@/lib/format-date";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "./strings";
 
 type GrantStatus = "active" | "expired" | "exhausted" | "revoked";
 
@@ -55,6 +58,8 @@ function ReissueForm({
   grant: DownloadView;
   onDone: (message: string) => void;
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,14 +75,12 @@ function ReissueForm({
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? "অনুরোধ পাঠানো যায়নি।");
+        setError(json.error?.message ?? s.downloadsRequestFailed);
         return;
       }
-      onDone(
-        "নতুন লিংকের অনুরোধ পাঠানো হয়েছে। আমাদের টিম অনুমোদন দিলে নতুন ডাউনলোডটি এই তালিকাতেই পেয়ে যাবেন — আলাদা কোনো লিংক লাগবে না।",
-      );
+      onDone(s.downloadsRequestSent);
     } catch {
-      setError("অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।");
+      setError(s.downloadsRequestFailedRetry);
     } finally {
       setBusy(false);
     }
@@ -86,15 +89,14 @@ function ReissueForm({
   return (
     <div className="mt-3 rounded-xl border border-border bg-bg-app p-3.5">
       <p className="text-xs leading-5 text-text-muted">
-        কেন নতুন লিংক দরকার লিখুন (ঐচ্ছিক) — যেমন: আগের লিংকটি হারিয়ে ফেলেছি, মেয়াদ শেষ হয়ে
-        গেছে।
+        {s.downloadsReasonHint}
       </p>
       <input
         type="text"
         maxLength={500}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        placeholder="কারণ (ঐচ্ছিক) / Reason (optional)"
+        placeholder={s.downloadsReasonPlaceholder}
         className="mt-2 w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm text-text-main"
       />
       {error !== null ? <p className="mt-2 text-sm leading-6 text-danger">{error}</p> : null}
@@ -105,7 +107,7 @@ function ReissueForm({
           onClick={submit}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
-          {busy ? "পাঠানো হচ্ছে…" : "অনুরোধ পাঠান"}
+          {busy ? s.downloadsSending : s.downloadsSendRequest}
         </button>
       </div>
     </div>
@@ -113,6 +115,8 @@ function ReissueForm({
 }
 
 export default function DownloadsSection() {
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [downloads, setDownloads] = useState<DownloadView[] | null>(null);
   const [openGrantId, setOpenGrantId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -138,7 +142,7 @@ export default function DownloadsSection() {
   return (
     <section
       className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-      aria-label="আমার ডাউনলোড"
+      aria-label={s.myDownloads}
     >
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
@@ -147,11 +151,10 @@ export default function DownloadsSection() {
         >
           <Icon name="box" size={18} />
         </span>
-        আমার ডাউনলোড
+        {s.myDownloads}
       </h2>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        কেনা ডিজিটাল পণ্যের ফাইল এখান থেকে সরাসরি ডাউনলোড করা যায় — আলাদা লিংক সংরক্ষণ করার
-        দরকার নেই, লগইন থাকলেই হবে। প্রতিটি ডাউনলোডের মেয়াদ ও সর্বোচ্চ সংখ্যা পাশে দেখানো আছে।
+        {s.downloadsIntro}
       </p>
 
       {flash !== null ? (
@@ -175,21 +178,22 @@ export default function DownloadsSection() {
                   <p className="truncate text-sm font-semibold text-text-main">{d.productName}</p>
                   <p className="mt-0.5 truncate text-xs text-text-muted">{d.fileName}</p>
                   <p className="mt-1 text-xs leading-5 text-text-muted">
-                    অর্ডার{" "}
+                    {s.orderLabel}{" "}
                     <a
                       href={`/track?orderNo=${encodeURIComponent(d.orderNo)}`}
                       className="font-semibold text-brand-700 hover:underline"
                     >
                       {d.orderNo}
                     </a>{" "}
-                    · কেনা: {formatDisplayDate(d.issuedAt, "bn")} · মেয়াদ: {formatDisplayDate(d.expiresAt, "bn")} · বাকি{" "}
-                    {d.downloadsLeft}/{d.maxDownloads}টি ডাউনলোড
+                    · {interpolate(s.downloadsPurchased, { date: formatDisplayDate(d.issuedAt, locale) })} ·{" "}
+                    {interpolate(s.downloadsExpiry, { date: formatDisplayDate(d.expiresAt, locale) })} ·{" "}
+                    {interpolate(s.downloadsLeft, { left: d.downloadsLeft, max: d.maxDownloads })}
                   </p>
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[d.status]}`}
                 >
-                  {d.statusLabel.bn}
+                  {d.statusLabel[locale]}
                 </span>
               </div>
             </div>
@@ -204,14 +208,14 @@ export default function DownloadsSection() {
                     type="submit"
                     className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                   >
-                    ডাউনলোড করুন
+                    {s.downloadsDownload}
                   </button>
                 </form>
               ) : null}
               {d.status !== "revoked" ? (
                 d.reissuePending ? (
                   <span className="text-xs font-medium leading-5 text-text-muted">
-                    নতুন লিংকের অনুরোধ অপেক্ষমাণ আছে — অনুমোদন হলে নতুন ডাউনলোড এখানেই আসবে।
+                    {s.downloadsReissuePending}
                   </span>
                 ) : (
                   <button
@@ -219,12 +223,12 @@ export default function DownloadsSection() {
                     onClick={() => setOpenGrantId(openGrantId === d.grantId ? null : d.grantId)}
                     className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                   >
-                    নতুন লিংক চাই
+                    {s.downloadsRequestNewLink}
                   </button>
                 )
               ) : (
                 <span className="text-xs leading-5 text-text-muted">
-                  এই ডাউনলোডটি বাতিল করা হয়েছে — নতুনটি উপরের তালিকায় দেখুন।
+                  {s.downloadsRevokedNote}
                 </span>
               )}
             </div>

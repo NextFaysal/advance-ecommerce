@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
 import { B2B_STRINGS } from "./strings";
 
 type ConvertResponse = {
@@ -54,7 +55,7 @@ export function ConvertQuotationButton({ quotationId }: { quotationId: string })
         });
       }
       if (result.error) {
-        setMessage({ ok: false, text: result.error.message ?? result.error.code ?? s.conversionFailed });
+        setMessage({ ok: false, text: apiErrorText(result.error, locale, s.conversionFailed) });
         return;
       }
       setMessage({ ok: true, text: interpolate(s.orderCreated, { orderNo: result.data?.orderNo ?? "" }) });

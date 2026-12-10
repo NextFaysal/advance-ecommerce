@@ -32,6 +32,7 @@ import {
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { RENTALS_STRINGS, type RentalsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const POLL_MS = 30_000;
 
@@ -88,7 +89,7 @@ export function RentalsBoard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.boardLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.boardLoadFailed));
         return;
       }
       setBoard(json.data);
@@ -115,7 +116,7 @@ export function RentalsBoard() {
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.updateFailed);
+        setError(apiErrorText(json?.error, locale, s.updateFailed));
       }
       await load();
     } catch {

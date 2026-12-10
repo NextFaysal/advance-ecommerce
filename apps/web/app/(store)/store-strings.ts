@@ -58,7 +58,7 @@ const bn = {
   searchNoResultsPrefix: "“{q}” দিয়ে কিছু পাওয়া যায়নি। বানান দেখে আবার চেষ্টা করুন বা",
   searchNoResultsSuffix: "দেখুন।",
   engineMeilisearch: "Search engine: Meilisearch (typo-tolerant, বাংলা + Banglish synonyms)।",
-  enginePostgres: "Search engine: PostgreSQL (fallback — Meilisearch unavailable)।",
+  enginePostgres: "সার্চ ইঞ্জিন: PostgreSQL (বিকল্প পদ্ধতি — Meilisearch এখন পাওয়া যাচ্ছে না)।",
   engineDefault:
     "Typo-tolerant search: Meilisearch (বাংলা + Banglish synonyms), না থাকলে PostgreSQL fallback।",
 

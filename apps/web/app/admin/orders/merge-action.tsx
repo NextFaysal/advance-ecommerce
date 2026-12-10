@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { Icon } from "@/components/ui/icon";
 import { formatBdt } from "../../../src/checkout/pricing";
 import { interpolate, pick } from "../../../src/i18n/locale";
+import { apiErrorText } from "../../../src/admin/api-error";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
 
@@ -93,7 +94,7 @@ export function MergeAction({ selectedIds, knownOrders, onClear, onDone }: Merge
         if (cancelled) return;
         if (!res.ok || !json.data) {
           setPreflight(null);
-          setError(json.error?.message ?? interpolate(s.mergeCheckFail, { status: res.status }));
+          setError(apiErrorText(json.error, locale, interpolate(s.mergeCheckFail, { status: res.status })));
           return;
         }
         setPreflight(json.data);
@@ -110,7 +111,7 @@ export function MergeAction({ selectedIds, knownOrders, onClear, onDone }: Merge
     return () => {
       cancelled = true;
     };
-  }, [open, pair, targetId, sourceId, done]);
+  }, [open, pair, targetId, sourceId, done, locale, s.mergeCheckFail, s.mergeConnFail]);
 
   async function runMerge() {
     if (!pair || !preflight?.ok || merging) return;
@@ -127,7 +128,7 @@ export function MergeAction({ selectedIds, knownOrders, onClear, onDone }: Merge
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? interpolate(s.mergeFail, { status: res.status }));
+        setError(apiErrorText(json.error, locale, interpolate(s.mergeFail, { status: res.status })));
         return;
       }
       setDone({

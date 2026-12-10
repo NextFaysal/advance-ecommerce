@@ -24,6 +24,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { STAFF_STRINGS, type StaffStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface StaffMember {
   id: string;
@@ -89,7 +90,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
         setLoadState("ready");
       } else {
         setLoadError(
-          body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`,
+          apiErrorText(body?.error, locale, `HTTP ${res.status}`),
         );
         setLoadState("error");
       }
@@ -114,7 +115,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
         | { data?: { invite?: { link?: string; expiresAt?: string } }; error?: { message?: string } }
         | null;
       if (!res.ok || json?.data?.invite?.link === undefined) {
-        setRowError(json?.error?.message ?? t.resendFailed);
+        setRowError(apiErrorText(json?.error, locale, t.resendFailed));
       } else {
         setFreshLink({ id: member.id, link: json.data.invite.link, expiresAt: json.data.invite.expiresAt });
         setLinkCopied(await copyText(json.data.invite.link));
@@ -134,7 +135,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
       const res = await fetch(`/api/v1/admin/staff/${member.id}/revoke-invite`, { method: "POST" });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setRowError(json?.error?.message ?? t.revokeFailed);
+        setRowError(apiErrorText(json?.error, locale, t.revokeFailed));
       } else {
         if (freshLink?.id === member.id) setFreshLink(null);
         await load();

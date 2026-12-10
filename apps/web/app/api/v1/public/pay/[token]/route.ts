@@ -31,6 +31,9 @@ import {
   listLiveLinkMethods,
   resolvePayLink,
 } from "@/storefront-ux/pay-link-view";
+import { getRequestLocale } from "@/i18n/server";
+import { pick } from "@/i18n/locale";
+import { PAY_LINK_STRINGS } from "@/storefront-ux/pay-link-strings";
 
 // Live data only: never prerender/cache this GET at build time.
 export const dynamic = "force-dynamic";
@@ -42,10 +45,13 @@ const payBodySchema = z.object({
 
 export async function GET(_req: Request, { params }: { params: { token: string } }) {
   await ensureDemoPaymentLink();
-  const resolved = await resolvePayLink(params.token);
+  // Doc 30: the view's labels follow the request locale (cookie
+  // override, else store default) — same resolution as the pay page.
+  const locale = await getRequestLocale();
+  const resolved = await resolvePayLink(params.token, new Date(), locale);
   if (!resolved.ok) {
     return NextResponse.json(
-      { error: { code: "NOT_FOUND", message: "পেমেন্ট লিংক পাওয়া যায়নি।" } },
+      { error: { code: "NOT_FOUND", message: pick(locale, PAY_LINK_STRINGS).payApiNotFound } },
       { status: 404 },
     );
   }
@@ -60,10 +66,12 @@ export async function GET(_req: Request, { params }: { params: { token: string }
 
 export async function POST(req: Request, { params }: { params: { token: string } }) {
   await ensureDemoPaymentLink();
-  const resolved = await resolvePayLink(params.token);
+  const locale = await getRequestLocale();
+  const s = pick(locale, PAY_LINK_STRINGS);
+  const resolved = await resolvePayLink(params.token, new Date(), locale);
   if (!resolved.ok) {
     return NextResponse.json(
-      { error: { code: "NOT_FOUND", message: "পেমেন্ট লিংক পাওয়া যায়নি।" } },
+      { error: { code: "NOT_FOUND", message: s.payApiNotFound } },
       { status: 404 },
     );
   }
@@ -76,23 +84,27 @@ export async function POST(req: Request, { params }: { params: { token: string }
   const parsed = payBodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "পেমেন্ট মাধ্যম ও সঠিক মোবাইল নম্বর দিন।", details: parsed.error.issues } },
+      { error: { code: "INVALID_INPUT", message: s.payApiMethodPhone, details: parsed.error.issues } },
       { status: 400 },
     );
   }
   const phone = normalizeBdPhone(parsed.data.phone);
   if (!phone) {
     return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)।" } },
+      { error: { code: "INVALID_INPUT", message: s.payApiPhoneInvalid } },
       { status: 400 },
     );
   }
   try {
-    const result = await initiateLinkPay(resolved.record, {
-      method: parsed.data.method,
-      customerPhone: phone,
-      baseUrl: new URL(req.url).origin,
-    });
+    const result = await initiateLinkPay(
+      resolved.record,
+      {
+        method: parsed.data.method,
+        customerPhone: phone,
+        baseUrl: new URL(req.url).origin,
+      },
+      locale,
+    );
     if (!result.ok) {
       // not_payable = the link's state changed under us (expired /
       // cancelled / paid between resolve and initiation) -> 409.
@@ -108,7 +120,7 @@ export async function POST(req: Request, { params }: { params: { token: string }
     });
   } catch {
     return NextResponse.json(
-      { error: { code: "PAYMENT_INIT_FAILED", message: "পেমেন্ট শুরু করা যায়নি, আবার চেষ্টা করুন।" } },
+      { error: { code: "PAYMENT_INIT_FAILED", message: s.payApiStartFailed } },
       { status: 502 },
     );
   }

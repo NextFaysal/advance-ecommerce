@@ -20,6 +20,10 @@ import {
   captureAbandonedSchema,
 } from "@/checkout/abandoned";
 import { checkAbandonedCaptureRateLimit } from "@/checkout/rate-limit";
+import { getRequestLocale } from "@/i18n/server";
+import { normalizeLocale, type Locale } from "@/i18n/locale";
+import { pickBilingual } from "@/i18n/public-error";
+import { formatValidationIssues } from "@/checkout/validation-messages";
 
 function err(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -27,6 +31,12 @@ function err(code: string, message: string, status: number, details?: unknown) {
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
+
+  // Wave L5 (audit 03 F5): this route's messages follow the request
+  // locale — the client-sent locale when present, else
+  // getRequestLocale() (visitor cookie → store default).
+  const locale: Locale =
+    normalizeLocale((body as { locale?: unknown } | null)?.locale) ?? (await getRequestLocale());
 
   const rawPhone =
     typeof body === "object" && body !== null && typeof (body as { phone?: unknown }).phone === "string"
@@ -37,7 +47,10 @@ export async function POST(req: Request) {
   if (!limit.allowed) {
     return err(
       "RATE_LIMITED",
-      "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন। / Too many attempts — please retry shortly.",
+      pickBilingual(locale, {
+        bn: "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+        en: "Too many attempts — please retry shortly.",
+      }),
       429,
       { retryAfterSeconds: limit.retryAfterSeconds },
     );
@@ -47,14 +60,19 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return err(
       "VALIDATION_ERROR",
-      "Capture input invalid.",
+      pickBilingual(locale, { bn: "ক্যাপচারের তথ্য সঠিক নয়।", en: "Capture input invalid." }),
       400,
-      parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      formatValidationIssues(parsed.error.issues, locale),
     );
   }
 
   try {
-    const result = await captureAbandonedCheckout(parsed.data);
+    // Language wave L1: the client-sent active locale, else this
+    // request's resolved locale (cookie override → store default).
+    const result = await captureAbandonedCheckout({
+      ...parsed.data,
+      locale: parsed.data.locale ?? (await getRequestLocale()),
+    });
     return NextResponse.json(
       { data: { id: result.id, status: result.status } },
       { status: 200 },

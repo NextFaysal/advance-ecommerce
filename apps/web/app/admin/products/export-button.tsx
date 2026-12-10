@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "./strings";
 
@@ -39,7 +40,7 @@ export function ProductsExportButton({ status = "ALL" }: { status?: string }) {
         | { data?: { csv: string; filename: string; rowCount: number }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        setError(body?.error?.message ?? interpolate(s.exportFailed, { status: res.status }));
+        setError(apiErrorText(body?.error, locale, interpolate(s.exportFailed, { status: res.status })));
         return;
       }
       const blob = new Blob([body.data.csv], { type: "text/csv" });

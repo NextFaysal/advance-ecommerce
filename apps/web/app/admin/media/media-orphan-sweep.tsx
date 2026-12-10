@@ -9,6 +9,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { MEDIA_STRINGS } from "./strings";
 import { formatBytes } from "./media-detail-drawer";
+import { apiErrorText } from "@/admin/api-error";
 
 // Orphan sweep (wave M3) — POST /api/v1/admin/media/orphan-sweep
 // compares the bucket's `media/` objects with the keys the library
@@ -64,13 +65,13 @@ export function MediaOrphanSweep({ open, onClose }: { open: boolean; onClose: ()
         error?: { message?: string };
       };
       if (!res.ok) {
-        throw new Error(body.error?.message ?? interpolate(s.sweepFailed, { status: res.status }));
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.sweepFailed, { status: res.status })));
       }
       const next = body.data?.report ?? null;
       setReport(next);
       setChecked(new Set((next?.orphanedObjects ?? []).map((o) => o.key)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : s.networkError);
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError));
       setReport(null);
     } finally {
       setLoading(false);
@@ -106,7 +107,7 @@ export function MediaOrphanSweep({ open, onClose }: { open: boolean; onClose: ()
         error?: { message?: string };
       };
       if (!res.ok) {
-        throw new Error(body.error?.message ?? interpolate(s.sweepDeleteFailed, { status: res.status }));
+        throw new Error(apiErrorText(body.error, locale, interpolate(s.sweepDeleteFailed, { status: res.status })));
       }
       const results = body.data?.results ?? [];
       const okCount = results.filter((r) => r.ok).length;
@@ -120,7 +121,7 @@ export function MediaOrphanSweep({ open, onClose }: { open: boolean; onClose: ()
       // Re-run the sweep so the panel shows the post-delete truth.
       await runSweep();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.networkError });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.networkError)});
     } finally {
       setDeleting(false);
     }

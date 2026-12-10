@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { PHARMACY_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface RxQueueRow {
   orderId: string;
@@ -51,7 +52,7 @@ export function RxQueuePanel() {
       const res = await fetch("/api/v1/admin/pharmacy/rx-queue");
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? s.loadFailed);
+        setError(apiErrorText(json?.error, locale, s.loadFailed));
         return;
       }
       setQueue(json.data.queue as RxQueueRow[]);
@@ -81,7 +82,7 @@ export function RxQueuePanel() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? s.decisionSaveFailed);
+        setError(apiErrorText(json?.error, locale, s.decisionSaveFailed));
         return;
       }
       setDoneMessage(

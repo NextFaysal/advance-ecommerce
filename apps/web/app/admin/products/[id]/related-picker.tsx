@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "../strings";
 
@@ -126,7 +127,7 @@ export function RelatedPicker({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setNotice({ tone: "err", text: json.error?.message ?? s.relSaveFail });
+        setNotice({ tone: "err", text: apiErrorText(json.error, locale, s.relSaveFail) });
         return;
       }
       setNotice({ tone: "ok", text: s.relSaved });

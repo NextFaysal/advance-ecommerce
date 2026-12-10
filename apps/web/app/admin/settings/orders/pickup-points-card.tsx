@@ -16,6 +16,7 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
 import type { PickupPoint } from "@/checkout/pickup-points";
@@ -111,7 +112,7 @@ export function PickupPointsCard({ settingKey, title, description, initialPoints
       const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
         setStatusOk(false);
-        setStatus(data.error?.message ?? interpolate(s.saveFailedDot, { status: res.status }));
+        setStatus(apiErrorText(data.error, locale, interpolate(s.saveFailedDot, { status: res.status })));
         return;
       }
       setRows((prev) => prev.map((r) => ({ ...r, isNew: false })));

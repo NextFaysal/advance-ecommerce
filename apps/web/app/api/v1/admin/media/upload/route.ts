@@ -24,13 +24,18 @@ import { createMediaUploadTickets, writeMediaAudit } from "@/media/service";
 //       { "filename": "hero.webp", "contentType": "image/webp", "sizeBytes": 182340 },
 //       { "filename": "hero-thumb.webp", "contentType": "image/webp", "sizeBytes": 9021,
 //         "variantOf": "hero.webp", "variant": "thumb" }
-//     ]                                            // 1..30 entries, images/PDF, <= 5 MB each
+//     ]                                            // 1..30 entries; per-kind caps (wave M7):
+//                                                  // images <= 5 MB, files <= 25 MB, video <= 200 MB
 //   }
 // Success 200: { "data": { "uploads": [ PresignedUploadTicket, ... ] } }
 // Errors: 401 UNAUTHORIZED / 403 FORBIDDEN / 400 VALIDATION_ERROR /
 //         400 INVALID_FILE / 503 STORAGE_NOT_CONFIGURED
 const uploadRequestSchema = z.object({
   folder: z.string().max(128).nullable().optional(),
+  // Wave M9: "private" mints the batch under the `private/` prefix
+  // (the confirmed asset's url becomes the authenticated app route,
+  // never a bucket URL). Absent = public, as before.
+  visibility: z.enum(["public", "private"]).optional(),
   files: z
     .array(
       z.object({
@@ -68,6 +73,7 @@ export async function POST(req: Request) {
   }
   const result = await createMediaUploadTickets({
     folder: parsed.data.folder ?? null,
+    visibility: parsed.data.visibility,
     files: parsed.data.files,
   });
   if (!result.ok) {
@@ -82,6 +88,7 @@ export async function POST(req: Request) {
     action: "media.upload",
     afterJson: {
       folder: parsed.data.folder ?? null,
+      visibility: parsed.data.visibility ?? "public",
       fileCount: result.uploads.length,
       keys: result.uploads.map((u) => u.key),
     },

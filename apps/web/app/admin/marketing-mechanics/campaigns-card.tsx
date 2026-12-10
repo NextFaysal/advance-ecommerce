@@ -10,6 +10,10 @@
 // here; products always come from the real catalogue source.
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { MECHANICS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -79,6 +83,8 @@ function toLocalInput(iso: string | null): string {
 }
 
 export function CampaignsCard() {
+  const { locale } = useLocale();
+  const s = pick(locale, MECHANICS_STRINGS);
   const [data, setData] = useState<CampaignsData | null>(null);
   const [rows, setRows] = useState<Record<string, CampaignRow>>({});
   const [exit, setExit] = useState({ enabled: false, headlineBn: "", bodyBn: "", couponCode: "" });
@@ -122,9 +128,9 @@ export function CampaignsCard() {
         couponCode: d.exitIntent.couponCode ?? "",
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "লোড করা যায়নি");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.loadFailed));
     }
-  }, []);
+  }, [s]);
 
   useEffect(() => {
     void load();
@@ -137,7 +143,7 @@ export function CampaignsCard() {
     setError(null);
     setNotice(null);
     if (!reason.trim()) {
-      setError("সেভ করতে কারণ (reason) আবশ্যক।");
+      setError(s.campReasonRequired);
       return;
     }
     setSaving(true);
@@ -168,11 +174,11 @@ export function CampaignsCard() {
           reason: reason.trim(),
         }),
       });
-      setNotice("সেভ হয়েছে। স্টোরফ্রন্টে /campaign/<slug> পেজে দেখা যাবে (সক্রিয় থাকলে)।");
+      setNotice(s.campSaved);
       setReason("");
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "সেভ করা যায়নি");
+      setError(apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -180,11 +186,8 @@ export function CampaignsCard() {
 
   return (
     <Card className="mt-8">
-      <h2 className="text-lg font-bold text-text-main">সিজনাল ক্যাম্পেইন ও এক্সিট-ইনটেন্ট পপআপ</h2>
-      <p className="mt-1 text-sm text-text-muted">
-        টেমপ্লেট বেছে স্লট পূরণ করুন — পণ্য আসবে আসল ক্যাটালগ থেকে (ক্যাটাগরি / ট্যাগ / চলমান ফ্ল্যাশ সেল),
-        কুপন কোড থাকতে হবে আসল Coupon তালিকায়। কাউন্টডাউন শুধু শেষ তারিখ দিলেই দেখাবে।
-      </p>
+      <h2 className="text-lg font-bold text-text-main">{s.campTitle}</h2>
+      <p className="mt-1 text-sm text-text-muted">{s.campIntro}</p>
 
       {error ? (
         <p className="mt-4 rounded-xl bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>
@@ -192,7 +195,7 @@ export function CampaignsCard() {
       {notice ? (
         <p className="mt-4 rounded-xl bg-success-soft px-3 py-2 text-sm font-medium text-success-solid">{notice}</p>
       ) : null}
-      {data === null && !error ? <p className="mt-4 text-sm text-text-subtle">লোড হচ্ছে…</p> : null}
+      {data === null && !error ? <p className="mt-4 text-sm text-text-subtle">{s.loading}</p> : null}
 
       {data !== null ? (
         <>
@@ -208,7 +211,8 @@ export function CampaignsCard() {
                 <div key={preset.slug} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="font-bold text-text-main">
-                      {preset.nameBn} <span className="text-xs font-medium text-text-subtle">/campaign/{preset.slug}</span>
+                      {locale === "en" ? preset.nameEn : preset.nameBn}{" "}
+                      <span className="text-xs font-medium text-text-subtle">/campaign/{preset.slug}</span>
                     </h3>
                     <label className="flex items-center gap-2 text-sm font-semibold text-text-muted">
                       <input
@@ -216,12 +220,12 @@ export function CampaignsCard() {
                         checked={row.enabled}
                         onChange={(e) => setRow(preset.slug, { enabled: e.target.checked })}
                       />
-                      সক্রিয়
+                      {s.active}
                     </label>
                   </div>
                   <div className="mt-3 grid gap-3">
                     <div>
-                      <label className={labelCls}>হেডলাইন (বাংলা, খালি = ডিফল্ট: “{preset.headlineBn}”)</label>
+                      <label className={labelCls}>{interpolate(s.campHeadlineBnLabel, { headline: preset.headlineBn })}</label>
                       <input
                         className={inputCls}
                         value={row.headlineBn}
@@ -229,7 +233,7 @@ export function CampaignsCard() {
                       />
                     </div>
                     <div>
-                      <label className={labelCls}>হেডলাইন (English, ঐচ্ছিক)</label>
+                      <label className={labelCls}>{s.campHeadlineEnLabel}</label>
                       <input
                         className={inputCls}
                         value={row.headlineEn}
@@ -237,7 +241,7 @@ export function CampaignsCard() {
                       />
                     </div>
                     <div>
-                      <label className={labelCls}>সাব-টেক্সট (বাংলা, ঐচ্ছিক)</label>
+                      <label className={labelCls}>{s.campSubBnLabel}</label>
                       <input
                         className={inputCls}
                         value={row.subBn}
@@ -246,7 +250,7 @@ export function CampaignsCard() {
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>পণ্যের উৎস</label>
+                        <label className={labelCls}>{s.campSourceLabel}</label>
                         <select
                           className={inputCls}
                           value={row.source.kind}
@@ -259,13 +263,13 @@ export function CampaignsCard() {
                             else setRow(preset.slug, { source: { kind: "flash_sale" } });
                           }}
                         >
-                          <option value="category">ক্যাটাগরি</option>
-                          <option value="tag">পণ্যের ট্যাগ</option>
-                          <option value="flash_sale">চলমান ফ্ল্যাশ সেল</option>
+                          <option value="category">{s.campSourceCategory}</option>
+                          <option value="tag">{s.campSourceTag}</option>
+                          <option value="flash_sale">{s.campSourceFlash}</option>
                         </select>
                       </div>
                       <div>
-                        <label className={labelCls}>উৎসের মান</label>
+                        <label className={labelCls}>{s.campSourceValueLabel}</label>
                         {row.source.kind === "category" ? (
                           <select
                             className={inputCls}
@@ -285,30 +289,30 @@ export function CampaignsCard() {
                             className={inputCls}
                             value={row.source.tag}
                             onChange={(e) => setRow(preset.slug, { source: { kind: "tag", tag: e.target.value } })}
-                            placeholder="যেমন: eid"
+                            placeholder={s.campTagPlaceholder}
                           />
                         ) : (
-                          <p className="px-1 py-2 text-xs text-text-muted">যে ফ্ল্যাশ সেলটি তখন লাইভ থাকবে</p>
+                          <p className="px-1 py-2 text-xs text-text-muted">{s.campFlashNote}</p>
                         )}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>কুপন কোড (ঐচ্ছিক, থাকতে হবে)</label>
+                        <label className={labelCls}>{s.campCouponLabel}</label>
                         <input
                           className={inputCls}
                           value={row.couponCode}
                           onChange={(e) => setRow(preset.slug, { couponCode: e.target.value })}
-                          placeholder="যেমন: EID10"
+                          placeholder={s.campCouponPlaceholder}
                         />
                         {couponProblem ? (
                           <p className="mt-1 text-xs font-medium text-danger">
-                            সতর্কতা: এই কোডটি এখন {couponProblem} — পেজে দেখানো হবে না।
+                            {interpolate(s.campCouponWarning, { reason: couponProblem })}
                           </p>
                         ) : null}
                       </div>
                       <div>
-                        <label className={labelCls}>শেষ তারিখ (ঐচ্ছিক — কাউন্টডাউনের জন্য)</label>
+                        <label className={labelCls}>{s.campEndsLabel}</label>
                         <input
                           type="datetime-local"
                           className={inputCls}
@@ -325,23 +329,20 @@ export function CampaignsCard() {
 
           <div className="mt-5 rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="font-bold text-text-main">এক্সিট-ইনটেন্ট পপআপ</h3>
+              <h3 className="font-bold text-text-main">{s.exitTitle}</h3>
               <label className="flex items-center gap-2 text-sm font-semibold text-text-muted">
                 <input
                   type="checkbox"
                   checked={exit.enabled}
                   onChange={(e) => setExit({ ...exit, enabled: e.target.checked })}
                 />
-                সক্রিয়
+                {s.active}
               </label>
             </div>
-            <p className="mt-1 text-xs text-text-muted">
-              ডেস্কটপে পেজ ছাড়ার ইঙ্গিতে, মোবাইলে ৬০ সেকেন্ড পর — সেশনে সর্বোচ্চ একবার, বন্ধ করলে ৭ দিন আর
-              দেখাবে না। চেকআউট/অ্যাকাউন্ট পেজে কখনো নয়।
-            </p>
+            <p className="mt-1 text-xs text-text-muted">{s.exitIntro}</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelCls}>হেডলাইন (বাংলা)</label>
+                <label className={labelCls}>{s.exitHeadlineLabel}</label>
                 <input
                   className={inputCls}
                   value={exit.headlineBn}
@@ -349,16 +350,16 @@ export function CampaignsCard() {
                 />
               </div>
               <div>
-                <label className={labelCls}>কুপন কোড (ঐচ্ছিক, থাকতে হবে)</label>
+                <label className={labelCls}>{s.campCouponLabel}</label>
                 <input
                   className={inputCls}
                   value={exit.couponCode}
                   onChange={(e) => setExit({ ...exit, couponCode: e.target.value })}
-                  placeholder="যেমন: WELCOME10"
+                  placeholder={s.exitCouponPlaceholder}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className={labelCls}>বডি টেক্সট (বাংলা)</label>
+                <label className={labelCls}>{s.exitBodyLabel}</label>
                 <textarea
                   className={inputCls}
                   rows={2}
@@ -371,12 +372,12 @@ export function CampaignsCard() {
 
           <div className="mt-5 flex flex-wrap items-end gap-3">
             <div className="min-w-64 flex-1">
-              <label className={labelCls}>পরিবর্তনের কারণ (আবশ্যক, অডিটে থাকবে)</label>
+              <label className={labelCls}>{s.reasonLabel}</label>
               <input
                 className={inputCls}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="যেমন: ঈদ ক্যাম্পেইন চালু"
+                placeholder={s.reasonPlaceholder}
               />
             </div>
             <button
@@ -385,7 +386,7 @@ export function CampaignsCard() {
               disabled={saving}
               className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-50"
             >
-              {saving ? "সেভ হচ্ছে…" : "সব সেভ করুন"}
+              {saving ? s.saving : s.saveAll}
             </button>
           </div>
         </>

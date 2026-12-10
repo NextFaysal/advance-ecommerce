@@ -16,6 +16,9 @@
 import { useEffect, useState } from "react";
 import { formatBdt } from "../../../src/checkout/pricing";
 import { useDigitText } from "@/components/ui/numerals";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { CHECKOUT_STRINGS } from "@/checkout/strings";
 
 interface RocketConfig {
   configured: boolean;
@@ -58,6 +61,10 @@ export default function RocketPaymentPanel({
   customerPhone: string;
 }) {
   const digits = useDigitText();
+  // Doc 30: all panel copy comes from the checkout slice dictionary
+  // (src/checkout/strings.ts) in the visitor's resolved locale.
+  const { locale } = useLocale();
+  const s = pick(locale, CHECKOUT_STRINGS);
   const [state, setState] = useState<PanelState>({ kind: "loading" });
   const [trxId, setTrxId] = useState("");
   const [senderPhone, setSenderPhone] = useState(customerPhone);
@@ -86,15 +93,15 @@ export default function RocketPaymentPanel({
   async function handleSubmit(config: RocketConfig) {
     const amountPoisha = takaToPoisha(amountTaka);
     if (trxId.trim().length < 6) {
-      setState({ kind: "error", config, message: "সঠিক Rocket TrxID দিন (কমপক্ষে ৬ অক্ষর)।" });
+      setState({ kind: "error", config, message: s.rocketErrTrxId });
       return;
     }
     if (senderPhone.trim().length < 11) {
-      setState({ kind: "error", config, message: "যে নম্বর থেকে টাকা পাঠিয়েছেন, সেটি দিন।" });
+      setState({ kind: "error", config, message: s.rocketErrSender });
       return;
     }
     if (amountPoisha === null) {
-      setState({ kind: "error", config, message: "সঠিক পরিমাণ দিন (টাকায়)।" });
+      setState({ kind: "error", config, message: s.rocketErrAmount });
       return;
     }
     setState({ kind: "submitting", config });
@@ -116,9 +123,7 @@ export default function RocketPaymentPanel({
         setState({
           kind: "error",
           config,
-          message:
-            json?.error?.message ??
-            "জমা দেওয়া যায়নি — আবার চেষ্টা করুন, অথবা আমাদের টিমকে ফোন করুন।",
+          message: json?.error?.message ?? s.rocketErrSubmitFallback,
         });
         return;
       }
@@ -127,7 +132,7 @@ export default function RocketPaymentPanel({
       setState({
         kind: "error",
         config,
-        message: "নেটওয়ার্ক সমস্যা — জমা পাঠানো যায়নি, আবার চেষ্টা করুন।",
+        message: s.rocketErrNetwork,
       });
     }
   }
@@ -135,7 +140,7 @@ export default function RocketPaymentPanel({
   if (state.kind === "loading") {
     return (
       <div className="mt-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-text-muted" role="status">
-        Rocket পেমেন্টের নির্দেশনা লোড হচ্ছে…
+        {s.rocketLoading}
       </div>
     );
   }
@@ -143,8 +148,7 @@ export default function RocketPaymentPanel({
   if (state.kind === "unconfigured") {
     return (
       <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
-        Rocket পেমেন্টের তথ্য এখন দেখানো যাচ্ছে না — তবে আপনার অর্ডারটি গৃহীত হয়েছে। পেমেন্টের
-        জন্য আমাদের টিম ফোনে যোগাযোগ করবে।
+        {s.rocketUnconfigured}
       </p>
     );
   }
@@ -152,11 +156,8 @@ export default function RocketPaymentPanel({
   if (state.kind === "submitted") {
     return (
       <div className="mt-4 rounded-xl bg-emerald-50 px-4 py-4 text-left" role="status">
-        <p className="text-sm font-bold text-emerald-800">✅ আপনার TrxID জমা হয়েছে — যাচাইয়ের অপেক্ষায়</p>
-        <p className="mt-1 text-sm leading-6 text-emerald-700">
-          আমাদের টিম Rocket লেনদেনটি যাচাই করে পেমেন্ট নিশ্চিত করবে। যাচাই শেষ হলে অর্ডারের
-          পেমেন্ট অবস্থা আপডেট হবে — এই জমাটি নিজে থেকে পেমেন্ট নিশ্চিত করে না।
-        </p>
+        <p className="text-sm font-bold text-emerald-800">{s.rocketSubmittedTitle}</p>
+        <p className="mt-1 text-sm leading-6 text-emerald-700">{s.rocketSubmittedBody}</p>
       </div>
     );
   }
@@ -168,30 +169,42 @@ export default function RocketPaymentPanel({
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-4 text-left sm:px-5">
-      <p className="text-sm font-bold text-text-main">🚀 Rocket দিয়ে পরিশোধ করুন (ম্যানুয়াল যাচাই)</p>
+      <p className="text-sm font-bold text-text-main">{s.rocketTitle}</p>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-6 text-text-muted">
         <li>
-          আপনার Rocket অ্যাপ থেকে এই নম্বরে{" "}
-          <strong className="text-text-main">{digits(formatBdt(totalPoisha))}</strong> পাঠান:{" "}
-          <strong className="font-mono text-text-main">{config.merchantNumber}</strong>
+          {/* rocketStep1 is a {amount}/{number} template; split it so
+              the amount and merchant number keep their emphasis. */}
+          {s.rocketStep1.split(/(\{amount\}|\{number\})/).map((part, i) =>
+            part === "{amount}" ? (
+              <strong key={i} className="text-text-main">
+                {digits(formatBdt(totalPoisha))}
+              </strong>
+            ) : part === "{number}" ? (
+              <strong key={i} className="font-mono text-text-main">
+                {config.merchantNumber}
+              </strong>
+            ) : (
+              <span key={i}>{part}</span>
+            ),
+          )}
           {config.accountName ? <span> ({config.accountName})</span> : null}
         </li>
-        <li>পাঠানো শেষ হলে নিচে TrxID, প্রেরকের নম্বর ও পরিমাণ জমা দিন।</li>
-        <li>আমাদের টিম TrxID যাচাই করে পেমেন্ট নিশ্চিত করবে — জমা দিলেই পেমেন্ট ধরা হয় না।</li>
+        <li>{s.rocketStep2}</li>
+        <li>{s.rocketStep3}</li>
       </ol>
       <div className="mt-3 grid gap-2.5">
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-text-muted">Rocket TrxID</span>
+          <span className="mb-1 block text-xs font-medium text-text-muted">{s.rocketTrxIdLabel}</span>
           <input
             value={trxId}
             onChange={(e) => setTrxId(e.target.value)}
             autoComplete="off"
-            placeholder="যেমন: 7HXXXXXXX"
+            placeholder={s.rocketTrxIdPlaceholder}
             className={inputClass}
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-text-muted">যে নম্বর থেকে পাঠিয়েছেন</span>
+          <span className="mb-1 block text-xs font-medium text-text-muted">{s.rocketSenderLabel}</span>
           <input
             value={senderPhone}
             onChange={(e) => setSenderPhone(e.target.value)}
@@ -201,7 +214,7 @@ export default function RocketPaymentPanel({
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-text-muted">পরিমাণ (টাকা)</span>
+          <span className="mb-1 block text-xs font-medium text-text-muted">{s.rocketAmountLabel}</span>
           <input
             value={amountTaka}
             onChange={(e) => setAmountTaka(e.target.value)}
@@ -221,7 +234,7 @@ export default function RocketPaymentPanel({
         onClick={() => void handleSubmit(config)}
         className="brand-gradient mt-3 flex h-12 w-full items-center justify-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
       >
-        {busy ? "জমা হচ্ছে…" : "TrxID জমা দিন"}
+        {busy ? s.rocketSubmitting : s.rocketSubmit}
       </button>
     </div>
   );

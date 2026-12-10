@@ -16,29 +16,38 @@ import { coursesEnabled } from "@/courses/flags";
 import { formatDisplayDate } from "@/lib/format-date";
 import { listCustomerCourses } from "@/courses/service";
 import { Icon } from "@/components/ui/icon";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 import AccountNav from "../account-nav";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "আমার কোর্স — Advance Ecommerce",
-  description: "আপনার কেনা কোর্সসমূহ — লেসন দেখুন।",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.coursesMetaTitle,
+    description: s.coursesMetaDescription,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function AccountCoursesPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const customer = await getCurrentCustomer();
   if (customer === null) redirect("/account");
 
   if (!coursesEnabled()) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
-        <h1 className="font-display text-2xl font-bold text-text-main">আমার কোর্স</h1>
+        <h1 className="font-display text-2xl font-bold text-text-main">{s.myCourses}</h1>
         <div className="lg:flex lg:items-start lg:gap-6">
           <AccountNav />
           <div className="min-w-0 flex-1">
             <p className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-text-muted shadow-card">
-              কোর্স সুবিধাটি এই দোকানে এখনো চালু হয়নি।
+              {s.coursesNotEnabled}
             </p>
           </div>
         </div>
@@ -50,10 +59,9 @@ export default async function AccountCoursesPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
-      <h1 className="font-display text-2xl font-bold text-text-main">আমার কোর্স</h1>
+      <h1 className="font-display text-2xl font-bold text-text-main">{s.myCourses}</h1>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        কেনা কোর্সগুলোর লেসন এখান থেকে দেখুন। অর্ডার রিফান্ড বা রিটার্ন হলে সেই কোর্সের
-        অ্যাক্সেস সরে যায়।
+        {s.coursesIntro}
       </p>
 
       <div className="lg:flex lg:items-start lg:gap-6">
@@ -61,11 +69,11 @@ export default async function AccountCoursesPage() {
         <div className="min-w-0 flex-1">
       {courses.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-text-muted shadow-card">
-          এখনো কোনো কোর্স কেনা হয়নি।{" "}
+          {s.coursesNoneBefore}{" "}
           <a href="/shop" className="font-semibold text-brand-700 hover:underline">
-            দোকানে যান
+            {s.coursesGoShop}
           </a>{" "}
-          — পেমেন্ট সম্পন্ন হলেই কেনা কোর্স এখানে দেখা যাবে।
+          {s.coursesNoneAfter}
         </p>
       ) : (
         <ul className="mt-6 space-y-4">
@@ -84,10 +92,13 @@ export default async function AccountCoursesPage() {
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-bold text-text-main">{course.productName}</h2>
                   <p className="mt-1 text-xs leading-5 text-text-muted">
-                    অর্ডার {course.orderNo} · {formatDisplayDate(course.grantedAt, "bn")}
+                    {s.orderLabel} {course.orderNo} · {formatDisplayDate(course.grantedAt, locale)}
                     {course.outline
-                      ? ` · ${course.outline.modules.length}টি মডিউল · ${course.outline.totalLessons}টি লেসন`
-                      : " · পাঠ্যক্রম এখনো প্রকাশিত হয়নি"}
+                      ? ` · ${interpolate(s.coursesModulesLessons, {
+                          modules: course.outline.modules.length,
+                          lessons: course.outline.totalLessons,
+                        })}`
+                      : ` · ${s.coursesOutlineUnpublished}`}
                   </p>
                 </div>
               </div>
@@ -95,7 +106,7 @@ export default async function AccountCoursesPage() {
                 href={`/account/courses/${course.productId}`}
                 className="brand-gradient mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-md transition"
               >
-                কোর্সে যান
+                {s.coursesGoToCourse}
                 <Icon name="arrow-right" size={16} />
               </a>
             </li>

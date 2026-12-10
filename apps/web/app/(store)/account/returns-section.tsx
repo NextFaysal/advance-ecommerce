@@ -24,6 +24,9 @@ import { BdtAmount } from "@/components/ui/numerals";
 import { Icon } from "@/components/ui/icon";
 import { lineTotalPoisha, qtyNumber } from "@/lib/quantity";
 import { formatDisplayDate } from "@/lib/format-date";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "./strings";
 
 interface OrderProp {
   id: string;
@@ -77,6 +80,8 @@ function ReturnApplyForm({
   order: OrderProp;
   onDone: (message: string) => void;
 }) {
+  const { locale, t } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [feed, setFeed] = useState<FormFeed | null>(null);
   const [choices, setChoices] = useState<Record<string, LineChoice>>({});
   const [note, setNote] = useState("");
@@ -98,16 +103,16 @@ function ReturnApplyForm({
           }
           setChoices(initial);
         } else {
-          setError(json.error?.message ?? "তথ্য লোড করা যায়নি।");
+          setError(json.error?.message ?? s.returnsLoadFailed);
         }
       } catch {
-        if (!cancelled) setError("তথ্য লোড করা যায়নি। আবার চেষ্টা করুন।");
+        if (!cancelled) setError(s.returnsLoadFailedRetry);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [order.id]);
+  }, [order.id, s]);
 
   const submit = async () => {
     const items = Object.entries(choices)
@@ -118,7 +123,7 @@ function ReturnApplyForm({
         ...(c.reason.trim() ? { reason: c.reason.trim() } : {}),
       }));
     if (items.length === 0) {
-      setError("অন্তত একটি পণ্য বেছে নিন। / Select at least one item.");
+      setError(s.returnsSelectAtLeastOne);
       return;
     }
     setBusy(true);
@@ -135,16 +140,14 @@ function ReturnApplyForm({
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? "আবেদন জমা দেওয়া যায়নি।");
+        setError(json.error?.message ?? s.returnsSubmitFailed);
         return;
       }
       onDone(
-        json.meta?.sms === "queued"
-          ? "রিটার্নের আবেদন গৃহীত হয়েছে। এসএমএস আপডেট পাঠানোর জন্য কিউতে রাখা হয়েছে — এসএমএস সার্ভিস চালু হলে তা যাবে; আপাতত অবস্থা এই পেজেই দেখুন।"
-          : "রিটার্নের আবেদন গৃহীত হয়েছে। অবস্থা এই পেজেই দেখতে পাবেন।",
+        json.meta?.sms === "queued" ? s.returnsAcceptedSmsQueued : s.returnsAccepted,
       );
     } catch {
-      setError("আবেদন জমা দেওয়া যায়নি। আবার চেষ্টা করুন।");
+      setError(s.returnsSubmitFailedRetry);
     } finally {
       setBusy(false);
     }
@@ -154,12 +157,12 @@ function ReturnApplyForm({
     return <p className="mt-2 text-sm leading-6 text-danger">{error}</p>;
   }
   if (feed === null) {
-    return <p className="mt-2 text-sm text-text-muted">লোড হচ্ছে…</p>;
+    return <p className="mt-2 text-sm text-text-muted">{s.loading}</p>;
   }
   if (!feed.eligible) {
     return (
       <p className="mt-2 text-sm leading-6 text-text-muted">
-        {feed.message ?? "এই অর্ডারের জন্য অনলাইনে রিটার্নের আবেদন করা যাচ্ছে না।"}
+        {feed.message ?? s.returnsNotEligible}
       </p>
     );
   }
@@ -167,8 +170,10 @@ function ReturnApplyForm({
   return (
     <div className="mt-3 rounded-xl border border-border bg-bg-app p-3.5">
       <p className="text-xs leading-5 text-text-muted">
-        ডেলিভারি হয়েছে: {feed.deliveredAt ? formatDisplayDate(feed.deliveredAt, "bn") : "—"} · আবেদনের সময়সীমা
-        ডেলিভারির {feed.windowDays ?? 7} দিন। কোন পণ্য ফেরত দিতে চান বেছে নিন:
+        {interpolate(s.returnsDeliveredOn, {
+          date: feed.deliveredAt ? formatDisplayDate(feed.deliveredAt, locale) : "—",
+        })}{" "}
+        · {interpolate(s.returnsWindow, { days: feed.windowDays ?? 7 })}
       </p>
       <ul className="mt-2.5 space-y-2.5">
         {feed.lines.map((line) => {
@@ -194,15 +199,15 @@ function ReturnApplyForm({
                     {line.productName}
                   </span>
                   <span className="mt-0.5 block text-xs text-text-muted">
-                    {line.sku} · <BdtAmount poisha={line.unitPricePoisha} /> · কেনা হয়েছিল{" "}
-                    {line.orderedQuantity}টি
+                    {line.sku} · <BdtAmount poisha={line.unitPricePoisha} /> ·{" "}
+                    {interpolate(s.returnsBought, { count: line.orderedQuantity })}
                     {line.alreadyRequestedQuantity > 0
-                      ? ` · আগের আবেদনে ${line.alreadyRequestedQuantity}টি`
+                      ? ` · ${interpolate(s.returnsPreviouslyRequested, { count: line.alreadyRequestedQuantity })}`
                       : ""}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-xs text-text-muted">পরিমাণ</span>
+                  <span className="text-xs text-text-muted">{t.quantity}</span>
                   <input
                     type="number"
                     min={0.001}
@@ -232,7 +237,7 @@ function ReturnApplyForm({
                 <input
                   type="text"
                   maxLength={300}
-                  placeholder="কারণ (ঐচ্ছিক) — যেমন: সাইজ মেলেনি / Reason (optional)"
+                  placeholder={s.returnsReasonPlaceholder}
                   value={choice.reason}
                   onChange={(e) =>
                     setChoices((prev) => ({
@@ -250,7 +255,7 @@ function ReturnApplyForm({
       <textarea
         maxLength={500}
         rows={2}
-        placeholder="মন্তব্য (ঐচ্ছিক) / Note (optional)"
+        placeholder={s.returnsNotePlaceholder}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         className="mt-2.5 w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm text-text-main"
@@ -263,7 +268,7 @@ function ReturnApplyForm({
           onClick={submit}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
-          {busy ? "জমা হচ্ছে…" : "আবেদন জমা দিন"}
+          {busy ? s.returnsSubmitting : s.returnsSubmit}
         </button>
       </div>
     </div>
@@ -271,6 +276,8 @@ function ReturnApplyForm({
 }
 
 export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [returns, setReturns] = useState<ReturnView[] | null>(null);
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -294,7 +301,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
   return (
     <section
       className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-      aria-label="আমার রিটার্নসমূহ"
+      aria-label={s.myReturns}
     >
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
@@ -303,15 +310,13 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
         >
           <Icon name="rotate-ccw" size={18} />
         </span>
-        আমার রিটার্নসমূহ
+        {s.myReturns}
       </h2>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        ডেলিভারি সম্পন্ন অর্ডারের পণ্য ফেরত বা বদলির আবেদন এখান থেকে করা যায়। আবেদনের অবস্থা এই
-        তালিকাতেই সবসময় হালনাগাদ থাকে।
+        {s.returnsIntro}
       </p>
       <p className="mt-1 text-sm leading-6 text-text-muted">
-        অ্যাকাউন্ট ছাড়া (অতিথি হিসেবে) অর্ডার করে থাকলে অনলাইনে আবেদন করা যায় না — আমাদের হটলাইনে
-        কল করুন, আমরা আপনার আবেদনটি তৈরি করে দেব।
+        {s.returnsGuestNote}
       </p>
 
       {flash !== null ? (
@@ -321,9 +326,9 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
       ) : null}
 
       {returns === null ? (
-        <p className="mt-4 text-sm text-text-muted">লোড হচ্ছে…</p>
+        <p className="mt-4 text-sm text-text-muted">{s.loading}</p>
       ) : returns.length === 0 ? (
-        <p className="mt-4 text-sm leading-6 text-text-muted">এখনো কোনো রিটার্নের আবেদন নেই।</p>
+        <p className="mt-4 text-sm leading-6 text-text-muted">{s.returnsNone}</p>
       ) : (
         <ul className="mt-4 space-y-3">
           {returns.map((r) => (
@@ -345,10 +350,10 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                         {r.orderNo}
                       </a>
                       <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-                        {r.statusLabel.bn}
+                        {r.statusLabel[locale]}
                       </span>
                     </p>
-                    <span className="shrink-0 text-xs text-text-muted">{formatDisplayDate(r.createdAt, "bn")}</span>
+                    <span className="shrink-0 text-xs text-text-muted">{formatDisplayDate(r.createdAt, locale)}</span>
                   </div>
                   {r.lines.length > 0 ? (
                     <ul className="mt-1.5 space-y-0.5 text-xs leading-5 text-text-muted">
@@ -360,7 +365,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                       ))}
                     </ul>
                   ) : null}
-                  {r.reason ? <p className="mt-1 text-xs leading-5 text-text-muted">কারণ: {r.reason}</p> : null}
+                  {r.reason ? <p className="mt-1 text-xs leading-5 text-text-muted">{s.reasonLabel}: {r.reason}</p> : null}
                 </div>
               </div>
             </li>
@@ -370,7 +375,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
 
       {deliveredOrders.length > 0 ? (
         <div className="mt-5 border-t border-border pt-4">
-          <h3 className="text-sm font-bold text-text-main">নতুন রিটার্নের আবেদন</h3>
+          <h3 className="text-sm font-bold text-text-main">{s.returnsNewHeading}</h3>
           <ul className="mt-2 space-y-2">
             {deliveredOrders.map((order) => (
               <li key={order.id} className="rounded-xl border border-border px-4 py-3">
@@ -389,7 +394,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                     onClick={() => setOpenOrderId(openOrderId === order.id ? null : order.id)}
                     className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                   >
-                    রিটার্নের আবেদন
+                    {s.returnsApplyButton}
                   </button>
                 </div>
                 {openOrderId === order.id ? (

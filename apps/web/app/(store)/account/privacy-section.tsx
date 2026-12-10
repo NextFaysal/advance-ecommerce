@@ -20,6 +20,10 @@
  */
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { COMMON_STRINGS } from "@/i18n/dictionaries";
+import { ACCOUNT_STRINGS } from "./strings";
 
 export type DeleteProofKind = "password" | "otp" | "email";
 
@@ -37,6 +41,9 @@ interface ApiError {
 }
 
 export default function PrivacySection({ proofKind, phoneMasked, email }: PrivacySectionProps) {
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  const common = pick(locale, COMMON_STRINGS);
   const [stage, setStage] = useState<Stage>("idle");
   const [understood, setUnderstood] = useState(false);
   const [password, setPassword] = useState("");
@@ -68,14 +75,12 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
       if (data?.data?.proofRequired === "otp") {
         setStage("otp-sent");
         setMessageOk(true);
-        setMessage(
-          `${phoneMasked} নম্বরে একটি কোড পাঠানো হয়েছে (কিউতে আছে — SMS ওয়ার্কার চালু থাকলে পৌঁছাবে)। কোডটি দিয়ে নিশ্চিত করুন।`,
-        );
+        setMessage(interpolate(s.privacyOtpSent, { phone: phoneMasked }));
       } else {
-        fail(data?.error?.message ?? "কোড পাঠানো যায়নি — আবার চেষ্টা করুন।");
+        fail(data?.error?.message ?? s.privacyOtpSendFailed);
       }
     } catch {
-      fail("সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — আবার চেষ্টা করুন।");
+      fail(s.privacyServerUnreachable);
     } finally {
       setBusy(false);
     }
@@ -84,18 +89,18 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
   async function handleDelete() {
     setMessage("");
     if (!understood) {
-      fail("আগে নিচের বাক্সে টিক দিয়ে নিশ্চিত করুন যে আপনি পরিণতি বুঝেছেন।");
+      fail(s.privacyConfirmFirst);
       return;
     }
     const body: Record<string, unknown> = { confirm: true };
     if (proofKind === "password") {
-      if (password === "") return fail("বর্তমান পাসওয়ার্ড দিন।");
+      if (password === "") return fail(s.privacyPasswordRequired);
       body.password = password;
     } else if (proofKind === "otp") {
-      if (!/^\d{6}$/.test(otpCode)) return fail("৬ সংখ্যার কোডটি দিন।");
+      if (!/^\d{6}$/.test(otpCode)) return fail(s.privacyOtpRequired);
       body.otpCode = otpCode;
     } else {
-      if (emailConfirm.trim() === "") return fail("অ্যাকাউন্টের ইমেইলটি হুবহু লিখুন।");
+      if (emailConfirm.trim() === "") return fail(s.privacyEmailRequired);
       body.emailConfirm = emailConfirm.trim();
     }
     setBusy(true);
@@ -104,15 +109,15 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
       if (data?.data?.deleted) {
         setStage("done");
         setMessageOk(true);
-        setMessage("অ্যাকাউন্ট মুছে ফেলা হয়েছে। হোমপেজে নিয়ে যাওয়া হচ্ছে…");
+        setMessage(s.privacyDeleted);
         window.setTimeout(() => {
           window.location.href = "/";
         }, 1800);
       } else {
-        fail(data?.error?.message ?? "মুছে ফেলা যায়নি — আবার চেষ্টা করুন।");
+        fail(data?.error?.message ?? s.privacyDeleteFailed);
       }
     } catch {
-      fail("সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — মুছে ফেলা হয়েছে কিনা নিশ্চিত নয়; আবার লগইন করে যাচাই করুন।");
+      fail(s.privacyDeleteUncertain);
     } finally {
       setBusy(false);
     }
@@ -124,7 +129,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
   return (
     <section
       className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-      aria-label="গোপনীয়তা ও ডেটা"
+      aria-label={s.privacyTitle}
     >
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
@@ -133,35 +138,30 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
         >
           <Icon name="shield" size={18} />
         </span>
-        গোপনীয়তা ও আমার ডেটা
+        {s.privacyTitle}
       </h2>
 
       <div className="mt-4">
-        <h3 className="text-sm font-bold text-text-main">আমার ডেটা ডাউনলোড করুন</h3>
+        <h3 className="text-sm font-bold text-text-main">{s.privacyDownloadHeading}</h3>
         <p className="mt-1 text-sm leading-6 text-text-muted">
-          প্রোফাইল, ঠিকানা, অর্ডার, রিভিউ, সাপোর্ট টিকিট ও লয়্যাল্টি পয়েন্টসহ আমাদের কাছে থাকা
-          আপনার সব তথ্যের একটি JSON কপি ডাউনলোড করুন। প্রতিটি অংশে উৎস (কোন টেবিল থেকে এসেছে)
-          উল্লেখ থাকে। উইশলিস্ট শুধু আপনার ব্রাউজারেই থাকে — সার্ভারে তার কোনো কপি নেই।
+          {s.privacyDownloadDesc}
         </p>
         <a
           href="/api/v1/public/account/data-export"
           className="mt-3 inline-block rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-main transition hover:bg-surface-2"
         >
-          ডেটা এক্সপোর্ট ডাউনলোড করুন (JSON)
+          {s.privacyDownloadButton}
         </a>
       </div>
 
       <div className="mt-6 border-t border-border pt-5">
-        <h3 className="text-sm font-bold text-danger">অ্যাকাউন্ট মুছে ফেলুন</h3>
+        <h3 className="text-sm font-bold text-danger">{s.privacyDeleteHeading}</h3>
         <p className="mt-1 text-sm leading-6 text-text-muted">
-          মুছে ফেললে আপনার নাম, ফোন, ইমেইল ও পাসওয়ার্ড বেনামে রূপান্তরিত হবে; সংরক্ষিত ঠিকানা,
-          লগইন সেশন ও কার্ট মুছে যাবে এবং সব ডিভাইস থেকে লগআউট হয়ে যাবেন।{" "}
+          {s.privacyDeleteDescBefore}{" "}
           <span className="font-semibold text-text-main">
-            তবে হিসাব-নিকাশের আইনি প্রয়োজনে অর্ডারের রেকর্ড থেকে যাবে
+            {s.privacyDeleteDescStrong}
           </span>{" "}
-          — প্রতিটি অর্ডারের ভেতরে থাকা নাম, ফোন ও ডেলিভারি ঠিকানা সেই রেকর্ডের অংশ হিসেবে
-          সংরক্ষিত থাকবে। রিভিউ ও প্রশ্ন থেকে যাবে, তবে সেখানে আপনার নামের বদলে &quot;মুছে ফেলা
-          গ্রাহক&quot; দেখাবে। এই কাজ ফেরানো যায় না।
+          {s.privacyDeleteDescAfter}
         </p>
 
         {stage === "done" ? (
@@ -174,7 +174,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
             onClick={() => setStage("confirm")}
             className="mt-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger transition hover:bg-danger/20"
           >
-            অ্যাকাউন্ট মুছে ফেলতে চাই
+            {s.privacyDeleteWant}
           </button>
         ) : (
           <div className="mt-4 space-y-4">
@@ -186,14 +186,13 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
                 className="mt-1 h-5 w-5 shrink-0"
               />
               <span>
-                আমি বুঝেছি — অ্যাকাউন্টের ব্যক্তিগত তথ্য বেনামী হবে, অর্ডারের রেকর্ড হিসাবের
-                প্রয়োজনে থেকে যাবে, এবং এই কাজ ফেরানো যাবে না।
+                {s.privacyUnderstand}
               </span>
             </label>
 
             {proofKind === "password" ? (
               <label className="block">
-                <span className="text-sm font-medium">নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন</span>
+                <span className="text-sm font-medium">{s.privacyPasswordPrompt}</span>
                 <input
                   type="password"
                   autoComplete="current-password"
@@ -212,11 +211,11 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
                     disabled={busy}
                     className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-main transition hover:bg-surface-2 disabled:opacity-50"
                   >
-                    {busy ? "পাঠানো হচ্ছে…" : `${phoneMasked} নম্বরে নিশ্চিতকরণ কোড পাঠান`}
+                    {busy ? s.privacySending : interpolate(s.privacySendCode, { phone: phoneMasked })}
                   </button>
                 ) : (
                   <label className="block">
-                    <span className="text-sm font-medium">ফোনে পাওয়া ৬ সংখ্যার কোডটি দিন</span>
+                    <span className="text-sm font-medium">{s.privacyOtpPrompt}</span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -233,7 +232,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
             ) : (
               <label className="block">
                 <span className="text-sm font-medium">
-                  নিশ্চিত করতে অ্যাকাউন্টের ইমেইলটি হুবহু লিখুন{email ? ` (${email})` : ""}
+                  {s.privacyEmailPrompt}{email ? ` (${email})` : ""}
                 </span>
                 <input
                   type="email"
@@ -254,7 +253,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
                   disabled={busy || (proofKind === "otp" && stage !== "otp-sent")}
                   className="rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {busy ? "মুছে ফেলা হচ্ছে…" : "চূড়ান্তভাবে মুছে ফেলুন"}
+                  {busy ? s.privacyDeleting : s.privacyDeleteFinal}
                 </button>
                 <button
                   type="button"
@@ -265,7 +264,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
                   disabled={busy}
                   className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-main transition hover:bg-surface-2"
                 >
-                  বাতিল
+                  {common.cancel}
                 </button>
               </div>
             ) : null}

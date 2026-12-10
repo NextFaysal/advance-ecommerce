@@ -19,6 +19,10 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { INBOX_STRINGS, type InboxStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface BotDraftView {
   engine: string;
@@ -50,20 +54,22 @@ type PanelState =
       totalPoisha: number | null;
     };
 
-const MISSING_LABELS: Record<string, string> = {
-  phone: "ফোন নম্বর",
-  items: "পণ্য",
-  customerName: "গ্রাহকের নাম",
-  "address.division": "বিভাগ",
-  "address.district": "জেলা",
-  "address.upazila": "উপজেলা",
-  "address.addressLine": "পূর্ণ ঠিকানা",
-};
+function missingLabels(s: InboxStrings): Record<string, string> {
+  return {
+    phone: s.botMissingPhone,
+    items: s.botMissingItems,
+    customerName: s.botMissingName,
+    "address.division": s.botMissingDivision,
+    "address.district": s.botMissingDistrict,
+    "address.upazila": s.botMissingUpazila,
+    "address.addressLine": s.botMissingAddressLine,
+  };
+}
 
-function confidenceBadge(confidence: number) {
+function confidenceBadge(confidence: number, s: InboxStrings) {
   const pct = Math.round(confidence * 100);
   const tone = confidence >= 0.8 ? "success" : confidence >= 0.5 ? "warning" : "danger";
-  return <Badge tone={tone}>পার্সার আস্থা {pct}%</Badge>;
+  return <Badge tone={tone}>{interpolate(s.botConfidence, { pct })}</Badge>;
 }
 
 export default function BotDraftPanel({
@@ -71,6 +77,8 @@ export default function BotDraftPanel({
 }: {
   conversationId: string;
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, INBOX_STRINGS);
   const [state, setState] = useState<PanelState>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -90,12 +98,12 @@ export default function BotDraftPanel({
             setState({
               kind: "disabled",
               message:
-                body?.error?.message ?? "বট বন্ধ আছে। / The bot is off.",
+                apiErrorText(body?.error, locale, s.botDisabledFallback),
             });
           } else {
             setState({
               kind: "error",
-              message: body?.error?.message ?? `HTTP ${res.status}`,
+              message: apiErrorText(body?.error, locale, `HTTP ${res.status}`),
             });
           }
           return;
@@ -106,12 +114,12 @@ export default function BotDraftPanel({
         }
         setState({ kind: "draft", draft: body.data.draft as BotDraftView });
       } catch {
-        setState({ kind: "error", message: "নেটওয়ার্ক ত্রুটি। / Network error." });
+        setState({ kind: "error", message: s.botNetworkError });
       } finally {
         setBusy(false);
       }
     },
-    [base],
+    [base, s],
   );
 
   useEffect(() => {
@@ -126,7 +134,7 @@ export default function BotDraftPanel({
       const res = await fetch(`${base}/${path}`, { method: "POST" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setActionError(body?.error?.message ?? `HTTP ${res.status}`);
+        setActionError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
         return;
       }
       onOk();
@@ -138,7 +146,7 @@ export default function BotDraftPanel({
         });
       }
     } catch {
-      setActionError("নেটওয়ার্ক ত্রুটি। / Network error.");
+      setActionError(s.botNetworkError);
     } finally {
       setBusy(false);
     }
@@ -147,7 +155,7 @@ export default function BotDraftPanel({
   if (state.kind === "loading") {
     return (
       <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-text-muted shadow-xs">
-        🤖 বট ড্রাফট লোড হচ্ছে…
+        {s.botLoading}
       </div>
     );
   }
@@ -155,7 +163,7 @@ export default function BotDraftPanel({
   if (state.kind === "disabled") {
     return (
       <div className="rounded-2xl border border-dashed border-border-strong bg-surface-2/40 px-4 py-3 text-sm text-text-muted">
-        🤖 অর্ডার বট বন্ধ আছে — {state.message}
+        {s.botDisabledPrefix}{state.message}
       </div>
     );
   }
@@ -163,14 +171,14 @@ export default function BotDraftPanel({
   if (state.kind === "error") {
     return (
       <div className="rounded-2xl border border-dashed border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
-        🤖 বট ড্রাফট লোড করা যায়নি: {state.message}
+        {s.botLoadFailedPrefix}{state.message}
         <button
           type="button"
           disabled={busy}
           onClick={() => void load(false)}
           className="ml-2 underline"
         >
-          আবার চেষ্টা করুন
+          {s.retry}
         </button>
       </div>
     );
@@ -179,9 +187,9 @@ export default function BotDraftPanel({
   if (state.kind === "ordered") {
     return (
       <div className="rounded-2xl border border-success-solid/30 bg-success-soft px-4 py-3 text-sm text-text-main shadow-xs">
-        ✅ বট ড্রাফট থেকে অর্ডার তৈরি হয়েছে — <strong>{state.orderNo}</strong>
+        {s.botOrderedPrefix}<strong>{state.orderNo}</strong>
         {state.totalPoisha !== null
-          ? ` (মোট ৳${(state.totalPoisha / 100).toLocaleString("en-US")})`
+          ? interpolate(s.botTotalSuffix, { amount: (state.totalPoisha / 100).toLocaleString(locale === "bn" ? "bn-BD" : "en-US") })
           : ""}
       </div>
     );
@@ -191,7 +199,7 @@ export default function BotDraftPanel({
     return (
       <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm shadow-xs">
         <span className="text-text-muted">
-          🤖 বট ড্রাফট বাতিল করা হয়েছে। নতুন বার্তা এলে আবার তৈরি হবে।
+          {s.botDismissedText}
         </span>
         <button
           type="button"
@@ -199,7 +207,7 @@ export default function BotDraftPanel({
           onClick={() => void load(true)}
           className="ml-2 rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main hover:bg-surface-2"
         >
-          আবার তৈরি করুন
+          {s.botRegenerate}
         </button>
         {actionError ? (
           <p className="mt-1 text-xs text-danger">{actionError}</p>
@@ -210,32 +218,32 @@ export default function BotDraftPanel({
 
   const { draft } = state;
   const confirmBlockedReason = !draft.ready
-    ? "ড্রাফট অসম্পূর্ণ — কনভার্সন প্যানেলে ঠিক করুন।"
+    ? s.botBlockedIncomplete
     : !draft.confirmable
-      ? "পার্সার আস্থা কম — কনভার্সন প্যানেলে যাচাই করুন।"
+      ? s.botBlockedLowConfidence
       : null;
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm shadow-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">🤖 বট ড্রাফট</span>
-        {confidenceBadge(draft.addressConfidence)}
+        <span className="font-medium">{s.botTitle}</span>
+        {confidenceBadge(draft.addressConfidence, s)}
         <span className="text-xs text-text-muted">
-          parser-rules — AI নয়, নিশ্চিত করার আগে যাচাই করুন
+          {s.botEngineNote}
         </span>
       </div>
 
       <dl className="mt-2 space-y-1">
         <div>
-          <dt className="inline font-medium">নাম: </dt>
+          <dt className="inline font-medium">{s.botNameLabel}</dt>
           <dd className="inline">{draft.customerName || "—"}</dd>
         </div>
         <div>
-          <dt className="inline font-medium">ফোন: </dt>
-          <dd className="inline">{draft.phoneMasked ?? "পাওয়া যায়নি"}</dd>
+          <dt className="inline font-medium">{s.botPhoneLabel}</dt>
+          <dd className="inline">{draft.phoneMasked ?? s.notFound}</dd>
         </div>
         <div>
-          <dt className="inline font-medium">ঠিকানা: </dt>
+          <dt className="inline font-medium">{s.botAddressLabel}</dt>
           <dd className="inline">
             {[
               draft.address.addressLine,
@@ -244,27 +252,27 @@ export default function BotDraftPanel({
               draft.address.division,
             ]
               .filter(Boolean)
-              .join(", ") || "পাওয়া যায়নি"}
+              .join(", ") || s.notFound}
           </dd>
         </div>
         <div>
-          <dt className="inline font-medium">পণ্য: </dt>
+          <dt className="inline font-medium">{s.botItemsLabel}</dt>
           <dd className="inline">
             {draft.items.length > 0
               ? draft.items
                   .map((i) => `${i.variantId.slice(0, 8)}… × ${i.quantity}`)
                   .join(", ")
-              : "পাওয়া যায়নি"}
+              : s.notFound}
           </dd>
         </div>
       </dl>
 
       {draft.missingFields.length > 0 ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
-          <span className="text-xs font-medium text-warning-solid">বাকি আছে:</span>
+          <span className="text-xs font-medium text-warning-solid">{s.botMissingLabel}</span>
           {draft.missingFields.map((f) => (
             <Badge key={f} tone="warning">
-              {MISSING_LABELS[f] ?? f}
+              {missingLabels(s)[f] ?? f}
             </Badge>
           ))}
         </div>
@@ -286,7 +294,7 @@ export default function BotDraftPanel({
           onClick={() => void act("confirm", () => undefined)}
           className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          এক ক্লিকে অর্ডার নিশ্চিত করুন
+          {s.botConfirm}
         </button>
         <button
           type="button"
@@ -296,7 +304,7 @@ export default function BotDraftPanel({
           }
           className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
         >
-          বাতিল করুন
+          {s.botDismiss}
         </button>
         <button
           type="button"
@@ -304,7 +312,7 @@ export default function BotDraftPanel({
           onClick={() => void load(true)}
           className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
         >
-          আবার তৈরি করুন
+          {s.botRegenerate}
         </button>
       </div>
       {confirmBlockedReason ? (

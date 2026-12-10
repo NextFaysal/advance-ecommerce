@@ -24,6 +24,7 @@ import { formatPoisha } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { TEAM_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface StaffMember {
   id: string;
@@ -94,7 +95,7 @@ export function TargetsPanel() {
         error?: { message: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.targetsLoadFailed);
+        setError(apiErrorText(json.error, locale, s.targetsLoadFailed));
         return;
       }
       setData(json.data);
@@ -141,7 +142,7 @@ export function TargetsPanel() {
       });
       const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setSaveNote(json.error?.message ?? s.targetsSaveFailed);
+        setSaveNote(apiErrorText(json.error, locale, s.targetsSaveFailed));
         return;
       }
       setSaveNote(s.targetsSaved);

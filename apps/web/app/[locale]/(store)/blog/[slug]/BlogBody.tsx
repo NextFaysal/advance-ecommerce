@@ -8,6 +8,9 @@
  * exists. Mirrors the PDP DescriptionSection pattern exactly.
  */
 import { useState } from "react";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { BLOG_STRINGS } from "../strings";
 
 export function BlogBody({
   bnHtml,
@@ -16,13 +19,17 @@ export function BlogBody({
   bnHtml: string;
   enHtml: string | null;
 }) {
-  const [lang, setLang] = useState<"bn" | "en">("bn");
+  // Default the toggle to the PAGE locale (the /[locale]/ segment's
+  // pinned context), not Bangla — the reader can still flip it.
+  const { locale } = useLocale();
+  const s = pick(locale, BLOG_STRINGS);
+  const [lang, setLang] = useState<"bn" | "en">(locale);
   const html = lang === "en" && enHtml ? enHtml : bnHtml;
   return (
     <div>
       {enHtml ? (
         <div className="mb-4 flex justify-end">
-          <div className="flex rounded-full border border-border bg-surface-2/60 p-1 text-[13px] font-semibold" role="group" aria-label="লেখার ভাষা">
+          <div className="flex rounded-full border border-border bg-surface-2/60 p-1 text-[13px] font-semibold" role="group" aria-label={s.bodyLangAria}>
             <button
               type="button"
               onClick={() => setLang("bn")}

@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export function DuplicateProductButton({
   productId,
@@ -49,7 +50,7 @@ export function DuplicateProductButton({
         setCopy({ id: newProduct.id, title: newProduct.title?.bn ?? productTitle });
         onDuplicated?.();
       } else {
-        setError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setError(s.netError);

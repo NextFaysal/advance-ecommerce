@@ -44,9 +44,27 @@ const IMAGE_MAX_EDGE_PX = 1600;
  * smaller than maxEdge is still re-encoded at its natural size (the
  * library wants a real WebP rendition file, not the original bytes
  * under a variant key). The returned name is `<stem>.webp`; callers
- * rename per variant before presigning.
+ * rename per variant before presigning. An optional `decorate` hook
+ * (wave M6) can paint onto the scaled canvas before encoding — that
+ * is how the media watermark reaches medium/large renditions.
  */
-export async function makeRendition(file: File, maxEdge: number): Promise<PreparedImageUpload | null> {
+/**
+ * Post-draw hook for {@link makeRendition} (media watermark, wave
+ * M6): runs on the scaled canvas AFTER the image is drawn and BEFORE
+ * encoding, so whatever it paints is baked into the rendition bytes.
+ * It receives the rendition's own pixel dimensions.
+ */
+export type RenditionDecorate = (
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+) => void | Promise<void>;
+
+export async function makeRendition(
+  file: File,
+  maxEdge: number,
+  options?: { decorate?: RenditionDecorate },
+): Promise<PreparedImageUpload | null> {
   try {
     if (!IMAGE_RESIZE_TYPES.has(file.type)) return null;
     const bitmap = await createImageBitmap(file);
@@ -62,6 +80,16 @@ export async function makeRendition(file: File, maxEdge: number): Promise<Prepar
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
       ctx.drawImage(bitmap, 0, 0, width, height);
+      if (options?.decorate) {
+        // A failing decoration (e.g. a watermark mark that will not
+        // paint) must never lose the rendition itself — the plain
+        // rendition is encoded instead.
+        try {
+          await options.decorate(ctx, width, height);
+        } catch {
+          /* unmarked rendition still returned */
+        }
+      }
       const encode = (type: string, quality?: number): Promise<Blob | null> =>
         new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       let blob = await encode("image/webp", 0.82);

@@ -22,6 +22,7 @@ import type { CustomFieldDefinition, CustomFieldType } from "@/extensibility/typ
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { WEBHOOKS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const ENTITIES = ["product", "customer", "order"] as const;
 const TYPES: CustomFieldType[] = [
@@ -158,7 +159,7 @@ export function CustomFieldsManager() {
       };
       if (!res.ok) {
         setProblems(json.error?.details ?? []);
-        setError(json.error?.message ?? s.cfSaveFailed);
+        setError(apiErrorText(json.error, locale, s.cfSaveFailed));
         return;
       }
       if (json.data) setDrafts(json.data.definitions.map(toDraft));

@@ -15,6 +15,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
 import { methodNotAllowed, requireCustomer, unauthorized } from "@/customer-auth/http";
+import { getRequestLocale } from "@/i18n/server";
+import { pickBilingual } from "@/i18n/public-error";
 
 function birthDateString(value: Date | null): string | null {
   if (value === null) return null;
@@ -44,10 +46,31 @@ const birthDatePatchSchema = z.object({
 export async function PATCH(req: Request) {
   const customer = await requireCustomer();
   if (customer === null) return unauthorized();
+  // Wave L5 (audit 03 F5): this route's messages follow the request
+  // locale via the shared public-error convention.
+  const locale = await getRequestLocale();
   const parsed = birthDatePatchSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "সঠিক জন্মতারিখ দিন (YYYY-MM-DD), অথবা মুছতে null পাঠান।", details: parsed.error.issues } },
+      {
+        error: {
+          code: "INVALID_INPUT",
+          message: pickBilingual(locale, {
+            bn: "সঠিক জন্মতারিখ দিন (YYYY-MM-DD), অথবা মুছতে null পাঠান।",
+            en: "Enter a valid date of birth (YYYY-MM-DD), or send null to clear it.",
+          }),
+          details: parsed.error.issues.map((i) => ({
+            ...i,
+            message:
+              i.message === "তারিখ YYYY-MM-DD আকারে দিন"
+                ? pickBilingual(locale, {
+                    bn: "তারিখ YYYY-MM-DD আকারে দিন",
+                    en: "Enter the date in YYYY-MM-DD format.",
+                  })
+                : i.message,
+          })),
+        },
+      },
       { status: 400 },
     );
   }
@@ -66,7 +89,15 @@ export async function PATCH(req: Request) {
       y < 1900
     ) {
       return NextResponse.json(
-        { error: { code: "INVALID_INPUT", message: "জন্মতারিখটি সঠিক নয়।" } },
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: pickBilingual(locale, {
+              bn: "জন্মতারিখটি সঠিক নয়।",
+              en: "That date of birth is not valid.",
+            }),
+          },
+        },
         { status: 400 },
       );
     }

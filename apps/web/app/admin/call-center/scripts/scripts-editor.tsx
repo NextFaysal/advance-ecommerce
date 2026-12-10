@@ -30,6 +30,7 @@ import type { CallQueueSource } from "@/callcenter/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS, type CallCenterStrings } from "../strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface ScriptStepData {
   key: string;
@@ -121,7 +122,7 @@ export function ScriptsEditor({ initialScripts }: { initialScripts: ScriptSource
         error?: { message?: string };
       };
       if (!res.ok || !json.data?.script) {
-        setError((p) => ({ ...p, [script.source]: json.error?.message ?? interpolate(s.saveFailed, { status: res.status }) }));
+        setError((p) => ({ ...p, [script.source]: apiErrorText(json.error, locale, interpolate(s.saveFailed, { status: res.status }))}));
         return;
       }
       const saved = json.data.script;

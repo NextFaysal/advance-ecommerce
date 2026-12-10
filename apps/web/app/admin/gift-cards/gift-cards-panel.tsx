@@ -24,6 +24,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { GIFT_CARDS_STRINGS, type GiftCardsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface GiftCardView {
   id: string;
@@ -85,7 +86,7 @@ export function GiftCardsPanel() {
         setCards(body.data.cards);
         setLoadError("");
       } else {
-        setLoadError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setLoadError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setLoadError(s.networkError);
@@ -132,7 +133,7 @@ export function GiftCardsPanel() {
         setExpiresDate("");
         void load();
       } else {
-        setIssueError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setIssueError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setIssueError(s.networkError);

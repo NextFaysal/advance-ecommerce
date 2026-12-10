@@ -14,29 +14,38 @@ import { prisma } from "@advance-ecommerce/db";
 import { getCurrentCustomer } from "@/customer-auth/auth";
 import { subscriptionsEnabled } from "@/subscriptions/flags";
 import AccountNav from "../account-nav";
+import { getRequestLocale } from "@/i18n/server";
+import { pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 import { SubscriptionsManager, type PurchasableOption } from "./manager";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "আমার সাবস্ক্রিপশন — Advance Ecommerce",
-  description: "আপনার সাবস্ক্রিপশনসমূহ — অটো-ডেলিভারি পরিচালনা করুন।",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.subsMetaTitle,
+    description: s.subsMetaDescription,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function AccountSubscriptionsPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const customer = await getCurrentCustomer();
   if (customer === null) redirect("/account");
 
   if (!subscriptionsEnabled()) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
-        <h1 className="font-display text-2xl font-bold text-text-main">আমার সাবস্ক্রিপশন</h1>
+        <h1 className="font-display text-2xl font-bold text-text-main">{s.mySubscriptions}</h1>
         <div className="lg:flex lg:items-start lg:gap-6">
           <AccountNav />
           <div className="min-w-0 flex-1">
             <p className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-text-muted shadow-card">
-              সাবস্ক্রিপশন সুবিধাটি এই দোকানে এখনো চালু হয়নি।
+              {s.subsNotEnabled}
             </p>
           </div>
         </div>
@@ -68,11 +77,9 @@ export default async function AccountSubscriptionsPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
-      <h1 className="font-display text-2xl font-bold text-text-main">আমার সাবস্ক্রিপশন</h1>
+      <h1 className="font-display text-2xl font-bold text-text-main">{s.mySubscriptions}</h1>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        সাবস্ক্রিপশন চালু থাকলে নির্ধারিত সময়ে অর্ডার তৈরি হয়ে ক্যাশ অন ডেলিভারিতে পৌঁছে যায়।
-        যেকোনো সময় থামাতে, বিরতি বদলাতে বা বাতিল করতে পারবেন — বাতিল করা সাবস্ক্রিপশনের জন্য
-        আর কোনো অর্ডার তৈরি হবে না।
+        {s.subsIntro}
       </p>
       <div className="lg:flex lg:items-start lg:gap-6">
         <AccountNav />

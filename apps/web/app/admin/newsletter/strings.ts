@@ -20,6 +20,8 @@ const bn = {
   emptyText:
     "এখনো কোনো সাবস্ক্রাইবার নেই। দর্শকরা স্টোরফ্রন্টের নিউজলেটার ফর্ম থেকে সাবস্ক্রাইব করলে তাঁদের ইমেইল এখানে দেখা যাবে।",
   caption: "সর্বশেষ সাবস্ক্রাইবার — নতুন থেকে পুরনো (সর্বোচ্চ ২০০টি)",
+  colEmail: "ইমেইল",
+  colStatus: "অবস্থা",
   colSource: "উৎস",
   colCreatedAt: "সাবস্ক্রাইবের সময়",
   colUnsubscribedAt: "আনসাবস্ক্রাইবের সময়",
@@ -43,6 +45,8 @@ const en: NewsletterStrings = {
   emptyText:
     "No subscribers yet. When visitors subscribe from the storefront newsletter form, their emails will appear here.",
   caption: "Latest subscribers — newest first (max 200)",
+  colEmail: "Email",
+  colStatus: "Status",
   colSource: "Source",
   colCreatedAt: "Subscribed at",
   colUnsubscribedAt: "Unsubscribed at",

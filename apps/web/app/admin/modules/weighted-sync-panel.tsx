@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { MODULES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface SyncReport {
   checked: number;
@@ -38,7 +39,7 @@ export function WeightedSyncPanel() {
       const res = await fetch("/api/v1/admin/grocery/weighted-prices/sync", { method: "POST" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? s.syncFailed);
+        setError(apiErrorText(json?.error, locale, s.syncFailed));
         return;
       }
       setReport(json.data as SyncReport);

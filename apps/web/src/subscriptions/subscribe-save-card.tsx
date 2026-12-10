@@ -18,6 +18,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@/checkout/pricing";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { SUBSCRIBE_STRINGS } from "./strings";
 import {
   INTERVAL_LABELS,
   SUBSCRIPTION_INTERVALS,
@@ -64,6 +67,8 @@ export function SubscribeSaveCard({
   variants: SubscribeVariantOption[];
   discountBps: number;
 }) {
+  const { locale, t } = useLocale();
+  const s = pick(locale, SUBSCRIBE_STRINGS);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [variantId, setVariantId] = useState<string>(variants[0]?.id ?? "");
   const [interval, setInterval] = useState<SubscriptionInterval>("MONTHLY");
@@ -128,12 +133,12 @@ export function SubscribeSaveCard({
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? "সাবস্ক্রাইব করা যায়নি — আবার চেষ্টা করুন।");
+        setError(json?.error?.message ?? s.subFailed);
         return;
       }
       setDoneNextRunAt(json?.data?.subscription?.nextRunAt ?? null);
     } catch {
-      setError("সাবস্ক্রাইব করা যায়নি — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
+      setError(s.subFailedConn);
     } finally {
       setBusy(false);
     }
@@ -145,51 +150,51 @@ export function SubscribeSaveCard({
   return (
     <section className="mt-4 rounded-2xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-400/25 dark:bg-brand-500/10">
       <h3 className="text-sm font-bold text-brand-900 dark:text-brand-100">
-        🔁 সাবস্ক্রাইব করে অটো-ডেলিভারি
+        {s.subTitle}
         {discountBps > 0 ? (
           <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
-            প্রতি অর্ডারে {formatBpsPercent(discountBps)}% ছাড়
+            {interpolate(s.subDiscountBadge, { percent: formatBpsPercent(discountBps) })}
           </span>
         ) : null}
       </h3>
       <p className="mt-1 text-sm leading-relaxed text-brand-800 dark:text-brand-200">
-        একবার সেট করলেই নির্ধারিত সময়ে অর্ডার তৈরি হয়ে ক্যাশ অন ডেলিভারিতে পৌঁছে যাবে।
-        যেকোনো সময় অ্যাকাউন্ট থেকে থামাতে, বদলাতে বা বাতিল করতে পারবেন — কোনো চার্জ ছাড়াই।
+        {s.subBody}
       </p>
 
       {load.kind === "loading" ? (
-        <p className="mt-3 text-sm text-brand-800/70 dark:text-brand-200/70">লোড হচ্ছে…</p>
+        <p className="mt-3 text-sm text-brand-800/70 dark:text-brand-200/70">{t.loading}</p>
       ) : load.kind === "guest" ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          সাবস্ক্রাইব করতে{" "}
+          {s.subGuestBefore}{" "}
           <Link href="/account" className="font-semibold underline">
-            লগইন করুন
+            {s.subLoginCta}
           </Link>{" "}
-          — তারপর এই পণ্য থেকেই সাবস্ক্রিপশন চালু করা যাবে।
+          {s.subGuestAfter}
         </p>
       ) : load.kind === "error" ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          এখন সাবস্ক্রিপশনের তথ্য লোড করা যাচ্ছে না — পরে আবার চেষ্টা করুন।
+          {s.subLoadError}
         </p>
       ) : doneNextRunAt !== null ? (
         <div className="mt-3 rounded-xl bg-surface p-3 text-sm text-text-main">
-          <p className="font-semibold">✅ সাবস্ক্রিপশন চালু হয়েছে</p>
+          <p className="font-semibold">{s.subDoneTitle}</p>
           <p className="mt-1 text-text-muted">
-            প্রথম ডেলিভারির অর্ডার তৈরি হবে: {formatSubscriptionDate(doneNextRunAt)}। পরিচালনা
-            করুন{" "}
+            {interpolate(s.subDoneBefore, {
+              date: formatSubscriptionDate(doneNextRunAt, locale),
+            })}{" "}
             <Link href="/account/subscriptions" className="font-semibold text-brand-700 hover:underline">
-              আমার সাবস্ক্রিপশন
+              {s.subMySubscriptions}
             </Link>{" "}
-            পেজ থেকে।
+            {s.subDoneAfter}
           </p>
         </div>
       ) : load.addresses.length === 0 ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          সাবস্ক্রিপশনের জন্য একটি সংরক্ষিত ঠিকানা দরকার —{" "}
+          {s.subAddressBefore}{" "}
           <Link href="/account" className="font-semibold underline">
-            অ্যাকাউন্টে ঠিকানা যোগ করুন
+            {s.subAddAddressCta}
           </Link>
-          , তারপর এখানে ফিরে আসুন।
+          {s.subAddressAfter}
         </p>
       ) : (
         <div className="mt-3 grid gap-2.5">
@@ -198,7 +203,7 @@ export function SubscribeSaveCard({
               className={selectClass}
               value={variantId}
               onChange={(e) => setVariantId(e.target.value)}
-              aria-label="ভ্যারিয়েন্ট"
+              aria-label={s.subVariantAria}
             >
               {variants.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -216,11 +221,11 @@ export function SubscribeSaveCard({
               className={selectClass}
               value={interval}
               onChange={(e) => setInterval(e.target.value as SubscriptionInterval)}
-              aria-label="বিরতি"
+              aria-label={s.subIntervalAria}
             >
               {SUBSCRIPTION_INTERVALS.map((key) => (
                 <option key={key} value={key}>
-                  {INTERVAL_LABELS[key].bn}
+                  {INTERVAL_LABELS[key]?.[locale] ?? key}
                 </option>
               ))}
             </select>
@@ -228,11 +233,11 @@ export function SubscribeSaveCard({
               className={selectClass}
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
-              aria-label="পরিমাণ"
+              aria-label={t.quantity}
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
-                  {n}টি করে
+                  {interpolate(s.subQtyEach, { n })}
                 </option>
               ))}
             </select>
@@ -241,7 +246,7 @@ export function SubscribeSaveCard({
             className={selectClass}
             value={addressId}
             onChange={(e) => setAddressId(e.target.value)}
-            aria-label="ডেলিভারির ঠিকানা"
+            aria-label={s.subAddressAria}
           >
             {load.addresses.map((a) => (
               <option key={a.id} value={a.id}>
@@ -260,11 +265,11 @@ export function SubscribeSaveCard({
             onClick={subscribe}
             className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? "চালু হচ্ছে…" : "সাবস্ক্রাইব করুন"}
+            {busy ? s.subBusy : s.subSubscribeCta}
           </button>
           {selected !== undefined && selected.stock <= 0 ? (
             <p className="text-xs text-brand-800/80 dark:text-brand-200/80">
-              পণ্যটি এখন স্টকে নেই — স্টকে ফিরলে সাবস্ক্রাইব করা যাবে।
+              {s.subOutOfStock}
             </p>
           ) : null}
         </div>

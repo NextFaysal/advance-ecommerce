@@ -35,6 +35,9 @@ const bn = {
   configAffiliate:
     "অ্যাফিলিয়েট: ডিফল্ট কমিশন {pct}%, কুকি উইন্ডো {cookieDays} দিন, কমিশন পরিশোধযোগ্য হয় ডেলিভারির {returnDays} দিন পর (রিটার্ন উইন্ডো — ফ্রড গার্ড)",
   membersCaption: "সদস্য — আসল লেজার থেকে",
+  colName: "নাম",
+  colPhone: "ফোন",
+  colStatus: "অবস্থা",
   colBalance: "ব্যালেন্স (পয়েন্ট)",
   colLifetime: "মোট আয় (পয়েন্ট)",
   colTier: "টিয়ার",
@@ -87,6 +90,9 @@ const en: LoyaltyStrings = {
   configAffiliate:
     "Affiliate: default commission {pct}%, cookie window {cookieDays} days, commission becomes payable {returnDays} days after delivery (return window — fraud guard)",
   membersCaption: "Members — from the real ledger",
+  colName: "Name",
+  colPhone: "Phone",
+  colStatus: "Status",
   colBalance: "Balance (points)",
   colLifetime: "Lifetime earned (points)",
   colTier: "Tier",

@@ -10,15 +10,30 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/customer-auth/auth";
 import { getTicketForCustomer } from "@/support/store";
-import { TICKET_STATUS_LABEL, TICKET_STATUS_TONE, formatTicketDate } from "@/support/labels";
+import { TICKET_STATUS_TONE } from "@/support/labels";
+import type { TicketStatus } from "@/support/schema";
+import { formatDisplayDateTime } from "@/lib/format-date";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS, type AccountStrings } from "../../strings";
 import AccountNav from "../../account-nav";
 import { TicketReplyForm } from "../ticket-reply-form";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "টিকিট — Advance Ecommerce",
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.ticketMetaTitle,
+    robots: { index: false, follow: false },
+  };
+}
+
+const TICKET_STATUS_KEY: Record<TicketStatus, keyof AccountStrings> = {
+  OPEN: "ticketStatusOpen",
+  PENDING: "ticketStatusPending",
+  CLOSED: "ticketStatusClosed",
 };
 
 export default async function AccountTicketDetailPage({
@@ -26,6 +41,8 @@ export default async function AccountTicketDetailPage({
 }: {
   params: { id: string };
 }) {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const customer = await getCurrentCustomer();
   if (customer === null) redirect("/account");
 
@@ -36,7 +53,7 @@ export default async function AccountTicketDetailPage({
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
       <p className="text-sm">
         <a href="/account/tickets" className="font-semibold text-brand-700 hover:underline">
-          ← সব টিকিট
+          {s.backToAllTickets}
         </a>
       </p>
 
@@ -45,19 +62,17 @@ export default async function AccountTicketDetailPage({
         <span
           className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TICKET_STATUS_TONE[ticket.status]}`}
         >
-          {TICKET_STATUS_LABEL[ticket.status]}
+          {s[TICKET_STATUS_KEY[ticket.status]]}
         </span>
         {ticket.orderNo ? (
           <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted">
-            অর্ডার: {ticket.orderNo}
+            {s.orderLabel}: {ticket.orderNo}
           </span>
         ) : null}
       </div>
       <p className="mt-1.5 text-sm text-text-muted">
-        খোলা হয়েছে {formatTicketDate(ticket.createdAt)}
-        {ticket.status === "CLOSED"
-          ? " · টিকিটটি বন্ধ আছে — উত্তর লিখলেই আবার খুলে যাবে।"
-          : ""}
+        {interpolate(s.ticketOpenedOn, { date: formatDisplayDateTime(ticket.createdAt, locale) })}
+        {ticket.status === "CLOSED" ? ` ${s.ticketClosedNote}` : ""}
       </p>
 
       <div className="lg:flex lg:items-start lg:gap-6">
@@ -65,7 +80,7 @@ export default async function AccountTicketDetailPage({
         <div className="min-w-0 flex-1">
       <section
         className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-        aria-label="বার্তাসমূহ"
+        aria-label={s.ticketMessagesAria}
       >
         <ul className="space-y-5">
           {ticket.messages.map((m) => (
@@ -76,9 +91,9 @@ export default async function AccountTicketDetailPage({
                 }`}
               >
                 <p className="text-xs font-bold text-text-main">
-                  {m.authorType === "STAFF" ? "সাপোর্ট টিম" : "আপনি"}
+                  {m.authorType === "STAFF" ? s.ticketSupportTeam : s.ticketYou}
                   <span className="ml-2 font-medium text-text-subtle">
-                    {formatTicketDate(m.createdAt)}
+                    {formatDisplayDateTime(m.createdAt, locale)}
                   </span>
                 </p>
                 <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-text-main [overflow-wrap:anywhere]">

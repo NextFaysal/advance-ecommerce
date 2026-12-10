@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, pick } from "@/i18n/locale";
 import { TEAM_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface ChatMessage {
   id: string;
@@ -64,7 +65,7 @@ export function ChatPanel() {
       const res = await fetch("/api/v1/admin/team/chat", { cache: "no-store" });
       const json = (await res.json()) as { data?: ChatData; error?: { message: string } };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.chatLoadFailed);
+        setError(apiErrorText(json.error, locale, s.chatLoadFailed));
         return;
       }
       setMeId(json.data.me.id);
@@ -125,7 +126,7 @@ export function ChatPanel() {
         error?: { message: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.chatSendFailed);
+        setError(apiErrorText(json.error, locale, s.chatSendFailed));
         return;
       }
       setDraft("");

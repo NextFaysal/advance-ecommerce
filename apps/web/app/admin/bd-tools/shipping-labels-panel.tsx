@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Badge } from "@/components/ui/badge";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 interface LabelOrder {
   id: string;
@@ -52,6 +54,8 @@ const SAMPLE_ORDERS: LabelOrder[] = [
 
 export function ShippingLabelsPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
+  const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
   const [orders, setOrders] = useState<LabelOrder[]>(SAMPLE_ORDERS);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(SAMPLE_ORDERS.map((o) => o.id)));
   const [storeName, setStoreName] = useState("Advance E-Commerce");
@@ -76,18 +80,12 @@ export function ShippingLabelsPanel() {
       <div className="print:hidden space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div>
-            <h2 className="text-base font-semibold text-text-main">
-              {locale === "bn" ? "কুরিয়ার শিপিং লেবেল ও বারকোড প্রিন্টার" : "Courier Shipping Label & Barcode Printer"}
-            </h2>
-            <p className="mt-0.5 text-xs text-text-muted">
-              {locale === "bn"
-                ? "পার্সেলের গায়ে লাগানোর জন্য থার্মাল স্টিকার সাইজ লেবেল তৈরি ও সরাসরি প্রিন্ট করুন"
-                : "Generate and print 4x6\" or 3x2\" thermal sticker labels with barcode and COD details"}
-            </p>
+            <h2 className="text-base font-semibold text-text-main">{s.slTitle}</h2>
+            <p className="mt-0.5 text-xs text-text-muted">{s.slIntro}</p>
           </div>
           <Button onClick={handlePrint} size="sm">
             <Icon name="package" size={15} className="mr-1.5 inline" />
-            {locale === "bn" ? "লেবেল প্রিন্ট করুন (Ctrl + P)" : "Print Labels"}
+            {s.slPrint}
           </Button>
         </div>
 
@@ -96,20 +94,20 @@ export function ShippingLabelsPanel() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "লেবেল সাইজ" : "Label Size"}
+                {s.slSizeLabel}
               </label>
               <select
                 value={labelSize}
                 onChange={(e) => setLabelSize(e.target.value as any)}
                 className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
               >
-                <option value="thermal_4x6">4&quot; × 6&quot; থার্মাল স্টিকার (স্ট্যান্ডার্ড)</option>
-                <option value="thermal_3x2">3&quot; × 2&quot; কম্প্যাক্ট স্টিকার</option>
+                <option value="thermal_4x6">{s.slSize4x6}</option>
+                <option value="thermal_3x2">{s.slSize3x2}</option>
               </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "দোকানের নাম (Sender)" : "Store Name"}
+                {s.slStoreName}
               </label>
               <input
                 type="text"
@@ -120,7 +118,7 @@ export function ShippingLabelsPanel() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "হেল্পলাইন ফোন" : "Store Phone"}
+                {s.slStorePhone}
               </label>
               <input
                 type="text"
@@ -131,7 +129,7 @@ export function ShippingLabelsPanel() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "প্রেরকের ঠিকানা" : "Store Address"}
+                {s.slStoreAddress}
               </label>
               <input
                 type="text"
@@ -194,12 +192,12 @@ export function ShippingLabelsPanel() {
               {/* COD Amount Big Box */}
               <div className="my-2 flex items-center justify-between rounded border-2 border-black bg-neutral-100 p-2">
                 <span className="text-xs font-bold uppercase">Cash to Collect (COD):</span>
-                <span className="text-lg font-black">৳ {o.codAmount.toLocaleString("en-BD")}</span>
+                <span className="text-lg font-black">৳ {o.codAmount.toLocaleString(numFmt)}</span>
               </div>
 
               {/* Order Items & Date */}
               <div className="border-b-2 border-black pb-2 text-[11px]">
-                <span className="text-[10px] text-neutral-500">আইটেম:</span>
+                <span className="text-[10px] text-neutral-500">{s.slItemsLabel}</span>
                 <p className="font-medium">{o.items}</p>
               </div>
 

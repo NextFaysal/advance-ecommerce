@@ -30,16 +30,23 @@ import {
   resolvePayLink,
 } from "@/storefront-ux/pay-link-view";
 import { getPublicSettings } from "@/lib/settings";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, intlLocale, pick } from "@/i18n/locale";
+import { COMMON_STRINGS } from "@/i18n/dictionaries";
+import { PAY_LINK_STRINGS } from "@/storefront-ux/pay-link-strings";
 import { DigitText } from "@/components/ui/numerals";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/ui/icon";
 import type { PaymentLinkStatus } from "@/bd/payment-link";
 import PayForm from "./PayForm";
 
-export const metadata: Metadata = {
-  title: "পেমেন্ট — Advance Ecommerce",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  return {
+    title: pick(locale, PAY_LINK_STRINGS).payLinkMetaTitle,
+    robots: { index: false, follow: false },
+  };
+}
 
 const STATUS_BADGE: Record<PaymentLinkStatus, { tone: "success" | "warning" | "neutral"; icon: IconName }> = {
   active: { tone: "warning", icon: "clock" },
@@ -48,15 +55,22 @@ const STATUS_BADGE: Record<PaymentLinkStatus, { tone: "success" | "warning" | "n
   cancelled: { tone: "neutral", icon: "x" },
 };
 
-const LIVE_METHOD_LABELS: Record<string, string> = {
-  bkash: "বিকাশ / bKash",
-  nagad: "নগদ / Nagad",
-  sslcommerz: "SSLCommerz",
+/** Method brand labels per locale (brand terms; bn spellings match
+ *  PayForm's method labels). */
+const LIVE_METHOD_LABELS: Record<"bn" | "en", Record<string, string>> = {
+  bn: { bkash: "বিকাশ", nagad: "নগদ", sslcommerz: "SSLCommerz" },
+  en: { bkash: "bKash", nagad: "Nagad", sslcommerz: "SSLCommerz" },
 };
 
 export default async function PayPage({ params }: { params: { token: string } }) {
   await ensureDemoPaymentLink();
-  const resolved = await resolvePayLink(params.token);
+  // Doc 30: render in the visitor's resolved locale (cookie override,
+  // else store default) — the view's purpose/status labels, the page
+  // chrome below and all dates follow it.
+  const locale = await getRequestLocale();
+  const t = pick(locale, COMMON_STRINGS);
+  const s = pick(locale, PAY_LINK_STRINGS);
+  const resolved = await resolvePayLink(params.token, new Date(), locale);
   // Wave 2C: the banner must state what a payment here actually is
   // RIGHT NOW — real money via a live gateway, or sandbox simulation
   // only. Diagnosis failures degrade to the sandbox wording, which is
@@ -78,25 +92,27 @@ export default async function PayPage({ params }: { params: { token: string } })
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-lg font-bold leading-tight text-text-main">
-            {storeName || "পেমেন্ট"}
+            {storeName || s.payLinkTitle}
           </h1>
           <p className="flex items-center gap-1 text-xs text-text-muted">
             <Icon name="shield" size={12} />
-            {storeName ? "নিরাপদ পেমেন্ট লিংক" : "অনলাইন পেমেন্ট"}
+            {storeName ? s.payLinkSecure : s.payLinkOnline}
           </p>
         </div>
       </header>
       {liveMethods.length > 0 ? (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-700">
           <Icon name="shield" size={13} />
-          লাইভ পেমেন্ট চালু আছে ({liveMethods.map((m) => LIVE_METHOD_LABELS[m] ?? m).join(", ")}) — এই
-          মাধ্যমগুলোতে আসল টাকা পরিশোধ হবে। Live payment is on for these methods — real money moves.
+          {interpolate(s.payLinkLiveBanner, {
+            methods: liveMethods
+              .map((m) => pick(locale, LIVE_METHOD_LABELS)[m] ?? m)
+              .join(", "),
+          })}
         </p>
       ) : (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
           <Icon name="info" size={13} />
-          শুধু স্যান্ডবক্স সিমুলেশন — কোনো গেটওয়ে লাইভ নয়, আসল টাকা কাটা হবে না। Sandbox simulation
-          only — no gateway is live, no real money moves.
+          {s.payLinkSandboxBanner}
         </p>
       )}
 
@@ -104,9 +120,9 @@ export default async function PayPage({ params }: { params: { token: string } })
         <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-5">
           <p className="flex items-center gap-2 font-semibold text-rose-700">
             <Icon name="alert" size={17} />
-            পেমেন্ট লিংক পাওয়া যায়নি
+            {s.payLinkNotFoundTitle}
           </p>
-          <p className="mt-1 text-sm leading-6 text-rose-600">লিংকটি ভুল বা মুছে ফেলা হয়েছে। দোকানে যোগাযোগ করুন।</p>
+          <p className="mt-1 text-sm leading-6 text-rose-600">{s.payLinkNotFoundBody}</p>
         </div>
       )}
 
@@ -127,10 +143,10 @@ export default async function PayPage({ params }: { params: { token: string } })
               claimed while the link is actually active. */}
           <p className="mt-3 text-caption font-medium uppercase tracking-wide text-text-muted">
             {resolved.view.status === "active"
-              ? "এখন পরিশোধযোগ্য"
+              ? s.payLinkAmountDue
               : resolved.view.status === "paid"
-                ? "পরিশোধিত পরিমাণ"
-                : "লিংকের পরিমাণ"}
+                ? s.payLinkAmountPaid
+                : s.payLinkAmount}
           </p>
           <p className="mt-0.5 text-4xl font-bold text-brand-700">
             <DigitText text={resolved.view.amountFormatted} />
@@ -138,18 +154,18 @@ export default async function PayPage({ params }: { params: { token: string } })
 
           <dl className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
             <div className="flex items-baseline justify-between">
-              <dt className="text-text-muted">অর্ডার</dt>
+              <dt className="text-text-muted">{s.payLinkOrder}</dt>
               <dd className="font-medium tabular-nums">{resolved.view.orderId}</dd>
             </div>
             <div className="flex items-baseline justify-between">
-              <dt className="text-text-muted">অবস্থা</dt>
+              <dt className="text-text-muted">{t.status}</dt>
               <dd className="font-medium">{resolved.view.statusLabelBn}</dd>
             </div>
             {resolved.view.status === "active" && (
               <div className="flex items-baseline justify-between">
-                <dt className="text-text-muted">মেয়াদ শেষ</dt>
+                <dt className="text-text-muted">{s.payLinkExpires}</dt>
                 <dd className="font-medium">
-                  {new Date(resolved.view.expiresAt).toLocaleString("bn-BD", { timeZone: "Asia/Dhaka" })}
+                  {new Date(resolved.view.expiresAt).toLocaleString(intlLocale(locale), { timeZone: "Asia/Dhaka" })}
                 </dd>
               </div>
             )}
@@ -161,9 +177,9 @@ export default async function PayPage({ params }: { params: { token: string } })
             <p className="mt-4 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm leading-6 text-emerald-700">
               <Icon name="check" size={16} className="mt-1 shrink-0" />
               <span>
-                এই লিংকের পেমেন্ট সম্পন্ন হয়েছে। ধন্যবাদ!
+                {s.payLinkPaidNotice}
                 {resolved.view.paidAt
-                  ? ` (${new Date(resolved.view.paidAt).toLocaleString("bn-BD", { timeZone: "Asia/Dhaka" })})`
+                  ? ` (${new Date(resolved.view.paidAt).toLocaleString(intlLocale(locale), { timeZone: "Asia/Dhaka" })})`
                   : ""}
               </span>
             </p>
@@ -171,13 +187,13 @@ export default async function PayPage({ params }: { params: { token: string } })
           {resolved.view.status === "expired" && (
             <p className="mt-4 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-sm leading-6 text-amber-800">
               <Icon name="clock" size={16} className="mt-1 shrink-0" />
-              <span>এই লিংকের মেয়াদ শেষ হয়ে গেছে। নতুন লিংকের জন্য দোকানে যোগাযোগ করুন।</span>
+              <span>{s.payLinkExpiredNotice}</span>
             </p>
           )}
           {resolved.view.status === "cancelled" && (
             <p className="mt-4 flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2.5 text-sm leading-6 text-text-muted">
               <Icon name="x" size={16} className="mt-1 shrink-0" />
-              <span>এই লিংক বাতিল করা হয়েছে। সাহায্যের জন্য দোকানে যোগাযোগ করুন।</span>
+              <span>{s.payLinkCancelledNotice}</span>
             </p>
           )}
         </section>

@@ -15,6 +15,7 @@ import { Modal } from "@/components/ui/modal";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate } from "@/i18n/locale";
 import { FEATURE_FLAGS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export interface FlagListItem {
   key: string;
@@ -80,7 +81,7 @@ export function FlagList({
         setReason("");
         router.refresh();
       } else {
-        setError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setError(t.networkError);

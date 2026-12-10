@@ -24,6 +24,7 @@ import { formatBdt } from "../../../src/checkout/pricing";
 import { interpolate, pick } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ABANDONED_STRINGS, type AbandonedStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface AbandonedItem {
   variantId: string;
@@ -126,7 +127,7 @@ export default function AdminAbandonedPage() {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setActionError(json?.error?.message ?? s.actionFailed);
+        setActionError(apiErrorText(json?.error, locale, s.actionFailed));
         return;
       }
       if (action === "convert") {
@@ -157,14 +158,14 @@ export default function AdminAbandonedPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "WhatsApp লিংক তৈরি করা যায়নি");
+        throw new Error(apiErrorText(json.error, locale, s.waLinkFailed));
       }
       if (json.data?.waUrl) {
         window.open(json.data.waUrl, "_blank");
-        setNotice("গ্রাহকের জন্য WhatsApp রিকভারি চ্যাট খোলা হয়েছে।");
+        setNotice(s.waChatOpened);
       }
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "WhatsApp রিকভারি ব্যর্থ হয়েছে");
+      setActionError(apiErrorText(e instanceof Error ? e : undefined, locale, s.waRecoveryFailed));
     } finally {
       setBusyId(null);
     }
@@ -179,11 +180,11 @@ export default function AdminAbandonedPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "SMS পাঠানো যায়নি");
+        throw new Error(apiErrorText(json.error, locale, s.smsSendFailed));
       }
-      setNotice("গ্রাহকের মোবাইলে সফলভাবে SMS রিকভারি পাঠানো হয়েছে।");
+      setNotice(s.smsSent);
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "SMS রিকভারি ব্যর্থ হয়েছে");
+      setActionError(apiErrorText(e instanceof Error ? e : undefined, locale, s.smsRecoveryFailed));
     } finally {
       setBusyId(null);
     }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { ACCEPT_INVITE_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /**
  * Accept-invite form (client). Receives only serializable props from the
@@ -56,8 +57,7 @@ export function AcceptInviteForm({
         | null;
       if (!res.ok || json?.data?.status !== "accepted") {
         setError(
-          json?.error?.message ??
-            s.invalidLink,
+          apiErrorText(json?.error, locale, s.invalidLink),
         );
         setSubmitting(false);
         return;

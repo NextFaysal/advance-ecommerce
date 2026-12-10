@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { ticketReplySchema } from "@/support/schema";
+import { localizeSupportIssues } from "@/support/messages";
 import { replyToTicketAsStaff } from "@/support/store";
+import { getRequestLocale } from "@/i18n/server";
 
 // POST /api/v1/admin/tickets/[id]/reply — staff reply.
 // RBAC: customers.edit (writes ride the edit permission; see the
@@ -14,7 +16,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const parsed = ticketReplySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "Reply body is required.", details: parsed.error.issues } },
+      {
+        error: {
+          code: "INVALID_INPUT",
+          message: "Reply body is required.",
+          // Wave L5: the shared ticket schema's messages are
+          // locale-neutral codes — localize them for staff here so
+          // a raw code never reaches the admin UI.
+          details: localizeSupportIssues(parsed.error.issues, await getRequestLocale()),
+        },
+      },
       { status: 400 },
     );
   }

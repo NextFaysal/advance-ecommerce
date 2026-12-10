@@ -4,9 +4,13 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 export function ProfitCalculatorPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
+  const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
 
   const [sellingPrice, setSellingPrice] = useState(1200);
   const [costPrice, setCostPrice] = useState(650);
@@ -35,28 +39,20 @@ export function ProfitCalculatorPanel() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "কুরিয়ার ডেলিভারি ও নেট প্রফিট ক্যালকুলেটর" : "Courier Shipping & Net Margin Calculator"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "পণ্যের ক্রয়মূল্য, কুরিয়ার চার্জ, ১% COD কমিশন ও রিটার্ন রিস্ক মিলিয়ে প্রতিটি অর্ডারে আসল খাঁটি লাভ (Net Profit) হিসাব করুন"
-            : "Calculate true profit margins factoring in BD courier charges, 1% COD fee, packaging, and return rate risk"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.pcTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.pcIntro}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Input Parameters (2 cols) */}
         <Card className="p-5 lg:col-span-2 space-y-4">
           <h3 className="text-sm font-semibold text-text-main pb-2 border-b border-border">
-            {locale === "bn" ? "খরচ ও মূল্যের তথ্য (Expense Inputs)" : "Pricing & Cost Inputs"}
+            {s.pcInputsTitle}
           </h3>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                পণ্যের বিক্রয়মূল্য (Selling Price ৳) *
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcSellingLabel}</label>
               <input
                 type="number"
                 value={sellingPrice}
@@ -65,9 +61,7 @@ export function ProfitCalculatorPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                পাইকারি ক্রয়মূল্য (Cost Price ৳) *
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcCostLabel}</label>
               <input
                 type="number"
                 value={costPrice}
@@ -79,7 +73,7 @@ export function ProfitCalculatorPanel() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">ডেলিভারি এলাকা</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcZoneLabel}</label>
               <select
                 value={shippingZone}
                 onChange={(e) => {
@@ -97,14 +91,12 @@ export function ProfitCalculatorPanel() {
                 }}
                 className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
               >
-                <option value="inside_dhaka">ঢাকার ভেতরে (Inside Dhaka)</option>
-                <option value="outside_dhaka">ঢাকার বাইরে (Outside Dhaka)</option>
+                <option value="inside_dhaka">{s.pcZoneInside}</option>
+                <option value="outside_dhaka">{s.pcZoneOutside}</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                কুরিয়ারের চার্জ (৳)
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcCourierFeeLabel}</label>
               <input
                 type="number"
                 value={courierFee}
@@ -113,9 +105,7 @@ export function ProfitCalculatorPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                কাস্টমার থেকে নেওয়া চার্জ (৳)
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcCustomerChargeLabel}</label>
               <input
                 type="number"
                 value={customerShipping}
@@ -127,9 +117,7 @@ export function ProfitCalculatorPanel() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                প্যাকেজিং ও বক্সের খরচ (৳)
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcPackagingLabel}</label>
               <input
                 type="number"
                 value={packagingCost}
@@ -138,9 +126,7 @@ export function ProfitCalculatorPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                কুরিয়ার COD কালেকশন ফি (%)
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcCodLabel}</label>
               <input
                 type="number"
                 value={codPercent}
@@ -149,9 +135,7 @@ export function ProfitCalculatorPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                প্রত্যাশিত রিটার্ন রেট (%)
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.pcReturnRateLabel}</label>
               <input
                 type="number"
                 value={returnRate}
@@ -166,32 +150,31 @@ export function ProfitCalculatorPanel() {
         <Card className="p-5 bg-surface-2 flex flex-col justify-between border-brand-200">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <span className="text-xs font-semibold uppercase text-text-muted">প্রফিট বিশ্লেষণ</span>
+              <span className="text-xs font-semibold uppercase text-text-muted">{s.pcAnalysisTitle}</span>
               <Badge tone={netProfitMarginPercent >= 25 ? "success" : netProfitMarginPercent >= 15 ? "warning" : "danger"}>
-                {netProfitMarginPercent}% মার্জিন
-              </Badge>
+                {interpolate(s.pcMarginBadge, { pct: netProfitMarginPercent })}</Badge>
             </div>
 
             {/* Profit Figures */}
             <div className="mt-4 space-y-3">
               <div className="rounded-xl bg-card p-3 border border-border">
-                <span className="block text-xs text-text-muted">সফল ডেলিভারিতে খাঁটি লাভ (Net Profit)</span>
+                <span className="block text-xs text-text-muted">{s.pcNetProfitLabel}</span>
                 <span className="text-2xl font-black text-brand-600 dark:text-brand-300">
-                  ৳ {netProfitOnDelivery.toLocaleString("en-BD")}
+                  ৳ {netProfitOnDelivery.toLocaleString(numFmt)}
                 </span>
               </div>
 
               <div className="rounded-xl bg-card p-3 border border-border space-y-1.5 text-xs">
                 <div className="flex justify-between text-text-muted">
-                  <span>কুরিয়ার COD ফি (১%):</span>
+                  <span>{interpolate(s.pcCodFeeLine, { pct: codPercent })}</span>
                   <span className="font-medium text-text-main">৳ {codFee}</span>
                 </div>
                 <div className="flex justify-between text-text-muted">
-                  <span>ডেলিভারি খরচ ব্যবধান:</span>
+                  <span>{s.pcShippingGapLine}</span>
                   <span className="font-medium text-text-main">৳ {netShippingExpense}</span>
                 </div>
                 <div className="flex justify-between text-text-muted">
-                  <span>রিটার্ন লস বাবদ রিজার্ভ:</span>
+                  <span>{s.pcReturnReserveLine}</span>
                   <span className="font-medium text-rose-600">- ৳ {returnRiskCushion}</span>
                 </div>
               </div>
@@ -199,17 +182,15 @@ export function ProfitCalculatorPanel() {
               {/* Realistic Adjusted Profit */}
               <div className="rounded-xl bg-emerald-50/70 p-3 border border-emerald-200">
                 <span className="block text-[11px] text-emerald-900 font-medium">
-                  {returnRate}% রিটার্ন বিবেচনা করে গড় বাস্তব লাভ:
-                </span>
+                  {interpolate(s.pcRealisticLabel, { rate: returnRate })}</span>
                 <span className="text-lg font-bold text-emerald-800">
-                  ৳ {expectedRealisticProfit.toLocaleString("en-BD")} / অর্ডার
-                </span>
+                  ৳ {expectedRealisticProfit.toLocaleString(numFmt)}{s.pcPerOrderSuffix}</span>
               </div>
             </div>
           </div>
 
           <div className="pt-3 text-[11px] text-text-subtle text-center">
-            ব্রেক-ইভেন সর্বনিম্ন বিক্রয়মূল্য: <span className="font-bold text-text-main">৳ {totalDirectExpenses}</span>
+            {s.pcBreakeven} <span className="font-bold text-text-main">৳ {totalDirectExpenses}</span>
           </div>
         </Card>
       </div>

@@ -22,7 +22,8 @@
 // Zones: Inside Dhaka / Outside Dhaka / district.
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_STRINGS, type SettingsStrings } from "../strings";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -112,7 +113,7 @@ interface SettingsLoad {
   configured: Record<string, boolean>;
 }
 
-async function postJson(url: string, body: Record<string, string>, s: SettingsStrings): Promise<{ ok: boolean; message: string }> {
+async function postJson(url: string, body: Record<string, string>, s: SettingsStrings, locale: Locale): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -129,7 +130,7 @@ async function postJson(url: string, body: Record<string, string>, s: SettingsSt
         message:
           res.status === 404
             ? s.shipApiMissing
-            : (data.error?.message ?? interpolate(s.shipSaveFailed, { status: res.status })),
+            : (apiErrorText(data.error, locale, interpolate(s.shipSaveFailed, { status: res.status }))),
       };
     }
     return { ok: true, message: data.data?.message ?? s.shipSavedDot };
@@ -187,7 +188,7 @@ function ProviderSection({
       entries.push([`courier.${providerKey}.${f.suffix}`, value]);
     }
     for (const [key, value] of entries) {
-      const result = await postJson("/api/v1/admin/settings", { key, value, reason }, s);
+      const result = await postJson("/api/v1/admin/settings", { key, value, reason }, s, locale);
       if (!result.ok) {
         setMessage(result.message);
         return;
@@ -202,7 +203,7 @@ function ProviderSection({
     const result = await postJson("/api/v1/admin/settings/test", {
       category: "courier",
       provider: providerKey,
-    }, s);
+    }, s, locale);
     setMessage(result.ok ? s.shipTestPassed : result.message);
   }
 
@@ -279,7 +280,7 @@ function ZonesSection() {
           key: `courier.${zone.key}.charge_poisha`,
           value: charge,
           reason: s.shipReasonCharge,
-        }, s);
+        }, s, locale);
         if (!result.ok) {
           setStatus(result.message);
           return;
@@ -290,7 +291,7 @@ function ZonesSection() {
           key: `courier.${zone.key}.free_above_poisha`,
           value: freeAbove,
           reason: s.shipReasonFree,
-        }, s);
+        }, s, locale);
         if (!result.ok) {
           setStatus(result.message);
           return;

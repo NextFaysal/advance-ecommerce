@@ -7,8 +7,8 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   lockedTitle: "প্রিন্ট কিউ",
-  lockedText1: "🔒 This module is locked for this install. Print-on-demand is a paid add-on — enable ",
-  lockedText2: " in Admin > Settings > Feature Flags to unlock it.",
+  lockedText1: "🔒 এই মডিউলটি এই ইনস্টলে লক করা আছে। প্রিন্ট-অন-ডিমান্ড একটি পেইড অ্যাড-অন — আনলক করতে ",
+  lockedText2: " Admin > Settings > Feature Flags থেকে চালু করুন।",
   title: "প্রিন্ট কিউ",
   description:
     "কাস্টম প্রিন্টের অপেক্ষমাণ অর্ডার — সবচেয়ে পুরনোটি আগে। ছাপানো শেষ হলে ‘ছাপানো হয়েছে’ চাপুন — অর্ডারে একটি নোট যোগ হয়ে সেটি কিউ থেকে সরে যাবে। বোর্ডটি প্রতি ৩০ সেকেন্ডে নিজে হালনাগাদ হয় (polling — live realtime নয়)।",

@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { COURSES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type LessonKind = "video" | "text" | "link";
 
@@ -92,7 +93,7 @@ export function CoursesContentCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.productsLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.productsLoadFailed));
         return;
       }
       setProducts(json.data.products);
@@ -125,7 +126,7 @@ export function CoursesContentCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.docLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.docLoadFailed));
         setModules([]);
         return;
       }
@@ -205,7 +206,7 @@ export function CoursesContentCard() {
         const details = Array.isArray(json?.error?.details)
           ? ` (${(json.error.details as string[]).join("; ")})`
           : "";
-        setError((json?.error?.message ?? s.contentSaveFailed) + details);
+        setError((apiErrorText(json?.error, locale, s.contentSaveFailed)) + details);
         return;
       }
       setNotice(s.contentSaved);

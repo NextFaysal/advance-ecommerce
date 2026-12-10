@@ -6,19 +6,21 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
+import { getRequestLocale } from "@/i18n/server";
+import { pick } from "@/i18n/locale";
+import { MECHANICS_STRINGS } from "./strings";
 import { MechanicsManager } from "./mechanics-manager";
 import { CampaignsCard } from "./campaigns-card";
 
 export const dynamic = "force-dynamic";
 
-export default function MarketingMechanicsPage() {
+export default async function MarketingMechanicsPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, MECHANICS_STRINGS);
   const enabled = marketingMechanicsEnabled();
   return (
     <main>
-      <PageHeader
-        title="মার্কেটিং মেকানিক্স"
-        description="স্পিন হুইল, A/B এক্সপেরিমেন্ট, EMI ডিসপ্লে ও WhatsApp ব্রডকাস্ট — সব সেটিংস ডাটাবেসে থাকে, কোডে নয়।"
-      />
+      <PageHeader title={s.title} description={s.subtitle} />
       {enabled ? (
         <>
           <MechanicsManager />
@@ -29,11 +31,11 @@ export default function MarketingMechanicsPage() {
           <p className="text-4xl" aria-hidden>
             🔒
           </p>
-          <h2 className="mt-3 text-lg font-bold text-text-main">এই মডিউলটি লক করা আছে</h2>
+          <h2 className="mt-3 text-lg font-bold text-text-main">{s.lockedTitle}</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">
-            মার্কেটিং মেকানিক্স একটি পেইড অ্যাড-অন (ADV-18)। চালু করতে Admin → Feature Flags থেকে{" "}
-            <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text-main">module.marketing_mechanics</code>{" "}
-            সক্রিয় করুন।
+            {s.lockedBefore}
+            <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text-main">module.marketing_mechanics</code>
+            {s.lockedAfter}
           </p>
         </Card>
       )}

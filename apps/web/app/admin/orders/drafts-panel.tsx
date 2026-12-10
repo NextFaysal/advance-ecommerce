@@ -26,6 +26,7 @@ import { interpolate, intlLocale, pick } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
 import { orderAgeLabel } from "./list-helpers";
+import { apiErrorText } from "@/admin/api-error";
 
 interface DraftSummary {
   id: string;
@@ -84,9 +85,7 @@ export function DraftsPanel({ onConverted }: { onConverted?: () => void | Promis
       } else {
         setMsg({
           ok: false,
-          text: body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.draftConvertHttp, { status: res.status }),
+          text: apiErrorText(body?.error, locale, interpolate(s.draftConvertHttp, { status: res.status })),
         });
       }
     } catch {
@@ -110,9 +109,7 @@ export function DraftsPanel({ onConverted }: { onConverted?: () => void | Promis
         } | null;
         setMsg({
           ok: false,
-          text: body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.draftDiscardHttp, { status: res.status }),
+          text: apiErrorText(body?.error, locale, interpolate(s.draftDiscardHttp, { status: res.status })),
         });
       }
     } catch {

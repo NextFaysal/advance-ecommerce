@@ -38,15 +38,27 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({
   defaultLocale,
+  pinned = false,
   children,
 }: {
   /** Server-resolved locale (cookie override → store default). */
   defaultLocale: Locale;
+  /**
+   * Pin the context to `defaultLocale`: skip the mount-time adoption
+   * of the stored choice and ignore later change/storage events. Used
+   * by the /[locale]/ segment layout, where the URL IS the language —
+   * a stored preference from another surface must never flip the
+   * chrome against the URL. `setLocale` still persists (the switcher
+   * on a prefixed page persists, then navigates to the new prefix,
+   * which remounts this provider pinned to that locale).
+   */
+  pinned?: boolean;
   children: ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(defaultLocale);
 
   useEffect(() => {
+    if (pinned) return;
     const stored = getStoredLocale();
     if (stored !== null && stored !== defaultLocale) setLocaleState(stored);
     // Only the mount-time adoption depends on the server value; later
@@ -55,6 +67,7 @@ export function LocaleProvider({
   }, []);
 
   useEffect(() => {
+    if (pinned) return;
     const onChange = () => {
       const next = getStoredLocale();
       if (next !== null) setLocaleState(next);
@@ -71,7 +84,8 @@ export function LocaleProvider({
       window.removeEventListener(LOCALE_CHANGE_EVENT, onChange);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+    // `pinned` is fixed for a mounted provider's lifetime.
+  }, [pinned]);
 
   const setLocale = useCallback((next: Locale) => {
     setStoredLocale(next);

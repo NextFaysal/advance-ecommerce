@@ -14,11 +14,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { CONTENT_STRINGS, type ContentStrings } from "./strings";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { CmsPage } from "@/reports/cms";
+import { apiErrorText } from "@/admin/api-error";
 
 const inputCls = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
 
@@ -33,8 +34,8 @@ function isoToDhakaLocal(iso: string): string {
   return new Date(new Date(iso).getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
-function formatDhaka(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", {
+function formatDhaka(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "Asia/Dhaka",
     day: "numeric",
     month: "short",
@@ -46,7 +47,7 @@ function formatDhaka(iso: string): string {
 
 type Status = CmsPage["status"];
 
-function ScheduleRow({ item, s }: { item: CmsPage; s: ContentStrings }) {
+function ScheduleRow({ item, s, locale }: { item: CmsPage; s: ContentStrings; locale: Locale }) {
   const router = useRouter();
   const [status, setStatus] = useState<Status>(item.status);
   const [whenLocal, setWhenLocal] = useState<string>(
@@ -85,7 +86,7 @@ function ScheduleRow({ item, s }: { item: CmsPage; s: ContentStrings }) {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setMessage(interpolate(s.scheduleFailed, { msg: data.error?.message ?? String(res.status) }));
+        setMessage(interpolate(s.scheduleFailed, { msg: apiErrorText(data.error, locale, String(res.status))}));
         return;
       }
       setMessage(s.scheduleSaved);
@@ -104,7 +105,7 @@ function ScheduleRow({ item, s }: { item: CmsPage; s: ContentStrings }) {
         <p className="text-xs text-text-muted">
           /{item.slug} ·{" "}
           {item.scheduledAt
-            ? interpolate(s.scheduleCurrent, { when: formatDhaka(item.scheduledAt) })
+            ? interpolate(s.scheduleCurrent, { when: formatDhaka(item.scheduledAt, locale) })
             : s.scheduleNone}
         </p>
       </div>
@@ -152,7 +153,7 @@ export default function ScheduleEditor({ items }: { items: CmsPage[] }) {
       <p className="mt-1 text-sm text-text-muted">{s.scheduleDesc}</p>
       <div className="mt-2">
         {items.map((item) => (
-          <ScheduleRow key={item.id} item={item} s={s} />
+          <ScheduleRow key={item.id} item={item} s={s} locale={locale} />
         ))}
       </div>
     </Card>

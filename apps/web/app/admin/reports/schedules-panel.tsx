@@ -15,6 +15,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { Card } from "@/components/ui/card";
 import { REPORTS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface ScheduleView {
   id: string;
@@ -119,7 +120,7 @@ export function ReportSchedulesPanel() {
         }),
       });
       const json = await res.json().catch(() => null);
-      if (!res.ok) { setError(json?.error?.message ?? str.schSaveFailed); return; }
+      if (!res.ok) { setError(apiErrorText(json?.error, locale, str.schSaveFailed)); return; }
       if (json?.data?.schedules) setSchedules(json.data.schedules as ScheduleView[]);
       setReason("");
       setNotice(str.schSavedNotice);
@@ -131,7 +132,7 @@ export function ReportSchedulesPanel() {
     try {
       const res = await fetch("/api/v1/admin/reports/builder/schedules/run-due", { method: "POST" });
       const json = await res.json().catch(() => null);
-      if (!res.ok) { setRunResult(json?.error?.message ?? str.schRunFailed); return; }
+      if (!res.ok) { setRunResult(apiErrorText(json?.error, locale, str.schRunFailed)); return; }
       const outcomes = (json?.data?.outcomes ?? []) as { outcome: string; detail: string }[];
       setRunResult(outcomes.length === 0 ? str.schNoSchedulesOutcome : outcomes.map((o) => `${o.outcome}: ${o.detail}`).join(" · "));
       await refresh();

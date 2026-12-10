@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface RedirectDto {
   id: string;
@@ -89,7 +90,7 @@ export function RedirectsManager() {
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
         setStatusOk(false);
-        setStatus(json?.error?.message ?? s.seoRedirectAddFailed.replace("{status}", String(res.status)));
+        setStatus(apiErrorText(json?.error, locale, s.seoRedirectAddFailed.replace("{status}", String(res.status))));
         return;
       }
       setFromPath("");

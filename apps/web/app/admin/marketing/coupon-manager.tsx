@@ -13,22 +13,29 @@ import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { Money, formatPoisha } from "@/components/ui/money";
 import type { CouponRecord } from "@/marketing/service";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { MARKETING_STRINGS, type MarketingStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
-const TYPE_LABELS: Record<CouponRecord["type"], string> = {
-  percent: "শতাংশ",
-  fixed: "নির্দিষ্ট টাকা",
-  free_shipping: "ফ্রি শিপিং",
-  first_order: "প্রথম অর্ডার",
-};
+function typeLabels(s: MarketingStrings): Record<CouponRecord["type"], string> {
+  return {
+    percent: s.couponTypePercent,
+    fixed: s.couponTypeFixed,
+    free_shipping: s.couponTypeFreeShipping,
+    first_order: s.couponTypeFirstOrder,
+  };
+}
 
-function couponDiscountLabel(c: CouponRecord): string {
+function couponDiscountLabel(c: CouponRecord, s: MarketingStrings): string {
   if (c.type === "percent") {
-    const cap = c.maxDiscountPoisha !== null ? ` (সর্বোচ্চ ${formatPoisha(c.maxDiscountPoisha)})` : "";
+    const cap =
+      c.maxDiscountPoisha !== null ? interpolate(s.couponMaxSuffix, { cap: formatPoisha(c.maxDiscountPoisha) }) : "";
     return `${c.valuePercent ?? 0}%${cap}`;
   }
   if (c.type === "fixed") return formatPoisha(c.valuePoisha ?? 0);
-  if (c.type === "free_shipping") return "ডেলিভারি ফ্রি";
-  return "প্রথম অর্ডারে বিশেষ ছাড়";
+  if (c.type === "free_shipping") return s.couponFreeDelivery;
+  return s.couponFirstOrderSpecial;
 }
 
 export default function CouponManager({
@@ -38,6 +45,8 @@ export default function CouponManager({
   initialCoupons: CouponRecord[];
   dbReady: boolean;
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, MARKETING_STRINGS);
   const [coupons, setCoupons] = useState<CouponRecord[]>(initialCoupons);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,13 +71,13 @@ export default function CouponManager({
         error?: { message?: string };
       };
       if (!res.ok || !data.data?.coupon) {
-        setError(data.error?.message ?? `ব্যর্থ হয়েছে (${res.status}) — অবস্থা বদলায়নি।`);
+        setError(apiErrorText(data.error, locale, interpolate(s.couponFailedState, { status: res.status })));
         return;
       }
       const updated = data.data.coupon;
       setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
     } catch {
-      setError("নেটওয়ার্ক ত্রুটি — অবস্থা বদলায়নি।");
+      setError(s.couponNetworkState);
     } finally {
       setBusyId(null);
     }
@@ -77,25 +86,22 @@ export default function CouponManager({
   if (!dbReady) {
     return (
       <Card>
-        <h3 className="font-semibold text-text-main">কুপন তালিকা পাওয়া যাচ্ছে না</h3>
-        <p className="mt-1 text-sm text-text-muted">
-          ডাটাবেস থেকে কুপন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। ডাটাবেস চালু হলে
-          আসল কুপনগুলো এখানে আসবে।
-        </p>
+        <h3 className="font-semibold text-text-main">{s.couponDbTitle}</h3>
+        <p className="mt-1 text-sm text-text-muted">{s.couponDbText}</p>
       </Card>
     );
   }
 
   const rows = coupons.map((c) => ({
     code: <span className="font-mono font-semibold">{c.code}</span>,
-    type: TYPE_LABELS[c.type] ?? c.type,
-    discount: <span className="tnum">{couponDiscountLabel(c)}</span>,
-    minCart: c.minCartPoisha !== null ? <Money poisha={c.minCartPoisha} /> : "শর্ত নেই",
+    type: typeLabels(s)[c.type] ?? c.type,
+    discount: <span className="tnum">{couponDiscountLabel(c, s)}</span>,
+    minCart: c.minCartPoisha !== null ? <Money poisha={c.minCartPoisha} /> : s.noCondition,
     used: <span className="tnum">{c.usageLimit !== null ? `${c.usedCount} / ${c.usageLimit}` : `${c.usedCount}`}</span>,
     status: c.isActive ? (
-      <Badge tone="success">সক্রিয়</Badge>
+      <Badge tone="success">{s.couponActive}</Badge>
     ) : (
-      <Badge tone="neutral">বন্ধ</Badge>
+      <Badge tone="neutral">{s.couponOff}</Badge>
     ),
     action: (
       <Button
@@ -104,7 +110,7 @@ export default function CouponManager({
         disabled={busyId === c.id}
         onClick={() => toggle(c)}
       >
-        {busyId === c.id ? "হচ্ছে…" : c.isActive ? "বন্ধ করুন" : "চালু করুন"}
+        {busyId === c.id ? s.couponBusy : c.isActive ? s.couponTurnOff : s.couponTurnOn}
       </Button>
     ),
   }));
@@ -112,22 +118,20 @@ export default function CouponManager({
   return (
     <div>
       <DataTable
-        caption="কুপন তালিকা — আসল ডাটাবেস থেকে (Coupon টেবিল); ব্যবহারের সংখ্যা CouponUsage থেকে গণনা করা"
+        caption={s.couponCaption}
         columns={[
-          { key: "code", header: "কোড" },
-          { key: "type", header: "ধরন" },
-          { key: "discount", header: "ছাড়" },
-          { key: "minCart", header: "ন্যূনতম কার্ট" },
-          { key: "used", header: "ব্যবহৃত / সীমা" },
-          { key: "status", header: "অবস্থা" },
-          { key: "action", header: "অ্যাকশন" },
+          { key: "code", header: s.couponColCode },
+          { key: "type", header: s.couponColType },
+          { key: "discount", header: s.couponColDiscount },
+          { key: "minCart", header: s.couponColMinCart },
+          { key: "used", header: s.couponColUsed },
+          { key: "status", header: s.couponColStatus },
+          { key: "action", header: s.couponColAction },
         ]}
         rows={rows}
       />
       {coupons.length === 0 ? (
-        <p className="mt-3 text-sm text-text-muted">
-          এখনো কোনো কুপন তৈরি হয়নি — নিচের ফর্ম থেকে প্রথম কুপনটি তৈরি করুন।
-        </p>
+        <p className="mt-3 text-sm text-text-muted">{s.couponEmpty}</p>
       ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-600">

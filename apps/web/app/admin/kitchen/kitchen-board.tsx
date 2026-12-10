@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { KITCHEN_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const POLL_MS = 15_000;
 
@@ -72,7 +73,7 @@ export function KitchenBoard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.boardLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.boardLoadFailed));
         return;
       }
       setBoard(json.data);
@@ -114,7 +115,7 @@ export function KitchenBoard() {
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.advanceFailed);
+        setError(apiErrorText(json?.error, locale, s.advanceFailed));
       }
       await load();
     } catch {

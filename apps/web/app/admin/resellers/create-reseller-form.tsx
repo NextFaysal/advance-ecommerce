@@ -6,6 +6,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
 import { Card } from "@/components/ui/card";
+import { apiErrorText } from "@/admin/api-error";
 
 // Create-reseller form (wave 7) — the write half of /admin/resellers.
 // Posts to POST /api/v1/admin/resellers (the no-resellerId branch,
@@ -52,9 +53,7 @@ export function CreateResellerForm() {
         router.refresh();
       } else {
         setError(
-          body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.createFailed, { status: res.status }),
+          apiErrorText(body?.error, locale, interpolate(s.createFailed, { status: res.status })),
         );
       }
     } catch {

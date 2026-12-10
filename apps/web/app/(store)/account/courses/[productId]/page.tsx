@@ -33,31 +33,36 @@ import {
 } from "@/courses/service";
 import { isAllowedEmbedUrl } from "@/courses/video";
 import { Icon } from "@/components/ui/icon";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS, type AccountStrings } from "../../strings";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "কোর্স — Advance Ecommerce",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.courseMetaTitle,
+    robots: { index: false, follow: false },
+  };
+}
 
-const KIND_LABEL: Record<CourseLesson["kind"], string> = {
-  video: "ভিডিও",
-  text: "লেখা",
-  link: "লিংক",
-};
+function kindLabel(kind: CourseLesson["kind"], s: AccountStrings): string {
+  return kind === "video" ? s.courseKindVideo : kind === "text" ? s.courseKindText : s.courseKindLink;
+}
 
 /** One lesson for a BUYER. Only ever rendered after the access
  *  check has passed — the lesson object (with its body/URL) does
  *  not exist in this page's data otherwise. */
-function LessonBody({ lesson }: { lesson: CourseLesson }) {
+function LessonBody({ lesson, s }: { lesson: CourseLesson; s: AccountStrings }) {
   if (lesson.kind === "video") {
     // Render-time host re-validation (save time already enforced
     // it): a hand-edited doc cannot smuggle an arbitrary iframe.
     if (!lesson.videoUrl || !isAllowedEmbedUrl(lesson.videoUrl)) {
       return (
         <p className="mt-2 text-sm text-text-muted">
-          ভিডিওটি এখন দেখানো যাচ্ছে না — সাপোর্টে যোগাযোগ করুন।
+          {s.courseVideoUnavailable}
         </p>
       );
     }
@@ -85,7 +90,7 @@ function LessonBody({ lesson }: { lesson: CourseLesson }) {
   }
   // kind === "link"
   if (!lesson.externalUrl || !/^https?:\/\//i.test(lesson.externalUrl)) {
-    return <p className="mt-2 text-sm text-text-muted">লিংকটি এখন পাওয়া যাচ্ছে না।</p>;
+    return <p className="mt-2 text-sm text-text-muted">{s.courseLinkUnavailable}</p>;
   }
   return (
     <p className="mt-2">
@@ -95,7 +100,7 @@ function LessonBody({ lesson }: { lesson: CourseLesson }) {
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"
       >
-        লিংকটি খুলুন
+        {s.courseOpenLink}
         <Icon name="arrow-right" size={15} />
       </a>
     </p>
@@ -107,6 +112,8 @@ export default async function CoursePlayerPage({
 }: {
   params: { productId: string };
 }) {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const customer = await getCurrentCustomer();
   if (customer === null) redirect("/account");
 
@@ -118,14 +125,14 @@ export default async function CoursePlayerPage({
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
         <p className="text-sm">
           <a href="/account/courses" className="font-semibold text-brand-700 hover:underline">
-            ← আমার কোর্স
+            {s.backToMyCourses}
           </a>
         </p>
         <h1 className="mt-2 font-display text-2xl font-bold text-text-main">
           {identity.productName}
         </h1>
         <p className="mt-3 text-sm leading-6 text-text-muted">
-          কোর্স সুবিধাটি এই দোকানে এখনো চালু হয়নি।
+          {s.coursesNotEnabled}
         </p>
       </main>
     );
@@ -146,7 +153,7 @@ export default async function CoursePlayerPage({
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
       <p className="text-sm">
         <a href="/account/courses" className="font-semibold text-brand-700 hover:underline">
-          ← আমার কোর্স
+          {s.backToMyCourses}
         </a>
       </p>
       <h1 className="mt-2 font-display text-2xl font-bold text-text-main">
@@ -155,13 +162,12 @@ export default async function CoursePlayerPage({
 
       {!hasAccess ? (
         <div className="mt-4 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm leading-6 text-warning-solid">
-          🔒 এই কোর্সের লেসনগুলো শুধু ক্রেতাদের জন্য। কোর্সটি কিনলে (পেমেন্ট সম্পন্ন হলে)
-          সব লেসন এখানেই খুলে যাবে।
+          {s.courseLockedNotice}
           <a
             href={`/product/${identity.slug}`}
             className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
           >
-            কোর্সটি কিনুন
+            {s.courseBuy}
             <Icon name="arrow-right" size={15} />
           </a>
         </div>
@@ -169,7 +175,7 @@ export default async function CoursePlayerPage({
 
       {outline === null ? (
         <p className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-text-muted shadow-card">
-          এই কোর্সের পাঠ্যক্রম এখনো প্রকাশিত হয়নি — কিছুদিন পর আবার দেখুন।
+          {s.courseOutlineSoon}
         </p>
       ) : hasAccess && doc !== null ? (
         <div className="mt-6 space-y-6">
@@ -180,7 +186,7 @@ export default async function CoursePlayerPage({
               aria-label={mod.title}
             >
               <h2 className="font-display text-lg font-bold text-text-main">
-                মডিউল {mi + 1}: {mod.title}
+                {interpolate(s.courseModule, { n: mi + 1, title: mod.title })}
               </h2>
               <div className="mt-4 space-y-5">
                 {mod.lessons.map((lesson) => (
@@ -188,10 +194,10 @@ export default async function CoursePlayerPage({
                     <h3 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-text-main">
                       {lesson.title}
                       <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-muted">
-                        {KIND_LABEL[lesson.kind]}
+                        {kindLabel(lesson.kind, s)}
                       </span>
                     </h3>
-                    <LessonBody lesson={lesson} />
+                    <LessonBody lesson={lesson} s={s} />
                   </article>
                 ))}
               </div>
@@ -209,7 +215,7 @@ export default async function CoursePlayerPage({
               aria-label={mod.title}
             >
               <h2 className="font-display text-lg font-bold text-text-main">
-                মডিউল {mi + 1}: {mod.title}
+                {interpolate(s.courseModule, { n: mi + 1, title: mod.title })}
               </h2>
               <ul className="mt-3 space-y-2">
                 {mod.lessons.map((lesson) => (
@@ -219,7 +225,7 @@ export default async function CoursePlayerPage({
                   >
                     <span className="min-w-0 truncate">🔒 {lesson.title}</span>
                     <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium">
-                      {KIND_LABEL[lesson.kind]}
+                      {kindLabel(lesson.kind, s)}
                     </span>
                   </li>
                 ))}

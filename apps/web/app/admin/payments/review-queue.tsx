@@ -18,6 +18,7 @@ import {
   paymentMethodLabel,
 } from "./lib";
 import { PAYMENTS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 // Manual TrxID review queue — REAL decisions (wired 2026-10-25).
 // Approve/reject POSTs to /api/v1/admin/payments/manual-trx
@@ -83,7 +84,7 @@ export function ManualTrxReviewQueue({ submissions }: { submissions: ManualTrxSu
       if (!res.ok) {
         setErrors((prev) => ({
           ...prev,
-          [s.id]: payload?.error?.message ?? interpolate(t.rqServerRefused, { status: res.status }),
+          [s.id]: apiErrorText(payload?.error, locale, interpolate(t.rqServerRefused, { status: res.status })),
         }));
         return;
       }

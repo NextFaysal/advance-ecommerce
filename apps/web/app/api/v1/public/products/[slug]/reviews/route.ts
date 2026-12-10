@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { apiError, getCatalogRepository, handleServiceError } from "@/catalog/api";
 import { getPublicProductBySlug } from "@/catalog/service";
 import { createReviewSchema } from "@/reviews/schema";
+import { formatReviewIssues } from "@/reviews/messages";
+import { getRequestLocale } from "@/i18n/server";
+import { pickBilingual } from "@/i18n/public-error";
 import {
   isReviewHoneypotTripped,
   noteReviewHoneypotDrop,
@@ -54,6 +57,11 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
 // endpoint: a `website` honeypot (bots get a plausible 201, nothing
 // is stored) + a per (phone + IP) rate limit of 5/hour.
 export async function POST(req: Request, { params }: { params: { slug: string } }) {
+  // Wave L5 (audit 03 F5): this route's messages follow the request
+  // locale via the shared public-error convention. (The GET above
+  // deliberately keeps the shared catalog helper — its payload is
+  // identical for every visitor and edge-cached.)
+  const locale = await getRequestLocale();
   const rawBody: unknown = await req.json().catch(() => null);
 
   // Honeypot first: a tripped bot gets a plausible success and leaves.
@@ -71,7 +79,16 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const parsed = createReviewSchema.safeParse(rawBody ?? {});
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: "VALIDATION_ERROR", message: "নাম, সঠিক মোবাইল নম্বর, রেটিং ও রিভিউ লিখুন।" } },
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: pickBilingual(locale, {
+            bn: "নাম, সঠিক মোবাইল নম্বর, রেটিং ও রিভিউ লিখুন।",
+            en: "Please enter your name, a valid mobile number, a rating and your review.",
+          }),
+          details: formatReviewIssues(parsed.error.issues, locale),
+        },
+      },
       { status: 400 },
     );
   }
@@ -85,7 +102,10 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       {
         error: {
           code: "RATE_LIMITED",
-          message: "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+          message: pickBilingual(locale, {
+            bn: "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+            en: "Too many attempts — please try again in a little while.",
+          }),
         },
       },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
@@ -104,7 +124,10 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: "রিভিউয়ের ছবির ঠিকানা যাচাই করা যায়নি — ছবিগুলো আবার আপলোড করে চেষ্টা করুন।",
+            message: pickBilingual(locale, {
+              bn: "রিভিউয়ের ছবির ঠিকানা যাচাই করা যায়নি — ছবিগুলো আবার আপলোড করে চেষ্টা করুন।",
+              en: "The review photo addresses couldn't be verified — please upload the photos again and retry.",
+            }),
           },
         },
         { status: 400 },
@@ -130,7 +153,17 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   try {
     const repo = await getCatalogRepository();
     const product = await getPublicProductBySlug(repo, params.slug);
-    if (!product) return apiError("NOT_FOUND", "Product not found.", 404);
+    if (!product) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: pickBilingual(locale, { bn: "পণ্যটি পাওয়া যায়নি।", en: "Product not found." }),
+          },
+        },
+        { status: 404 },
+      );
+    }
     await createReview(product.id, parsed.data, proof);
     return NextResponse.json(
       {

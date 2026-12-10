@@ -4,6 +4,9 @@ import { DataTable } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { listNewsletterSubscribers } from "@/newsletter/store-db";
 import { formatDisplayDateTime } from "@/lib/format-date";
+import { getRequestLocale } from "@/i18n/server";
+import { pick } from "@/i18n/locale";
+import { NEWSLETTER_STRINGS } from "./strings";
 
 // Newsletter subscribers — admin list (wave 7). The public subscribe
 // form has persisted NewsletterSubscriber rows since wave 3a, but no
@@ -16,6 +19,9 @@ import { formatDisplayDateTime } from "@/lib/format-date";
 export const dynamic = "force-dynamic";
 
 export default async function AdminNewsletterPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, NEWSLETTER_STRINGS);
+
   let list: Awaited<ReturnType<typeof listNewsletterSubscribers>> | null = null;
   try {
     list = await listNewsletterSubscribers(200);
@@ -25,55 +31,46 @@ export default async function AdminNewsletterPage() {
 
   return (
     <main>
-      <PageHeader
-        title="নিউজলেটার সাবস্ক্রাইবার"
-        description="স্টোরফ্রন্টের নিউজলেটার ফর্ম থেকে সংগ্রহ করা আসল সাবস্ক্রাইবার — ডাটাবেসের NewsletterSubscriber টেবিল থেকে। সর্বশেষ ২০০টি দেখানো হয়; মোট সংখ্যা আসল গণনা। (Newsletter Subscribers — marketing.coupon)"
-        breadcrumb="Admin / Marketing"
-      />
+      <PageHeader title={s.title} description={s.description} breadcrumb="Admin / Marketing" />
       {list === null ? (
         <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-small leading-relaxed text-danger">
-          ডাটাবেস থেকে সাবস্ক্রাইবার পড়া যায়নি — কোনো সংখ্যা দেখানো হচ্ছে না। (Could not
-          read subscribers from the database; no numbers are shown.)
+          {s.errorText}
         </p>
       ) : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
-            <StatCard label="মোট সাবস্ক্রাইবার" value={String(list.total)} delta="ডাটাবেসের আসল গণনা" icon="✉️" />
-            <StatCard label="সক্রিয় (সাবস্ক্রাইব করা)" value={String(list.subscribedTotal)} delta="এখনো সাবস্ক্রাইব করা আছেন" icon="✅" />
+            <StatCard label={s.statTotal} value={String(list.total)} delta={s.statTotalDelta} icon="✉️" />
+            <StatCard label={s.statActive} value={String(list.subscribedTotal)} delta={s.statActiveDelta} icon="✅" />
             <StatCard
-              label="আনসাবস্ক্রাইব করেছেন"
+              label={s.statUnsubscribed}
               value={String(list.total - list.subscribedTotal)}
-              delta="সাবস্ক্রিপশন বাতিল করেছেন"
+              delta={s.statUnsubscribedDelta}
               icon="↩️"
             />
           </div>
           {list.total === 0 ? (
-            <p className="text-sm text-text-muted">
-              এখনো কোনো সাবস্ক্রাইবার নেই। দর্শকরা স্টোরফ্রন্টের নিউজলেটার ফর্ম থেকে
-              সাবস্ক্রাইব করলে তাঁদের ইমেইল এখানে দেখা যাবে। (No subscribers yet —
-              addresses collected by the storefront newsletter form will appear here.)
-            </p>
+            <p className="text-sm text-text-muted">{s.emptyText}</p>
           ) : (
             <DataTable
-              caption="সর্বশেষ সাবস্ক্রাইবার — নতুন থেকে পুরনো (সর্বোচ্চ ২০০টি)"
+              caption={s.caption}
               columns={[
-                { key: "email", header: "ইমেইল" },
-                { key: "source", header: "উৎস" },
-                { key: "status", header: "অবস্থা" },
-                { key: "createdAt", header: "সাবস্ক্রাইবের সময়" },
-                { key: "unsubscribedAt", header: "আনসাবস্ক্রাইবের সময়" },
+                { key: "email", header: s.colEmail },
+                { key: "source", header: s.colSource },
+                { key: "status", header: s.colStatus },
+                { key: "createdAt", header: s.colCreatedAt },
+                { key: "unsubscribedAt", header: s.colUnsubscribedAt },
               ]}
-              rows={list.subscribers.map((s) => ({
-                email: <span className="font-medium">{s.email}</span>,
-                source: s.source,
+              rows={list.subscribers.map((sub) => ({
+                email: <span className="font-medium">{sub.email}</span>,
+                source: sub.source,
                 status:
-                  s.status === "subscribed" ? (
-                    <Badge tone="success">সাবস্ক্রাইব করা</Badge>
+                  sub.status === "subscribed" ? (
+                    <Badge tone="success">{s.badgeSubscribed}</Badge>
                   ) : (
-                    <Badge tone="neutral">আনসাবস্ক্রাইব</Badge>
+                    <Badge tone="neutral">{s.badgeUnsubscribed}</Badge>
                   ),
-                createdAt: formatDisplayDateTime(s.createdAt, "bn"),
-                unsubscribedAt: formatDisplayDateTime(s.unsubscribedAt, "bn"),
+                createdAt: formatDisplayDateTime(sub.createdAt, locale),
+                unsubscribedAt: formatDisplayDateTime(sub.unsubscribedAt, locale),
               }))}
             />
           )}

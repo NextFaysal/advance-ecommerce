@@ -180,7 +180,7 @@ export default function ShobjiFooter({
             {s.contactPrompt}
           </a>
           {showPoweredBy ? (
-            <span className="ml-auto">Powered by Advance Ecommerce</span>
+            <span className="ml-auto">{s.poweredBy}</span>
           ) : null}
         </div>
       </div>

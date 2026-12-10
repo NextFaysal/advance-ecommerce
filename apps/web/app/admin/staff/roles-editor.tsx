@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate } from "@/i18n/locale";
 import { ROLE_LABEL_KEYS, STAFF_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface RoleRow {
   id: string;
@@ -139,7 +140,7 @@ export function RolesEditor() {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setMessage({ ok: false, text: json?.error?.message ?? t.roleSaveFailed });
+        setMessage({ ok: false, text: apiErrorText(json?.error, locale, t.roleSaveFailed)});
         return;
       }
       setMessage({ ok: true, text: t.roleSaveSuccess });

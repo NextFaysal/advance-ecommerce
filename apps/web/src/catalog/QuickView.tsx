@@ -206,12 +206,20 @@ export function QuickView({
           </div>
         ) : null}
 
-        {/* Short description */}
-        {product.description.bn ? (
-          <p className="mt-4 line-clamp-3 break-words text-sm leading-6 text-text-muted [overflow-wrap:anywhere]">
-            {product.description.bn}
-          </p>
-        ) : null}
+        {/* Short description — active locale, mirroring the PDP's
+            pick (English when locale=en and an English description
+            exists, Bangla otherwise). */}
+        {(() => {
+          const description =
+            locale === "en" && product.description.en
+              ? product.description.en
+              : product.description.bn;
+          return description ? (
+            <p className="mt-4 line-clamp-3 break-words text-sm leading-6 text-text-muted [overflow-wrap:anywhere]">
+              {description}
+            </p>
+          ) : null;
+        })()}
 
         {/* Actions — same AddToCartButton contract as the card;
             no add-to-cart for price-on-request products. */}

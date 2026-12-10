@@ -5,6 +5,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
 import { Button } from "@/components/ui/button";
+import { apiErrorText } from "@/admin/api-error";
 
 // Danger zone: revoke ALL reseller portal sessions (doc 23 wave 54-7
 // follow-up UI). POSTs to /api/v1/admin/resellers/revoke-sessions
@@ -51,9 +52,7 @@ export function RevokeResellerSessions() {
         setConfirming(false);
       } else {
         setError(
-          body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.revokeFailed, { status: res.status }),
+          apiErrorText(body?.error, locale, interpolate(s.revokeFailed, { status: res.status })),
         );
       }
     } catch {

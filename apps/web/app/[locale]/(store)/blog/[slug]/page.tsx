@@ -15,11 +15,14 @@ import { getPublishedPostBySlug, getRelatedPosts } from "@/cms/blog";
 import { cmsStore } from "@/reports/cms";
 import {
   FALLBACK_LOCALE,
+  interpolate,
   intlLocale,
   localePath,
   normalizeLocale,
+  pick,
   type Locale,
 } from "@/i18n/locale";
+import { BLOG_STRINGS } from "../strings";
 import { localeAlternates } from "@/seo/alternates";
 import { getStoreSeoDefaults } from "@/seo/store";
 import { buildBlogPostingJsonLd, serializeJsonLd, siteBaseUrl } from "@/seo/json-ld";
@@ -80,9 +83,10 @@ export async function generateMetadata({
 }: {
   params: { locale: string; slug: string };
 }): Promise<Metadata> {
-  const post = await getPublishedPostBySlug(params.slug);
-  if (!post) return { title: "লেখাটি পাওয়া যায়নি" };
   const locale = pageLocale(params);
+  const s = pick(locale, BLOG_STRINGS);
+  const post = await getPublishedPostBySlug(params.slug);
+  if (!post) return { title: s.notFoundTitle };
   const title = post.seoTitle ?? postTitle(locale, post);
   const description = post.seoDescription ?? post.excerpt;
   return {
@@ -92,7 +96,7 @@ export async function generateMetadata({
     // the hreflang cluster — the merchant pointed the canonical
     // elsewhere on purpose); otherwise the post self-canonicals to
     // its prefixed URL with the full cluster (SEO wave 2).
-    title: `${title} — ${locale === "en" ? "Blog" : "ব্লগ"}`,
+    title: `${title} — ${s.metaTitle}`,
     description,
     alternates: post.canonicalUrl
       ? { canonical: post.canonicalUrl }
@@ -123,6 +127,7 @@ export default async function BlogPostPage({
   params: { locale: string; slug: string };
 }) {
   const locale = pageLocale(params);
+  const s = pick(locale, BLOG_STRINGS);
   const post = await getPublishedPostBySlug(params.slug);
   if (!post) {
     // Renamed in the CMS? Follow the recorded SEO redirect, but only
@@ -166,7 +171,7 @@ export default async function BlogPostPage({
         href={localePath(locale, "/blog")}
         className="focus-ring inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"
       >
-        ← {locale === "en" ? "All posts" : "সব লেখা"}
+        ← {s.backToAll}
       </Link>
 
       <article className="mt-5 rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8">
@@ -182,15 +187,15 @@ export default async function BlogPostPage({
           {postTitle(locale, post)}
         </h1>
         <p className="mt-2 text-xs text-text-muted">
-          {locale === "en" ? "Published: " : "প্রকাশ: "}
+          {s.publishedLabel}
           {formatBlogDate(post.publishedDate, locale)}
           {post.readingTimeMinutes > 0 ? (
             <>
               {" "}
               ·{" "}
-              {locale === "en"
-                ? `${post.readingTimeMinutes} min read`
-                : `পড়তে ${post.readingTimeMinutes.toLocaleString("bn-BD")} মিনিট`}
+              {interpolate(s.readMinutes, {
+                n: post.readingTimeMinutes.toLocaleString(intlLocale(locale)),
+              })}
             </>
           ) : null}
         </p>
@@ -211,7 +216,7 @@ export default async function BlogPostPage({
       {related.length > 0 ? (
         <section className="mt-10">
           <h2 className="font-display text-xl font-bold text-text-main">
-            {locale === "en" ? "Read more" : "আরও পড়ুন"}
+            {s.readMoreHeading}
           </h2>
           <div className="mt-4 grid gap-5 sm:grid-cols-3">
             {related.map((rel) => (

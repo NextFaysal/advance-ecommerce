@@ -14,6 +14,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { formatDisplayDate } from "@/lib/format-date";
 import { REVIEWS_ADMIN_STRINGS, type ReviewsAdminStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /** Row shape of GET /api/v1/admin/reviews — defined locally (the
  *  staff-list pattern) so this client bundle never imports the
@@ -90,7 +91,7 @@ export function ReviewsManager() {
         setCounts(body.data.counts);
         setLoadState("ready");
       } else {
-        setLoadError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setLoadError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
         setLoadState("error");
       }
     } catch {
@@ -114,7 +115,7 @@ export function ReviewsManager() {
       });
       const body = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
       if (!res.ok) {
-        setRowError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setRowError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
         return;
       }
       await load(tab);

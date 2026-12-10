@@ -10,6 +10,7 @@
  * fontkit shaping — see src/pdf/fonts.ts.
  */
 import { PDFDocument } from "pdf-lib";
+import { intlLocale } from "@/i18n/locale";
 import { embedPdfFonts } from "./fonts";
 import { A4_PORTRAIT, BORDER, BRAND, INK, MUTED, PdfWriter } from "./text";
 import { formatBdt, type InvoiceData } from "./invoice-data";
@@ -23,7 +24,9 @@ const COLW = { name: 244, sku: 88, qty: 40, unit: 60, amount: 47 };
 export async function renderInvoicePdf(data: InvoiceData, generatedAt: Date): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const fonts = await embedPdfFonts(doc);
-  const generatedLabel = new Intl.DateTimeFormat("en-GB", {
+  // Language wave L2 (audit 03 F9): footer timestamp in the
+  // document's locale, like the order date in invoice-data.ts.
+  const generatedLabel = new Intl.DateTimeFormat(intlLocale(data.locale), {
     timeZone: "Asia/Dhaka",
     year: "numeric",
     month: "2-digit",
@@ -63,9 +66,11 @@ export async function renderInvoicePdf(data: InvoiceData, generatedAt: Date): Pr
 
   // Meta: order no + date left; status + payment right.
   w.text(`অর্ডার / Order: ${data.orderNo}`, 0, 300, { size: 12, bold: true, advance: false });
-  w.text(`অবস্থা / Status: ${data.status}`, 300, w.contentWidth - 300, { size: 10, align: "right" });
+  // Language wave L2 (audit 03 F9): status values print as the
+  // bilingual label pair (money-row pattern), never the raw enum.
+  w.text(`অবস্থা / Status: ${data.statusLabelBn} / ${data.statusLabelEn}`, 300, w.contentWidth - 300, { size: 10, align: "right" });
   w.text(`তারিখ / Date: ${data.createdAtLabel} (Asia/Dhaka)`, 0, 300, { size: 10, color: MUTED, advance: false });
-  w.text(`পেমেন্ট / Payment: ${data.paymentMethodLabel} · ${data.paymentStatus}`, 300, w.contentWidth - 300, {
+  w.text(`পেমেন্ট / Payment: ${data.paymentMethodLabel} · ${data.paymentStatusLabelBn} / ${data.paymentStatusLabelEn}`, 300, w.contentWidth - 300, {
     size: 10,
     color: MUTED,
     align: "right",

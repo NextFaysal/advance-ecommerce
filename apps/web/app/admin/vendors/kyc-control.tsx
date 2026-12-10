@@ -12,6 +12,7 @@ import { STAFF_KYC_TARGETS, vendorKycStatusLabel, type VendorKycStatus } from "@
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { VENDORS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 
 
@@ -52,7 +53,7 @@ export default function KycControl({
         data?: { kyc?: { status?: VendorKycStatus } };
       };
       if (!res.ok) {
-        setError(body.error?.message ?? s.saveFailed);
+        setError(apiErrorText(body.error, locale, s.saveFailed));
         return;
       }
       if (body.data?.kyc?.status) setStatus(body.data.kyc.status);

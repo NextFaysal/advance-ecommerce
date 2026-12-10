@@ -4,7 +4,7 @@ const bn = {
   pageTitle: "অ্যাট্রিবিউট",
   pageDescription: "পুনঃব্যবহারযোগ্য অ্যাট্রিবিউট সেট — যেমন Size, Color, Material — তৈরি, এডিট ও মোছা। (Attribute sets — products.view / products.create / products.edit / products.delete)",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে অ্যাট্রিবিউট সেট পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না। (Could not read attribute sets from the database.)",
+  dbError: "ডাটাবেস থেকে অ্যাট্রিবিউট সেট পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "অ্যাট্রিবিউট সেট আপডেট হয়েছে।",
   created: "নতুন অ্যাট্রিবিউট সেট তৈরি হয়েছে।",

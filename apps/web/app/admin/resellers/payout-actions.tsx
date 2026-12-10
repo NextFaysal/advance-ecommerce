@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export default function PayoutActions({
   payoutId,
@@ -39,7 +40,7 @@ export default function PayoutActions({
       });
       const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(body.error?.message ?? s.decisionFailed);
+        setError(apiErrorText(body.error, locale, s.decisionFailed));
         return;
       }
       router.refresh();

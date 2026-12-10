@@ -32,6 +32,7 @@
  * service reports as gone (404/410).
  */
 import { prisma } from "@advance-ecommerce/db";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import { QUEUE_NAMES, type PushJob } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
 import type { HandlerResult } from "../jobs/handlers";
@@ -195,7 +196,7 @@ export async function processPushJob(job: PushJob): Promise<HandlerResult> {
   const templateKey = job.templateKey as PushTemplateKey;
   const order = await prisma.order.findFirst({
     where: { id: job.orderId, deletedAt: null },
-    select: { id: true, orderNo: true, trackingId: true, customerId: true },
+    select: { id: true, orderNo: true, trackingId: true, customerId: true, locale: true },
   });
   if (order === null) {
     return { status: "skipped", ref, detail: "order not found at send time" };
@@ -203,10 +204,26 @@ export async function processPushJob(job: PushJob): Promise<HandlerResult> {
   // The job's customerId is the transition-time snapshot; the order
   // row is the authority if they ever disagreed.
   const customerId = order.customerId || job.customerId;
-  const payload = buildPushPayload(templateKey, {
-    orderNo: order.orderNo,
-    trackingId: order.trackingId ?? "",
-  });
+  // Language wave L2 (audit 03 F2): the push language follows the
+  // recipient — order locale first, then the customer's stored
+  // preference, then Bangla (the pre-L2 behaviour).
+  let locale: Locale = normalizeLocale(order.locale) ?? "bn";
+  if (normalizeLocale(order.locale) === null && customerId !== "") {
+    const customer = await prisma.customer.findFirst({
+      where: { id: customerId, deletedAt: null },
+      select: { locale: true },
+    });
+    locale = normalizeLocale(customer?.locale) ?? locale;
+  }
+  const payload = buildPushPayload(
+    templateKey,
+    {
+      orderNo: order.orderNo,
+      trackingId: order.trackingId ?? "",
+    },
+    {},
+    locale,
+  );
   const outcome = await sendPushToCustomer(customerId, payload);
   if (outcome.notConfigured) {
     return {

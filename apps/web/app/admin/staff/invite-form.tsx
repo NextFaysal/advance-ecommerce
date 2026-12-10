@@ -9,6 +9,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { STAFF_STRINGS, type StaffStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 /**
  * Staff invites — REAL wiring (staff invite flow).
@@ -129,7 +130,7 @@ export function InviteForm() {
       });
       const json = (await res.json().catch(() => null)) as InviteResponse | null;
       if (!res.ok || json?.data?.invite?.link === undefined) {
-        setError(json?.error?.message ?? t.inviteFailed);
+        setError(apiErrorText(json?.error, locale, t.inviteFailed));
         setSubmitting(false);
         return;
       }
@@ -214,7 +215,7 @@ export function PendingInvites({ refreshKey = 0 }: { refreshKey?: number }) {
         | { data?: { staff?: PendingMember[] }; error?: { message?: string } }
         | null;
       if (!res.ok || json?.data?.staff === undefined) {
-        setLoadError(json?.error?.message ?? t.listLoadFailed);
+        setLoadError(apiErrorText(json?.error, locale, t.listLoadFailed));
         setMembers([]);
         return;
       }
@@ -237,7 +238,7 @@ export function PendingInvites({ refreshKey = 0 }: { refreshKey?: number }) {
       const res = await fetch(`/api/v1/admin/staff/${member.id}/resend-invite`, { method: "POST" });
       const json = (await res.json().catch(() => null)) as InviteResponse | null;
       if (!res.ok || json?.data?.invite?.link === undefined) {
-        setRowError(json?.error?.message ?? t.resendFailed);
+        setRowError(apiErrorText(json?.error, locale, t.resendFailed));
       } else {
         setFreshLink({ id: member.id, link: json.data.invite.link, expiresAt: json.data.invite.expiresAt });
         await copyText(json.data.invite.link);
@@ -257,7 +258,7 @@ export function PendingInvites({ refreshKey = 0 }: { refreshKey?: number }) {
       const res = await fetch(`/api/v1/admin/staff/${member.id}/revoke-invite`, { method: "POST" });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setRowError(json?.error?.message ?? t.revokeFailed);
+        setRowError(apiErrorText(json?.error, locale, t.revokeFailed));
       } else {
         setReload((k) => k + 1);
       }

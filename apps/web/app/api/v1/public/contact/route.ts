@@ -22,6 +22,9 @@
  */
 import { NextResponse } from "next/server";
 import { contactSubmissionSchema } from "@/contact/schema";
+import { localizeContactIssues } from "@/contact/messages";
+import { getRequestLocale } from "@/i18n/server";
+import { pickBilingual, requestPublicError } from "@/i18n/public-error";
 import { contactRateLimitKey, isHoneypotTripped } from "@/contact/policy";
 import { checkContactRateLimit } from "@/contact/rate-limit";
 import { noteHoneypotDrop, unstoredReferenceId } from "@/contact/store";
@@ -32,6 +35,10 @@ import {
 } from "@/contact/store-db";
 
 export async function POST(req: Request) {
+  // Wave L5 (audit 03 F5): every message below follows the request
+  // locale (visitor cookie → store default) via the shared
+  // public-error convention (src/i18n/public-error.ts).
+  const locale = await getRequestLocale();
   const rawBody: unknown = await req.json().catch(() => null);
 
   // Honeypot first: a tripped bot gets a plausible success and leaves.
@@ -49,8 +56,13 @@ export async function POST(req: Request) {
       {
         error: {
           code: "INVALID_INPUT",
-          message: "তথ্য ঠিকমতো পূরণ করুন — যেসব ঘরে সমস্যা আছে তা চিহ্নিত করা হয়েছে।",
-          details: parsed.error.issues,
+          message: pickBilingual(locale, {
+            bn: "তথ্য ঠিকমতো পূরণ করুন — যেসব ঘরে সমস্যা আছে তা চিহ্নিত করা হয়েছে।",
+            en: "Please fill in the form correctly — the fields with problems are marked.",
+          }),
+          // Schema messages are codes — localized here, keeping the
+          // Zod-issue shape the form's per-field display consumes.
+          details: localizeContactIssues(parsed.error.issues, locale),
         },
       },
       { status: 400 },
@@ -66,7 +78,10 @@ export async function POST(req: Request) {
       {
         error: {
           code: "RATE_LIMITED",
-          message: "এই নম্বর থেকে অনেকগুলো বার্তা পাঠানো হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+          message: pickBilingual(locale, {
+            bn: "এই নম্বর থেকে অনেকগুলো বার্তা পাঠানো হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন।",
+            en: "Many messages have been sent from this number — please try again in a little while.",
+          }),
         },
       },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
@@ -88,7 +103,10 @@ export async function POST(req: Request) {
         {
           error: {
             code: "CONTACT_NOT_READY",
-            message: "দুঃখিত — এই মুহূর্তে বার্তা পাঠানো যাচ্ছে না, পরে আবার চেষ্টা করুন।",
+            message: pickBilingual(locale, {
+              bn: "দুঃখিত — এই মুহূর্তে বার্তা পাঠানো যাচ্ছে না, পরে আবার চেষ্টা করুন।",
+              en: "Sorry — messages can't be sent right now, please try again later.",
+            }),
           },
           meta: { persistence: "unavailable", reason: "model-pending" },
         },
@@ -96,7 +114,15 @@ export async function POST(req: Request) {
       );
     }
     return NextResponse.json(
-      { error: { code: "DB_NOT_READY", message: "সার্ভারে সমস্যা হয়েছে — আবার চেষ্টা করুন।" } },
+      {
+        error: {
+          code: "DB_NOT_READY",
+          message: pickBilingual(locale, {
+            bn: "সার্ভারে সমস্যা হয়েছে — আবার চেষ্টা করুন।",
+            en: "There was a server problem — please try again.",
+          }),
+        },
+      },
       { status: 503 },
     );
   }
@@ -113,6 +139,10 @@ export async function POST(req: Request) {
   );
 }
 
-export function GET() {
-  return NextResponse.json({ error: { code: "METHOD_NOT_ALLOWED", message: "POST only." } }, { status: 405 });
+export async function GET() {
+  return requestPublicError(
+    "METHOD_NOT_ALLOWED",
+    { bn: "শুধু POST করা যাবে।", en: "POST only." },
+    405,
+  );
 }

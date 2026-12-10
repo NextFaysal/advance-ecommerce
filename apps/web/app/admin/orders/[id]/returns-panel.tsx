@@ -28,6 +28,7 @@ import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 import { formatOrderDateTime } from "../list-helpers";
+import { apiErrorText } from "@/admin/api-error";
 
 interface PanelLine {
   orderItemId: string;
@@ -107,13 +108,13 @@ export function ReturnsPanel({ orderId }: { orderId: string }) {
         return;
       }
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setReturns(json.data?.returns ?? []);
       setLines(json.data?.lines ?? []);
       setOrderStatus(json.data?.orderStatus ?? null);
       setLoadError(null);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : s.rtLoadFailFallback);
+      setLoadError(apiErrorText(e instanceof Error ? e : undefined, locale, s.rtLoadFailFallback));
       setReturns([]);
     }
   }, [orderId]);
@@ -144,14 +145,14 @@ export function ReturnsPanel({ orderId }: { orderId: string }) {
         body: JSON.stringify({ items, note: note.trim() ? note.trim() : undefined }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(json?.error, locale, `HTTP ${res.status}`));
       setNotice(s.rtCreated);
       setQty({});
       setReasons({});
       setNote("");
       await load();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : s.rtCreateFailFallback);
+      setActionError(apiErrorText(e instanceof Error ? e : undefined, locale, s.rtCreateFailFallback));
     } finally {
       setBusy(false);
     }

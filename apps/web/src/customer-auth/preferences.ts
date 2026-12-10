@@ -99,7 +99,7 @@ export async function saveCustomerPreferences(
     numerals: saved.numerals,
     updatedAt: saved.updatedAt,
   });
-  await prisma.setting.upsert({
+  const docUpsert = prisma.setting.upsert({
     where: { key },
     create: {
       key,
@@ -112,6 +112,23 @@ export async function saveCustomerPreferences(
     },
     update: { value, valueEncrypted: false, updatedById: customerId },
   });
+  // Language wave L1 (audit 03 F4): Customer.locale mirrors the
+  // saved account preference so comms addressing the customer
+  // directly (not via an order) use the same language. Written in
+  // the SAME transaction as the doc — a failure reports 503 rather
+  // than leaving the two stores disagreeing. A null locale (never
+  // saved / cleared) leaves the column at its order-derived value.
+  if (prefs.locale !== null) {
+    await prisma.$transaction([
+      docUpsert,
+      prisma.customer.update({
+        where: { id: customerId },
+        data: { locale: prefs.locale },
+      }),
+    ]);
+  } else {
+    await docUpsert;
+  }
   invalidateSettingCache(key);
   return saved;
 }

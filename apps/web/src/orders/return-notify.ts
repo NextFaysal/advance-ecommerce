@@ -34,6 +34,7 @@
  * time and the message is composed from the payload's status.
  */
 import { prisma } from "@advance-ecommerce/db";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 import type { SmsProvider } from "../integrations/sms";
 import { QUEUE_NAMES, type SmsJob } from "../jobs/queues";
 import { bullMqJobOptions } from "../jobs/workers";
@@ -185,7 +186,27 @@ const RETURN_STATUS_TEXT_BN: Record<string, string> = {
   CLOSED: "আপনার রিটার্নটি বন্ধ করা হয়েছে",
 };
 
-export function renderReturnUpdateSms(orderNo: string, status: string): string {
+/** English counterpart of RETURN_STATUS_TEXT_BN (language wave L2,
+ *  audit 03 F1) — same statuses, same generic fallback discipline. */
+const RETURN_STATUS_TEXT_EN: Record<string, string> = {
+  REQUESTED: "We have received your return request. Our team will review it and let you know the next steps",
+  APPROVED: "Your return request has been approved",
+  RETURNING: "Your returned item is on its way back to us",
+  RECEIVED: "We have received your returned item",
+  RETURNED: "We have received your returned item",
+  REFUNDED: "Your refund has been completed",
+  COMPLETED: "Your return is complete. Check your account for the refund status",
+  EXCHANGED: "Your exchange has been completed",
+  REJECTED: "Sorry, your return request was not accepted. Please contact us for details",
+  CLOSED: "Your return has been closed",
+};
+
+export function renderReturnUpdateSms(orderNo: string, status: string, locale: Locale = "bn"): string {
+  if (locale === "en") {
+    const text = RETURN_STATUS_TEXT_EN[status] ?? "Your return status has been updated";
+    const orderRef = orderNo !== "" ? `Order ${orderNo}: ` : "";
+    return `${orderRef}${text}.`;
+  }
   const text = RETURN_STATUS_TEXT_BN[status] ?? "আপনার রিটার্নের অবস্থা আপডেট হয়েছে";
   const orderRef = orderNo !== "" ? `অর্ডার ${orderNo}: ` : "";
   return `${orderRef}${text}।`;
@@ -232,19 +253,21 @@ export async function processReturnUpdateSmsJob(
   if (String(ret.status) !== status) {
     return { status: "skipped", ref, detail: "superseded by a newer return status" };
   }
-  let orderNo = job.orderNo ?? "";
-  if (orderNo === "") {
-    const order = await prisma.order.findFirst({
-      where: { id: ret.orderId, deletedAt: null },
-      select: { orderNo: true },
-    });
-    orderNo = order?.orderNo ?? "";
-  }
+  // Language wave L2 (audit 03 F1): the order row is loaded on every
+  // send now — the payload's orderNo still wins for the text, but the
+  // message LANGUAGE always comes from the order's own stored locale
+  // (Order.locale, written at checkout; Bangla when unset/unknown).
+  const order = await prisma.order.findFirst({
+    where: { id: ret.orderId, deletedAt: null },
+    select: { orderNo: true, locale: true },
+  });
+  const orderNo = job.orderNo !== undefined && job.orderNo !== "" ? job.orderNo : (order?.orderNo ?? "");
+  const locale = normalizeLocale(order?.locale) ?? "bn";
 
   const provider = await deps.smsProvider(null);
   const result = await provider.send({
     toPhone: phone,
-    message: renderReturnUpdateSms(orderNo, status),
+    message: renderReturnUpdateSms(orderNo, status, locale),
     templateKey: job.templateKey !== "" ? job.templateKey : "return_update",
     orderId: job.orderId ?? ret.orderId,
   });

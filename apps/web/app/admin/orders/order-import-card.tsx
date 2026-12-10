@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { interpolate, pick } from "../../../src/i18n/locale";
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface GroupResult {
   phone: string;
@@ -72,7 +73,7 @@ export function OrderImportCard({ onImported }: { onImported?: () => void }) {
         if (body.data.created > 0) onImported?.();
       } else {
         setRequestError(
-          body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`,
+          apiErrorText(body?.error, locale, `HTTP ${res.status}`),
         );
       }
     } catch {

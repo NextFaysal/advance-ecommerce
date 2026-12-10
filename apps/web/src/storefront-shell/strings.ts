@@ -58,6 +58,17 @@ const bn = {
   copyrightLine: "© {year} {brandName} — সর্বস্বত্ব সংরক্ষিত।",
   contactPrompt: "যোগাযোগের জন্য এখানে দেখুন",
   poweredBy: "Advance Ecommerce দ্বারা পরিচালিত",
+
+  // Support chat bubble
+  chatWhatsappGreeting: "আসসালামু আলাইকুম! {storeName} থেকে কিছু জানতে চাচ্ছিলাম।",
+  chatSupportTeam: "সরাসরি সাপোর্ট টিম",
+  chatWelcome:
+    "স্বাগতম! আপনার কোনো প্রশ্ন বা অর্ডারে সাহায্য প্রয়োজন হলে নিচের মাধ্যমে যোগাযোগ করুন:",
+  chatWhatsappCta: "WhatsApp-এ চ্যাট করুন",
+  chatWhatsappHint: "সাধারণত তাৎক্ষণিক উত্তর দেওয়া হয়",
+  chatCallCta: "সরাসরি কল করুন",
+  chatOpenLink: "খুলুন →",
+  chatOpenAria: "কাস্টমার সাপোর্ট চ্যাট",
 };
 
 export type ShellStrings = { [K in keyof typeof bn]: string };
@@ -99,6 +110,15 @@ const en: ShellStrings = {
   copyrightLine: "© {year} {brandName} — All rights reserved.",
   contactPrompt: "See here for contact details",
   poweredBy: "Powered by Advance Ecommerce",
+
+  chatWhatsappGreeting: "Assalamu Alaikum! I wanted to ask something from {storeName}.",
+  chatSupportTeam: "Direct support team",
+  chatWelcome: "Welcome! If you have a question or need help with an order, contact us below:",
+  chatWhatsappCta: "Chat on WhatsApp",
+  chatWhatsappHint: "Usually replies instantly",
+  chatCallCta: "Call directly",
+  chatOpenLink: "Open →",
+  chatOpenAria: "Customer Support Chat",
 };
 
 export const SHELL_STRINGS: Record<Locale, ShellStrings> = { bn, en };

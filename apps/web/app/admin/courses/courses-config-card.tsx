@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { COURSES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface CoursesConfig {
   courseVariantIds: string[];
@@ -45,7 +46,7 @@ export function CoursesConfigCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.configLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.configLoadFailed));
         return;
       }
       setData(json.data);
@@ -78,7 +79,7 @@ export function CoursesConfigCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.configSaveFailed);
+        setError(apiErrorText(json?.error, locale, s.configSaveFailed));
         return;
       }
       setNotice(s.configSaved);

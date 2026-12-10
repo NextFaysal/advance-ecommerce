@@ -11,12 +11,15 @@ import { MAX_REVIEW_PHOTOS } from "./policy";
  * Rating is a JSON number, an integer 1–5 — validated here at the API
  * boundary, per the Review model contract.
  */
+// Wave L5: the user-facing messages below are locale-neutral
+// codes (src/reviews/messages.ts), localized by the route at the
+// response boundary in the request locale.
 export const createReviewSchema = z.object({
-  authorName: z.string().trim().min(2, "নাম দিন").max(80),
+  authorName: z.string().trim().min(2, "review.nameRequired").max(80),
   phone: z
     .string()
     .refine((v) => BD_PHONE_REGEX.test(v.replace(/[\s-]/g, "")), {
-      message: "সঠিক বাংলাদেশি মোবাইল নম্বর দিন",
+      message: "review.phoneInvalid",
     })
     .transform((v) => normalizeBdPhone(v) as string),
   rating: z.number().int().min(1).max(5),
@@ -28,10 +31,10 @@ export const createReviewSchema = z.object({
   // a bare self-claimed phone never earns the badge.
   otpCode: z
     .string()
-    .regex(/^\d{6}$/, "৬ সংখ্যার কোড দিন")
+    .regex(/^\d{6}$/, "review.otpCodeInvalid")
     .optional(),
   title: z.string().trim().max(120).optional(),
-  body: z.string().trim().min(3, "রিভিউ লিখুন").max(2000),
+  body: z.string().trim().min(3, "review.bodyRequired").max(2000),
   // Photo URLs (Wave D): minted by the review upload-ticket endpoint
   // (public URLs under the store storage's `reviews/` prefix). Shape
   // is checked here; OWNERSHIP is checked in the route against the

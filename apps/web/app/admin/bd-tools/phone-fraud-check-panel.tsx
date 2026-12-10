@@ -7,6 +7,9 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Money } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 export interface CourierBreakdown {
   courierName: string;
   delivered: number;
@@ -44,6 +47,7 @@ const SAMPLES = ["01712345678", "01811223344", "01987654321", "01655443322"];
 
 export function PhoneFraudCheckPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +56,7 @@ export function PhoneFraudCheckPanel() {
   const handleSearch = async (targetPhone?: string) => {
     const query = (targetPhone ?? phone).trim();
     if (!query) {
-      setError(locale === "bn" ? "মোবাইল নম্বর লিখুন।" : "Please enter a mobile phone number.");
+      setError(s.pfErrEmpty);
       return;
     }
 
@@ -69,7 +73,7 @@ export function PhoneFraudCheckPanel() {
       const json = await res.json().catch(() => null);
 
       if (!res.ok) {
-        setError(json?.error?.message ?? (locale === "bn" ? "যাচাই করতে সমস্যা হয়েছে।" : "Check failed."));
+        setError(apiErrorText(json?.error, locale, s.pfErrFailed));
         setResult(null);
         return;
       }
@@ -79,7 +83,7 @@ export function PhoneFraudCheckPanel() {
         setPhone(query);
       }
     } catch {
-      setError(locale === "bn" ? "সার্ভার সংযোগে ত্রুটি।" : "Network connection error.");
+      setError(s.pfErrNetwork);
     } finally {
       setLoading(false);
     }
@@ -92,14 +96,8 @@ export function PhoneFraudCheckPanel() {
     <div className="space-y-6">
       {/* Header & Search */}
       <div className="rounded-xl border border-brand-200 bg-brand-50/25 p-5">
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "কাস্টমার কুরিয়ার ফ্রড ও ডেলিভারি হিস্ট্রি চেকার" : "Courier Delivery & Fraud Checker"}
-        </h2>
-        <p className="mt-1 text-xs text-text-muted">
-          {locale === "bn"
-            ? "যেকোনো মোবাইল নম্বর লিখে সার্চ করুন — Steadfast, Pathao, RedX সহ সব কুরিয়ারে সে আগে কয়টি পার্সেল নিয়েছে বা ক্যানসেল করেছে তা এক নজরে দেখুন।"
-            : "Lookup any customer mobile number to view cross-courier delivery success rate and cancel history."}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.pfTitle}</h2>
+        <p className="mt-1 text-xs text-text-muted">{s.pfIntro}</p>
 
         <form
           onSubmit={(e) => {
@@ -119,11 +117,11 @@ export function PhoneFraudCheckPanel() {
           </div>
           <Button type="submit" disabled={loading}>
             {loading ? (
-              locale === "bn" ? "যাচাই হচ্ছে..." : "Checking..."
+              s.pfChecking
             ) : (
               <>
                 <Icon name="search" size={16} className="mr-1.5 inline" />
-                {locale === "bn" ? "হিস্ট্রি দেখুন" : "Check History"}
+                {s.pfCheck}
               </>
             )}
           </Button>
@@ -131,7 +129,7 @@ export function PhoneFraudCheckPanel() {
 
         {/* Quick Samples */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
-          <span>{locale === "bn" ? "দ্রুত টেস্ট করুন:" : "Quick samples:"}</span>
+          <span>{s.pfQuickSamples}</span>
           {SAMPLES.map((s) => (
             <button
               key={s}
@@ -162,19 +160,19 @@ export function PhoneFraudCheckPanel() {
                   <span className="font-mono text-lg font-bold text-text-main">{result.phone}</span>
                   <Badge tone={riskBadgeTone}>
                     {result.riskLevel === "HIGH"
-                      ? "উচ্চ ঝুঁকি (HIGH RISK)"
+                      ? s.pfRiskHigh
                       : result.riskLevel === "MEDIUM"
-                      ? "মাঝারি ঝুঁকি (MEDIUM RISK)"
-                      : "নিরাপদ ক্রেতা (SAFE)"}
+                      ? s.pfRiskMedium
+                      : s.pfRiskLow}
                   </Badge>
-                  {result.isBlacklisted && <Badge tone="danger">কালো তালিকাভুক্ত (Blacklisted)</Badge>}
-                  {result.isWhitelisted && <Badge tone="success">বিশ্বস্ত ক্রেতা (Whitelisted)</Badge>}
+                  {result.isBlacklisted && <Badge tone="danger">{s.pfBlacklisted}</Badge>}
+                  {result.isWhitelisted && <Badge tone="success">{s.pfWhitelisted}</Badge>}
                 </div>
                 <p className="mt-1 text-sm font-medium text-text-main">
                   {result.suggestedActionTextBn}
                 </p>
                 {result.blacklistReason && (
-                  <p className="mt-1 text-xs text-rose-600">কারণ: {result.blacklistReason}</p>
+                  <p className="mt-1 text-xs text-rose-600">{s.pfReasonPrefix} {result.blacklistReason}</p>
                 )}
               </div>
 
@@ -184,15 +182,13 @@ export function PhoneFraudCheckPanel() {
                   <span className="block text-2xl font-black text-brand-600 dark:text-brand-300">
                     {result.successRatePercent}%
                   </span>
-                  <span className="text-[11px] font-medium text-text-muted">
-                    {locale === "bn" ? "সাফল্যের হার" : "Success Rate"}
-                  </span>
+                  <span className="text-[11px] font-medium text-text-muted">{s.pfSuccessRate}</span>
                 </div>
                 <div className="h-8 w-px bg-border" />
                 <div className="text-xs space-y-0.5">
-                  <p className="text-success-solid font-medium">✓ রিসিভড: {result.totalDelivered}টি</p>
-                  <p className="text-danger font-medium">✗ ক্যানসেল: {result.totalCancelled}টি</p>
-                  <p className="text-text-muted">মোট বুকিং: {result.totalParcels}টি</p>
+                  <p className="text-success-solid font-medium">{interpolate(s.pfReceived, { count: result.totalDelivered })}</p>
+                  <p className="text-danger font-medium">{interpolate(s.pfCancelled, { count: result.totalCancelled })}</p>
+                  <p className="text-text-muted">{interpolate(s.pfTotalBookings, { count: result.totalParcels })}</p>
                 </div>
               </div>
             </div>
@@ -206,23 +202,21 @@ export function PhoneFraudCheckPanel() {
                 className="inline-flex items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
               >
                 <Icon name="phone" size={14} className="mr-1.5" />
-                হোয়াটসঅ্যাপে চ্যাট করুন
+                {s.pfWhatsappChat}
               </a>
               <a
                 href={`tel:${result.phone}`}
                 className="inline-flex items-center rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-brand-soft"
               >
                 <Icon name="phone" size={14} className="mr-1.5" />
-                সরাসরি কল দিন
+                {s.pfCallNow}
               </a>
             </div>
           </Card>
 
           {/* Courier Breakdown Grid */}
           <div>
-            <h3 className="mb-3 font-display text-sm font-semibold text-text-main">
-              {locale === "bn" ? "কুরিয়ারভিত্তিক বিগত ডেলিভারি রিপোর্ট" : "Courier-by-Courier History"}
-            </h3>
+            <h3 className="mb-3 font-display text-sm font-semibold text-text-main">{s.pfBreakdownTitle}</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {result.courierBreakdown.map((c) => (
                 <div
@@ -237,12 +231,12 @@ export function PhoneFraudCheckPanel() {
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded bg-emerald-50/60 p-2 text-emerald-800">
-                      <span className="block text-[10px] text-text-muted">ডেলিভারি</span>
-                      <span className="font-bold">{c.delivered}টি</span>
+                      <span className="block text-[10px] text-text-muted">{s.pfDelivered}</span>
+                      <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.delivered })}</span>
                     </div>
                     <div className="rounded bg-rose-50/60 p-2 text-rose-800">
-                      <span className="block text-[10px] text-text-muted">ক্যানসেল</span>
-                      <span className="font-bold">{c.cancelled}টি</span>
+                      <span className="block text-[10px] text-text-muted">{s.pfCancelledLabel}</span>
+                      <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.cancelled })}</span>
                     </div>
                   </div>
                 </div>
@@ -252,24 +246,22 @@ export function PhoneFraudCheckPanel() {
 
           {/* Store History */}
           <div className="rounded-xl border border-border bg-surface-2 p-4">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-              {locale === "bn" ? "আমাদের দোকানে বিগত অর্ডার রেকর্ড" : "In-Store Purchase History"}
-            </h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">{s.pfStoreTitle}</h4>
             <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4 text-sm">
               <div>
-                <span className="block text-xs text-text-muted">মোট অর্ডার</span>
-                <span className="font-semibold text-text-main">{result.storeHistory.totalOrders}টি</span>
+                <span className="block text-xs text-text-muted">{s.pfStoreTotal}</span>
+                <span className="font-semibold text-text-main">{interpolate(s.pfCountSuffix, { count: result.storeHistory.totalOrders })}</span>
               </div>
               <div>
-                <span className="block text-xs text-text-muted">সফল ডেলিভারি</span>
-                <span className="font-semibold text-emerald-600">{result.storeHistory.deliveredOrders}টি</span>
+                <span className="block text-xs text-text-muted">{s.pfStoreDelivered}</span>
+                <span className="font-semibold text-emerald-600">{interpolate(s.pfCountSuffix, { count: result.storeHistory.deliveredOrders })}</span>
               </div>
               <div>
-                <span className="block text-xs text-text-muted">বাতিল / ক্যানসেল</span>
-                <span className="font-semibold text-rose-600">{result.storeHistory.cancelledOrders}টি</span>
+                <span className="block text-xs text-text-muted">{s.pfStoreCancelled}</span>
+                <span className="font-semibold text-rose-600">{interpolate(s.pfCountSuffix, { count: result.storeHistory.cancelledOrders })}</span>
               </div>
               <div>
-                <span className="block text-xs text-text-muted">মোট কেনাকাটার মূল্য</span>
+                <span className="block text-xs text-text-muted">{s.pfStoreValue}</span>
                 <span className="font-semibold text-text-main">
                   <Money poisha={result.storeHistory.lifetimeValuePoisha} />
                 </span>

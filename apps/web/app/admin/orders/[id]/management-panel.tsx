@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 import { formatOrderDateTime } from "../list-helpers";
@@ -148,7 +149,7 @@ export function ManagementPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.mgSaveFail);
+        setError(apiErrorText(json.error, locale, s.mgSaveFail));
         return;
       }
       setSavedMsg(okMsg);

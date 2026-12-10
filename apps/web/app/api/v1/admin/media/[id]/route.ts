@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError, requireAdminSession } from "@/catalog/api";
 import { hasPermission } from "@/lib/rbac";
 import {
+  MediaInUseError,
   MediaValidationError,
   softDeleteMediaAssets,
   updateMediaAsset,
@@ -104,6 +105,20 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     });
     return NextResponse.json({ data: { deleted } }, { status: 200 });
   } catch (error) {
+    if (error instanceof MediaInUseError) {
+      // Wave M4: the asset is still referenced somewhere — refuse
+      // with the usage counts so the admin can unlink it first.
+      return NextResponse.json(
+        {
+          error: {
+            code: error.code,
+            message: error.message,
+            details: { blocked: error.blocked },
+          },
+        },
+        { status: 409 },
+      );
+    }
     console.error("Media delete failed");
     void error;
     return apiError("INTERNAL", "Something went wrong.", 500);

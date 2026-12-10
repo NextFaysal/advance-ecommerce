@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/modal";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, intlLocale, type Locale } from "@/i18n/locale";
 import { AUDIT_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface AuditEntry {
   id: string;
@@ -100,7 +101,7 @@ export function AuditClient() {
       } else {
         setEntries([]);
         setTotal(0);
-        setError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setEntries([]);
@@ -193,7 +194,7 @@ export function AuditClient() {
         setExportReason("");
         void load();
       } else {
-        setExportError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setExportError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setExportError(t.networkError);

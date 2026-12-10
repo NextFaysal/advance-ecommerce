@@ -12,8 +12,9 @@ import { Toast } from "@/components/ui/toast";
 import { MediaFieldButton } from "@/media/MediaFieldButton";
 import type { AdminBrand } from "@/catalog/taxonomy-admin";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { BRANDS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 // Brands manager (Wave P2a) — list + create/edit modal + guarded
 // delete against the real /api/v1/admin/brands API. A brand that
@@ -26,14 +27,14 @@ interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-async function api<T>(url: string, init?: RequestInit, fallback?: (status: number) => string): Promise<T> {
+async function api<T>(url: string, init: RequestInit | undefined, locale: Locale, fallback?: (status: number) => string): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as ApiErrorBody & { data?: T };
   if (!res.ok) {
-    throw new Error(body.error?.message ?? (fallback ? fallback(res.status) : `Request failed (${res.status})`));
+    throw new Error(apiErrorText(body.error, locale, (fallback ? fallback(res.status) : `Request failed (${res.status})`)));
   }
   return body.data as T;
 }
@@ -51,7 +52,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
   const { locale, t: common } = useLocale();
   const s = pick(locale, BRANDS_STRINGS);
   const apiL = <T,>(url: string, init?: RequestInit): Promise<T> =>
-    api<T>(url, init, (status) => interpolate(s.requestFailed, { status }));
+    api<T>(url, init, locale, (status) => interpolate(s.requestFailed, { status }));
   const [brands, setBrands] = useState<AdminBrand[]>(initial);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -107,7 +108,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
       setFormOpen(false);
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.saveFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed)});
     }
   }
 
@@ -119,7 +120,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
       setDeleteTarget(null);
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.deleteFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.deleteFailed)});
       setDeleteTarget(null);
     }
   }

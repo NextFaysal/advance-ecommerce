@@ -11,8 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import type { AdminAttributeSet } from "@/catalog/attributes-admin";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { ATTRIBUTES_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 // Attribute sets manager (Wave 13-2) — list + create/edit modal +
 // delete against the real /api/v1/admin/attributes API. This manages
@@ -24,14 +25,14 @@ interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-async function api<T>(url: string, init?: RequestInit, fallback?: (status: number) => string): Promise<T> {
+async function api<T>(url: string, init: RequestInit | undefined, locale: Locale, fallback?: (status: number) => string): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as ApiErrorBody & { data?: T };
   if (!res.ok) {
-    throw new Error(body.error?.message ?? (fallback ? fallback(res.status) : `Request failed (${res.status})`));
+    throw new Error(apiErrorText(body.error, locale, (fallback ? fallback(res.status) : `Request failed (${res.status})`)));
   }
   return body.data as T;
 }
@@ -61,7 +62,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
   const { locale, t: common } = useLocale();
   const s = pick(locale, ATTRIBUTES_STRINGS);
   const apiL = <T,>(url: string, init?: RequestInit): Promise<T> =>
-    api<T>(url, init, (status) => interpolate(s.requestFailed, { status }));
+    api<T>(url, init, locale, (status) => interpolate(s.requestFailed, { status }));
   const [sets, setSets] = useState<AdminAttributeSet[]>(initial);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -115,7 +116,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
       setFormOpen(false);
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.saveFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed)});
     }
   }
 
@@ -127,7 +128,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
       setDeleteTarget(null);
       await refresh();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof Error ? e.message : s.deleteFailed });
+      setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.deleteFailed)});
       setDeleteTarget(null);
     }
   }

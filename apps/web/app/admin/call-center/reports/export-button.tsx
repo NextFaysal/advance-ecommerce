@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
+import { apiErrorText } from "@/admin/api-error";
 
 // CSV export for the call-center report — small client leaf (plain
 // serializable props only). The API requires a reason and audit-logs the
@@ -36,7 +37,7 @@ export function ReportsExportButton({ from, to }: { from: string; to: string }) 
         | { data?: { csv: string; filename: string }; error?: { message?: string } }
         | null;
       if (!res.ok || !body?.data) {
-        setError(body?.error?.message ?? interpolate(s.exportFailed, { status: res.status }));
+        setError(apiErrorText(body?.error, locale, interpolate(s.exportFailed, { status: res.status })));
         return;
       }
       const blob = new Blob([body.data.csv], { type: "text/csv" });

@@ -15,6 +15,7 @@ import { ThemeLivePreview } from "@/components/admin/theme-live-preview";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { APPEARANCE_STRINGS, TOKEN_GROUP_LABELS, TOKEN_META_LABELS } from "../../strings";
 import { PageHeader } from "@/components/ui/page-header";
+import { apiErrorText } from "@/admin/api-error";
 
 export default function NewThemePage() {
   const router = useRouter();
@@ -97,7 +98,7 @@ export default function NewThemePage() {
       });
       const json = (await res.json()) as { data?: { id: string }; error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? t.createFailed);
+        setError(apiErrorText(json.error, locale, t.createFailed));
         return;
       }
       router.push("/admin/appearance/themes");

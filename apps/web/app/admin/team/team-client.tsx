@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { TEAM_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface StaffMember {
   id: string;
@@ -99,7 +100,7 @@ export function TeamClient() {
       const res = await fetch(`/api/v1/admin/team/attendance?month=${m}`, { cache: "no-store" });
       const json = (await res.json()) as { data?: AttendanceData; error?: { message: string } };
       if (!res.ok || !json.data) {
-        setError(json.error?.message ?? s.loadFailed);
+        setError(apiErrorText(json.error, locale, s.loadFailed));
         return;
       }
       setData(json.data);
@@ -166,7 +167,7 @@ export function TeamClient() {
       );
       const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setShiftError(json.error?.message ?? s.shiftSaveFailed);
+        setShiftError(apiErrorText(json.error, locale, s.shiftSaveFailed));
         return;
       }
       setForm({ name: "", startHHMM: "09:00", endHHMM: "18:00" });

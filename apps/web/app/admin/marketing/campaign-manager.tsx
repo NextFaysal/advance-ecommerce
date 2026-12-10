@@ -16,21 +16,27 @@ import { DataTable } from "@/components/ui/table";
 import { Money } from "@/components/ui/money";
 import type { Campaign, CampaignStatus } from "@/marketing/campaign";
 import { estimateCampaignCost } from "@/marketing/campaign-cost";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { MARKETING_STRINGS, type MarketingStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
-const STATUS_META: Record<CampaignStatus, { label: string; tone: "success" | "info" | "warning" | "danger" | "neutral" }> = {
-  draft: { label: "খসড়া", tone: "warning" },
-  scheduled: { label: "নির্ধারিত", tone: "info" },
-  sending: { label: "পাঠানো হচ্ছে", tone: "info" },
-  sent: { label: "পাঠানো হয়েছে", tone: "success" },
-  cancelled: { label: "বাতিল", tone: "danger" },
-};
+function statusMeta(s: MarketingStrings): Record<CampaignStatus, { label: string; tone: "success" | "info" | "warning" | "danger" | "neutral" }> {
+  return {
+    draft: { label: s.campaignStatusDraft, tone: "warning" },
+    scheduled: { label: s.campaignStatusScheduled, tone: "info" },
+    sending: { label: s.campaignStatusSending, tone: "info" },
+    sent: { label: s.campaignStatusSent, tone: "success" },
+    cancelled: { label: s.campaignStatusCancelled, tone: "danger" },
+  };
+}
 
 function dhakaLocalToIso(local: string): string {
   return new Date(`${local}:00+06:00`).toISOString();
 }
 
-function formatDhaka(iso: string): string {
-  return new Intl.DateTimeFormat("bn-BD", {
+function formatDhaka(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
     timeZone: "Asia/Dhaka",
     day: "numeric",
     month: "short",
@@ -49,6 +55,8 @@ export default function CampaignManager({
   initialCampaigns: Campaign[];
   dbReady: boolean;
 }) {
+  const { locale } = useLocale();
+  const s = pick(locale, MARKETING_STRINGS);
   const [campaigns, setCampaigns] = useState<Campaign[]>(initialCampaigns);
   const [channel, setChannel] = useState<"sms" | "email">("sms");
   const [segmentRef, setSegmentRef] = useState("");
@@ -100,15 +108,13 @@ export default function CampaignManager({
         error?: { message?: string };
       };
       if (!res.ok || !data.data?.campaign) {
-        setStatus(data.error?.message ?? `ব্যর্থ হয়েছে (${res.status}) — কিছুই সংরক্ষিত হয়নি।`);
+        setStatus(apiErrorText(data.error, locale, interpolate(s.failedNothingSaved, { status: res.status })));
         return;
       }
       setCampaigns((prev) => [data.data!.campaign!, ...prev]);
-      setStatus(
-        "ক্যাম্পেইনটি ডাটাবেসে রেকর্ড হয়েছে — তবে কোনো মেসেজ পাঠানো হয়নি। পাঠানোর জন্য ওয়ার্কার ও প্রোভাইডার গেটওয়ে লাগবে, যা এখনো নেই।",
-      );
+      setStatus(s.campaignRecordedNotSent);
     } catch {
-      setStatus("নেটওয়ার্ক ত্রুটি — কিছুই সংরক্ষিত হয়নি।");
+      setStatus(s.networkNothingSaved);
     } finally {
       setSending(false);
     }
@@ -117,17 +123,14 @@ export default function CampaignManager({
   if (!dbReady) {
     return (
       <Card>
-        <h3 className="font-semibold text-text-main">ক্যাম্পেইন তালিকা পাওয়া যাচ্ছে না</h3>
-        <p className="mt-1 text-sm text-text-muted">
-          ডাটাবেস থেকে ক্যাম্পেইন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। ডাটাবেস চালু
-          হলে আসল ক্যাম্পেইনগুলো এখানে আসবে।
-        </p>
+        <h3 className="font-semibold text-text-main">{s.campaignDbTitle}</h3>
+        <p className="mt-1 text-sm text-text-muted">{s.campaignDbText}</p>
       </Card>
     );
   }
 
   const rows = campaigns.map((c) => {
-    const meta = STATUS_META[c.status] ?? STATUS_META.draft;
+    const meta = statusMeta(s)[c.status] ?? statusMeta(s).draft;
     return {
       template: <span className="font-mono">{c.templateKey || "—"}</span>,
       channel: c.channel.toUpperCase(),
@@ -138,7 +141,7 @@ export default function CampaignManager({
       recipients: c.recipientCount > 0 ? <span className="tnum">{c.recipientCount}</span> : "—",
       estimate: c.costEstimatePoisha !== null ? <Money poisha={c.costEstimatePoisha} /> : "—",
       sent: <span className="tnum">{`${c.sentCount} / ${c.deliveredCount} / ${c.failedCount}`}</span>,
-      scheduled: c.scheduledAt ? formatDhaka(c.scheduledAt) : "—",
+      scheduled: c.scheduledAt ? formatDhaka(c.scheduledAt, locale) : "—",
       status: <Badge tone={meta.tone}>{meta.label}</Badge>,
     };
   });
@@ -146,66 +149,64 @@ export default function CampaignManager({
   return (
     <div>
       <DataTable
-        caption="ক্যাম্পেইন তালিকা — আসল ডাটাবেস থেকে (Campaign টেবিল)। এগুলো শুধু রেকর্ড ও খরচের হিসাব; কোনো মেসেজ পাঠানো হয়নি — পাঠানোর ওয়ার্কার ও গেটওয়ে এখনো নেই। প্রাপক সংখ্যা Campaign টেবিলে সংরক্ষিত হয় না, তাই পুনরায় লোডের পর '—' দেখায়।"
+        caption={s.campaignCaption}
         columns={[
-          { key: "template", header: "টেমপ্লেট" },
-          { key: "channel", header: "চ্যানেল" },
-          { key: "segment", header: "সেগমেন্ট" },
-          { key: "recipients", header: "প্রাপক" },
-          { key: "estimate", header: "আনুমানিক খরচ" },
-          { key: "sent", header: "পাঠানো / ডেলিভার্ড / ব্যর্থ" },
-          { key: "scheduled", header: "নির্ধারিত সময়" },
-          { key: "status", header: "অবস্থা" },
+          { key: "template", header: s.campaignColTemplate },
+          { key: "channel", header: s.campaignColChannel },
+          { key: "segment", header: s.campaignColSegment },
+          { key: "recipients", header: s.campaignColRecipients },
+          { key: "estimate", header: s.campaignColEstimate },
+          { key: "sent", header: s.campaignColSent },
+          { key: "scheduled", header: s.campaignColScheduled },
+          { key: "status", header: s.campaignColStatus },
         ]}
         rows={rows}
       />
       {campaigns.length === 0 ? (
-        <p className="mt-3 text-sm text-text-muted">
-          এখনো কোনো ক্যাম্পেইন রেকর্ড হয়নি — নিচের ফর্ম থেকে প্রথমটি তৈরি করুন।
-        </p>
+        <p className="mt-3 text-sm text-text-muted">{s.campaignEmpty}</p>
       ) : null}
 
       <Card className="mt-6">
-        <h3 className="mb-1 font-semibold text-text-main">নতুন ক্যাম্পেইন রেকর্ড করুন</h3>
+        <h3 className="mb-1 font-semibold text-text-main">{s.campaignFormTitle}</h3>
         <p className="mb-4 text-xs text-text-muted">
-          এই ফর্ম ক্যাম্পেইনটি ডাটাবেসে রেকর্ড করে ও খরচের হিসাব সংরক্ষণ করে —{" "}
-          <strong>কোনো SMS/ইমেইল পাঠায় না।</strong> আসল পাঠানো হবে BullMQ ওয়ার্কার ও
-          কনফিগার-করা প্রোভাইডার গেটওয়ে চালু হলে।
+          {s.campaignFormIntroBefore}
+          <strong>{s.campaignFormIntroStrong}</strong>
+          {s.campaignFormIntroAfter}
         </p>
         <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">
-            চ্যানেল
+            {s.campaignChannelLabel}
             <select
               className={inputClass}
               value={channel}
               onChange={(e) => setChannel(e.target.value as "sms" | "email")}
             >
               <option value="sms">SMS</option>
-              <option value="email">ইমেইল</option>
+              <option value="email">{s.campaignEmailOption}</option>
             </select>
           </label>
           <label className="text-sm">
-            সেগমেন্ট (segmentRef)
+            {s.campaignSegmentLabel}
             <input
               className={inputClass}
               value={segmentRef}
               onChange={(e) => setSegmentRef(e.target.value)}
-              placeholder="যেমন: all-customers"
+              placeholder={s.campaignSegmentPlaceholder}
               required
             />
           </label>
           <label className="text-sm">
-            টেমপ্লেট (templateKey)
+            {s.campaignTemplateLabel}
             <input
               className={inputClass}
               value={templateKey}
               onChange={(e) => setTemplateKey(e.target.value)}
-              placeholder="যেমন: offer-bn"
+              placeholder={s.campaignTemplatePlaceholder}
               required
             />
           </label>
           <label className="text-sm">
-            নির্ধারিত সময় (ঐচ্ছিক, ঢাকা সময়)
+            {s.campaignScheduledLabel}
             <input
               className={inputClass}
               type="datetime-local"
@@ -214,7 +215,7 @@ export default function CampaignManager({
             />
           </label>
           <label className="text-sm sm:col-span-2">
-            মেসেজের লেখা
+            {s.campaignMessageLabel}
             <textarea
               className={inputClass}
               rows={3}
@@ -225,7 +226,7 @@ export default function CampaignManager({
             />
           </label>
           <label className="text-sm">
-            প্রাপকের সংখ্যা
+            {s.campaignRecipientsLabel}
             <input
               className={inputClass}
               type="number"
@@ -235,7 +236,7 @@ export default function CampaignManager({
             />
           </label>
           <label className="text-sm">
-            প্রতি সেগমেন্টের দাম (পয়সা)
+            {s.campaignPricePerSegmentLabel}
             <input
               className={inputClass}
               type="number"
@@ -245,14 +246,14 @@ export default function CampaignManager({
             />
           </label>
           <p className="text-sm text-text-muted sm:col-span-2">
-            আনুমানিক খরচ: <Money poisha={estimate.costEstimatePoisha} />
+            {s.campaignEstimatePrefix} <Money poisha={estimate.costEstimatePoisha} />
             {channel === "sms"
-              ? ` — প্রতি মেসেজে ${estimate.segmentsPerMessage} সেগমেন্ট (${estimate.isUnicode ? "Unicode" : "GSM"})`
-              : " — ইমেইলে সেগমেন্ট খরচ নেই"}
+              ? interpolate(s.campaignSmsSuffix, { segments: estimate.segmentsPerMessage, encoding: estimate.isUnicode ? "Unicode" : "GSM" })
+              : s.campaignEmailSuffix}
           </p>
           <div className="sm:col-span-2">
             <Button type="submit" disabled={sending}>
-              {sending ? "রেকর্ড হচ্ছে…" : "ক্যাম্পেইন রেকর্ড করুন"}
+              {sending ? s.campaignRecording : s.campaignRecordSubmit}
             </Button>
             {status ? (
               <p role="status" className="mt-2 text-sm text-text-muted">

@@ -23,6 +23,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
+import { apiErrorText } from "@/admin/api-error";
 import { SETTINGS_STRINGS, type SettingsStrings } from "../strings";
 import { ORDER_STATUS_VISUAL } from "@/orders/components/labels";
 import type { OrderStatus } from "@/orders/types";
@@ -130,7 +131,7 @@ export function WorkflowStagesCard({ initialStages, storedConfigured, moduleEnab
       } else {
         const detail = body?.error?.details?.length ? ` (${body.error.details.join("; ")})` : "";
         setStatus(
-          body?.error ? `${body.error.code}: ${body.error.message}${detail}` : `HTTP ${res.status}`,
+          body?.error ? `${apiErrorText(body.error, locale, `HTTP ${res.status}`)}${detail}` : `HTTP ${res.status}`,
         );
         setStatusOk(false);
       }

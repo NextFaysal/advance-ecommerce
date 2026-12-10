@@ -6,9 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 export function QrPaymentPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
+  const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
   const [provider, setProvider] = useState<"bkash" | "nagad">("bkash");
   const [accountType, setAccountType] = useState<"personal" | "merchant">("merchant");
   const [phone, setPhone] = useState("01712345678");
@@ -24,26 +28,20 @@ export function QrPaymentPanel() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "বিকাশ ও নগদ ডায়নামিক QR কোড জেনারেটর" : "bKash & Nagad Dynamic QR Payment Generator"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "অর্ডারের সঠিক টাকার অঙ্ক ও রেফারেন্স দিয়ে ইনস্ট্যান্ট কিউআর কোড কার্ড তৈরি করে কাস্টমারকে ইনবক্সে পাঠান"
-            : "Generate branded scan-to-pay QR cards for bKash and Nagad with order amount and reference"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.qrTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.qrIntro}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Input Parameters */}
         <Card className="p-5 space-y-4">
           <h3 className="text-sm font-semibold text-text-main pb-2 border-b border-border">
-            {locale === "bn" ? "পেমেন্ট তথ্য দিন" : "Payment Details"}
+            {s.qrDetailsTitle}
           </h3>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">পেমেন্ট মেথড</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.qrMethodLabel}</label>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -54,7 +52,7 @@ export function QrPaymentPanel() {
                       : "border-border bg-card text-text-muted"
                   }`}
                 >
-                  bKash (বিকাশ)
+                  {s.qrBkashBtn}
                 </button>
                 <button
                   type="button"
@@ -65,27 +63,27 @@ export function QrPaymentPanel() {
                       : "border-border bg-card text-text-muted"
                   }`}
                 >
-                  Nagad (নগদ)
+                  {s.qrNagadBtn}
                 </button>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">হিসাবের ধরন</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.qrAccountTypeLabel}</label>
               <select
                 value={accountType}
                 onChange={(e) => setAccountType(e.target.value as any)}
                 className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
               >
-                <option value="merchant">মার্চেন্ট পেমেন্ট (Merchant Pay)</option>
-                <option value="personal">পার্সোনাল সেন্ড মানি (Send Money)</option>
+                <option value="merchant">{s.qrMerchantOption}</option>
+                <option value="personal">{s.qrPersonalOption}</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">হিসাব নম্বর *</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.qrAccountLabel}</label>
               <input
                 type="text"
                 value={phone}
@@ -94,7 +92,7 @@ export function QrPaymentPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">টাকার পরিমাণ (৳) *</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.qrAmountLabel}</label>
               <input
                 type="text"
                 value={amount}
@@ -103,7 +101,7 @@ export function QrPaymentPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">রেফারেন্স / অর্ডার নং</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.qrReferenceLabel}</label>
               <input
                 type="text"
                 value={orderId}
@@ -114,9 +112,8 @@ export function QrPaymentPanel() {
           </div>
 
           <div className="rounded-lg bg-surface-2 p-3 text-xs text-text-subtle">
-            <span className="font-semibold text-text-main">💡 কীভাবে পাঠাবেন: </span>
-            ডানপাশের কিউআর কার্ডটি স্ক্রিনশট নিয়ে বা ইমেজ সেভ করে কাস্টমারকে মেসেঞ্জার/হোয়াটসঅ্যাপে পাঠিয়ে দিন। কাস্টমার অ্যাপ থেকে স্ক্যান করলেই টাকা ও রেফারেন্স নিজে নিজেই বসে যাবে।
-          </div>
+            <span className="font-semibold text-text-main">{s.qrHowToStrong}</span>
+            {s.qrHowTo}</div>
         </Card>
 
         {/* QR Code Branded Card Preview */}
@@ -130,7 +127,7 @@ export function QrPaymentPanel() {
                 {isBkash ? "bKash Payment" : "Nagad Payment"}
               </h4>
               <span className="text-[11px] font-medium opacity-90">
-                {accountType === "merchant" ? "মার্চেন্ট পেমেন্ট" : "সেন্ড মানি"}
+                {accountType === "merchant" ? s.qrCardMerchant : s.qrCardSendMoney}
               </span>
             </div>
 
@@ -159,22 +156,21 @@ export function QrPaymentPanel() {
 
             {/* Amount & Account Info */}
             <div className="mt-3 space-y-1">
-              <span className="text-xs text-neutral-500 font-medium">পরিশোধের পরিমাণ:</span>
+              <span className="text-xs text-neutral-500 font-medium">{s.qrCardAmount}</span>
               <p className={`text-2xl font-black ${brandText}`}>
-                ৳ {Number(amount || 0).toLocaleString("en-BD")}
+                ৳ {Number(amount || 0).toLocaleString(numFmt)}
               </p>
               <p className="font-mono text-sm font-bold text-neutral-800">{phone}</p>
               {orderId && (
                 <span className="inline-block rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-[11px] text-neutral-600">
-                  রেফারেন্স: {orderId}
+                  {s.qrCardReference} {orderId}
                 </span>
               )}
             </div>
 
             {/* Instructions */}
             <div className="mt-4 border-t border-neutral-100 pt-2 text-[10px] text-neutral-500">
-              {isBkash ? "বিকাশ" : "নগদ"} অ্যাপের কিউআর স্ক্যানার দিয়ে স্ক্যান করে পেমেন্ট সম্পন্ন করুন।
-            </div>
+              {isBkash ? s.qrScanBkash : s.qrScanNagad}</div>
           </div>
         </div>
       </div>

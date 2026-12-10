@@ -5,6 +5,8 @@ import { maskPhone } from "@/checkout/validation";
 import {
   decideVendorDocument,
   listVendorDocuments,
+  recordUploadedVendorDocument,
+  recordUploadedVendorDocumentSchema,
   recordVendorDocument,
   recordVendorDocumentSchema,
   vendorDocumentDecisionSchema,
@@ -12,14 +14,15 @@ import {
 import { requireVendorAdmin, vendorGuardError } from "../../guard";
 import { vendorApiStore } from "../../store";
 
-// Vendor KYC documents — admin side (schema wave 2). METADATA ONLY:
-// staff record documents the store received out-of-band (kind + file
-// name) and verify / reject them; the vendor sees the records in
-// their portal. No file is uploaded through this route — there is no
-// storage object behind a record until a real upload path exists,
-// and storageKey is never invented here.
+// Vendor KYC documents — admin side (schema wave 2).
 // GET:  list the vendor's documents (vendors.view).
-// POST: record a received document (vendors.manage, audited).
+// POST: record a received document (vendors.manage, audited) —
+//       either metadata-only (kind + fileName, received out-of-band)
+//       or, wave M9, linked to a staff-uploaded PRIVATE media asset
+//       ({ kind, mediaAssetId, note? }): the file bytes went through
+//       the media library's private upload path first, and this
+//       route only links the reference (storageKey is copied from
+//       the asset, never invented here).
 // PATCH: decide one document { documentId, status, note? }
 //        (vendors.manage, audited).
 export const dynamic = "force-dynamic";
@@ -42,7 +45,53 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!vendor) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Vendor not found." } }, { status: 404 });
   }
-  const parsed = recordVendorDocumentSchema.safeParse(await req.json().catch(() => ({})));
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  // Wave M9: an uploaded document links a private media asset the
+  // staff member uploaded through the library's private path.
+  if (typeof body.mediaAssetId === "string" && body.mediaAssetId !== "") {
+    const parsedUpload = recordUploadedVendorDocumentSchema.safeParse(body);
+    if (!parsedUpload.success) {
+      return NextResponse.json(
+        { error: { code: "INVALID_INPUT", message: "kind + mediaAssetId required.", details: parsedUpload.error.issues } },
+        { status: 400 },
+      );
+    }
+    try {
+      const document = await recordUploadedVendorDocument(params.id, parsedUpload.data);
+      await writeAudit({
+        actorId: guard.userId,
+        action: "vendors.document.record",
+        entityType: "VendorDocument",
+        entityId: document.id,
+        afterJson: {
+          vendorId: params.id,
+          kind: document.kind,
+          fileName: document.fileName,
+          status: document.status,
+          mediaAssetId: document.mediaAssetId,
+          storageKey: document.storageKey,
+        },
+        reason: `Document uploaded for ${vendor.shopName} (${maskPhone(vendor.phone)}) — stored as a private media asset; downloads are authorized per request.`,
+      });
+      return NextResponse.json({ data: { document }, meta: { persistence: "database" } }, { status: 201 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "UPLOADED_FILE_NOT_FOUND") {
+        return NextResponse.json(
+          { error: { code: "NOT_FOUND", message: "The uploaded file was not found in the media library." } },
+          { status: 404 },
+        );
+      }
+      if (message === "UPLOADED_FILE_NOT_PRIVATE") {
+        return NextResponse.json(
+          { error: { code: "INVALID_INPUT", message: "KYC files must be uploaded as private media — this file is public." } },
+          { status: 400 },
+        );
+      }
+      throw error;
+    }
+  }
+  const parsed = recordVendorDocumentSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: { code: "INVALID_INPUT", message: "kind + fileName required.", details: parsed.error.issues } },

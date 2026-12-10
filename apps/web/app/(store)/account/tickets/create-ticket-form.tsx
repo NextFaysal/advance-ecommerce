@@ -10,6 +10,9 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 
 interface CreateResponse {
   data?: { ticket: { id: string } };
@@ -25,6 +28,8 @@ export function CreateTicketForm({
   orders: Array<{ id: string; orderNo: string }>;
 }) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [orderId, setOrderId] = useState("");
@@ -47,12 +52,12 @@ export function CreateTicketForm({
       });
       const json = (await res.json().catch(() => null)) as CreateResponse | null;
       if (!res.ok || !json?.data?.ticket) {
-        setError(json?.error?.message ?? "টিকিট খোলা যায়নি — আবার চেষ্টা করুন।");
+        setError(json?.error?.message ?? s.ticketCreateFailed);
         return;
       }
       router.push(`/account/tickets/${json.data.ticket.id}`);
     } catch {
-      setError("নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।");
+      setError(s.ticketNetworkError);
     } finally {
       setSubmitting(false);
     }
@@ -62,7 +67,7 @@ export function CreateTicketForm({
     <form onSubmit={onSubmit} className="space-y-3.5">
       <div>
         <label className="mb-1.5 block text-sm font-medium text-text-main" htmlFor="ticket-subject">
-          বিষয়
+          {s.ticketSubjectLabel}
         </label>
         <input
           id="ticket-subject"
@@ -71,7 +76,7 @@ export function CreateTicketForm({
           required
           minLength={3}
           maxLength={120}
-          placeholder="যেমন: অর্ডার এখনো পৌঁছায়নি"
+          placeholder={s.ticketSubjectPlaceholder}
           className={inputClass}
         />
       </div>
@@ -79,7 +84,7 @@ export function CreateTicketForm({
       {orders.length > 0 ? (
         <div>
           <label className="mb-1.5 block text-sm font-medium text-text-main" htmlFor="ticket-order">
-            সংশ্লিষ্ট অর্ডার (ঐচ্ছিক)
+            {s.ticketOrderLabel}
           </label>
           <select
             id="ticket-order"
@@ -87,7 +92,7 @@ export function CreateTicketForm({
             onChange={(e) => setOrderId(e.target.value)}
             className={inputClass}
           >
-            <option value="">কোনো নির্দিষ্ট অর্ডার নয়</option>
+            <option value="">{s.ticketNoSpecificOrder}</option>
             {orders.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.orderNo}
@@ -99,7 +104,7 @@ export function CreateTicketForm({
 
       <div>
         <label className="mb-1.5 block text-sm font-medium text-text-main" htmlFor="ticket-body">
-          বিস্তারিত লিখুন
+          {s.ticketBodyLabel}
         </label>
         <textarea
           id="ticket-body"
@@ -109,7 +114,7 @@ export function CreateTicketForm({
           minLength={3}
           maxLength={5000}
           rows={4}
-          placeholder="সমস্যাটি বিস্তারিত লিখুন…"
+          placeholder={s.ticketBodyPlaceholder}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-brand-500"
         />
       </div>
@@ -125,7 +130,7 @@ export function CreateTicketForm({
         disabled={submitting}
         className="brand-gradient h-12 rounded-xl px-6 text-sm font-bold text-white shadow-md transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70"
       >
-        {submitting ? "খোলা হচ্ছে…" : "টিকিট খুলুন"}
+        {submitting ? s.ticketOpening : s.ticketOpen}
       </button>
     </form>
   );

@@ -25,6 +25,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@/checkout/pricing";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { SUBSCRIBE_STRINGS } from "@/subscriptions/strings";
 import {
   INTERVAL_LABELS,
   formatBpsPercent,
@@ -66,6 +69,8 @@ export function BoxSubscribeCard({
   variants: SubscribeVariantOption[];
   data: BoxPdpData;
 }) {
+  const { locale, t } = useLocale();
+  const s = pick(locale, SUBSCRIBE_STRINGS);
   const offeredIntervals = data.cycles.map((kind) => CYCLE_INTERVALS[kind]);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [variantId, setVariantId] = useState<string>(variants[0]?.id ?? "");
@@ -109,6 +114,15 @@ export function BoxSubscribeCard({
   const selected = variants.find((v) => v.id === variantId) ?? variants[0];
   const preview =
     selected !== undefined ? data.previews[selected.id]?.[interval] : undefined;
+  // Cycle note is stored bilingually (noteBn / noteEn in boxes/contents.ts);
+  // pick the active locale's note, falling back to Bangla when the merchant
+  // only wrote one.
+  const cycleNote =
+    preview?.cycle == null
+      ? undefined
+      : locale === "bn"
+        ? preview.cycle.noteBn
+        : (preview.cycle.noteEn ?? preview.cycle.noteBn);
 
   async function subscribe() {
     if (selected === undefined || addressId === "") return;
@@ -130,12 +144,12 @@ export function BoxSubscribeCard({
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? "সাবস্ক্রাইব করা যায়নি — আবার চেষ্টা করুন।");
+        setError(json?.error?.message ?? s.subFailed);
         return;
       }
       setDoneNextRunAt(json?.data?.subscription?.nextRunAt ?? null);
     } catch {
-      setError("সাবস্ক্রাইব করা যায়নি — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
+      setError(s.subFailedConn);
     } finally {
       setBusy(false);
     }
@@ -147,24 +161,22 @@ export function BoxSubscribeCard({
   return (
     <section className="mt-4 rounded-2xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-400/25 dark:bg-brand-500/10">
       <h3 className="text-sm font-bold text-brand-900 dark:text-brand-100">
-        📦 সাবস্ক্রিপশন বক্স — প্রতি সাইকেলে নতুন তালিকা
+        {s.boxTitle}
         {data.discountBps > 0 ? (
           <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
-            প্রতি বাক্সে {formatBpsPercent(data.discountBps)}% ছাড়
+            {interpolate(s.boxDiscountBadge, { percent: formatBpsPercent(data.discountBps) })}
           </span>
         ) : null}
       </h3>
       <p className="mt-1 text-sm leading-relaxed text-brand-800 dark:text-brand-200">
-        এই বাক্সের ভিতরের পণ্য প্রতি সাইকেলে বদলায় — আমরা আগেই তালিকা জানিয়ে দিই। দাম থাকে
-        বাক্সের দামটাই; ক্যাশ অন ডেলিভারিতে পৌঁছে যাবে। যেকোনো সময় অ্যাকাউন্ট থেকে থামাতে বা
-        বাতিল করতে পারবেন।
+        {s.boxBody}
       </p>
 
       {preview !== undefined ? (
         <div className="mt-3 rounded-xl bg-surface p-3 text-sm text-text-main">
           <p className="font-semibold">
-            পরের বাক্স · সাইকেল {preview.cycleKey}
-            {preview.cycle?.noteBn ? ` — ${preview.cycle.noteBn}` : ""}
+            {interpolate(s.boxNextBox, { cycleKey: preview.cycleKey })}
+            {cycleNote ? ` — ${cycleNote}` : ""}
           </p>
           {preview.cycle !== null && preview.cycle !== undefined ? (
             <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-text-muted">
@@ -176,46 +188,46 @@ export function BoxSubscribeCard({
             </ul>
           ) : (
             <p className="mt-1 text-text-muted">
-              এই সাইকেলের বাক্সের তালিকা এখনো ঘোষণা হয়নি। তালিকা নির্ধারণ না হলে ওই চক্রে
-              অর্ডার তৈরি হবে না — আগের সাইকেলের বাক্স পাঠিয়ে দেওয়া হবে না।
+              {s.boxCycleUnannounced}
             </p>
           )}
         </div>
       ) : null}
 
       {load.kind === "loading" ? (
-        <p className="mt-3 text-sm text-brand-800/70 dark:text-brand-200/70">লোড হচ্ছে…</p>
+        <p className="mt-3 text-sm text-brand-800/70 dark:text-brand-200/70">{t.loading}</p>
       ) : load.kind === "guest" ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          বক্স সাবস্ক্রাইব করতে{" "}
+          {s.boxGuestBefore}{" "}
           <Link href="/account" className="font-semibold underline">
-            লগইন করুন
+            {s.subLoginCta}
           </Link>{" "}
-          — তারপর এই পেজ থেকেই চালু করা যাবে।
+          {s.boxGuestAfter}
         </p>
       ) : load.kind === "error" ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          এখন সাবস্ক্রিপশনের তথ্য লোড করা যাচ্ছে না — পরে আবার চেষ্টা করুন।
+          {s.subLoadError}
         </p>
       ) : doneNextRunAt !== null ? (
         <div className="mt-3 rounded-xl bg-surface p-3 text-sm text-text-main">
-          <p className="font-semibold">✅ বক্স সাবস্ক্রিপশন চালু হয়েছে</p>
+          <p className="font-semibold">{s.boxDoneTitle}</p>
           <p className="mt-1 text-text-muted">
-            প্রথম বাক্সের অর্ডার তৈরি হবে: {formatSubscriptionDate(doneNextRunAt)}। পরিচালনা
-            করুন{" "}
+            {interpolate(s.boxDoneBefore, {
+              date: formatSubscriptionDate(doneNextRunAt, locale),
+            })}{" "}
             <Link href="/account/subscriptions" className="font-semibold text-brand-700 hover:underline">
-              আমার সাবস্ক্রিপশন
+              {s.subMySubscriptions}
             </Link>{" "}
-            পেজ থেকে।
+            {s.subDoneAfter}
           </p>
         </div>
       ) : load.addresses.length === 0 ? (
         <p className="mt-3 text-sm text-brand-900 dark:text-brand-100">
-          সাবস্ক্রিপশনের জন্য একটি সংরক্ষিত ঠিকানা দরকার —{" "}
+          {s.subAddressBefore}{" "}
           <Link href="/account" className="font-semibold underline">
-            অ্যাকাউন্টে ঠিকানা যোগ করুন
+            {s.subAddAddressCta}
           </Link>
-          , তারপর এখানে ফিরে আসুন।
+          {s.subAddressAfter}
         </p>
       ) : (
         <div className="mt-3 grid gap-2.5">
@@ -224,7 +236,7 @@ export function BoxSubscribeCard({
               className={selectClass}
               value={variantId}
               onChange={(e) => setVariantId(e.target.value)}
-              aria-label="বাক্সের ধরন"
+              aria-label={s.boxVariantAria}
             >
               {variants.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -242,11 +254,11 @@ export function BoxSubscribeCard({
               className={selectClass}
               value={interval}
               onChange={(e) => setInterval(e.target.value as "WEEKLY" | "MONTHLY")}
-              aria-label="সাইকেল"
+              aria-label={s.boxCycleAria}
             >
               {offeredIntervals.map((key) => (
                 <option key={key} value={key}>
-                  {INTERVAL_LABELS[key].bn}
+                  {INTERVAL_LABELS[key]?.[locale] ?? key}
                 </option>
               ))}
             </select>
@@ -254,11 +266,11 @@ export function BoxSubscribeCard({
               className={selectClass}
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
-              aria-label="বাক্সের সংখ্যা"
+              aria-label={s.boxQtyAria}
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
-                  {n}টি বাক্স করে
+                  {interpolate(s.boxQtyEach, { n })}
                 </option>
               ))}
             </select>
@@ -267,7 +279,7 @@ export function BoxSubscribeCard({
             className={selectClass}
             value={addressId}
             onChange={(e) => setAddressId(e.target.value)}
-            aria-label="ডেলিভারির ঠিকানা"
+            aria-label={s.subAddressAria}
           >
             {load.addresses.map((a) => (
               <option key={a.id} value={a.id}>
@@ -286,11 +298,11 @@ export function BoxSubscribeCard({
             onClick={subscribe}
             className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? "চালু হচ্ছে…" : "বক্স সাবস্ক্রাইব করুন"}
+            {busy ? s.subBusy : s.boxSubscribeCta}
           </button>
           {selected !== undefined && selected.stock <= 0 ? (
             <p className="text-xs text-brand-800/80 dark:text-brand-200/80">
-              বাক্সটি এখন স্টকে নেই — স্টকে ফিরলে সাবস্ক্রাইব করা যাবে।
+              {s.boxOutOfStock}
             </p>
           ) : null}
         </div>

@@ -182,7 +182,7 @@ export default function CircuitFooter({
             {s.footerContactHint}
           </a>
           {showPoweredBy ? (
-            <span className="ml-auto">Powered by Advance Ecommerce</span>
+            <span className="ml-auto">{s.poweredBy}</span>
           ) : null}
         </div>
       </div>

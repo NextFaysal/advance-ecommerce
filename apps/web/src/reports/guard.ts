@@ -6,9 +6,10 @@
 // Secrets: only booleans / permission strings ever leave this module.
 import { cookies } from "next/headers";
 import { requirePermission, type PermissionKey } from "../lib/rbac";
+import { normalizeLocale, type Locale } from "../i18n/locale";
 
 export type GuardResult =
-  | { ok: true; userId: string; permissions: string[] }
+  | { ok: true; userId: string; permissions: string[]; locale: Locale }
   | { ok: false; status: number; code: string; message: string };
 
 export async function requireAdmin(permission: PermissionKey): Promise<GuardResult> {
@@ -23,7 +24,16 @@ export async function requireAdmin(permission: PermissionKey): Promise<GuardResu
     } catch {
       return { ok: false, status: 403, code: "FORBIDDEN", message: `Missing permission: ${permission}` };
     }
-    return { ok: true, userId: session.user.id, permissions: session.user.permissions };
+    // Language wave L6 (audit 03 F11): the staff member's own
+    // User.locale rides on the guard so staff surfaces (report
+    // column labels first) follow the signed-in user's language,
+    // not the storefront cookie / store default.
+    return {
+      ok: true,
+      userId: session.user.id,
+      permissions: session.user.permissions,
+      locale: normalizeLocale(session.user.locale) ?? "bn",
+    };
   } catch {
     return { ok: false, status: 503, code: "PRISMA_PENDING", message: "Session validation pending Prisma generate. Route is fail-closed until then." };
   }

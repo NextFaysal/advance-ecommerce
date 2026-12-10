@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { SECURITY_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface EnrollResponse {
   data?: { secretBase32: string; otpauthUrl: string; account: string };
@@ -54,7 +55,7 @@ export default function TotpEnrollCard({
       const res = await fetch("/api/v1/admin/auth/2fa/enroll", { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as EnrollResponse;
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? s.totpSetupFailed);
+        setError(apiErrorText(body.error, locale, s.totpSetupFailed));
         return;
       }
       setSecret(body.data.secretBase32);

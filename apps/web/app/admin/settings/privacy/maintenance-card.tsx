@@ -16,6 +16,7 @@ import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS } from "../strings-b";
+import { apiErrorText } from "@/admin/api-error";
 
 const MAINTENANCE_KEY = "site.maintenance";
 
@@ -69,7 +70,7 @@ export function MaintenanceCard({
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
         setStatusOk(false);
-        setStatus(interpolate(s.saveFailedWith, { message: data.error?.message ?? interpolate(s.saveFailedStatus, { status: res.status }) }));
+        setStatus(interpolate(s.saveFailedWith, { message: apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status }))}));
         return;
       }
       setStatusOk(true);

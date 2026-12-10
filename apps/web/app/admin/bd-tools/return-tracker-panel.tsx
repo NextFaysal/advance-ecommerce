@@ -5,8 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { Money } from "@/components/ui/money";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { formatDate } from "./labels";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 interface ReturnItem {
   id: string;
@@ -54,18 +56,35 @@ const INITIAL_RETURNS: ReturnItem[] = [
   },
 ];
 
+// Reason option VALUES are stored on the return record (data); only
+// their display labels come from the dictionary.
+const REASON_VALUES = [
+  "কাস্টমার পার্সেল রিসিভ করেনি",
+  "ফোন বন্ধ বা রিসিভ করেনি",
+  "ঠিকানা খুঁজে পায়নি কুরিয়ার",
+  "পণ্য দেখে পছন্দ হয়নি",
+] as const;
+
 export function ReturnTrackerPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
   const [returns, setReturns] = useState<ReturnItem[]>(INITIAL_RETURNS);
   const [trackingInput, setTrackingInput] = useState("");
   const [courier, setCourier] = useState("Steadfast Courier");
   const [returnCharge, setReturnCharge] = useState(60);
   const [condition, setCondition] = useState<"intact" | "damaged">("intact");
-  const [reason, setReason] = useState("কাস্টমার পার্সেল রিসিভ করেনি");
+  const [reason, setReason] = useState<string>(REASON_VALUES[0]);
   const [productTitle, setProductTitle] = useState("");
   const [orderNumber, setOrderNumber] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const reasonLabels: Record<string, string> = {
+    [REASON_VALUES[0]]: s.rtReasonNotReceived,
+    [REASON_VALUES[1]]: s.rtReasonPhoneOff,
+    [REASON_VALUES[2]]: s.rtReasonAddressNotFound,
+    [REASON_VALUES[3]]: s.rtReasonDidNotLike,
+  };
 
   const handleReceiveReturn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,21 +95,21 @@ export function ReturnTrackerPanel() {
       trackingId: trackingInput.trim().toUpperCase(),
       orderNumber: orderNumber.trim() || `#ORD-${Math.floor(1000 + Math.random() * 9000)}`,
       courier,
-      customerName: "কাস্টমার",
+      customerName: s.rtDefaultCustomer,
       customerPhone: customerPhone.trim() || "017XXXXXXXX",
       returnCharge,
-      productTitle: productTitle.trim() || "অর্ডার আইটেম",
+      productTitle: productTitle.trim() || s.rtDefaultProduct,
       condition,
       reason,
       restocked: condition === "intact",
-      receivedAt: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      receivedAt: formatDate(new Date().toISOString(), locale),
     };
 
     setReturns([newItem, ...returns]);
     setSuccessMsg(
-      locale === "bn"
-        ? `পার্সেল ${newItem.trackingId} সফলভাবে রিসিভ করা হয়েছে${condition === "intact" ? " এবং ইনভেন্টরিতে স্টক ব্যাক করা হয়েছে!" : "!"}`
-        : `Return ${newItem.trackingId} recorded successfully!`
+      interpolate(condition === "intact" ? s.rtSuccessRestocked : s.rtSuccessPlain, {
+        tracking: newItem.trackingId,
+      }),
     );
 
     setTrackingInput("");
@@ -107,62 +126,51 @@ export function ReturnTrackerPanel() {
 
   const totalReturnLoss = returns.reduce((sum, r) => sum + r.returnCharge, 0);
   const restockedCount = returns.filter((r) => r.restocked).length;
+  const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "রিটার্ন পার্সেল ট্র্যাকার ও স্টক ইনওয়ার্ড (RTO Management)" : "Return Parcel & Restock Tracker"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "কুরিয়ার থেকে ফেরত আসা পার্সেল স্ক্যান করে রিসিভ করুন, লোকসান হিসাব রাখুন এবং স্টকে ফেরত যুক্ত করুন"
-            : "Receive returned parcels, track return delivery charges loss and restock inventory"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.rtTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.rtIntro}</p>
       </div>
 
       {/* Summary Stat Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
-          <span className="text-xs text-text-muted">মোট ফেরত পার্সেল</span>
-          <p className="mt-1 text-2xl font-bold text-text-main">{returns.length}টি</p>
+          <span className="text-xs text-text-muted">{s.rtStatTotal}</span>
+          <p className="mt-1 text-2xl font-bold text-text-main">{interpolate(s.rtCountSuffix, { count: returns.length })}</p>
         </div>
         <div className="rounded-xl border border-border bg-rose-50/50 p-4">
-          <span className="text-xs text-rose-700 font-medium">কুরিয়ার রিটার্ন চার্জ বাবদ লোকসান</span>
-          <p className="mt-1 text-2xl font-bold text-rose-700">৳ {totalReturnLoss.toLocaleString("en-BD")}</p>
+          <span className="text-xs text-rose-700 font-medium">{s.rtStatLoss}</span>
+          <p className="mt-1 text-2xl font-bold text-rose-700">৳ {totalReturnLoss.toLocaleString(numFmt)}</p>
         </div>
         <div className="rounded-xl border border-border bg-emerald-50/50 p-4">
-          <span className="text-xs text-emerald-800 font-medium">স্টকে ফেরত নেওয়া হয়েছে</span>
-          <p className="mt-1 text-2xl font-bold text-emerald-800">{restockedCount}টি আইটেম</p>
+          <span className="text-xs text-emerald-800 font-medium">{s.rtStatRestocked}</span>
+          <p className="mt-1 text-2xl font-bold text-emerald-800">{interpolate(s.rtRestockedCount, { count: restockedCount })}</p>
         </div>
       </div>
 
       {/* Receive Return Form */}
       <Card className="p-5 border border-brand-200 bg-brand-50/15">
         <form onSubmit={handleReceiveReturn} className="space-y-4">
-          <h3 className="text-sm font-semibold text-text-main">
-            {locale === "bn" ? "নতুন ফেরত পার্সেল রিসিভ করুন" : "Receive Returned Parcel"}
-          </h3>
+          <h3 className="text-sm font-semibold text-text-main">{s.rtFormTitle}</h3>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "কুরিয়ার ট্র্যাকিং কোড *" : "Tracking ID *"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtTrackingLabel}</label>
               <input
                 type="text"
                 required
                 value={trackingInput}
                 onChange={(e) => setTrackingInput(e.target.value)}
-                placeholder="STD12345678 বা বারকোড স্ক্যান করুন"
+                placeholder={s.rtTrackingPlaceholder}
                 className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm font-mono outline-none focus:border-brand-500"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "কুরিয়ার কোম্পানি" : "Courier Provider"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtCourierLabel}</label>
               <select
                 value={courier}
                 onChange={(e) => setCourier(e.target.value)}
@@ -175,9 +183,7 @@ export function ReturnTrackerPanel() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "রিটার্ন ডেলিভারি চার্জ (৳)" : "Return Fee (৳)"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtChargeLabel}</label>
               <input
                 type="number"
                 value={returnCharge}
@@ -189,54 +195,47 @@ export function ReturnTrackerPanel() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "প্রোডাক্টের নাম" : "Product Title"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtProductLabel}</label>
               <input
                 type="text"
                 value={productTitle}
                 onChange={(e) => setProductTitle(e.target.value)}
-                placeholder="যেমন: পোলো টি-শার্ট (XL)"
+                placeholder={s.rtProductPlaceholder}
                 className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "পণ্যটি কেমন অবস্থায় আছে?" : "Item Condition"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtConditionLabel}</label>
               <select
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as any)}
+                onChange={(e) => setCondition(e.target.value as "intact" | "damaged")}
                 className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
               >
-                <option value="intact">অক্ষত ও ভালো (ইনভেন্টরিতে স্টক ব্যাক হবে)</option>
-                <option value="damaged">নষ্ট / ছেঁড়া / ব্যবহার করা (ড্যামেজ ক্ষতি)</option>
+                <option value="intact">{s.rtConditionIntact}</option>
+                <option value="damaged">{s.rtConditionDamaged}</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">
-                {locale === "bn" ? "ফেরতের কারণ" : "Return Reason"}
-              </label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.rtReasonLabel}</label>
               <select
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
               >
-                <option value="কাস্টমার পার্সেল রিসিভ করেনি">কাস্টমার পার্সেল রিসিভ করেনি</option>
-                <option value="ফোন বন্ধ বা রিসিভ করেনি">ফোন বন্ধ বা রিসিভ করেনি</option>
-                <option value="ঠিকানা খুঁজে পায়নি কুরিয়ার">ঠিকানা খুঁজে পায়নি কুরিয়ার</option>
-                <option value="পণ্য দেখে পছন্দ হয়নি">পণ্য দেখে পছন্দ হয়নি</option>
+                {REASON_VALUES.map((value) => (
+                  <option key={value} value={value}>
+                    {reasonLabels[value]}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-xs text-text-muted">
-              {condition === "intact" ? "✓ এটি স্বয়ংক্রিয়ভাবে ইনভেন্টরিতে বিক্রয়যোগ্য হিসেবে যুক্ত হবে" : "⚠ এটি ড্যামেজ হিসেবে গণ্য হবে"}
-            </span>
+            <span className="text-xs text-text-muted">{condition === "intact" ? s.rtIntactNote : s.rtDamagedNote}</span>
             <Button type="submit">
               <Icon name="check" size={16} className="mr-1.5 inline" />
-              {locale === "bn" ? "পার্সেল রিসিভ নিশ্চিত করুন" : "Confirm Return Received"}
+              {s.rtConfirm}
             </Button>
           </div>
 
@@ -250,19 +249,17 @@ export function ReturnTrackerPanel() {
 
       {/* Return Items History Table */}
       <div>
-        <h3 className="mb-3 font-display text-sm font-semibold text-text-main">
-          {locale === "bn" ? "সম্প্রতি ফেরত পাওয়া পার্সেল তালিকা" : "Recent Returns Log"}
-        </h3>
+        <h3 className="mb-3 font-display text-sm font-semibold text-text-main">{s.rtLogTitle}</h3>
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-2 text-text-muted">
               <tr>
-                <th className="p-3">ট্র্যাকিং ও অর্ডার</th>
-                <th className="p-3">কুরিয়ার</th>
-                <th className="p-3">আইটেম ও কারণ</th>
-                <th className="p-3">রিটার্ন চার্জ লস</th>
-                <th className="p-3">অবস্থা ও স্টক</th>
-                <th className="p-3 text-right">অ্যাকশন</th>
+                <th className="p-3">{s.rtColTrackingOrder}</th>
+                <th className="p-3">{s.rtColCourier}</th>
+                <th className="p-3">{s.rtColItemReason}</th>
+                <th className="p-3">{s.rtColChargeLoss}</th>
+                <th className="p-3">{s.rtColConditionStock}</th>
+                <th className="p-3 text-right">{s.rtColAction}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -275,16 +272,16 @@ export function ReturnTrackerPanel() {
                   <td className="p-3 font-medium text-text-main">{r.courier}</td>
                   <td className="p-3">
                     <span className="font-medium text-text-main">{r.productTitle}</span>
-                    <span className="block text-[11px] text-text-muted">{r.reason}</span>
+                    <span className="block text-[11px] text-text-muted">{reasonLabels[r.reason] ?? r.reason}</span>
                   </td>
                   <td className="p-3 font-mono font-bold text-rose-600">৳ {r.returnCharge}</td>
                   <td className="p-3">
                     <div className="flex flex-col gap-1">
                       <Badge tone={r.condition === "intact" ? "success" : "danger"}>
-                        {r.condition === "intact" ? "ভালো" : "নষ্ট"}
+                        {r.condition === "intact" ? s.rtCondIntact : s.rtCondDamaged}
                       </Badge>
                       <span className="text-[10px] text-text-muted">
-                        {r.restocked ? "✓ ইনভেন্টরিতে যুক্ত" : "স্টকে নেওয়া হয়নি"}
+                        {r.restocked ? s.rtInStock : s.rtNotStocked}
                       </span>
                     </div>
                   </td>
@@ -297,7 +294,7 @@ export function ReturnTrackerPanel() {
                         onClick={() => handleRestock(r.id)}
                         className="text-[11px]"
                       >
-                        স্টকে যুক্ত করুন
+                        {s.rtRestockAction}
                       </Button>
                     )}
                   </td>

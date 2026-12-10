@@ -12,19 +12,36 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer, listCustomerOrders } from "@/customer-auth/auth";
 import { listTicketsForCustomer } from "@/support/store";
-import { TICKET_STATUS_LABEL, TICKET_STATUS_TONE, formatTicketDate } from "@/support/labels";
+import { TICKET_STATUS_TONE } from "@/support/labels";
+import type { TicketStatus } from "@/support/schema";
+import { formatDisplayDateTime } from "@/lib/format-date";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS, type AccountStrings } from "../strings";
 import AccountNav from "../account-nav";
 import { CreateTicketForm } from "./create-ticket-form";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "সাপোর্ট টিকিট — Advance Ecommerce",
-  description: "আপনার সাপোর্ট টিকিটসমূহ ও নতুন টিকিট খুলুন।",
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
+  return {
+    title: s.ticketsMetaTitle,
+    description: s.ticketsMetaDescription,
+    robots: { index: false, follow: false },
+  };
+}
+
+const TICKET_STATUS_KEY: Record<TicketStatus, keyof AccountStrings> = {
+  OPEN: "ticketStatusOpen",
+  PENDING: "ticketStatusPending",
+  CLOSED: "ticketStatusClosed",
 };
 
 export default async function AccountTicketsPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const customer = await getCurrentCustomer();
   if (customer === null) redirect("/account");
 
@@ -35,14 +52,13 @@ export default async function AccountTicketsPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
-      <h1 className="font-display text-2xl font-bold text-text-main">সাপোর্ট টিকিট</h1>
+      <h1 className="font-display text-2xl font-bold text-text-main">{s.supportTickets}</h1>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        অর্ডার বা কেনাকাটা নিয়ে কোনো সমস্যা থাকলে টিকিট খুলুন — আমাদের টিম এখানেই উত্তর দেবে।
-        প্রতিটি টিকিটের সব বার্তা এক জায়গায় থাকে। টিকিট খোলার আগে{" "}
+        {s.ticketsIntroBefore}{" "}
         <a href="/kb" className="font-semibold text-brand-700 hover:underline">
-          সাহায্য কেন্দ্র / Knowledge base
+          {s.ticketsKbLink}
         </a>
-        -এ সাধারণ প্রশ্নের উত্তর খুঁজে দেখতে পারেন।
+        {s.ticketsIntroAfter}
       </p>
 
       <div className="lg:flex lg:items-start lg:gap-6">
@@ -50,12 +66,12 @@ export default async function AccountTicketsPage() {
         <div className="min-w-0 flex-1">
       <section
         className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-        aria-label="আমার টিকিট"
+        aria-label={s.myTickets}
       >
-        <h2 className="text-base font-bold text-text-main">আমার টিকিট</h2>
+        <h2 className="text-base font-bold text-text-main">{s.myTickets}</h2>
         {tickets.length === 0 ? (
           <p className="mt-3 text-sm leading-6 text-text-muted">
-            এখনো কোনো টিকিট খোলেননি।
+            {s.ticketsNone}
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-border">
@@ -71,11 +87,11 @@ export default async function AccountTicketsPage() {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TICKET_STATUS_TONE[t.status]}`}
                   >
-                    {TICKET_STATUS_LABEL[t.status]}
+                    {s[TICKET_STATUS_KEY[t.status]]}
                   </span>
                   {t.orderNo ? (
                     <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted">
-                      অর্ডার: {t.orderNo}
+                      {s.orderLabel}: {t.orderNo}
                     </span>
                   ) : null}
                 </div>
@@ -83,7 +99,10 @@ export default async function AccountTicketsPage() {
                   {t.lastMessagePreview ?? ""}
                 </p>
                 <p className="mt-1 text-xs text-text-subtle">
-                  {t.messageCount}টি বার্তা · সর্বশেষ {formatTicketDate(t.updatedAt)}
+                  {interpolate(s.ticketMessagesCount, {
+                    count: t.messageCount,
+                    date: formatDisplayDateTime(t.updatedAt, locale),
+                  })}
                 </p>
               </li>
             ))}
@@ -93,15 +112,15 @@ export default async function AccountTicketsPage() {
 
       <section
         className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-        aria-label="নতুন টিকিট"
+        aria-label={s.newTicketHeading}
       >
-        <h2 className="text-base font-bold text-text-main">নতুন টিকিট খুলুন</h2>
+        <h2 className="text-base font-bold text-text-main">{s.newTicketHeading}</h2>
         <p className="mt-1.5 text-xs leading-5 text-text-muted">
-          হয়তো আপনার প্রশ্নের উত্তর{" "}
+          {s.newTicketKbBefore}{" "}
           <a href="/kb" className="font-semibold text-brand-700 hover:underline">
-            সাহায্য কেন্দ্রে
+            {s.newTicketKbLink}
           </a>{" "}
-          আগেই আছে — একবার দেখে নিন।
+          {s.newTicketKbAfter}
         </p>
         <div className="mt-4">
           <CreateTicketForm orders={orders.map((o) => ({ id: o.id, orderNo: o.orderNo }))} />

@@ -40,6 +40,34 @@ export interface GalleryCoreImage {
   variants?: MediaVariantSet | null;
 }
 
+/**
+ * A gallery entry is a VIDEO when its URL path ends in a
+ * browser-playable video extension (media wave M7). Gallery items
+ * are plain URL strings (ProductImage carries no mime), so the
+ * extension is the only signal available at render — an MP4/WebM
+ * uploaded to the media library and placed in a product's gallery
+ * is detected here, and its library poster frame (the thumb
+ * rendition captured at upload) is used as the video poster.
+ * Anything else renders as an image, exactly as before.
+ */
+export function isVideoGalleryUrl(url: string): boolean {
+  const path = url.split(/[?#]/, 1)[0]?.toLowerCase() ?? "";
+  return path.endsWith(".mp4") || path.endsWith(".webm");
+}
+
+function PlayBadge({ className }: { className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute flex items-center justify-center rounded-full bg-black/55 text-white ${className}`}
+    >
+      <svg width="40%" height="40%" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
+        <path d="M1.5 0.8v6.4L7 4z" />
+      </svg>
+    </span>
+  );
+}
+
 export interface GalleryCoreLabels {
   /** aria-label of the swipeable stage. */
   gallery: string;
@@ -124,24 +152,40 @@ export function GalleryCore({
           className="flex snap-x snap-mandatory overflow-x-auto rounded-3xl border border-border bg-surface-2 shadow-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label={labels.gallery}
         >
-          {images.map((img, i) => (
-            <div
-              key={`${img.url}-${i}`}
-              className={`group relative ${aspectClassName} w-full shrink-0 snap-center overflow-hidden`}
-            >
-              <StoreImage
-                image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
-                alt={img.alt || title}
-                preset="gallery"
-                aspectClassName={aspectClassName}
-                fillParent
-                priority={i === 0}
-                imgClassName={
-                  hoverZoom ? "transition duration-500 ease-out lg:group-hover:scale-110" : undefined
-                }
-              />
-            </div>
-          ))}
+          {images.map((img, i) =>
+            isVideoGalleryUrl(img.url) ? (
+              <div
+                key={`${img.url}-${i}`}
+                className={`relative ${aspectClassName} w-full shrink-0 snap-center overflow-hidden bg-black`}
+              >
+                <video
+                  src={img.url}
+                  poster={img.variants?.thumb?.url ?? undefined}
+                  controls
+                  preload="metadata"
+                  aria-label={img.alt || title}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+            ) : (
+              <div
+                key={`${img.url}-${i}`}
+                className={`group relative ${aspectClassName} w-full shrink-0 snap-center overflow-hidden`}
+              >
+                <StoreImage
+                  image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
+                  alt={img.alt || title}
+                  preset="gallery"
+                  aspectClassName={aspectClassName}
+                  fillParent
+                  priority={i === 0}
+                  imgClassName={
+                    hoverZoom ? "transition duration-500 ease-out lg:group-hover:scale-110" : undefined
+                  }
+                />
+              </div>
+            ),
+          )}
         </div>
 
         {images.length > 1 ? (
@@ -217,12 +261,29 @@ export function GalleryCore({
                     : "opacity-70 ring-1 ring-border hover:opacity-100 hover:ring-brand-300"
                 }`}
               >
-                <StoreImage
-                  image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
-                  alt=""
-                  preset="thumb"
-                  fillParent
-                />
+                {isVideoGalleryUrl(img.url) ? (
+                  <>
+                    {img.variants?.thumb?.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={img.variants.thumb.url}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="block h-full w-full bg-black" />
+                    )}
+                    <PlayBadge className="bottom-1 right-1 h-5 w-5" />
+                  </>
+                ) : (
+                  <StoreImage
+                    image={{ url: img.url, altBn: img.alt, altEn: img.alt, focalX: img.focalX, focalY: img.focalY, variants: img.variants }}
+                    alt=""
+                    preset="thumb"
+                    fillParent
+                  />
+                )}
               </button>
             ))}
           </div>

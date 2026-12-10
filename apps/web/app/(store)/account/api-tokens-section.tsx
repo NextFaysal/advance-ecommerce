@@ -23,6 +23,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { formatDisplayDate } from "@/lib/format-date";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "./strings";
 
 interface ApiTokenView {
   id: string;
@@ -34,6 +37,8 @@ interface ApiTokenView {
 }
 
 export default function ApiTokensSection() {
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [tokens, setTokens] = useState<ApiTokenView[] | null>(null);
   const [label, setLabel] = useState("");
   const [creating, setCreating] = useState(false);
@@ -77,7 +82,7 @@ export default function ApiTokensSection() {
         error?: { message?: string };
       };
       if (!res.ok || !json.data?.token) {
-        setError(json.error?.message ?? "টোকেন তৈরি করা যায়নি।");
+        setError(json.error?.message ?? s.apiTokenCreateFailed);
         return;
       }
       setFreshToken(json.data.token);
@@ -85,7 +90,7 @@ export default function ApiTokensSection() {
       setLabel("");
       await load();
     } catch {
-      setError("টোকেন তৈরি করা যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+      setError(s.apiTokenCreateFailedConn);
     } finally {
       setCreating(false);
     }
@@ -112,14 +117,14 @@ export default function ApiTokensSection() {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? "টোকেন বাতিল করা যায়নি।");
+        setError(json.error?.message ?? s.apiTokenRevokeFailed);
         return;
       }
-      setFlash("টোকেনটি বাতিল করা হয়েছে — এটি দিয়ে আর লগইন করা যাবে না।");
+      setFlash(s.apiTokenRevokedFlash);
       setConfirmRevokeId(null);
       await load();
     } catch {
-      setError("টোকেন বাতিল করা যায়নি — সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+      setError(s.apiTokenRevokeFailedConn);
     } finally {
       setRevokingId(null);
     }
@@ -128,7 +133,7 @@ export default function ApiTokensSection() {
   return (
     <section
       className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card"
-      aria-label="API টোকেন"
+      aria-label={s.apiTokensTitle}
     >
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
@@ -137,13 +142,10 @@ export default function ApiTokensSection() {
         >
           <Icon name="shield" size={18} />
         </span>
-        API টোকেন
+        {s.apiTokensTitle}
       </h2>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
-        মোবাইল অ্যাপ ও নিজের তৈরি ইন্টিগ্রেশনের জন্য টোকেন ব্যবহার করুন — অ্যাপটি এই টোকেন দিয়ে
-        আপনার হয়ে অর্ডার ও অ্যাকাউন্টের তথ্য দেখতে পারে, ব্রাউজারে লগইন না করেই। টোকেন
-        পাসওয়ার্ডের মতোই গোপন রাখুন; কোনো টোকেন হারালে বা সন্দেহ হলে সঙ্গে সঙ্গে বাতিল করে দিন —
-        বাতিল করা টোকেন দিয়ে আর প্রবেশ করা যাবে না।
+        {s.apiTokensDesc}
       </p>
 
       {flash !== null ? (
@@ -160,11 +162,10 @@ export default function ApiTokensSection() {
       {freshToken !== null ? (
         <div className="mt-4 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3.5">
           <p className="text-sm font-semibold text-warning-solid">
-            আপনার নতুন টোকেন — এখনই সংরক্ষণ করুন
+            {s.apiTokenFreshHeading}
           </p>
           <p className="mt-1 text-xs leading-5 text-warning-solid">
-            এই টোকেনটি শুধু একবারই দেখানো হবে। পেজটি বন্ধ বা রিলোড করলে এটি আর দেখা যাবে না —
-            হারিয়ে ফেললে বাতিল করে নতুন টোকেন তৈরি করুন।
+            {s.apiTokenFreshNote}
           </p>
           <p className="mt-2.5 break-all rounded-lg bg-white/70 px-3 py-2 font-mono text-sm text-text-main">
             {freshToken}
@@ -175,7 +176,7 @@ export default function ApiTokensSection() {
               onClick={() => void copyFreshToken()}
               className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
             >
-              {copied ? "কপি হয়েছে ✓" : "টোকেনটি কপি করুন"}
+              {copied ? s.apiTokenCopied : s.apiTokenCopy}
             </button>
             <button
               type="button"
@@ -185,7 +186,7 @@ export default function ApiTokensSection() {
               }}
               className="rounded-lg border border-warning/40 bg-card/60 px-4 py-2 text-sm font-semibold text-warning-solid hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
             >
-              সংরক্ষণ করেছি
+              {s.apiTokenSaved}
             </button>
           </div>
         </div>
@@ -194,14 +195,14 @@ export default function ApiTokensSection() {
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <label className="min-w-52 flex-1">
           <span className="text-xs font-medium text-text-muted">
-            নতুন টোকেনের নাম (যেমন: আমার ফোনের অ্যাপ)
+            {s.apiTokenLabelField}
           </span>
           <input
             type="text"
             maxLength={60}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            placeholder="টোকেনের নাম"
+            placeholder={s.apiTokenLabelPlaceholder}
             className="mt-1 w-full rounded-md border border-border bg-card px-2.5 py-2 text-sm text-text-main"
           />
         </label>
@@ -211,19 +212,18 @@ export default function ApiTokensSection() {
           onClick={() => void create()}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
         >
-          {creating ? "তৈরি হচ্ছে…" : "নতুন টোকেন তৈরি করুন"}
+          {creating ? s.apiTokenCreating : s.apiTokenCreate}
         </button>
       </div>
       <p className="mt-1.5 text-xs leading-5 text-text-subtle">
-        একসঙ্গে সর্বোচ্চ ১০টি সক্রিয় টোকেন রাখা যায় (এখন সক্রিয়: {activeCount}টি)।
+        {interpolate(s.apiTokenMaxNote, { count: activeCount })}
       </p>
 
       {tokens === null ? (
-        <p className="mt-4 text-sm text-text-muted">টোকেনের তালিকা লোড হচ্ছে…</p>
+        <p className="mt-4 text-sm text-text-muted">{s.apiTokensLoading}</p>
       ) : tokens.length === 0 ? (
         <p className="mt-4 text-sm leading-6 text-text-muted">
-          এখনো কোনো টোকেন তৈরি করেননি। অ্যাপ বা ইন্টিগ্রেশনে ব্যবহারের প্রয়োজন হলেই কেবল টোকেন
-          তৈরি করুন।
+          {s.apiTokensNone}
         </p>
       ) : (
         <ul className="mt-4 space-y-3">
@@ -233,11 +233,13 @@ export default function ApiTokensSection() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-text-main">{t.label}</p>
                   <p className="mt-1 text-xs leading-5 text-text-muted">
-                    তৈরি: {formatDisplayDate(t.createdAt, "bn")} ·{" "}
+                    {interpolate(s.apiTokenCreated, { date: formatDisplayDate(t.createdAt, locale) })} ·{" "}
                     {t.lastUsedAt
-                      ? `সর্বশেষ ব্যবহার: ${formatDisplayDate(t.lastUsedAt, "bn")}`
-                      : "এখনো ব্যবহার হয়নি"}
-                    {t.revokedAt ? ` · বাতিল: ${formatDisplayDate(t.revokedAt, "bn")}` : ""}
+                      ? interpolate(s.apiTokenLastUsed, { date: formatDisplayDate(t.lastUsedAt, locale) })
+                      : s.apiTokenNeverUsed}
+                    {t.revokedAt
+                      ? ` · ${interpolate(s.apiTokenRevokedAt, { date: formatDisplayDate(t.revokedAt, locale) })}`
+                      : ""}
                   </p>
                 </div>
                 <span
@@ -247,7 +249,7 @@ export default function ApiTokensSection() {
                       : "bg-danger-soft text-danger"
                   }`}
                 >
-                  {t.status === "active" ? "সক্রিয়" : "বাতিল"}
+                  {t.status === "active" ? s.apiTokenActive : s.apiTokenRevoked}
                 </span>
               </div>
               {t.status === "active" ? (
@@ -255,7 +257,7 @@ export default function ApiTokensSection() {
                   {confirmRevokeId === t.id ? (
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-medium text-text-main">
-                        নিশ্চিত তো? এই টোকেন ব্যবহারকারী অ্যাপটি সঙ্গে সঙ্গে বন্ধ হয়ে যাবে।
+                        {s.apiTokenRevokeConfirm}
                       </span>
                       <button
                         type="button"
@@ -263,7 +265,7 @@ export default function ApiTokensSection() {
                         onClick={() => void revoke(t.id)}
                         className="rounded-lg bg-danger px-3 py-1.5 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/60"
                       >
-                        {revokingId === t.id ? "বাতিল হচ্ছে…" : "হ্যাঁ, বাতিল করুন"}
+                        {revokingId === t.id ? s.apiTokenRevoking : s.apiTokenRevokeYes}
                       </button>
                       <button
                         type="button"
@@ -271,7 +273,7 @@ export default function ApiTokensSection() {
                         onClick={() => setConfirmRevokeId(null)}
                         className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-text-main hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                       >
-                        ফিরে যান
+                        {s.apiTokenGoBack}
                       </button>
                     </span>
                   ) : (
@@ -280,7 +282,7 @@ export default function ApiTokensSection() {
                       onClick={() => setConfirmRevokeId(t.id)}
                       className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                     >
-                      টোকেন বাতিল করুন
+                      {s.apiTokenRevoke}
                     </button>
                   )}
                 </div>

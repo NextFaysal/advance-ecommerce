@@ -98,6 +98,17 @@ const bn = {
   offlineFootnote:
     "আপনার কার্টের পণ্য এই ডিভাইসেই সংরক্ষিত আছে — সংযোগ ফিরলে সেখান থেকেই কেনাকাটা চালিয়ে যেতে পারবেন।",
 
+  // PDP shared islands (age gate + description section) — these
+  // components are theme-agnostic, so their copy lives in the common
+  // dictionary and follows the page locale via useLocale().t.
+  ageGateTitle: "বয়স-সীমাবদ্ধ পণ্য",
+  ageGateBody:
+    "এই পণ্যটি কিনতে আপনার বয়স কমপক্ষে {minAge} বছর হতে হবে। আপনি নিশ্চিত করছেন আপনার বয়স {minAge}+ — এটি একটি স্ব-ঘোষণা (attestation); আমরা কোনো পরিচয়পত্র বা জন্মতারিখ যাচাই করি না। চেকআউটের সময়ও এই নিশ্চিতকরণটি অর্ডারে রেকর্ড হবে।",
+  ageGateConfirm: "আপনি নিশ্চিত করছেন আপনার বয়স {minAge}+",
+  ageGateContinue: "নিশ্চিত করে এগিয়ে যান",
+  descriptionHeading: "পণ্যের বিবরণ",
+  descriptionLanguageLabel: "বিবরণের ভাষা",
+
   // Footer
   aboutUs: "আমাদের সম্পর্কে",
   contactUs: "যোগাযোগ",
@@ -196,6 +207,14 @@ const en: CommonStrings = {
   offlineHomeCta: "Go to homepage",
   offlineFootnote:
     "The items in your cart are saved on this device — when the connection returns, you can pick up shopping right where you left off.",
+
+  ageGateTitle: "Age-restricted product",
+  ageGateBody:
+    "You must be at least {minAge} years old to buy this product. You are confirming that you are {minAge}+ — this is a self-declaration (attestation); we do not verify any identity document or date of birth. This confirmation will also be recorded on your order at checkout.",
+  ageGateConfirm: "I confirm I am at least {minAge} years old.",
+  ageGateContinue: "Confirm & continue",
+  descriptionHeading: "Product description",
+  descriptionLanguageLabel: "Description language",
 
   aboutUs: "About Us",
   contactUs: "Contact",

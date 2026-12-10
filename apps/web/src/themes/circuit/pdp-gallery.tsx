@@ -19,10 +19,17 @@
  * hand-rolled <img> did. Images render through the token-driven
  * StoreImage frame, so the stage follows the package's authored
  * dark token delta like the rest of the composition.
+ *
+ * Media wave M7: a gallery entry whose URL ends in .mp4/.webm
+ * renders as a native <video> stage (poster = the library thumb
+ * rendition) with a play-badged poster thumbnail, mirroring
+ * GalleryCore; every other entry renders through StoreImage
+ * exactly as before.
  */
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
+import { isVideoGalleryUrl } from "@/storefront-ux/components/GalleryCore";
 import type { MediaVariantSet } from "@/media/variants";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
@@ -55,6 +62,20 @@ function DevicePlaceholder() {
       <rect x="3" y="4.5" width="18" height="12" rx="1.5" />
       <path d="M9.5 20.5h5M12 16.5v4" />
     </svg>
+  );
+}
+
+
+function VideoPlayBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white"
+    >
+      <svg width="40%" height="40%" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
+        <path d="M1.5 0.8v6.4L7 4z" />
+      </svg>
+    </span>
   );
 }
 
@@ -107,7 +128,24 @@ export default function CircuitPdpGallery({
                   : "border-border opacity-75 hover:border-primary/50 hover:opacity-100"
               }`}
             >
-              <StoreImage image={img} alt="" preset="thumb" fillParent />
+              {isVideoGalleryUrl(img.url) ? (
+                <>
+                  {img.variants?.thumb?.url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={img.variants.thumb.url}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="block h-full w-full bg-black" />
+                  )}
+                  <VideoPlayBadge />
+                </>
+              ) : (
+                <StoreImage image={img} alt="" preset="thumb" fillParent />
+              )}
             </button>
           ))}
         </div>
@@ -115,14 +153,26 @@ export default function CircuitPdpGallery({
 
       {/* Main stage */}
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card">
-        <StoreImage
-          key={current.url}
-          image={current}
-          title={locale === "en" ? titleEn || titleBn : titleBn}
-          preset="gallery"
-          aspectClassName="aspect-square"
-          priority={selected === 0}
-        />
+        {isVideoGalleryUrl(current.url) ? (
+          <video
+            key={current.url}
+            src={current.url}
+            poster={current.variants?.thumb?.url ?? undefined}
+            controls
+            preload="metadata"
+            aria-label={locale === "en" ? current.altEn || titleEn || titleBn : current.altBn || titleBn}
+            className="block aspect-square w-full bg-black object-contain"
+          />
+        ) : (
+          <StoreImage
+            key={current.url}
+            image={current}
+            title={locale === "en" ? titleEn || titleBn : titleBn}
+            preset="gallery"
+            aspectClassName="aspect-square"
+            priority={selected === 0}
+          />
+        )}
         {images.length > 1 ? (
           <>
             <button

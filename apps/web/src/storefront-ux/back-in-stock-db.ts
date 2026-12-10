@@ -27,6 +27,7 @@ interface BackInStockRow {
   productId: string;
   variantId: string | null;
   phone: string;
+  locale: string;
   createdAt: Date;
 }
 
@@ -35,6 +36,7 @@ function rowToSignup(row: BackInStockRow): BackInStockSignup {
     productId: row.productId,
     variantId: row.variantId,
     phone: row.phone,
+    locale: row.locale === "en" ? "en" : "bn",
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -54,7 +56,12 @@ export class PrismaBackInStockStore {
     const existing = await prisma.backInStockSignup.findFirst({ where });
     if (existing) return { ok: true, signup: backInStockToPublic(rowToSignup(existing)), duplicate: true };
     try {
-      const created = await prisma.backInStockSignup.create({ data: where });
+      // Language wave L1 (audit 03 F7): persist the browsing locale
+      // the route resolved for this signup (the `locale` parameter,
+      // previously used only for error copy) so the notify send path
+      // can render in it. A duplicate keeps the FIRST signup's
+      // locale — the row above is returned untouched.
+      const created = await prisma.backInStockSignup.create({ data: { ...where, locale } });
       return { ok: true, signup: backInStockToPublic(rowToSignup(created)), duplicate: false };
     } catch (e) {
       if (typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "P2002") {

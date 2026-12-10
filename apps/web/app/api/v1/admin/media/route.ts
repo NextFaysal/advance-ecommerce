@@ -26,6 +26,7 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const pageParam = Number.parseInt(params.get("page") ?? "", 10);
   const pageSizeParam = Number.parseInt(params.get("pageSize") ?? "", 10);
+  const visibilityParam = params.get("visibility");
   try {
     const result = await listMediaAssets({
       q: params.get("q"),
@@ -34,6 +35,13 @@ export async function GET(req: Request) {
       page: Number.isFinite(pageParam) ? pageParam : 1,
       pageSize: Number.isFinite(pageSizeParam) ? pageSizeParam : 24,
       trash: params.get("trash") === "1",
+      visibility:
+        visibilityParam === "public" || visibilityParam === "private" ? visibilityParam : null,
+      // Wave M9: the MediaPicker queries with scope=picker and the
+      // service forces public-only results — a private asset can
+      // never be picked into a public field, whatever other params
+      // the request carries.
+      publicOnly: params.get("scope") === "picker",
     });
     return NextResponse.json({ data: result }, { status: 200 });
   } catch (error) {
@@ -57,6 +65,8 @@ const confirmAssetSchema = z.object({
   sizeBytes: z.number().int().positive(),
   width: z.number().int().positive().nullable().optional(),
   height: z.number().int().positive().nullable().optional(),
+  // Video duration in seconds (wave M7) — client-read metadata.
+  durationSeconds: z.number().positive().max(86400).nullable().optional(),
   altText: z.string().max(500).nullable().optional(),
   title: z.string().max(500).nullable().optional(),
   caption: z.string().max(1000).nullable().optional(),
@@ -70,6 +80,9 @@ const confirmAssetSchema = z.object({
     .nullable()
     .optional(),
   hash: z.string().max(64).nullable().optional(),
+  // Wave M9: private assets are confirmed against the `private/`
+  // prefix and their stored url becomes the app route (service-side).
+  visibility: z.enum(["public", "private"]).optional(),
 });
 
 const confirmRequestSchema = z.object({

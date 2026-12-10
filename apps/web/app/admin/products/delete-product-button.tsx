@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export function DeleteProductButton({
   productId,
@@ -57,7 +58,7 @@ export function DeleteProductButton({
         router.refresh();
         onDeleted?.();
       } else {
-        setError(body?.error ? `${body.error.code}: ${body.error.message}` : `HTTP ${res.status}`);
+        setError(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       }
     } catch {
       setError(s.netError);

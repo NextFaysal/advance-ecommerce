@@ -10,6 +10,7 @@
  * output.
  */
 import { useState } from "react";
+import { useLocale } from "@/i18n/LocaleProvider";
 
 export function DescriptionSection({
   bnHtml,
@@ -18,14 +19,17 @@ export function DescriptionSection({
   bnHtml: string;
   enHtml: string | null;
 }) {
-  const [lang, setLang] = useState<"bn" | "en">("bn");
+  // Default the toggle to the PAGE locale (the /[locale]/ segment's
+  // pinned context), not Bangla — the visitor can still flip it.
+  const { locale, t } = useLocale();
+  const [lang, setLang] = useState<"bn" | "en">(locale);
   const html = lang === "en" && enHtml ? enHtml : bnHtml;
   return (
     <section className="mt-10 rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-extrabold text-text-main">পণ্যের বিবরণ</h2>
+        <h2 className="font-display text-xl font-extrabold text-text-main">{t.descriptionHeading}</h2>
         {enHtml ? (
-          <div className="flex rounded-full border border-border bg-surface-2/60 p-1 text-[13px] font-semibold" role="group" aria-label="বিবরণের ভাষা">
+          <div className="flex rounded-full border border-border bg-surface-2/60 p-1 text-[13px] font-semibold" role="group" aria-label={t.descriptionLanguageLabel}>
             <button
               type="button"
               onClick={() => setLang("bn")}

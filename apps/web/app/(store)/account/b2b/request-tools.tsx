@@ -11,7 +11,7 @@
  * staff. The server reports EVERY row back (valid / errors /
  * warnings) — the result table below shows exactly that report, so a
  * rejected row is never silently dropped. On success the page
- * refreshes and the new request appears under "আমার কোটেশন".
+ * refreshes and the new request appears under "My Quotations".
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatPoisha } from "@/components/ui/money";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { ACCOUNT_STRINGS } from "../strings";
 
 export interface B2bRequestProductOption {
   variantId: string;
@@ -80,6 +83,8 @@ function rowsFromPayload(payload: SubmitPayload | null): RowResult[] {
 
 export default function B2bRequestTools({ products }: { products: B2bRequestProductOption[] }) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const s = pick(locale, ACCOUNT_STRINGS);
   const [mode, setMode] = useState<"rfq" | "bulk">("rfq");
   const [formRows, setFormRows] = useState<FormRow[]>([
     { variantId: products[0]?.variantId ?? "", quantity: "1" },
@@ -128,18 +133,18 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
       const payload = (await res.json().catch(() => null)) as SubmitPayload | null;
       setRowResults(rowsFromPayload(payload));
       if (!res.ok) {
-        setError(payload?.error?.message ?? "জমা দেওয়া যায়নি — আবার চেষ্টা করুন।");
+        setError(payload?.error?.message ?? s.b2bSubmitFailed);
         return;
       }
       const quotation = payload?.data?.quotation;
       setSuccess(
         quotation
-          ? `✅ RFQ তৈরি হয়েছে (#${quotation.id.slice(-8)}) — মোট ${formatPoisha(quotation.totalPoisha)} (গ্রুপ মূল্যে স্ন্যাপশট)। স্টোর যাচাই করে কোটেশন পাঠাবে।`
-          : "✅ RFQ তৈরি হয়েছে — স্টোর যাচাই করে কোটেশন পাঠাবে।",
+          ? interpolate(s.b2bRfqCreated, { id: quotation.id.slice(-8), total: formatPoisha(quotation.totalPoisha) })
+          : s.b2bRfqCreatedShort,
       );
       router.refresh();
     } catch {
-      setError("নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।");
+      setError(s.b2bNetworkError);
     } finally {
       setBusy(false);
     }
@@ -151,21 +156,21 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
       setCsvText(await file.text());
       setCsvFileName(file.name);
     } catch {
-      setError("ফাইলটি পড়া যায়নি — CSV লেখা পেস্ট করে চেষ্টা করুন।");
+      setError(s.b2bCsvReadFailed);
     }
   }
 
   if (products.length === 0) {
     return (
       <p className="mt-3 text-sm leading-6 text-text-muted">
-        এই মুহূর্তে ক্যাটালগে কোনো সক্রিয় পণ্য নেই — RFQ দেওয়ার মতো পণ্য পাওয়া যাচ্ছে না।
+        {s.b2bNoCatalogueProducts}
       </p>
     );
   }
 
   return (
     <div className="mt-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="RFQ পদ্ধতি">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={s.b2bRfqMethodAria}>
         <button
           type="button"
           role="tab"
@@ -177,7 +182,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
               : "border border-border text-text-main hover:bg-surface-2"
           }`}
         >
-          RFQ ফর্ম
+          {s.b2bTabForm}
         </button>
         <button
           type="button"
@@ -190,7 +195,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
               : "border border-border text-text-main hover:bg-surface-2"
           }`}
         >
-          বাল্ক CSV (sku,quantity)
+          {s.b2bTabBulk}
         </button>
       </div>
 
@@ -199,7 +204,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           {formRows.map((row, index) => (
             <div key={index} className="grid gap-2 sm:grid-cols-[1fr_130px_auto] sm:items-end">
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-text-main">পণ্য (SKU)</span>
+                <span className="mb-1.5 block text-sm font-medium text-text-main">{s.b2bProductSkuLabel}</span>
                 <select
                   className={selectCls}
                   value={row.variantId}
@@ -208,9 +213,9 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
                 >
                   {products.map((product) => (
                     <option key={product.variantId} value={product.variantId}>
-                      {product.sku} — {product.productNameBn}
-                      {product.attributesLabel ? ` (${product.attributesLabel})` : ""} — আপনার মূল্য{" "}
-                      {formatPoisha(product.effectivePricePoisha)}
+                      {product.sku} — {locale === "en" ? product.productNameEn : product.productNameBn}
+                      {product.attributesLabel ? ` (${product.attributesLabel})` : ""} —{" "}
+                      {interpolate(s.b2bYourPriceInline, { price: formatPoisha(product.effectivePricePoisha) })}
                     </option>
                   ))}
                 </select>
@@ -218,7 +223,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
               <Input
                 id={`rfq-qty-${index}`}
                 name={`rfq-qty-${index}`}
-                label="পরিমাণ"
+                label={s.b2bColQuantity}
                 type="number"
                 min={1}
                 step={1}
@@ -230,7 +235,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
                 onClick={() => setFormRows((rows) => rows.filter((_, i) => i !== index))}
                 disabled={busy || formRows.length === 1}
               >
-                সরান
+                {s.b2bRemove}
               </Button>
             </div>
           ))}
@@ -243,13 +248,13 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
             }
             disabled={busy}
           >
-            + আরেকটি পণ্য যোগ করুন
+            {s.b2bAddAnotherProduct}
           </Button>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               id="rfq-desired-date"
               name="rfq-desired-date"
-              label="কাঙ্ক্ষিত ডেলিভারির তারিখ (ঐচ্ছিক)"
+              label={s.b2bDesiredDeliveryDate}
               type="date"
               value={rfqDate}
               onChange={(e) => setRfqDate(e.target.value)}
@@ -259,28 +264,27 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           <Textarea
             id="rfq-note"
             name="rfq-note"
-            label="নোট (ঐচ্ছিক)"
+            label={s.b2bNoteOptional}
             value={rfqNote}
             onChange={(e) => setRfqNote(e.target.value)}
-            placeholder="ডেলিভারি, প্যাকেজিং বা অন্য কোনো বিশেষ নির্দেশনা…"
+            placeholder={s.b2bRfqNotePlaceholder}
             rows={3}
             disabled={busy}
           />
           <div className="flex justify-end">
             <Button onClick={() => submit("rfq")} disabled={busy}>
-              {busy ? "জমা হচ্ছে…" : "RFQ জমা দিন"}
+              {busy ? s.b2bSubmitting : s.b2bSubmitRfq}
             </Button>
           </div>
         </div>
       ) : (
         <div className="mt-4 space-y-3">
           <p className="text-sm leading-6 text-text-muted">
-            প্রতি সারিতে <code className="font-mono">sku,quantity</code> — যেমন{" "}
-            <code className="font-mono">DEMO-SKU-1,50</code>। হেডার সারি (sku,quantity) থাকলেও চলবে।
-            প্রতিটি সারি যাচাই করে ফলাফল নিচে দেখানো হবে — কোনো সারি নীরবে বাদ যাবে না।
+            {s.b2bBulkIntroBefore} <code className="font-mono">sku,quantity</code> {s.b2bBulkIntroMid}{" "}
+            <code className="font-mono">DEMO-SKU-1,50</code>{s.b2bBulkIntroAfter}
           </p>
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-text-main">CSV ফাইল আপলোড (ঐচ্ছিক)</span>
+            <span className="mb-1.5 block text-sm font-medium text-text-main">{s.b2bCsvUploadLabel}</span>
             <input
               type="file"
               accept=".csv,text/csv,text/plain"
@@ -293,7 +297,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           <Textarea
             id="bulk-csv"
             name="bulk-csv"
-            label="CSV লেখা"
+            label={s.b2bCsvTextLabel}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder={"sku,quantity\nDEMO-SKU-1,50\nDEMO-SKU-2,25"}
@@ -304,7 +308,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
             <Input
               id="bulk-desired-date"
               name="bulk-desired-date"
-              label="কাঙ্ক্ষিত ডেলিভারির তারিখ (ঐচ্ছিক)"
+              label={s.b2bDesiredDeliveryDate}
               type="date"
               value={bulkDate}
               onChange={(e) => setBulkDate(e.target.value)}
@@ -314,7 +318,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           <Textarea
             id="bulk-note"
             name="bulk-note"
-            label="নোট (ঐচ্ছিক)"
+            label={s.b2bNoteOptional}
             value={bulkNote}
             onChange={(e) => setBulkNote(e.target.value)}
             rows={2}
@@ -322,7 +326,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           />
           <div className="flex justify-end">
             <Button onClick={() => submit("bulk")} disabled={busy || csvText.trim() === ""}>
-              {busy ? "যাচাই ও জমা হচ্ছে…" : "বাল্ক RFQ জমা দিন"}
+              {busy ? s.b2bBulkSubmitting : s.b2bSubmitBulk}
             </Button>
           </div>
         </div>
@@ -341,15 +345,15 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
 
       {rowResults.length > 0 ? (
         <div className="mt-4 overflow-x-auto">
-          <h3 className="text-sm font-semibold text-text-main">সারিভিত্তিক যাচাই ফলাফল</h3>
+          <h3 className="text-sm font-semibold text-text-main">{s.b2bRowResultsHeading}</h3>
           <table className="mt-2 w-full text-left text-sm">
             <thead>
               <tr className="text-text-muted">
-                <th className="py-1 pr-3 font-medium">সারি</th>
-                <th className="py-1 pr-3 font-medium">SKU</th>
-                <th className="py-1 pr-3 font-medium">পরিমাণ</th>
-                <th className="py-1 pr-3 font-medium">অবস্থা</th>
-                <th className="py-1 font-medium">বিস্তারিত</th>
+                <th className="py-1 pr-3 font-medium">{s.b2bColRow}</th>
+                <th className="py-1 pr-3 font-medium">{s.b2bColSku}</th>
+                <th className="py-1 pr-3 font-medium">{s.b2bColQuantity}</th>
+                <th className="py-1 pr-3 font-medium">{s.b2bColStatus}</th>
+                <th className="py-1 font-medium">{s.b2bColDetails}</th>
               </tr>
             </thead>
             <tbody>
@@ -361,11 +365,11 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
                   <td className="py-1.5 pr-3">
                     {row.status === "valid" ? (
                       <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-solid">
-                        বৈধ{row.unitPricePoisha !== undefined ? ` · ${formatPoisha(row.unitPricePoisha)}/একক` : ""}
+                        {row.unitPricePoisha !== undefined ? interpolate(s.b2bRowValidPerUnit, { price: formatPoisha(row.unitPricePoisha) }) : s.b2bRowValid}
                       </span>
                     ) : (
                       <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">
-                        ত্রুটি
+                        {s.b2bRowError}
                       </span>
                     )}
                   </td>
@@ -377,7 +381,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
                     ))}
                     {row.warnings.map((issue) => (
                       <span key={`w-${issue.code}`} className="block text-warning-solid">
-                        সতর্কতা {issue.code}: {issue.message}
+                        {s.b2bRowWarningPrefix} {issue.code}: {issue.message}
                       </span>
                     ))}
                     {row.errors.length === 0 && row.warnings.length === 0 ? "—" : null}

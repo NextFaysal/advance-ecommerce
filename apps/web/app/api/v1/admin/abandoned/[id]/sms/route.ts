@@ -9,6 +9,7 @@ import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
 import { formatBdt } from "@/checkout/pricing";
+import { normalizeLocale, type Locale } from "@/i18n/locale";
 import { getActiveSmsProvider } from "@/integrations/sms-resolver";
 
 function err(code: string, message: string, status: number, details?: unknown) {
@@ -48,10 +49,34 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       return err("NOT_OPEN", `এই চেকআউটটির স্ট্যাটাস বর্তমানে ${row.status}।`, 409);
     }
 
-    const name = row.customerName || "সম্মানিত গ্রাহক";
-    const bill = formatBdt(row.subtotalPoisha);
+    // Language wave L2 (audit 03 F1): the recovery SMS follows the
+    // CUSTOMER's language. The capture row stores no locale, so the
+    // signals are the recovered order's locale (when this checkout
+    // already converted) and the account's stored Customer.locale
+    // (by phone). Neither exists for a guest who never ordered —
+    // that case keeps the pre-L2 Bangla default.
+    let resolvedLocale: Locale | null = null;
+    if (row.recoveredOrderId) {
+      const order = await prisma.order.findFirst({
+        where: { id: row.recoveredOrderId, deletedAt: null },
+        select: { locale: true },
+      });
+      resolvedLocale = normalizeLocale(order?.locale);
+    }
+    if (resolvedLocale === null) {
+      const customer = await prisma.customer.findUnique({
+        where: { phone: row.customerPhone },
+        select: { locale: true },
+      });
+      resolvedLocale = normalizeLocale(customer?.locale);
+    }
+    const locale: Locale = resolvedLocale ?? "bn";
 
-    const smsText = `আসসালামু আলাইকুম ${name}! আপনার কার্টে রাখা পণ্যগুলোর অর্ডার (${bill}) সম্পন্ন করার অপেক্ষায় আছে। এখনই অর্ডারটি কনফার্ম করতে যোগাযোগ করুন অথবা ভিজিট করুন।`;
+    const bill = formatBdt(row.subtotalPoisha);
+    const smsText =
+      locale === "en"
+        ? `Hello ${row.customerName || "valued customer"}! The items in your cart (${bill}) are waiting for you to complete the order. Contact us or visit now to confirm your order.`
+        : `আসসালামু আলাইকুম ${row.customerName || "সম্মানিত গ্রাহক"}! আপনার কার্টে রাখা পণ্যগুলোর অর্ডার (${bill}) সম্পন্ন করার অপেক্ষায় আছে। এখনই অর্ডারটি কনফার্ম করতে যোগাযোগ করুন অথবা ভিজিট করুন।`;
 
     const smsProvider = getActiveSmsProvider();
     const result = await smsProvider.send({

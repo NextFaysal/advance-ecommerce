@@ -16,6 +16,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { BOXES_STRINGS } from "./strings";
 import type { BoxCycleKind } from "@/boxes/cycles";
+import { apiErrorText } from "@/admin/api-error";
 
 interface BoxesConfig {
   boxVariantIds: string[];
@@ -53,7 +54,7 @@ export function BoxesConfigCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.configLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.configLoadFailed));
         return;
       }
       const cfg = json.data.config;
@@ -96,7 +97,7 @@ export function BoxesConfigCard() {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.configSaveFailed);
+        setError(apiErrorText(json?.error, locale, s.configSaveFailed));
         return;
       }
       setNotice(s.configSaved);

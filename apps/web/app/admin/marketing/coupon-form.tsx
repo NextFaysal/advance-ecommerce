@@ -10,11 +10,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { MARKETING_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type CouponTypeChoice = "percent" | "fixed" | "free_shipping" | "first_order";
 
 export default function CouponForm() {
   const router = useRouter();
+  const { locale } = useLocale();
+  const s = pick(locale, MARKETING_STRINGS);
   const [code, setCode] = useState("");
   const [type, setType] = useState<CouponTypeChoice>("percent");
   const [value, setValue] = useState("10");
@@ -52,14 +58,14 @@ export default function CouponForm() {
         error?: { message?: string };
       };
       if (res.ok) {
-        setStatus(`তৈরি হয়েছে: ${data.data?.coupon?.code ?? body.code} — ডাটাবেসে সংরক্ষিত, তালিকা হালনাগাদ হচ্ছে।`);
+        setStatus(interpolate(s.couponCreated, { code: data.data?.coupon?.code ?? body.code }));
         setCode("");
         router.refresh();
       } else {
-        setStatus(data.error?.message ?? `ব্যর্থ হয়েছে (${res.status}) — কিছুই সংরক্ষিত হয়নি।`);
+        setStatus(apiErrorText(data.error, locale, interpolate(s.failedNothingSaved, { status: res.status })));
       }
     } catch {
-      setStatus("নেটওয়ার্ক ত্রুটি — কিছুই সংরক্ষিত হয়নি।");
+      setStatus(s.networkNothingSaved);
     } finally {
       setSending(false);
     }
@@ -67,37 +73,34 @@ export default function CouponForm() {
 
   return (
     <Card>
-      <h3 className="mb-1 font-semibold text-text-main">নতুন কুপন তৈরি</h3>
-      <p className="mb-4 text-xs text-text-muted">
-        ফর্মটি Coupons API-তে পাঠায় — কুপনটি ডাটাবেসে (Coupon টেবিল) সংরক্ষিত হয় এবং
-        চেকআউটে সঙ্গে সঙ্গে ব্যবহারযোগ্য। API-র উত্তরই এখানে দেখানো হয় — নিজে থেকে সফল বলা হয় না।
-      </p>
+      <h3 className="mb-1 font-semibold text-text-main">{s.couponFormTitle}</h3>
+      <p className="mb-4 text-xs text-text-muted">{s.couponFormIntro}</p>
       <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
-          কুপন কোড
+          {s.couponCodeLabel}
           <input
             className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="যেমন: NEWYEAR15"
+            placeholder={s.couponCodePlaceholder}
             required
           />
         </label>
         <label className="text-sm">
-          ধরন
+          {s.couponTypeLabel}
           <select
             className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
             value={type}
             onChange={(e) => setType(e.target.value as CouponTypeChoice)}
           >
-            <option value="percent">শতাংশ ছাড়</option>
-            <option value="fixed">নির্দিষ্ট টাকা ছাড়</option>
-            <option value="free_shipping">ফ্রি শিপিং</option>
-            <option value="first_order">প্রথম অর্ডারে ছাড়</option>
+            <option value="percent">{s.couponOptPercent}</option>
+            <option value="fixed">{s.couponOptFixed}</option>
+            <option value="free_shipping">{s.couponOptFreeShipping}</option>
+            <option value="first_order">{s.couponOptFirstOrder}</option>
           </select>
         </label>
         <label className="text-sm">
-          {type === "percent" ? "ছাড় (%)" : "ছাড়ের পরিমাণ (টাকা)"}
+          {type === "percent" ? s.couponValuePercent : s.couponValueAmount}
           <input
             className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
             type="number"
@@ -107,19 +110,19 @@ export default function CouponForm() {
           />
         </label>
         <label className="text-sm">
-          ন্যূনতম কার্ট (টাকা, ঐচ্ছিক)
+          {s.couponMinCartLabel}
           <input
             className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
             type="number"
             min={0}
             value={minCart}
             onChange={(e) => setMinCart(e.target.value)}
-            placeholder="শর্ত নেই"
+            placeholder={s.noCondition}
           />
         </label>
         <div className="sm:col-span-2">
           <Button type="submit" disabled={sending}>
-            {sending ? "পাঠানো হচ্ছে…" : "কুপন তৈরি করুন"}
+            {sending ? s.couponSending : s.couponSubmit}
           </Button>
           {status ? (
             <p role="status" className="mt-2 text-sm text-text-muted">

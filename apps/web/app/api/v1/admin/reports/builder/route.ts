@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { buildReport, validateReportDefinition } from "@/reports/builder";
 import { countOrdersInRange, fetchSalesRows } from "@/reports/db-rows";
-import { getRequestLocale } from "@/i18n/server";
 
 // POST /api/v1/admin/reports/builder — custom report PREVIEW (ADV-8).
 // Body: a report definition { dataset, columns, filters, range }.
@@ -30,7 +29,9 @@ export async function POST(req: Request) {
     fetchSalesRows(validated.definition.range, { maxOrders: PREVIEW_MAX_ORDERS }),
     countOrdersInRange(validated.definition.range),
   ]);
-  const built = buildReport(validated.definition, rows, await getRequestLocale());
+  // L6/F11: column labels follow the signed-in staff user's own
+  // locale (guard.locale), not the storefront request locale.
+  const built = buildReport(validated.definition, rows, guard.locale);
   return NextResponse.json({
     data: {
       columns: built.columns,

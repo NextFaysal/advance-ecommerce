@@ -13,7 +13,10 @@
  */
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { LOCALES, LOCALE_SELF_NAMES, type Locale } from "@/i18n/locale";
+import { LOCALES, LOCALE_SELF_NAMES, interpolate, pick, type Locale } from "@/i18n/locale";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { SETTINGS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const LOCALE_KEY = "general.locale";
 
@@ -24,6 +27,8 @@ interface DefaultLanguageCardProps {
 }
 
 export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardProps) {
+  const { locale } = useLocale();
+  const s = pick(locale, SETTINGS_STRINGS);
   const [value, setValue] = useState<Locale>(initial);
   const [reason, setReason] = useState("");
   const [status, setStatus] = useState("");
@@ -34,12 +39,12 @@ export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardPro
     setStatus("");
     if (reason.trim() === "") {
       setStatusOk(false);
-      setStatus("পরিবর্তনের কারণ লিখুন — এটি অডিট লগে সংরক্ষিত থাকে। / Enter a reason for the change — it is kept in the audit log.");
+      setStatus(s.reasonRequired);
       return;
     }
     if (value === initial) {
       setStatusOk(true);
-      setStatus("কোনো পরিবর্তন নেই — ডিফল্ট ভাষা আগের মতোই আছে। / No change — the default language is unchanged.");
+      setStatus(s.defLangNoChange);
       return;
     }
     setSaving(true);
@@ -52,18 +57,19 @@ export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardPro
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
         setStatusOk(false);
-        setStatus(`${LOCALE_KEY} সেভ করা যায়নি: ${data.error?.message ?? `সেভ করা যায়নি (${res.status})`}`);
+        setStatus(
+          interpolate(s.defLangSaveFailed, {
+            key: LOCALE_KEY,
+            msg: apiErrorText(data.error, locale, interpolate(s.saveFailedStatus, { status: res.status })),
+          }),
+        );
         return;
       }
       setStatusOk(true);
-      setStatus(
-        value === "en"
-          ? "Saved — the store default language is now English. Visitors who have not chosen their own language will see everything in English."
-          : "সেভ হয়েছে — স্টোরের ডিফল্ট ভাষা এখন বাংলা। যেসব ভিজিটর নিজের ভাষা বেছে নেননি, তারা সবকিছু বাংলায় দেখবেন।",
-      );
+      setStatus(pick(value, SETTINGS_STRINGS).defLangSaved);
     } catch {
       setStatusOk(false);
-      setStatus("সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — সেভ হয়েছে কিনা নিশ্চিত নয়; পেজটি আবার লোড করে যাচাই করুন।");
+      setStatus(s.defLangNetwork);
     } finally {
       setSaving(false);
     }
@@ -77,24 +83,21 @@ export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardPro
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
             <Icon name="globe" size={20} />
           </span>
-          <h2 className="font-display text-base font-semibold text-text-main">ডিফল্ট ভাষা (Default Language)</h2>
+          <h2 className="font-display text-base font-semibold text-text-main">{s.defLangTitle}</h2>
         </div>
 
         <p className="mt-3 text-sm leading-relaxed text-text-muted">
-          এই ভাষাতেই পুরো স্টোর (স্টোরফ্রন্ট + অ্যাডমিন) দেখাবে — যারা নিজে ভাষা বেছে নেননি তাদের জন্য।
-          English সিলেক্ট করলে সবকিছু English, বাংলা সিলেক্ট করলে সবকিছু বাংলা হবে। প্রতিটি ভিজিটর হেডারের
-          ভাষা বাটন থেকে নিজের ভাষা বেছে নিতে পারেন — সেটি তার জন্য এই ডিফল্টকে ওভাররাইড করে।
-          সেটিং কী <code className="font-mono text-xs">general.locale</code>।
+          {interpolate(s.defLangBody, { key: LOCALE_KEY })}
           {!dbReady && (
             <span className="mt-1.5 block text-rose-600">
-              সতর্কতা: ডাটাবেস থেকে বর্তমান মান পড়া যায়নি — উপরে বিল্ট-ইন ডিফল্ট (বাংলা) দেখানো হচ্ছে।
+              {s.defLangDbWarning}
             </span>
           )}
         </p>
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <fieldset className="block grow basis-64">
-            <legend className="text-sm font-medium">ডিফল্ট ভাষা / Default language</legend>
+            <legend className="text-sm font-medium">{s.defLangLegend}</legend>
             <div className="mt-1 inline-flex items-center rounded-full border border-border bg-card p-0.5 shadow-sm">
               {LOCALES.map((option) => (
                 <button
@@ -113,10 +116,10 @@ export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardPro
             </div>
           </fieldset>
           <label className="block grow basis-56">
-            <span className="text-sm font-medium">পরিবর্তনের কারণ (অডিটের জন্য আবশ্যিক)</span>
+            <span className="text-sm font-medium">{s.reasonLabel}</span>
             <input
               type="text"
-              placeholder="যেমন: স্টোর এখন থেকে English-এ চলবে"
+              placeholder={s.defLangReasonPlaceholder}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={saving}
@@ -129,7 +132,7 @@ export function DefaultLanguageCard({ initial, dbReady }: DefaultLanguageCardPro
             disabled={saving}
             className="brand-gradient inline-flex min-h-[44px] items-center rounded-md px-5 text-sm font-semibold text-white shadow-md transition motion-fast hover:shadow-lift hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "সেভ হচ্ছে…" : "ভাষা সেভ করুন"}
+            {saving ? s.defLangSaving : s.defLangSave}
           </button>
         </div>
 

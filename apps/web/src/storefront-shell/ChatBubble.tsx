@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { SHELL_STRINGS } from "./strings";
 
 interface ChatBubbleProps {
   storeName?: string;
@@ -15,13 +18,17 @@ export function ChatBubble({
   logoUrl,
 }: ChatBubbleProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // Doc 30: shared words come from COMMON_STRINGS via useLocale().t;
+  // chat-specific copy from the shell slice dictionary.
+  const { locale, t } = useLocale();
+  const s = pick(locale, SHELL_STRINGS);
 
   // If no support phone is configured, keep it minimal or hide
   if (!supportPhone) return null;
 
   const cleanPhone = supportPhone.replace(/\D/g, "");
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-    `আসসালামু আলাইকুম! ${storeName} থেকে কিছু জানতে চাচ্ছিলাম।`
+    interpolate(s.chatWhatsappGreeting, { storeName })
   )}`;
 
   return (
@@ -46,20 +53,20 @@ export function ChatBubble({
                 )}
                 <div>
                   <h3 className="text-sm font-semibold leading-none">{storeName}</h3>
-                  <p className="mt-1 text-[11px] text-white/80">সরাসরি সাপোর্ট টিম</p>
+                  <p className="mt-1 text-[11px] text-white/80">{s.chatSupportTeam}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="rounded-full p-1 text-white/80 hover:bg-white/10 hover:text-white transition"
-                aria-label="Close"
+                aria-label={t.close}
               >
                 ✕
               </button>
             </div>
             <p className="mt-2.5 text-xs text-white/95 leading-relaxed">
-              স্বাগতম! আপনার কোনো প্রশ্ন বা অর্ডারে সাহায্য প্রয়োজন হলে নিচের মাধ্যমে যোগাযোগ করুন:
+              {s.chatWelcome}
             </p>
           </div>
 
@@ -76,8 +83,8 @@ export function ChatBubble({
                 💬
               </span>
               <div>
-                <div className="text-emerald-950 font-bold">WhatsApp-এ চ্যাট করুন</div>
-                <div className="text-[11px] text-emerald-700 font-normal">সাধারণত তাৎক্ষণিক উত্তর দেওয়া হয়</div>
+                <div className="text-emerald-950 font-bold">{s.chatWhatsappCta}</div>
+                <div className="text-[11px] text-emerald-700 font-normal">{s.chatWhatsappHint}</div>
               </div>
             </a>
 
@@ -90,7 +97,7 @@ export function ChatBubble({
                 📞
               </span>
               <div>
-                <div className="font-bold">সরাসরি কল করুন</div>
+                <div className="font-bold">{s.chatCallCta}</div>
                 <div className="text-[11px] text-text-muted font-normal">{supportPhone}</div>
               </div>
             </a>
@@ -100,8 +107,8 @@ export function ChatBubble({
               href="/track"
               className="flex items-center justify-between rounded-xl border border-border/70 bg-card px-3 py-2 text-xs font-medium text-text-muted hover:text-brand-700 hover:border-brand-300 transition"
             >
-              <span>🚚 অর্ডার ট্র্যাক করুন</span>
-              <span className="text-[11px]">খুলুন →</span>
+              <span>🚚 {t.trackOrder}</span>
+              <span className="text-[11px]">{s.chatOpenLink}</span>
             </a>
           </div>
         </div>
@@ -112,7 +119,7 @@ export function ChatBubble({
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xl hover:bg-emerald-600 hover:scale-105 active:scale-95 transition-all duration-200"
-        aria-label="Customer Support Chat"
+        aria-label={s.chatOpenAria}
       >
         <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />

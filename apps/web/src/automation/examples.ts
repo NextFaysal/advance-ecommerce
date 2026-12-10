@@ -97,15 +97,22 @@ export const EXAMPLE_RULES: AutomationRule[] = [
     description:
       "When an order's payment status becomes FAILED, email the customer a payment-help message. " +
       "Uses the automation_notice template (the rule's own subject + message, sent to the order's customer) — " +
-      "the old version named a \"payment_help\" template the email worker cannot render, so it could never send.",
+      "the old version named a \"payment_help\" template the email worker cannot render, so it could never send. " +
+      "The copy is authored in both languages: the primary subject + message, plus the English pair " +
+      "(subjectEn + messageEn) that English-locale customers receive instead.",
     trigger: "order.status_changed",
     conditions: condition("paymentStatus", "eq", "FAILED"),
     actions: [
       {
         type: "send_email",
         templateKey: "automation_notice",
-        subject: "Your payment did not go through — we can help",
+        subject: "আপনার পেমেন্ট সম্পন্ন হয়নি — আমরা সাহায্য করতে পারি",
         message:
+          "আসসালামু আলাইকুম, আপনার সাম্প্রতিক অর্ডারের পেমেন্ট সম্পন্ন হয়নি, তাই আপনার অর্ডারটি এখনো নিশ্চিত হয়নি। " +
+          "আপনি চাইলে ক্যাশ অন ডেলিভারিতে পরিশোধ করতে পারেন, অথবা আমাদের সাথে যোগাযোগ করুন — আমরা পেমেন্ট সম্পন্ন করতে সাহায্য করব। " +
+          "আমাদের সাথে কেনাকাটা করার জন্য ধন্যবাদ।",
+        subjectEn: "Your payment did not go through — we can help",
+        messageEn:
           "Hello, the payment for your recent order did not go through, so your order is not confirmed yet. " +
           "You can simply pay cash on delivery instead, or contact us and we will help you complete the payment. " +
           "Thank you for shopping with us.",

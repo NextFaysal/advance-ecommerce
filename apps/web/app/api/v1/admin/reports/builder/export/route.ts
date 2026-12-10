@@ -9,7 +9,6 @@ import {
 } from "@/reports/builder";
 import { fetchSalesRows } from "@/reports/db-rows";
 import { writeAudit } from "@/lib/audit";
-import { getRequestLocale } from "@/i18n/server";
 
 // POST /api/v1/admin/reports/builder/export — watermarked CSV export
 // of a custom report (ADV-8). SAME contract as the sales export
@@ -35,7 +34,8 @@ export async function POST(req: Request) {
   }
   const definition = validated.definition;
   const rows = await fetchSalesRows(definition.range);
-  const built = buildReport(definition, rows, await getRequestLocale());
+  // L6/F11: column labels follow the signed-in staff user's locale.
+  const built = buildReport(definition, rows, guard.locale);
   await writeAudit({
     actorId: guard.userId,
     action: "reports.builder.export",

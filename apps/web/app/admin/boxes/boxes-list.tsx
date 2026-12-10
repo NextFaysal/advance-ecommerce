@@ -34,6 +34,7 @@ import { BOXES_STRINGS } from "./strings";
 
 import type { SubscriptionView } from "@/subscriptions/service";
 import type { BoxSubscriptionExtra } from "@/boxes/service";
+import { apiErrorText } from "@/admin/api-error";
 
 interface Row {
   view: SubscriptionView;
@@ -60,7 +61,7 @@ export function BoxesList() {
       const res = await fetch("/api/v1/admin/boxes/subscriptions");
       const json = (await res.json().catch(() => null)) as ListResponse | null;
       if (!res.ok || json?.data === undefined) {
-        setError(json?.error?.message ?? s.listLoadFailed);
+        setError(apiErrorText(json?.error, locale, s.listLoadFailed));
         return;
       }
       setRows(json.data.subscriptions);
@@ -68,7 +69,7 @@ export function BoxesList() {
     } catch {
       setError(s.listLoadFailedConn);
     }
-  }, [s]);
+  }, [s, locale]);
 
   useEffect(() => {
     void fetchList();
@@ -81,16 +82,16 @@ export function BoxesList() {
       const res = await fetch("/api/v1/admin/boxes/sweep", { method: "POST" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setSweepResult(json?.error?.message ?? "সুইপ ব্যর্থ হয়েছে।");
+        setSweepResult(apiErrorText(json?.error, locale, s.sweepFailed));
       } else {
         const d = json.data;
         setSweepResult(
-          `সুইপ সম্পন্ন: ${d.created}টি বক্স অর্ডার সফল, ${d.boxesSkipped}টি স্কিপড (কন্টেন্ট না থাকায়), ${d.failed}টি ব্যর্থ।`
+          interpolate(s.sweepDone, { created: d.created, skipped: d.boxesSkipped, failed: d.failed })
         );
         await fetchList();
       }
     } catch {
-      setSweepResult("সার্ভারের সাথে যোগাযোগ করা যায়নি।");
+      setSweepResult(s.sweepNetwork);
     } finally {
       setSweeping(false);
     }
@@ -112,7 +113,7 @@ export function BoxesList() {
           onClick={handleRunSweep}
           className="inline-flex min-h-10 items-center justify-center rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {sweeping ? "অর্ডার তৈরি হচ্ছে…" : "⚡ এখনই সুইপ চালান (Run Sweep Now)"}
+          {sweeping ? s.sweepRunning : s.sweepNow}
         </button>
       </div>
 

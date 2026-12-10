@@ -57,6 +57,7 @@ export class InMemoryBackInStockStore {
       productId: parsed.data.productId,
       variantId: parsed.data.variantId,
       phone,
+      locale,
       createdAt: now.toISOString(),
     };
     this.signups.push(signup);

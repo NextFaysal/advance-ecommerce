@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { backInStockSignupSchema } from "@/storefront-ux/back-in-stock";
 import { dbBackInStockStore } from "@/storefront-ux/back-in-stock-db";
+import { getRequestLocale } from "@/i18n/server";
 
 // POST /api/v1/public/back-in-stock — back-in-stock notify signup.
 // Public (no account needed): a BD phone is stored normalized in the
@@ -19,7 +20,10 @@ export async function POST(req: Request) {
     );
   }
   try {
-    const result = await dbBackInStockStore.add(parsed.data);
+    // Language wave L1 (audit 03 F7): record the visitor's resolved
+    // locale (cookie override → store default) on the signup so the
+    // restock SMS can be sent in the language they signed up in.
+    const result = await dbBackInStockStore.add(parsed.data, await getRequestLocale());
     if (!result.ok) {
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: result.error } },

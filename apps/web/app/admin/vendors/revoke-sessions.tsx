@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { VENDORS_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 export default function RevokeVendorSessions() {
   const { locale } = useLocale();
@@ -51,9 +52,7 @@ export default function RevokeVendorSessions() {
         setConfirming(false);
       } else {
         setError(
-          body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.revokeFailed, { status: res.status }),
+          apiErrorText(body?.error, locale, interpolate(s.revokeFailed, { status: res.status })),
         );
       }
     } catch {

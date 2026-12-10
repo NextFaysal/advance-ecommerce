@@ -6,10 +6,13 @@
  * LIVE-configured gateway returns its real hosted-checkout URL and
  * this form sends the browser straight there (real money); otherwise
  * the response is the SANDBOX simulation and the warning panel shows
- * the server's own bn/en warning verbatim — no real money moves and
- * the link does not count as paid.
+ * the server's warning in the visitor's active locale — no real
+ * money moves and the link does not count as paid.
  */
 import { useState } from "react";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { PAY_LINK_STRINGS, type PayLinkStrings } from "@/storefront-ux/pay-link-strings";
 
 type PayState =
   | { phase: "idle" }
@@ -18,13 +21,22 @@ type PayState =
   | { phase: "sandbox"; redirectUrl: string; method: string; warningBn: string; warningEn: string }
   | { phase: "error"; message: string };
 
-const METHODS = [
-  { key: "bkash", label: "বিকাশ" },
-  { key: "nagad", label: "নগদ" },
-  { key: "sslcommerz", label: "কার্ড / SSLCommerz" },
-] as const;
+const METHODS: ReadonlyArray<{
+  key: string;
+  labelKey: "payMethodBkash" | "payMethodNagad" | "payMethodCard";
+}> = [
+  { key: "bkash", labelKey: "payMethodBkash" },
+  { key: "nagad", labelKey: "payMethodNagad" },
+  { key: "sslcommerz", labelKey: "payMethodCard" },
+];
 
 export default function PayForm({ token }: { token: string }) {
+  const { locale } = useLocale();
+  const s: PayLinkStrings = pick(locale, PAY_LINK_STRINGS);
+  const methodLabelOf = (key: string): string => {
+    const found = METHODS.find((m) => m.key === key);
+    return found ? s[found.labelKey] : key;
+  };
   const [method, setMethod] = useState<string>("bkash");
   const [phone, setPhone] = useState("");
   const [state, setState] = useState<PayState>({ phase: "idle" });
@@ -42,8 +54,8 @@ export default function PayForm({ token }: { token: string }) {
       if (!res.ok) {
         const message =
           typeof body === "object" && body !== null && "error" in body
-            ? String((body as { error: { message?: string } }).error.message ?? "পেমেন্ট শুরু করা যায়নি।")
-            : "পেমেন্ট শুরু করা যায়নি।";
+            ? String((body as { error: { message?: string } }).error.message ?? s.payStartFailedFallback)
+            : s.payStartFailedFallback;
         setState({ phase: "error", message });
         return;
       }
@@ -70,18 +82,18 @@ export default function PayForm({ token }: { token: string }) {
         phase: "sandbox",
         redirectUrl: data.redirectUrl,
         method: data.method,
-        warningBn: data.warningBn ?? "সতর্কতা: এটি স্যান্ডবক্স সিমুলেশন — আসল টাকা কাটা হবে না।",
-        warningEn: data.warningEn ?? "Warning: sandbox simulation — no real money moves.",
+        warningBn: data.warningBn ?? PAY_LINK_STRINGS.bn.paySandboxWarningFallback,
+        warningEn: data.warningEn ?? PAY_LINK_STRINGS.en.paySandboxWarningFallback,
       });
     } catch {
-      setState({ phase: "error", message: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।" });
+      setState({ phase: "error", message: s.payNetworkError });
     }
   }
 
   return (
     <form onSubmit={submit} className="mt-5">
       <fieldset>
-        <legend className="text-sm font-semibold">পেমেন্ট মাধ্যম বেছে নিন</legend>
+        <legend className="text-sm font-semibold">{s.payChooseMethod}</legend>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {METHODS.map((m) => (
             <label
@@ -100,14 +112,14 @@ export default function PayForm({ token }: { token: string }) {
                 onChange={() => setMethod(m.key)}
                 className="sr-only"
               />
-              {m.label}
+              {s[m.labelKey]}
             </label>
           ))}
         </div>
       </fieldset>
 
       <label className="mt-4 block text-sm font-semibold" htmlFor="pay-phone">
-        মোবাইল নম্বর
+        {s.payPhoneLabel}
       </label>
       <input
         id="pay-phone"
@@ -125,7 +137,7 @@ export default function PayForm({ token }: { token: string }) {
         disabled={state.phase === "submitting"}
         className="mt-4 w-full rounded-lg bg-brand-600 px-4 py-3 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
       >
-        {state.phase === "submitting" ? "অপেক্ষা করুন…" : "পেমেন্ট করুন"}
+        {state.phase === "submitting" ? s.paySubmitting : s.paySubmit}
       </button>
 
       {state.phase === "error" && (
@@ -135,20 +147,18 @@ export default function PayForm({ token }: { token: string }) {
       )}
       {state.phase === "live" && (
         <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          <p className="font-semibold">আসল গেটওয়েতে নেওয়া হচ্ছে…</p>
+          <p className="font-semibold">{s.payLiveRedirectTitle}</p>
           <p className="mt-1">
-            Taking you to the real {state.method} checkout — complete the payment there. এই পেজে ফিরে
-            এলে লিংকের অবস্থায় পেমেন্ট দেখা যাবে।
+            {interpolate(s.payLiveRedirectBody, { method: methodLabelOf(state.method) })}
           </p>
         </div>
       )}
       {state.phase === "sandbox" && (
         <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <p className="font-semibold">স্যান্ডবক্স সিমুলেশন — Sandbox simulation</p>
-          <p className="mt-1">{state.warningBn}</p>
-          <p className="mt-1">{state.warningEn}</p>
+          <p className="font-semibold">{s.paySandboxTitle}</p>
+          <p className="mt-1">{locale === "en" ? state.warningEn : state.warningBn}</p>
           <p className="mt-1 break-all">
-            সিমুলেটেড চেকআউট / Simulated checkout: {state.redirectUrl} ({state.method})
+            {s.paySimulatedCheckout}: {state.redirectUrl} ({state.method})
           </p>
         </div>
       )}

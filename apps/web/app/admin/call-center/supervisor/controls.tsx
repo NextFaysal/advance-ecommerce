@@ -10,6 +10,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { CALL_CENTER_STRINGS } from "../strings";
 import { ageLabel } from "./board-ui";
+import { apiErrorText } from "@/admin/api-error";
 
 // Supervisor task-management controls (C2, CD2 redesign). Renders the
 // board's open tasks as action cards with reassign / release /
@@ -58,7 +59,7 @@ export function SupervisorControls({ tasks, agents }: Props) {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setMessage({ ok: false, text: payload.error?.message ?? interpolate(s.actionFailed, { status: res.status }) });
+        setMessage({ ok: false, text: apiErrorText(payload.error, locale, interpolate(s.actionFailed, { status: res.status }))});
         return;
       }
       setMessage({ ok: true, text: payload.data?.note ?? s.doneDefault });

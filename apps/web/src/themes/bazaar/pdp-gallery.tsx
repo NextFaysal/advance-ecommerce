@@ -17,10 +17,17 @@
  * StoreImage — the stage image is next/image-optimised and the
  * first image loads with priority (the PDP's LCP element) instead
  * of a raw <img>; thumbs ride the same component's thumb preset.
+ *
+ * Media wave M7: a gallery entry whose URL ends in .mp4/.webm
+ * renders as a native <video> stage (poster = the library thumb
+ * rendition) with a play-badged poster thumbnail, mirroring
+ * GalleryCore; every other entry renders through StoreImage
+ * exactly as before.
  */
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
+import { isVideoGalleryUrl } from "@/storefront-ux/components/GalleryCore";
 import type { MediaVariantSet } from "@/media/variants";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
@@ -53,6 +60,20 @@ function BagPlaceholder() {
       <path d="M5 8h14l-1.2 12.1a1.5 1.5 0 0 1-1.5 1.4H7.7a1.5 1.5 0 0 1-1.5-1.4L5 8Z" />
       <path d="M8.5 10.5V6.8a3.5 3.5 0 0 1 7 0v3.7" />
     </svg>
+  );
+}
+
+
+function VideoPlayBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white"
+    >
+      <svg width="40%" height="40%" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
+        <path d="M1.5 0.8v6.4L7 4z" />
+      </svg>
+    </span>
   );
 }
 
@@ -105,7 +126,24 @@ export default function BazaarPdpGallery({
                   : "border-border opacity-75 hover:border-primary/50 hover:opacity-100"
               }`}
             >
-              <StoreImage image={img} alt="" preset="thumb" fillParent />
+              {isVideoGalleryUrl(img.url) ? (
+                <>
+                  {img.variants?.thumb?.url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={img.variants.thumb.url}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="block h-full w-full bg-black" />
+                  )}
+                  <VideoPlayBadge />
+                </>
+              ) : (
+                <StoreImage image={img} alt="" preset="thumb" fillParent />
+              )}
             </button>
           ))}
         </div>
@@ -120,13 +158,24 @@ export default function BazaarPdpGallery({
           with the locale-picked title as fallback, exactly as the
           raw <img> resolved it before. */}
       <div className="relative aspect-[4/5] min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-        <StoreImage
-          image={current}
-          title={locale === "en" ? titleEn || titleBn : titleBn}
-          preset="gallery"
-          fillParent
-          priority={selected === 0}
-        />
+        {isVideoGalleryUrl(current.url) ? (
+          <video
+            src={current.url}
+            poster={current.variants?.thumb?.url ?? undefined}
+            controls
+            preload="metadata"
+            aria-label={locale === "en" ? current.altEn || titleEn || titleBn : current.altBn || titleBn}
+            className="block h-full w-full bg-black object-contain"
+          />
+        ) : (
+          <StoreImage
+            image={current}
+            title={locale === "en" ? titleEn || titleBn : titleBn}
+            preset="gallery"
+            fillParent
+            priority={selected === 0}
+          />
+        )}
         {images.length > 1 ? (
           <>
             <button

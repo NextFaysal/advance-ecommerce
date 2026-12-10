@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { ERP_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 function todayYmd(): string {
   const now = new Date();
@@ -56,7 +57,7 @@ export function ErpExportsPanel() {
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: { message: string } };
-        setError(json.error?.message ?? s.exFailed);
+        setError(apiErrorText(json.error, locale, s.exFailed));
         return;
       }
       const disposition = res.headers.get("Content-Disposition") ?? "";

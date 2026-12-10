@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { formatDate } from "./labels";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 interface ClaimItem {
   id: string;
@@ -42,13 +45,14 @@ const INITIAL_CLAIMS: ClaimItem[] = [
     daysStuck: 14,
     status: "compensated",
     compensatedAmount: 1850,
-    notes: "পার্সেল ট্রানজিটে হারিয়ে গিয়েছিল, কুরিয়ার ক্ষতিপূরণ মঞ্জুর করেছে।",
+    notes: "পার্সেল ট্রানজিটে হারিয়ে গিয়েছিল, কুরিয়ার ক্ষতিপূরণ মঞ্জুর করেছে।",
     date: "24 Oct, 2026",
   },
 ];
 
 export function CourierDisputeClaimPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
   const [claims, setClaims] = useState<ClaimItem[]>(INITIAL_CLAIMS);
 
   const [trackingId, setTrackingId] = useState("");
@@ -72,16 +76,12 @@ export function CourierDisputeClaimPanel() {
       daysStuck,
       status: "submitted",
       compensatedAmount: 0,
-      notes: notes.trim() || "হাবের সাথে যোগাযোগ করে ট্র্যাকিং স্ট্যাটাস আটকে আছে।",
-      date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      notes: notes.trim() || s.dcDefaultNote,
+      date: formatDate(new Date().toISOString(), locale),
     };
 
     setClaims([newClaim, ...claims]);
-    setMsg(
-      locale === "bn"
-        ? `ক্লেইম সফলভাবে রেকর্ড করা হয়েছে (ট্র্যাকিং: ${newClaim.trackingId})!`
-        : `Claim filed for ${newClaim.trackingId}`
-    );
+    setMsg(interpolate(s.dcSuccess, { tracking: newClaim.trackingId }));
 
     setTrackingId("");
     setOrderNumber("");
@@ -106,47 +106,49 @@ export function CourierDisputeClaimPanel() {
   const totalPendingClaim = claims
     .filter((c) => c.status === "submitted" || c.status === "investigating")
     .reduce((sum, c) => sum + c.itemValue, 0);
+  const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
+
+  const statusLabel = (status: ClaimItem["status"]): string =>
+    status === "compensated"
+      ? s.dcStatusCompensated
+      : status === "investigating"
+        ? s.dcStatusInvestigating
+        : status === "resolved_returned"
+          ? s.dcStatusReturned
+          : s.dcStatusSubmitted;
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "কুরিয়ার মিসিং পার্সেল ও ক্ষতিপূরণ ক্লেইম ট্র্যাকার" : "Lost Parcel & Courier Compensation Tracker"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "কুরিয়ার হাবে আটকে থাকা বা হারিয়ে যাওয়া পার্সেলের অভিযোগ নথিভুক্ত করুন এবং ক্ষতিপূরণের টাকা আদায় ট্র্যাক করুন"
-            : "Track stuck in transit or lost parcels and manage courier compensation claims"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.dcTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.dcIntro}</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
-          <span className="text-xs text-text-muted">মোট দায়েরকৃত ক্লেইম</span>
-          <p className="mt-1 text-2xl font-bold text-text-main">{claims.length}টি</p>
+          <span className="text-xs text-text-muted">{s.dcStatTotal}</span>
+          <p className="mt-1 text-2xl font-bold text-text-main">{interpolate(s.rtCountSuffix, { count: claims.length })}</p>
         </div>
         <div className="rounded-xl border border-border bg-emerald-50/50 p-4">
-          <span className="text-xs text-emerald-800 font-medium">কুরিয়ার থেকে ক্ষতিপূরণ আদায়</span>
-          <p className="mt-1 text-2xl font-bold text-emerald-800">৳ {totalCompensated.toLocaleString("en-BD")}</p>
+          <span className="text-xs text-emerald-800 font-medium">{s.dcStatCompensated}</span>
+          <p className="mt-1 text-2xl font-bold text-emerald-800">৳ {totalCompensated.toLocaleString(numFmt)}</p>
         </div>
         <div className="rounded-xl border border-border bg-amber-50/50 p-4">
-          <span className="text-xs text-amber-800 font-medium">তদন্তাধীন পাওনা টাকা</span>
-          <p className="mt-1 text-2xl font-bold text-amber-800">৳ {totalPendingClaim.toLocaleString("en-BD")}</p>
+          <span className="text-xs text-amber-800 font-medium">{s.dcStatPending}</span>
+          <p className="mt-1 text-2xl font-bold text-amber-800">৳ {totalPendingClaim.toLocaleString(numFmt)}</p>
         </div>
       </div>
 
       {/* New Claim Form */}
       <Card className="p-5 border border-brand-200 bg-brand-50/15">
         <form onSubmit={handleSubmitClaim} className="space-y-4">
-          <h3 className="text-sm font-semibold text-text-main">
-            {locale === "bn" ? "নতুন মিসিং পার্সেল অভিযোগ যুক্ত করুন" : "File Lost Parcel Claim"}
-          </h3>
+          <h3 className="text-sm font-semibold text-text-main">{s.dcFormTitle}</h3>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">কুরিয়ার ট্র্যাকিং কোড *</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcTrackingLabel}</label>
               <input
                 type="text"
                 required
@@ -157,7 +159,7 @@ export function CourierDisputeClaimPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">অর্ডার নম্বর</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcOrderLabel}</label>
               <input
                 type="text"
                 value={orderNumber}
@@ -167,7 +169,7 @@ export function CourierDisputeClaimPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">কুরিয়ার কোম্পানি</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcCourierLabel}</label>
               <select
                 value={courier}
                 onChange={(e) => setCourier(e.target.value)}
@@ -180,7 +182,7 @@ export function CourierDisputeClaimPanel() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">পণ্যের মূল্য (৳)</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcValueLabel}</label>
               <input
                 type="number"
                 value={itemValue}
@@ -192,7 +194,7 @@ export function CourierDisputeClaimPanel() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">কত দিন ধরে হাবে আটকে?</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcDaysLabel}</label>
               <input
                 type="number"
                 value={daysStuck}
@@ -201,24 +203,22 @@ export function CourierDisputeClaimPanel() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-text-muted">অভিযোগের বিবরণ / নোট</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.dcNotesLabel}</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="যেমন: হাবে ৪ দিন ধরে আউট ফর ডেলিভারি দেখাচ্ছে কিন্তু কাস্টমার পায়নি"
+                placeholder={s.dcNotesPlaceholder}
                 className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-xs text-text-muted">
-              💡 কুরিয়ার ম্যানেজারের সাথে ক্লেইম রেফারেন্স দিয়ে কথা বলুন
-            </span>
+            <span className="text-xs text-text-muted">{s.dcTip}</span>
             <Button type="submit">
               <Icon name="alert" size={15} className="mr-1.5 inline" />
-              {locale === "bn" ? "অভিযোগ রেকর্ড করুন" : "Submit Claim"}
+              {s.dcSubmit}
             </Button>
           </div>
 
@@ -235,13 +235,13 @@ export function CourierDisputeClaimPanel() {
         <table className="w-full text-left text-xs">
           <thead className="border-b border-border bg-surface-2 text-text-muted">
             <tr>
-              <th className="p-3">ট্র্যাকিং ও তারিখ</th>
-              <th className="p-3">কুরিয়ার ও অর্ডার</th>
-              <th className="p-3">পণ্যের দাম</th>
-              <th className="p-3">আটকে থাকার সময়</th>
-              <th className="p-3">অবস্থা (Status)</th>
-              <th className="p-3">আদায়কৃত ক্ষতিপূরণ</th>
-              <th className="p-3 text-right">স্ট্যাটাস আপডেট</th>
+              <th className="p-3">{s.dcColTrackingDate}</th>
+              <th className="p-3">{s.dcColCourierOrder}</th>
+              <th className="p-3">{s.dcColValue}</th>
+              <th className="p-3">{s.dcColStuck}</th>
+              <th className="p-3">{s.dcColStatus}</th>
+              <th className="p-3">{s.dcColCompensated}</th>
+              <th className="p-3 text-right">{s.dcColUpdate}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -258,7 +258,7 @@ export function CourierDisputeClaimPanel() {
                 <td className="p-3 font-bold text-text-main">৳ {c.itemValue}</td>
                 <td className="p-3">
                   <Badge tone={c.daysStuck >= 10 ? "danger" : "warning"}>
-                    {c.daysStuck} দিন
+                    {interpolate(s.dcDaysSuffix, { days: c.daysStuck })}
                   </Badge>
                 </td>
                 <td className="p-3">
@@ -273,13 +273,7 @@ export function CourierDisputeClaimPanel() {
                         : "neutral"
                     }
                   >
-                    {c.status === "compensated"
-                      ? "ক্ষতিপূরণ পরিশোধিত"
-                      : c.status === "investigating"
-                      ? "তদন্ত চলছে"
-                      : c.status === "resolved_returned"
-                      ? "দেরিতে ফেরত"
-                      : "জমা দেওয়া হয়েছে"}
+                    {statusLabel(c.status)}
                   </Badge>
                 </td>
                 <td className="p-3 font-mono font-bold text-emerald-600">
@@ -294,7 +288,7 @@ export function CourierDisputeClaimPanel() {
                       onClick={() => handleStatusChange(c.id, "compensated", c.itemValue)}
                       className="text-[11px] text-emerald-700 hover:bg-emerald-50"
                     >
-                      ক্ষতিপূরণ পেয়েছি
+                      {s.dcGotCompensation}
                     </Button>
                   )}
                 </td>

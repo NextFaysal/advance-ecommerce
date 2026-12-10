@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { BD_TOOLS_STRINGS } from "./strings";
 
 interface WhatsAppTemplate {
   id: string;
@@ -63,6 +65,16 @@ const TEMPLATES: WhatsAppTemplate[] = [
 
 export function WhatsAppRecoveryPanel() {
   const { locale } = useLocale();
+  const s = pick(locale, BD_TOOLS_STRINGS);
+  // Template BODIES are customer-facing message content (Bangla by
+  // design); only the chip labels are staff UI and come from the
+  // dictionary.
+  const tplLabels: Record<string, string> = {
+    tpl_cart: s.waTplCart,
+    tpl_confirm: s.waTplConfirm,
+    tpl_advance: s.waTplAdvance,
+    tpl_address: s.waTplAddress,
+  };
   const [selectedTpl, setSelectedTpl] = useState<WhatsAppTemplate>(TEMPLATES[0]);
   const [phone, setPhone] = useState("01712345678");
   const [customerName, setCustomerName] = useState("রাকিবুল হাসান");
@@ -107,14 +119,8 @@ export function WhatsAppRecoveryPanel() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-base font-semibold text-text-main">
-          {locale === "bn" ? "হোয়াটসঅ্যাপ ১-ক্লিক অর্ডার ও কার্ট রিকভারি" : "WhatsApp 1-Click Order & Cart Recovery"}
-        </h2>
-        <p className="mt-0.5 text-xs text-text-muted">
-          {locale === "bn"
-            ? "কাস্টমারকে কল দেওয়ার ঝামেলা ছাড়াই ১ ক্লিকে হোয়াটসঅ্যাপে প্রাক-লিখিত প্রফেশনাল মেসেজ পাঠিয়ে অর্ডার কনফার্ম বা কার্ট রিকভার করুন"
-            : "Direct WhatsApp click-to-chat links with pre-filled Bangla templates to recover abandoned carts and confirm orders"}
-        </p>
+        <h2 className="text-base font-semibold text-text-main">{s.waTitle}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{s.waIntro}</p>
       </div>
 
       {/* Template Selectors */}
@@ -130,7 +136,7 @@ export function WhatsAppRecoveryPanel() {
                 : "border-border bg-card text-text-main hover:bg-surface-2"
             }`}
           >
-            {t.title}
+            {tplLabels[t.id] ?? t.title}
           </button>
         ))}
       </div>
@@ -140,7 +146,7 @@ export function WhatsAppRecoveryPanel() {
         <Card className="p-5 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">কাস্টমারের ফোন নম্বর *</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.waPhoneLabel}</label>
               <input
                 type="text"
                 value={phone}
@@ -150,7 +156,7 @@ export function WhatsAppRecoveryPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">কাস্টমারের নাম</label>
+              <label className="mb-1 block text-xs font-medium text-text-muted">{s.waNameLabel}</label>
               <input
                 type="text"
                 value={customerName}
@@ -162,7 +168,7 @@ export function WhatsAppRecoveryPanel() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
             <div>
-              <label className="mb-1 block text-text-muted">প্রোডাক্টের নাম</label>
+              <label className="mb-1 block text-text-muted">{s.waProductLabel}</label>
               <input
                 type="text"
                 value={productName}
@@ -171,7 +177,7 @@ export function WhatsAppRecoveryPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">অর্ডার নম্বর</label>
+              <label className="mb-1 block text-text-muted">{s.waOrderLabel}</label>
               <input
                 type="text"
                 value={orderNumber}
@@ -180,7 +186,7 @@ export function WhatsAppRecoveryPanel() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-muted">মোট বিল (৳)</label>
+              <label className="mb-1 block text-text-muted">{s.waAmountLabel}</label>
               <input
                 type="text"
                 value={amount}
@@ -191,7 +197,7 @@ export function WhatsAppRecoveryPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-text-muted">মেসেজ টেমপ্লেট</label>
+            <label className="mb-1 block text-xs font-medium text-text-muted">{s.waTemplateLabel}</label>
             <textarea
               rows={6}
               value={customText}
@@ -207,9 +213,9 @@ export function WhatsAppRecoveryPanel() {
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="text-sm font-semibold text-text-main">হোয়াটসঅ্যাপ চ্যাট প্রিভিউ</h3>
+                <h3 className="text-sm font-semibold text-text-main">{s.waPreviewTitle}</h3>
               </div>
-              <Badge tone="success">Direct wa.me Link</Badge>
+              <Badge tone="success">{s.waDirectBadge}</Badge>
             </div>
 
             {/* Chat bubble simulation */}
@@ -226,12 +232,10 @@ export function WhatsAppRecoveryPanel() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 shadow-md"
             >
               <Icon name="phone" size={16} />
-              {locale === "bn" ? "হোয়াটসঅ্যাপে চ্যাট খুলুন (Open WhatsApp)" : "Open in WhatsApp"}
+              {s.waOpen}
             </a>
             <p className="text-center text-[11px] text-text-muted">
-              {locale === "bn"
-                ? `নম্বর: +${formattedPhone} — কোনো নাম্বার সেভ না করেই সরাসরি ব্রাউজার বা অ্যাপে চ্যাট ওপেন হবে`
-                : `Target: +${formattedPhone}`}
+              {interpolate(s.waTargetLine, { phone: formattedPhone })}
             </p>
           </div>
         </Card>

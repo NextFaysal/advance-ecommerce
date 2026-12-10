@@ -6,6 +6,7 @@ import { interpolate, pick } from "@/i18n/locale";
 import { RESELLERS_STRINGS } from "./strings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { apiErrorText } from "@/admin/api-error";
 
 // Portal PIN set/reset (audit wave F1b). POSTs to
 // /api/v1/admin/resellers/portal-pin (resellers.manage + module
@@ -55,9 +56,7 @@ export function PortalPinActions({
         setEditing(false);
       } else {
         setError(
-          body?.error
-            ? `${body.error.code}: ${body.error.message}`
-            : interpolate(s.pinFailed, { status: res.status }),
+          apiErrorText(body?.error, locale, interpolate(s.pinFailed, { status: res.status })),
         );
       }
     } catch {

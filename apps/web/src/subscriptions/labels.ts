@@ -28,10 +28,19 @@ export function formatBpsPercent(bps: number): string {
   return (bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-/** ISO timestamp -> a short Bangla date ("২৬ অক্টোবর ২০২৬"). */
-export function formatSubscriptionDate(iso: string | null): string {
+/**
+ * ISO timestamp -> a short date in the given locale ("২৬ অক্টোবর
+ * ২০২৬" for bn, the en-GB equivalent for en). Defaults to Bangla —
+ * the historical behaviour — for server/admin callers; storefront
+ * cards pass the active locale.
+ */
+export function formatSubscriptionDate(iso: string | null, locale: "bn" | "en" = "bn"): string {
   if (iso === null) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("bn-BD", { day: "numeric", month: "long", year: "numeric" });
+  return date.toLocaleDateString(locale === "en" ? "en-GB" : "bn-BD", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }

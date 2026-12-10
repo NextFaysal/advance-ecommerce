@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { DeliverySlot } from "@/checkout/delivery-slots";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { interpolate, pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
 import { serializeSlotRows, validateSlotRows, type SlotRow } from "./orders-settings-shared";
@@ -100,7 +101,7 @@ export function DeliverySlotsCard({ initialSlots, storedCustomized, dbReady }: D
       const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
         setStatusOk(false);
-        setStatus(data.error?.message ?? interpolate(s.saveFailedDot, { status: res.status }));
+        setStatus(apiErrorText(data.error, locale, interpolate(s.saveFailedDot, { status: res.status })));
         return;
       }
       // What was just saved is now the locked configuration.

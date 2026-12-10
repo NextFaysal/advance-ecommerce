@@ -141,10 +141,13 @@ export interface VendorPortalDashboard {
 
 /**
  * KYC document upload availability — the reviews/photo.ts probe
- * pattern. Self-upload stays disabled for two distinct reasons,
- * reported distinctly: storage credentials first; even with storage,
- * no upload ENDPOINT exists yet — documents are recorded by staff
- * (VendorDocument rows, schema wave 2) and shown on the KYC card.
+ * pattern. SELF-upload stays disabled for two distinct reasons,
+ * reported distinctly: storage credentials first; even with
+ * storage, there is still no vendor-facing upload endpoint. Since
+ * wave M9 the STAFF-side upload exists (private media asset linked
+ * to a VendorDocument), so the storage-ready reason now says staff
+ * upload on the vendor's behalf — and uploaded files appear in the
+ * portal list with a download link (authorized per request).
  */
 export async function getVendorDocumentStatus(): Promise<VendorDocumentStatus> {
   const { isStorageConfigured } = await import("../catalog/media-server");
@@ -161,7 +164,7 @@ export async function getVendorDocumentStatus(): Promise<VendorDocumentStatus> {
     available: false,
     code: "UPLOAD_ENDPOINT_PENDING",
     reasonBn:
-      "কাগজপত্র নিজে আপলোড করার ব্যবস্থা এখনো তৈরি হয়নি — স্টোরেজ থাকলেও আপলোডের পথ এখনো বানানো হয়নি। কাগজপত্র স্টোরে জমা দিন; স্টাফ রেকর্ড করে নিচে তালিকায় দেখিয়ে দেবেন।",
+      "কাগজপত্র নিজে আপলোড করার ব্যবস্থা এখনো তৈরি হয়নি — তবে স্টাফ এখন আপনার হয়ে ফাইল আপলোড করতে পারেন। কাগজপত্র স্টোরে জমা দিন; স্টাফ private ফাইল হিসেবে আপলোড করে নিচের তালিকায় দেখিয়ে দেবেন, সেখান থেকে আপনিও ডাউনলোড করতে পারবেন।",
   };
 }
 

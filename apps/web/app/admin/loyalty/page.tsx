@@ -16,6 +16,9 @@ import {
 import { loyaltyStore } from "@/loyalty/db-store";
 import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { getRequestLocale } from "@/i18n/server";
+import { interpolate, pick } from "@/i18n/locale";
+import { LOYALTY_STRINGS } from "./strings";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +32,8 @@ export const dynamic = "force-dynamic";
 // ledger renders honest empty states, never sample rows; a failed DB
 // read renders an error state, never demo data.
 export default async function LoyaltyPage() {
+  const locale = await getRequestLocale();
+  const s = pick(locale, LOYALTY_STRINGS);
   const nowIso = new Date().toISOString();
 
   let view: {
@@ -71,7 +76,7 @@ export default async function LoyaltyPage() {
           phone: m.phone,
           balance: availableBalance(entries, nowIso),
           lifetime,
-          tierLabel: `${tier.labelBn} (${tier.labelEn})`,
+          tierLabel: locale === "en" ? tier.labelEn : tier.labelBn,
         };
       }),
     );
@@ -116,14 +121,8 @@ export default async function LoyaltyPage() {
   if (view === null) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          title="লয়্যালটি, রেফারেল ও অ্যাফিলিয়েট"
-          description="পয়েন্ট লেজার append-only: ব্যালেন্স কখনো সরাসরি বদলানো যায় না।"
-        />
-        <Card className="border-rose-300 bg-rose-50 text-sm text-rose-900">
-          ডাটাবেস থেকে লয়্যালটি ডেটা পড়া যায়নি — তাই কোনো সংখ্যা দেখানো হচ্ছে না (আগের ডেমো সারি
-          আর দেখানো হয় না)। ডাটাবেস সংযোগ ঠিক করে পেজটি আবার লোড করুন।
-        </Card>
+        <PageHeader title={s.title} description={s.errorDescription} />
+        <Card className="border-rose-300 bg-rose-50 text-sm text-rose-900">{s.errorCard}</Card>
       </div>
     );
   }
@@ -141,7 +140,11 @@ export default async function LoyaltyPage() {
     code: r.code,
     referrer: r.referrerName,
     status: <Badge>{r.status}</Badge>,
-    reward: <span className="tnum">{`${config.referrerRewardPoints} / ${config.refereeRewardPoints} পয়েন্ট`}</span>,
+    reward: (
+      <span className="tnum">
+        {interpolate(s.rewardPoints, { a: config.referrerRewardPoints, b: config.refereeRewardPoints })}
+      </span>
+    ),
     order: r.qualifyingOrderId ?? "—",
   }));
 
@@ -156,91 +159,93 @@ export default async function LoyaltyPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="লয়্যালটি, রেফারেল ও অ্যাফিলিয়েট"
-        description="আসল ডেটা — পয়েন্ট লেজার (PointsLedgerEntry) থেকে হিসাব করা। পয়েন্ট লেজার append-only: ব্যালেন্স কখনো সরাসরি বদলানো যায় না।"
-      />
+      <PageHeader title={s.title} description={s.description} />
 
       <Card className="border-amber-300 bg-amber-50 text-sm text-amber-900">
-        ফিচার ফ্ল্যাগ: <strong>module.loyalty</strong> — বর্তমান অবস্থা (DB থেকে পড়া):{" "}
-        <strong>{view.loyaltyFlagOn ? "চালু (ON)" : "বন্ধ (OFF)"}</strong>। ফ্ল্যাগ বদলাতে
-        ফিচার ফ্ল্যাগ পেজে যান — প্রতিটি বদল কারণসহ অডিট লগে থাকে।
+        {s.flagPrefix} <strong>module.loyalty</strong> {s.flagMiddle}{" "}
+        <strong>{view.loyaltyFlagOn ? s.flagOn : s.flagOff}</strong>
+        {s.flagSuffix}
       </Card>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="সদস্য" value={String(view.members.length)} delta="আসল লেজার" icon={<Icon name="users" size={22} />} />
-        <StatCard label="রেফারেল" value={String(view.referrals.length)} delta="আসল ডেটা" icon={<Icon name="sparkles" size={22} />} />
-        <StatCard label="অ্যাফিলিয়েট পার্টনার" value={String(view.affiliates.length)} delta="আসল ডেটা" icon={<Icon name="store" size={22} />} />
-        <StatCard label="পরিশোধযোগ্য কমিশন" value={formatPoisha(view.totalPayable)} delta="PAYABLE অবস্থা" icon={<Icon name="banknote" size={22} />} />
+        <StatCard label={s.statMembers} value={String(view.members.length)} delta={s.deltaRealLedger} icon={<Icon name="users" size={22} />} />
+        <StatCard label={s.statReferrals} value={String(view.referrals.length)} delta={s.deltaRealData} icon={<Icon name="sparkles" size={22} />} />
+        <StatCard label={s.statAffiliates} value={String(view.affiliates.length)} delta={s.deltaRealData} icon={<Icon name="store" size={22} />} />
+        <StatCard label={s.statPayable} value={formatPoisha(view.totalPayable)} delta={s.deltaPayable} icon={<Icon name="banknote" size={22} />} />
       </div>
 
       <Card>
-        <h2 className="font-semibold">প্রোগ্রাম কনফিগ</h2>
+        <h2 className="font-semibold">{s.configTitle}</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-text-muted">
-          <li>আয়: প্রতি ১০০ পয়সা (৳১) খরচে {config.earnPointsPer100Poisha} পয়েন্ট — শুধু DELIVERED অর্ডারে</li>
-          <li>রিডিম: ১ পয়েন্ট = {formatPoisha(config.redeemPoishaPerPoint)}; সাবটোটালের সর্বোচ্চ {(config.maxRedeemBpsOfSubtotal / 100).toFixed(0)}% পর্যন্ত</li>
-          <li>পয়েন্টের মেয়াদ: {config.pointsExpiryDays} দিন</li>
-          <li>রেফারেল পুরস্কার: রেফারার {config.referrerRewardPoints} পয়েন্ট, নতুন গ্রাহক {config.refereeRewardPoints} পয়েন্ট — প্রথম অর্ডার DELIVERED হলে</li>
-          <li>অ্যাফিলিয়েট: ডিফল্ট কমিশন {(config.affiliateDefaultCommissionBps / 100).toFixed(0)}%, কুকি উইন্ডো {config.affiliateCookieWindowDays} দিন, কমিশন পরিশোধযোগ্য হয় ডেলিভারির {config.affiliateReturnWindowDays} দিন পর (রিটার্ন উইন্ডো — ফ্রড গার্ড)</li>
+          <li>{interpolate(s.configEarn, { points: config.earnPointsPer100Poisha })}</li>
+          <li>
+            {interpolate(s.configRedeem, {
+              value: formatPoisha(config.redeemPoishaPerPoint),
+              pct: (config.maxRedeemBpsOfSubtotal / 100).toFixed(0),
+            })}
+          </li>
+          <li>{interpolate(s.configExpiry, { days: config.pointsExpiryDays })}</li>
+          <li>
+            {interpolate(s.configReferral, {
+              referrer: config.referrerRewardPoints,
+              referee: config.refereeRewardPoints,
+            })}
+          </li>
+          <li>
+            {interpolate(s.configAffiliate, {
+              pct: (config.affiliateDefaultCommissionBps / 100).toFixed(0),
+              cookieDays: config.affiliateCookieWindowDays,
+              returnDays: config.affiliateReturnWindowDays,
+            })}
+          </li>
         </ul>
       </Card>
 
       <div>
         <DataTable
-          caption="সদস্য — আসল লেজার থেকে"
+          caption={s.membersCaption}
           columns={[
-            { key: "name", header: "নাম" },
-            { key: "phone", header: "ফোন" },
-            { key: "balance", header: "ব্যালেন্স (পয়েন্ট)" },
-            { key: "lifetime", header: "মোট আয় (পয়েন্ট)" },
-            { key: "tier", header: "টিয়ার" },
-            { key: "redeemValue", header: "রিডিম মূল্য" },
+            { key: "name", header: s.colName },
+            { key: "phone", header: s.colPhone },
+            { key: "balance", header: s.colBalance },
+            { key: "lifetime", header: s.colLifetime },
+            { key: "tier", header: s.colTier },
+            { key: "redeemValue", header: s.colRedeemValue },
           ]}
           rows={memberTableRows}
         />
-        {view.members.length === 0 ? (
-          <p className="mt-2 text-sm text-text-muted">
-            এখনো কোনো সদস্য নেই — কোনো অর্ডার DELIVERED হলেই ওই গ্রাহকের লেজারে পয়েন্ট জমা হয়ে
-            তিনি এখানে দেখা যাবেন।
-          </p>
-        ) : null}
+        {view.members.length === 0 ? <p className="mt-2 text-sm text-text-muted">{s.membersEmpty}</p> : null}
       </div>
 
       <div>
         <DataTable
-          caption="রেফারেল — আসল ডেটা"
+          caption={s.referralsCaption}
           columns={[
-            { key: "code", header: "কোড" },
-            { key: "referrer", header: "রেফারার" },
-            { key: "status", header: "অবস্থা" },
-            { key: "reward", header: "পুরস্কার (রেফারার/নতুন)" },
-            { key: "order", header: "যোগ্য অর্ডার" },
+            { key: "code", header: s.colCode },
+            { key: "referrer", header: s.colReferrer },
+            { key: "status", header: s.colStatus },
+            { key: "reward", header: s.colReward },
+            { key: "order", header: s.colOrder },
           ]}
           rows={referralTableRows}
         />
-        {view.referrals.length === 0 ? (
-          <p className="mt-2 text-sm text-text-muted">এখনো কোনো রেফারেল তৈরি হয়নি।</p>
-        ) : null}
+        {view.referrals.length === 0 ? <p className="mt-2 text-sm text-text-muted">{s.referralsEmpty}</p> : null}
       </div>
 
       <div>
         <DataTable
-          caption="অ্যাফিলিয়েট পেআউট — আসল ডেটা"
+          caption={s.affiliatesCaption}
           columns={[
-            { key: "name", header: "পার্টনার" },
-            { key: "code", header: "কোড" },
-            { key: "commission", header: "কমিশন" },
-            { key: "pending", header: "অপেক্ষমাণ" },
-            { key: "payable", header: "পরিশোধযোগ্য" },
-            { key: "paid", header: "পরিশোধিত" },
+            { key: "name", header: s.colPartner },
+            { key: "code", header: s.colCode },
+            { key: "commission", header: s.colCommission },
+            { key: "pending", header: s.colPending },
+            { key: "payable", header: s.colPayable },
+            { key: "paid", header: s.colPaid },
           ]}
           rows={affiliateTableRows}
         />
-        {view.affiliates.length === 0 ? (
-          <p className="mt-2 text-sm text-text-muted">
-            এখনো কোনো অ্যাফিলিয়েট পার্টনার নেই — পার্টনার যোগ হলে তাদের কমিশনের হিসাব এখানে আসবে।
-          </p>
-        ) : null}
+        {view.affiliates.length === 0 ? <p className="mt-2 text-sm text-text-muted">{s.affiliatesEmpty}</p> : null}
       </div>
     </div>
   );

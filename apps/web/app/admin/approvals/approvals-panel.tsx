@@ -24,6 +24,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, type Locale } from "@/i18n/locale";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { APPROVALS_STRINGS, type ApprovalsStrings } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 interface ApprovalConfigView {
   enabled: boolean;
@@ -177,12 +178,12 @@ export function ApprovalsPanel() {
     try {
       const res = await fetch("/api/v1/admin/approvals");
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.data) throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
+      if (!res.ok || !body?.data) throw new Error(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
       setConfig(body.data.config);
       setEntries(body.data.entries);
       setLoadState("ready");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : t.loadFailed);
+      setMessage(apiErrorText(e instanceof Error ? e : undefined, locale, t.loadFailed));
       setLoadState("error");
     }
   }, [t]);
@@ -202,11 +203,11 @@ export function ApprovalsPanel() {
           body: JSON.stringify({ decision, reason: reason.trim() ? reason.trim() : undefined }),
         });
         const body = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(apiErrorText(body?.error, locale, `HTTP ${res.status}`));
         setMessage(decision === "APPROVED" ? t.approvedNote : t.rejectedNote);
         await load();
       } catch (e) {
-        setMessage(e instanceof Error ? e.message : t.decideFailed);
+        setMessage(apiErrorText(e instanceof Error ? e : undefined, locale, t.decideFailed));
       } finally {
         setBusyId(null);
       }

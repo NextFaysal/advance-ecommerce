@@ -33,6 +33,7 @@ import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
 import { LOGIN_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 type Step = "login" | "totp" | "error";
 
@@ -76,7 +77,7 @@ export default function AdminLoginPage() {
         error?: { message?: string };
       };
       if (!optionsRes.ok || !optionsJson.data?.options) {
-        setMessage(optionsJson.error?.message ?? s.errLoginFailed);
+        setMessage(apiErrorText(optionsJson.error, locale, s.errLoginFailed));
         return;
       }
       let assertion;
@@ -95,7 +96,7 @@ export default function AdminLoginPage() {
         const verifyJson = (await verifyRes.json().catch(() => ({}))) as {
           error?: { message?: string };
         };
-        setMessage(verifyJson.error?.message ?? s.errLoginFailed);
+        setMessage(apiErrorText(verifyJson.error, locale, s.errLoginFailed));
         return;
       }
       window.location.href = "/admin";
@@ -121,7 +122,7 @@ export default function AdminLoginPage() {
         error?: { message?: string };
       };
       if (!res.ok) {
-        setMessage(data.error?.message ?? s.errLoginFailed);
+        setMessage(apiErrorText(data.error, locale, s.errLoginFailed));
         setStep("error");
         return;
       }

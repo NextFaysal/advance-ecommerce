@@ -11,7 +11,8 @@
 import { useEffect, useState } from "react";
 import { TRACKING_SETTING_KEYS } from "@/tracking/settings";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { interpolate, pick } from "@/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
+import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -52,7 +53,7 @@ const TIKTOK_FIELDS: FieldDef[] = [
   { key: TRACKING_SETTING_KEYS.tiktokAccessToken, labelKey: "trackFLTiktokToken", secret: true, placeholder: "", placeholderKey: "trackWriteOnly" },
 ];
 
-async function postSetting(key: string, value: string, reason: string, s: SettingsBStrings): Promise<{ ok: boolean; message: string }> {
+async function postSetting(key: string, value: string, reason: string, s: SettingsBStrings, locale: Locale): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch("/api/v1/admin/settings", {
       method: "POST",
@@ -60,7 +61,7 @@ async function postSetting(key: string, value: string, reason: string, s: Settin
       body: JSON.stringify({ key, value, reason }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    if (!res.ok) return { ok: false, message: data.error?.message ?? interpolate(s.trackSaveFailed, { status: res.status }) };
+    if (!res.ok) return { ok: false, message: apiErrorText(data.error, locale, interpolate(s.trackSaveFailed, { status: res.status })) };
     return { ok: true, message: s.trackSaved };
   } catch {
     return { ok: false, message: s.trackNetworkError };
@@ -68,6 +69,7 @@ async function postSetting(key: string, value: string, reason: string, s: Settin
 }
 
 function FieldRow({ settingKey, labelKey, secret, placeholder, placeholderKey, s }: Omit<FieldDef, "key"> & { settingKey: string; s: SettingsBStrings }) {
+  const { locale } = useLocale();
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   const [status, setStatus] = useState("");
@@ -77,7 +79,7 @@ function FieldRow({ settingKey, labelKey, secret, placeholder, placeholderKey, s
   const save = async () => {
     if (value.trim() === "") return setStatus(s.trackValueRequired);
     if (reason.trim() === "") return setStatus(s.trackReasonRequired);
-    const result = await postSetting(settingKey, value.trim(), reason.trim(), s);
+    const result = await postSetting(settingKey, value.trim(), reason.trim(), s, locale);
     setStatus(result.message);
     if (result.ok && secret) setValue("");
   };
@@ -131,7 +133,7 @@ export default function TrackingSettingsPage() {
       try {
         const res = await fetch("/api/v1/admin/tracking");
         const json = (await res.json().catch(() => ({}))) as { data?: { status?: TrackingStatus }; error?: { message?: string } };
-        if (!res.ok) return setStatusError(json.error?.message ?? interpolate(s.trackStatusUnavailable, { status: res.status }));
+        if (!res.ok) return setStatusError(apiErrorText(json.error, locale, interpolate(s.trackStatusUnavailable, { status: res.status })));
         setStatus(json.data?.status ?? null);
       } catch {
         setStatusError(s.trackStatusNetwork);

@@ -21,7 +21,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listBlogCategories, listPublishedPosts } from "@/cms/blog";
-import { FALLBACK_LOCALE, normalizeLocale, type Locale } from "@/i18n/locale";
+import { FALLBACK_LOCALE, normalizeLocale, pick, type Locale } from "@/i18n/locale";
+import { BLOG_STRINGS } from "./strings";
 import { localeAlternates } from "@/seo/alternates";
 import { BlogBrowser } from "./BlogBrowser";
 
@@ -55,11 +56,9 @@ export async function generateMetadata({
   params: { locale: string };
 }): Promise<Metadata> {
   const locale = pageLocale(params);
-  const title = locale === "en" ? "Blog" : "ব্লগ";
-  const description =
-    locale === "en"
-      ? "Shopping tips, product guides and our stories — all in one place."
-      : "কেনাকাটার টিপস, পণ্যের গাইড আর আমাদের গল্প — সব এক জায়গায়।";
+  const s = pick(locale, BLOG_STRINGS);
+  const title = s.metaTitle;
+  const description = s.metaDescription;
   return {
     title,
     description,
@@ -74,6 +73,7 @@ export async function generateMetadata({
 
 export default async function BlogIndexPage({ params }: { params: { locale: string } }) {
   const locale = pageLocale(params);
+  const s = pick(locale, BLOG_STRINGS);
   const [{ posts }, categories] = await Promise.all([
     listPublishedPosts({ page: 1, pageSize: BLOG_INDEX_FETCH_LIMIT }),
     listBlogCategories(),
@@ -83,19 +83,17 @@ export default async function BlogIndexPage({ params }: { params: { locale: stri
     <main className="mx-auto w-full max-w-6xl px-4 py-10">
       <header>
         <h1 className="font-display text-3xl font-extrabold text-text-main">
-          {locale === "en" ? "Blog" : "ব্লগ"}
+          {s.metaTitle}
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-7 text-text-muted">
-          {locale === "en"
-            ? "Shopping tips, product guides, offer news and our stories — all here."
-            : "কেনাকাটার টিপস, পণ্যের গাইড, অফারের খবর আর আমাদের গল্প — সব এখানে।"}
+          {s.intro}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-text-muted">
           <a
             href="/blog/feed.xml"
             className="focus-ring inline-flex min-h-[44px] items-center rounded-lg font-medium text-brand-700 underline-offset-2 hover:underline"
           >
-            {locale === "en" ? "RSS feed" : "RSS ফিড"}
+            {s.rssFeed}
           </a>
         </div>
       </header>

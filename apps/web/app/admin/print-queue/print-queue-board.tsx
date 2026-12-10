@@ -20,6 +20,7 @@ import { formatBdt } from "@/checkout/pricing";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { PRINT_QUEUE_STRINGS } from "./strings";
+import { apiErrorText } from "@/admin/api-error";
 
 const POLL_MS = 30_000;
 
@@ -61,7 +62,7 @@ export function PrintQueueBoard() {
         error?: { message?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message ?? s.loadFailed);
+        setError(apiErrorText(json?.error, locale, s.loadFailed));
         return;
       }
       setQueue(json.data);
@@ -88,7 +89,7 @@ export function PrintQueueBoard() {
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.markFailed);
+        setError(apiErrorText(json?.error, locale, s.markFailed));
       }
       await load();
     } catch {

@@ -206,15 +206,18 @@ export interface BuiltReport {
 
 /**
  * Build the report. `locale` localizes the returned column LABELS
- * only (data + keys are locale-free). It defaults to "en" — the
- * historical catalogue labels — so callers that cannot resolve a
- * locale keep today's output; request handlers pass the request
- * locale and the scheduled-email path passes the job's locale.
+ * only (data + keys are locale-free). Every real caller passes a
+ * resolved locale — the admin handlers pass the signed-in staff
+ * user's own User.locale (language wave L6, audit 03 F11) and the
+ * scheduled-email path passes the recipient's locale — so the
+ * default only covers hypothetical locale-less callers; it is the
+ * platform fallback locale ("bn"), not the historical English
+ * catalogue default.
  */
 export function buildReport(
   definition: ReportDefinition,
   salesRows: readonly SalesRow[],
-  locale: Locale = "en",
+  locale: Locale = "bn",
 ): BuiltReport {
   const { dataset, range, filters } = definition;
   const filtered = salesRows.filter((r) => {

@@ -17,6 +17,7 @@
  * server-side when subscriptions are persisted, and must never be logged
  * or returned to other clients.
  */
+import type { Locale } from "../i18n/locale";
 import type { OrderStatus } from "../orders/types";
 
 /* ------------------------------------------------------------------ */
@@ -79,6 +80,11 @@ export type PushTemplateKey = (typeof PUSH_TEMPLATE_KEYS)[number];
 interface PushTemplate {
   titleBn: string;
   bodyBn: string;
+  /** Language wave L2 (audit 03 F2): English variants. Optional so
+   *  any future template without them falls back to Bangla at build
+   *  time instead of sending an empty string. */
+  titleEn?: string;
+  bodyEn?: string;
   /** Path template; {orderId} is filled from vars when present. */
   urlTemplate: string;
 }
@@ -88,51 +94,71 @@ export const PUSH_TEMPLATES: Record<PushTemplateKey, PushTemplate> = {
   order_confirmed: {
     titleBn: "অর্ডার নিশ্চিত হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo} নিশ্চিত হয়েছে। আমরা শীঘ্রই প্যাকিং শুরু করব।",
+    titleEn: "Order confirmed",
+    bodyEn: "Your order #{orderNo} has been confirmed. We will start packing soon.",
     urlTemplate: "/track",
   },
   order_shipped: {
     titleBn: "অর্ডার পাঠানো হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo} কুরিয়ারে দেওয়া হয়েছে। ট্র্যাকিং: {trackingId}",
+    titleEn: "Order shipped",
+    bodyEn: "Your order #{orderNo} has been handed to the courier. Tracking: {trackingId}",
     urlTemplate: "/track",
   },
   order_out_for_delivery: {
     titleBn: "অর্ডার ডেলিভারির পথে",
     bodyBn: "আপনার অর্ডার #{orderNo} আজ ডেলিভারি হবে। অনুগ্রহ করে ফোনের কাছে থাকুন।",
+    titleEn: "Order out for delivery",
+    bodyEn: "Your order #{orderNo} will be delivered today. Please keep your phone nearby.",
     urlTemplate: "/track",
   },
   order_delivered: {
     titleBn: "অর্ডার ডেলিভারি সম্পন্ন",
     bodyBn: "আপনার অর্ডার #{orderNo} ডেলিভারি হয়েছে। কেনাকাটার জন্য ধন্যবাদ!",
+    titleEn: "Order delivered",
+    bodyEn: "Your order #{orderNo} has been delivered. Thank you for shopping with us!",
     urlTemplate: "/track",
   },
   delivery_failed: {
     titleBn: "ডেলিভারি ব্যর্থ হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo} ডেলিভারি করা যায়নি। আমরা আবার চেষ্টা করব অথবা কল করব।",
+    titleEn: "Delivery failed",
+    bodyEn: "We could not deliver your order #{orderNo}. We will try again or call you.",
     urlTemplate: "/track",
   },
   order_cancelled: {
     titleBn: "অর্ডার বাতিল হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo} বাতিল করা হয়েছে। প্রশ্ন থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    titleEn: "Order cancelled",
+    bodyEn: "Your order #{orderNo} has been cancelled. Please contact us if you have any questions.",
     urlTemplate: "/track",
   },
   return_requested: {
     titleBn: "রিটার্ন অনুরোধ গৃহীত হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo}-এর রিটার্ন অনুরোধ পেয়েছি। পরবর্তী ধাপ শীঘ্রই জানানো হবে।",
+    titleEn: "Return request received",
+    bodyEn: "We have received the return request for your order #{orderNo}. We will let you know the next steps soon.",
     urlTemplate: "/track",
   },
   order_refunded: {
     titleBn: "রিফান্ড দেওয়া হয়েছে",
     bodyBn: "আপনার অর্ডার #{orderNo}-এর রিফান্ড প্রক্রিয়া সম্পন্ন হয়েছে।",
+    titleEn: "Refund issued",
+    bodyEn: "The refund for your order #{orderNo} has been processed.",
     urlTemplate: "/track",
   },
   abandoned_cart_reminder: {
     titleBn: "কার্টে পণ্য অপেক্ষা করছে",
     bodyBn: "আপনি কার্টে কিছু পণ্য রেখে গেছেন। স্টক শেষ হওয়ার আগেই অর্ডার সম্পন্ন করুন।",
+    titleEn: "Items waiting in your cart",
+    bodyEn: "You left some items in your cart. Complete your order before stock runs out.",
     urlTemplate: "/cart",
   },
   back_in_stock: {
     titleBn: "পণ্য আবার স্টকে এসেছে",
     bodyBn: "আপনার পছন্দের পণ্য {productName} আবার স্টকে এসেছে।",
+    titleEn: "Back in stock",
+    bodyEn: "Your favourite item {productName} is back in stock.",
     urlTemplate: "/shop",
   },
 };
@@ -157,11 +183,23 @@ export function buildPushPayload(
   templateKey: PushTemplateKey,
   vars: PushTemplateVars = {},
   overrides: Partial<PushPayload> = {},
+  locale: Locale = "bn",
 ): PushPayload {
   const template = PUSH_TEMPLATES[templateKey];
+  // Language wave L2 (audit 03 F2): English renders only when the
+  // template carries a non-empty English variant — an empty/missing
+  // one falls back to Bangla rather than pushing a blank string.
+  const titleTemplate =
+    locale === "en" && template.titleEn !== undefined && template.titleEn !== ""
+      ? template.titleEn
+      : template.titleBn;
+  const bodyTemplate =
+    locale === "en" && template.bodyEn !== undefined && template.bodyEn !== ""
+      ? template.bodyEn
+      : template.bodyBn;
   return {
-    title: overrides.title ?? fill(template.titleBn, vars),
-    body: overrides.body ?? fill(template.bodyBn, vars),
+    title: overrides.title ?? fill(titleTemplate, vars),
+    body: overrides.body ?? fill(bodyTemplate, vars),
     url: overrides.url ?? template.urlTemplate,
     icon: overrides.icon ?? DEFAULT_ICON,
     tag: overrides.tag ?? templateKey,

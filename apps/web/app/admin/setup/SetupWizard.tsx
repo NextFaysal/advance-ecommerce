@@ -27,6 +27,7 @@ import {
   type PaymentProvider,
   type SetupState,
 } from "@/platform/setup";
+import { apiErrorText } from "@/admin/api-error";
 
 /**
  * First-run setup wizard — Agent 37. CLIENT DEMO STATE.
@@ -167,7 +168,7 @@ export function SetupWizard() {
             s.savedFallback,
         });
       } else {
-        setResult({ ok: false, message: body.error?.message ?? interpolate(s.submitFailed, { status: res.status }) });
+        setResult({ ok: false, message: apiErrorText(body.error, locale, interpolate(s.submitFailed, { status: res.status }))});
       }
     } catch {
       setResult({ ok: false, message: s.networkError });

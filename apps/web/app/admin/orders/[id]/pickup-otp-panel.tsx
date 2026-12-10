@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatSubscriptionDate } from "@/subscriptions/labels";
 import { pick } from "../../../../src/i18n/locale";
+import { apiErrorText } from "../../../../src/admin/api-error";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "../strings";
 
@@ -84,7 +85,7 @@ export function PickupOtpPanel({ orderId }: { orderId: string }) {
             ? s.otpExpiredErr
             : json?.error?.details === "TOO_MANY_ATTEMPTS"
               ? s.otpTooMany
-              : (json?.error?.message ?? s.otpVerifyFail),
+              : (apiErrorText(json?.error, locale, s.otpVerifyFail)),
         );
         await load();
         return;
@@ -112,7 +113,7 @@ export function PickupOtpPanel({ orderId }: { orderId: string }) {
         error?: { message?: string };
       } | null;
       if (!res.ok) {
-        setError(json?.error?.message ?? s.otpResendFail);
+        setError(apiErrorText(json?.error, locale, s.otpResendFail));
         return;
       }
       setNotice(

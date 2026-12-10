@@ -36,5 +36,9 @@ export default function LocaleLayout({
   params: { locale: string };
 }) {
   if (!isLocale(params.locale)) notFound();
-  return <LocaleProvider defaultLocale={params.locale}>{children}</LocaleProvider>;
+  return (
+    <LocaleProvider defaultLocale={params.locale} pinned>
+      {children}
+    </LocaleProvider>
+  );
 }

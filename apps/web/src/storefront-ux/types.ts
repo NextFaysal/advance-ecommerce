@@ -50,6 +50,9 @@ export interface BackInStockSignup {
   variantId: string | null;
   /** Normalized +8801XXXXXXXXX — stored server-side only, never re-exposed in full. */
   phone: string;
+  /** Browsing locale at signup (language wave L1) — server-side only;
+   *  the notify send path renders the SMS in it. */
+  locale: "bn" | "en";
   createdAt: string;
 }
 

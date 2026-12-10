@@ -43,6 +43,40 @@ export function isAllowedImageMime(mime: string): boolean {
   return ALLOWED_MIME.has(mime);
 }
 
+/* Media Library kinds (wave M7): the library also stores video and
+ * general files next to images. The kind derives from the mime type
+ * alone — there is no separate kind column; filters and size caps
+ * key off this classification. NO transcoding exists anywhere in the
+ * pipeline: a video is stored and served exactly as uploaded, so
+ * only browser-playable formats (MP4/WebM) are accepted. */
+export const MEDIA_VIDEO_MIME_TYPES: ReadonlySet<string> = new Set(["video/mp4", "video/webm"]);
+export const MEDIA_FILE_MIME_TYPES: ReadonlySet<string> = new Set([
+  "application/pdf",
+  "application/zip",
+  "application/x-zip-compressed",
+]);
+/** Per-kind caps for LIBRARY originals (renditions keep the uniform
+ *  5 MB MAX_UPLOAD_BYTES cap — they are small WebP stills). */
+export const MAX_MEDIA_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MB per video
+export const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024; // 25 MB per document/file
+
+export type MediaKind = "image" | "video" | "file";
+
+export function mediaKindForMime(mime: string): MediaKind {
+  const m = (mime ?? "").toLowerCase();
+  if (m.startsWith("image/")) return "image";
+  if (MEDIA_VIDEO_MIME_TYPES.has(m)) return "video";
+  return "file";
+}
+
+/** The size cap for one library original of this mime type. */
+export function maxMediaBytesForMime(mime: string): number {
+  const kind = mediaKindForMime(mime);
+  if (kind === "video") return MAX_MEDIA_VIDEO_BYTES;
+  if (kind === "file") return MAX_MEDIA_FILE_BYTES;
+  return MAX_UPLOAD_BYTES;
+}
+
 export function validateMediaFile(input: { mime: string; sizeBytes: number; altBn: string; altEn: string }): string[] {
   const errors: string[] = [];
   if (!ALLOWED_MIME.has(input.mime)) errors.push(`Unsupported image type: ${input.mime}`);
