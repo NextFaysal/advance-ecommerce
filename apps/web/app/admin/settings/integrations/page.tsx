@@ -8,6 +8,16 @@
  * Secrets are saved encrypted (AES-256-GCM) via POST /api/v1/admin/settings.
  * UI copy: doc-30 dictionary (../strings-b); card titles/descriptions are
  * stored as dictionary keys so the whole page renders in ONE locale.
+ *
+ * Meta (F-commerce) cards — W1 slice B (inbox audit 2026-12-11): the old
+ * "Test" button was fake (setTimeout + always ok) on EVERY card. Now only
+ * Meta cards have a Test button and it calls the real validation endpoint
+ * POST /api/v1/admin/integrations/meta-test (saved credentials checked
+ * against Graph; core = presence only, labelled as such). Non-Meta cards
+ * have no test endpoint, so they no longer pretend to have one. Meta copy
+ * (descriptions, setup guides, webhook URL panel) lives in
+ * ./meta-setup-content, bn+en, rendered in ONE locale. Test results are
+ * shown inline with their timestamp only — no invented persistence.
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -20,6 +30,13 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { apiErrorText } from "@/admin/api-error";
 import { SETTINGS_B_STRINGS, type SettingsBStrings } from "../strings-b";
+import {
+  META_CARD_DESCRIPTIONS,
+  META_SETUP_GUIDES,
+  META_SETUP_STRINGS,
+  type Bilingual,
+  type MetaChannelId,
+} from "./meta-setup-content";
 
 type SKey = keyof SettingsBStrings;
 
@@ -31,12 +48,20 @@ interface FieldDef {
   placeholderKey?: SKey;
   secret?: boolean;
   defaultValue?: string;
+  /** Bilingual hint rendered under the field (Meta verify token). */
+  hint?: Bilingual;
 }
 interface IntegrationCardDef {
   id: string;
   titleKey: SKey;
   titleEnText: string;
-  descKey: SKey;
+  /** strings-b description key (non-Meta cards). Meta cards use
+   *  META_CARD_DESCRIPTIONS via metaChannel instead — they previously
+   *  reused the Redis description by mistake. */
+  descKey?: SKey;
+  /** Set on Meta cards: enables the real Test button, setup guide,
+   *  and (core) the webhook callback URL panel. */
+  metaChannel?: MetaChannelId;
   category: string;
   fields: FieldDef[];
   /** Save even an empty value (the key's resolver treats "" as
@@ -128,19 +153,19 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     id: "meta_core",
     titleKey: "intTitle",
     titleEnText: "Meta App & Webhook (F-Commerce Core)",
-    descKey: "intRedisDesc",
+    metaChannel: "core",
     category: "meta",
     fields: [
       { key: "meta.app_id", label: "Meta App ID", placeholder: "e.g. 123456789012345" },
       { key: "meta.app_secret", label: "Meta App Secret", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
-      { key: "meta.webhook_verify_token", label: "Webhook Verify Token", placeholder: "Custom secret token for webhook handshake", secret: true },
+      { key: "meta.webhook_verify_token", label: "Webhook Verify Token", placeholder: "Custom secret token for webhook handshake", secret: true, hint: META_SETUP_STRINGS.verifyTokenHint },
     ],
   },
   {
     id: "meta_messenger",
     titleKey: "intTitle",
     titleEnText: "Facebook Messenger (Page Messaging)",
-    descKey: "intRedisDesc",
+    metaChannel: "messenger",
     category: "meta",
     fields: [
       { key: "meta.page_id", label: "Facebook Page ID", placeholder: "e.g. 109876543210987" },
@@ -151,7 +176,7 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     id: "meta_whatsapp",
     titleKey: "intTitle",
     titleEnText: "WhatsApp Cloud API",
-    descKey: "intRedisDesc",
+    metaChannel: "whatsapp",
     category: "meta",
     fields: [
       { key: "meta.whatsapp_phone_number_id", label: "WhatsApp Phone Number ID", placeholder: "e.g. 105948372615243" },
@@ -163,7 +188,7 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     id: "meta_instagram",
     titleKey: "intTitle",
     titleEnText: "Instagram Direct Messaging",
-    descKey: "intRedisDesc",
+    metaChannel: "instagram",
     category: "meta",
     fields: [
       { key: "meta.ig_id", label: "Instagram Account ID (IG ID)", placeholder: "e.g. 17841400000000000" },
@@ -192,30 +217,85 @@ const MODULE_LINKS: { titleBn: string; titleEn: string; descKey: SKey; href: str
   { titleBn: "মার্কেটিং ও পিক্সেল ট্র্যাকিং", titleEn: "Tracking & Pixels", descKey: "intModTrackingDesc", href: "/admin/settings/tracking", badgeKey: "intServerCapi" },
 ];
 
+/** Mirrors MetaChannelHealthResult (src/inbox/channel-health.ts). */
+interface MetaTestResult {
+  ok: boolean;
+  channel: MetaChannelId;
+  verifiedByProvider: boolean;
+  detail: Bilingual;
+  checkedAt: string;
+  identityName?: string;
+  identityId?: string;
+  missingFields?: string[];
+}
+
+const WEBHOOK_PATH = "/api/v1/public/meta/webhook";
+
+function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".local");
+  } catch {
+    return true;
+  }
+}
+
 export default function IntegrationsSettingsPage() {
   const { locale } = useLocale();
   const s = pick(locale, SETTINGS_B_STRINGS);
   const isBn = locale === "bn";
+  const t = (text: Bilingual) => (isBn ? text.bn : text.en);
   const [formData, setFormData] = useState<Record<string, string>>({});
+  /** Last loaded/saved values — a card whose fields differ has unsaved
+   *  changes, and Test (saved values only) must not run against them. */
+  const [loadedValues, setLoadedValues] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [auditReason, setAuditReason] = useState<string>(s.intAuditDefault);
+  /** Last real test result per Meta card — inline + timestamp only,
+   *  deliberately not persisted (no DB/localStorage invention). */
+  const [testResults, setTestResults] = useState<Record<string, MetaTestResult>>({});
+  const [webhookUrl, setWebhookUrl] = useState<string>("");
+  const [webhookFromEnv, setWebhookFromEnv] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
     fetch("/api/v1/admin/settings")
       .then((res) => res.json())
       .then((payload) => {
         if (payload?.data) {
-          setFormData((prev) => ({
-            ...payload.data.publicSettings,
-            ...payload.data.integrationValues,
-            ...prev,
-          }));
+          const loaded = { ...payload.data.publicSettings, ...payload.data.integrationValues };
+          setLoadedValues((prev) => ({ ...loaded, ...prev }));
+          setFormData((prev) => ({ ...loaded, ...prev }));
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    // Callback URL Meta must call: NEXT_PUBLIC_APP_URL when it is a real
+    // public origin, otherwise the domain this admin is being viewed on.
+    // A localhost result is shown WITH a warning, never silently.
+    const envUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/$/, "");
+    if (envUrl && !isLocalUrl(envUrl)) {
+      setWebhookUrl(`${envUrl}${WEBHOOK_PATH}`);
+      setWebhookFromEnv(true);
+    } else {
+      setWebhookUrl(`${window.location.origin}${WEBHOOK_PATH}`);
+      setWebhookFromEnv(false);
+    }
+  }, []);
+
+  const copyWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    setTimeout(() => setCopyState("idle"), 3000);
+  };
 
   const handleChange = (key: string, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -253,20 +333,63 @@ export default function IntegrationsSettingsPage() {
     }
     setSavingId(null);
     if (allOk) {
+      // Saved values become the new baseline for the unsaved-changes
+      // check that gates the Meta Test button.
+      setLoadedValues((prev) => {
+        const next = { ...prev };
+        for (const field of card.fields) {
+          if (formData[field.key] !== undefined) next[field.key] = formData[field.key];
+        }
+        return next;
+      });
       setStatusMessage({ id: card.id, ok: true, text: s.intSaveOk });
     } else {
       setStatusMessage({ id: card.id, ok: false, text: errorMsg || s.intSaveFail });
     }
   };
 
-  const handleTest = async (cardId: string) => {
-    setTestingId(cardId);
+  /** Real Meta validation (W1 slice B): the server checks the SAVED
+   *  credentials against Graph. Unsaved edits block the test instead of
+   *  silently testing the old values. */
+  const handleTest = async (card: IntegrationCardDef) => {
+    if (!card.metaChannel) return;
+    const hasUnsaved = card.fields.some(
+      (field) => (formData[field.key] ?? "") !== (loadedValues[field.key] ?? ""),
+    );
+    if (hasUnsaved) {
+      setStatusMessage({ id: card.id, ok: false, text: t(META_SETUP_STRINGS.unsavedBlock) });
+      return;
+    }
+    setTestingId(card.id);
     setStatusMessage(null);
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/v1/admin/integrations/meta-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: card.metaChannel }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.data) {
+        setStatusMessage({
+          id: card.id,
+          ok: false,
+          text: apiErrorText(payload?.error, locale, t(META_SETUP_STRINGS.testNetworkFail)),
+        });
+        return;
+      }
+      setTestResults((prev) => ({ ...prev, [card.id]: payload.data as MetaTestResult }));
+    } catch {
+      setStatusMessage({ id: card.id, ok: false, text: t(META_SETUP_STRINGS.testNetworkFail) });
+    } finally {
       setTestingId(null);
-      setStatusMessage({ id: cardId, ok: true, text: s.intTestOk });
-    }, 800);
+    }
   };
+
+  const formatCheckedAt = (iso: string) =>
+    new Intl.DateTimeFormat(isBn ? "bn-BD" : "en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
 
   return (
     <div className="space-y-6">
@@ -310,17 +433,76 @@ export default function IntegrationsSettingsPage() {
           const msg = statusMessage?.id === card.id ? statusMessage : null;
           const title = isBn ? (TITLES_BN[card.id] ?? card.titleEnText) : card.titleEnText;
           const subtitle = isBn ? card.titleEnText : (TITLES_BN[card.id] ?? "");
+          const description = card.metaChannel
+            ? t(META_CARD_DESCRIPTIONS[card.metaChannel])
+            : card.descKey
+              ? s[card.descKey]
+              : "";
+          const testResult = card.metaChannel ? testResults[card.id] : undefined;
           return (
-            <Card key={card.id} className="p-6 border border-border-subtle flex flex-col justify-between">
-              <div>
+            <Card key={card.id} className="min-w-0 p-4 sm:p-6 border border-border-subtle flex flex-col justify-between">
+              <div className="min-w-0">
                 <div className="flex items-start justify-between gap-3 mb-2">
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="font-semibold text-base text-text-primary">{title}</h2>
                     <span className="text-xs text-text-muted">{subtitle}</span>
                   </div>
-                  <Badge tone="neutral">{s.intInfra}</Badge>
+                  {card.metaChannel ? (
+                    testResult ? (
+                      <Badge
+                        tone={testResult.ok ? (testResult.verifiedByProvider ? "success" : "warning") : "danger"}
+                        dot
+                      >
+                        {testResult.ok
+                          ? t(
+                              testResult.verifiedByProvider
+                                ? META_SETUP_STRINGS.testOkBadge
+                                : META_SETUP_STRINGS.testPresenceBadge,
+                            )
+                          : t(META_SETUP_STRINGS.testFailBadge)}
+                      </Badge>
+                    ) : (
+                      <Badge tone="neutral">{t(META_SETUP_STRINGS.notTested)}</Badge>
+                    )
+                  ) : (
+                    <Badge tone="neutral">{s.intInfra}</Badge>
+                  )}
                 </div>
-                <p className="text-xs text-text-muted mb-5">{s[card.descKey]}</p>
+                <p className="text-xs text-text-muted mb-5">{description}</p>
+
+                {card.metaChannel === "core" && (
+                  <div className="mb-5 space-y-2 rounded-xl bg-surface-2 p-3 ring-1 ring-inset ring-black/5 dark:ring-white/10">
+                    <label htmlFor="meta-webhook-url" className="block text-xs font-medium text-text-primary">
+                      {t(META_SETUP_STRINGS.webhookUrlLabel)}
+                    </label>
+                    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        id="meta-webhook-url"
+                        readOnly
+                        value={webhookUrl}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 font-mono text-xs text-text-primary"
+                      />
+                      <Button type="button" variant="outline" size="sm" onClick={copyWebhookUrl} className="shrink-0">
+                        {copyState === "copied" ? t(META_SETUP_STRINGS.copied) : t(META_SETUP_STRINGS.copy)}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-text-muted">
+                      {t(webhookFromEnv ? META_SETUP_STRINGS.urlFromEnv : META_SETUP_STRINGS.urlFromOrigin)}
+                    </p>
+                    {webhookUrl && isLocalUrl(webhookUrl) && (
+                      <p role="alert" className="rounded-lg bg-warning-soft p-2.5 text-xs text-warning-solid">
+                        {t(META_SETUP_STRINGS.localhostWarning)}
+                      </p>
+                    )}
+                    {copyState === "failed" && (
+                      <p role="alert" className="text-xs text-danger">
+                        {t(META_SETUP_STRINGS.copyFailed)}
+                      </p>
+                    )}
+                    <p className="text-xs text-text-muted">{t(META_SETUP_STRINGS.flagNote)}</p>
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   {card.fields.map((field) => (
@@ -333,25 +515,71 @@ export default function IntegrationsSettingsPage() {
                         placeholder={fieldPlaceholder(field)}
                         className="text-sm font-mono"
                       />
+                      {field.hint && <p className="text-xs text-text-muted">{t(field.hint)}</p>}
                     </div>
                   ))}
                 </div>
+
+                {card.metaChannel && (
+                  <details className="mt-5 rounded-xl ring-1 ring-inset ring-black/5 dark:ring-white/10">
+                    <summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-sm font-medium text-text-primary">
+                      {t(META_SETUP_STRINGS.guideTitle)}
+                    </summary>
+                    <ol className="list-decimal space-y-2 px-3 pb-3 pl-8 text-xs leading-relaxed text-text-muted">
+                      {(isBn
+                        ? META_SETUP_GUIDES[card.metaChannel].bn
+                        : META_SETUP_GUIDES[card.metaChannel].en
+                      ).map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </div>
 
               <div className="mt-6 pt-4 border-t border-border-subtle">
+                {testResult && (
+                  <div
+                    role="status"
+                    className={`mb-3 rounded-xl p-3 text-xs ring-1 ring-inset ring-black/5 dark:ring-white/10 ${
+                      testResult.ok
+                        ? testResult.verifiedByProvider
+                          ? "bg-success-soft text-success-solid"
+                          : "bg-warning-soft text-warning-solid"
+                        : "bg-danger-soft text-danger"
+                    }`}
+                  >
+                    <p className="break-words">{t(testResult.detail)}</p>
+                    <p className="mt-1.5 opacity-80">
+                      {t(META_SETUP_STRINGS.lastTest)}: {formatCheckedAt(testResult.checkedAt)}
+                    </p>
+                  </div>
+                )}
                 {msg && (
                   <div
-                    className={`mb-3 p-2.5 rounded text-xs ${
-                      msg.ok ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-red-50 text-red-800 border border-red-200"
+                    role="status"
+                    className={`mb-3 rounded-xl p-2.5 text-xs ring-1 ring-inset ring-black/5 dark:ring-white/10 ${
+                      msg.ok ? "bg-success-soft text-success-solid" : "bg-danger-soft text-danger"
                     }`}
                   >
                     {msg.text}
                   </div>
                 )}
-                <div className="flex items-center justify-end gap-2">
-                  <Button type="button" variant="outline" size="sm" disabled={isTesting || isSaving} onClick={() => handleTest(card.id)}>
-                    {isTesting ? s.intTesting : s.intTest}
-                  </Button>
+                {card.metaChannel && (
+                  <p className="mb-2 text-xs text-text-muted">{t(META_SETUP_STRINGS.testSavedOnly)}</p>
+                )}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {card.metaChannel && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isTesting || isSaving}
+                      onClick={() => handleTest(card)}
+                    >
+                      {isTesting ? s.intTesting : s.intTest}
+                    </Button>
+                  )}
                   <Button type="button" size="sm" disabled={isSaving || isTesting} onClick={() => handleSave(card)}>
                     {isSaving ? s.intSaving : s.intSaveBtn}
                   </Button>

@@ -29,14 +29,22 @@ import InboxClient from "./inbox-client";
 // (ADV-6 part 2, src/inbox/send.ts) uses the SAME live definition: on
 // a live channel the composer sends for real via the reply route; on
 // an unconfigured channel it keeps the queued-intent demo behaviour.
+// RBAC (W1 unify): the page gates on customers.view — the same read
+// permission as the inbox list/detail + mark-read API and the sidebar
+// nav entry. Writes stay stricter in the API: reply/status/product-
+// card need customers.edit; convert-to-order/draft/bot need
+// orders.create (they create or prepare a real order). Previously the
+// page/nav used orders.view, so orders.view-only staff saw the page
+// but every poll 403'd, and customers.view-only staff never saw the
+// nav item at all.
 // Privacy (D1 fix): only MASKED shapes cross to the client component —
 // ConversationView[] (toConversationView) and pre-masked detected phones.
 // Full numbers stay server-side; the order draft is built by POST
 // /api/v1/admin/inbox/draft, which resolves the phone server-side.
 export default async function AdminInboxPage() {
   const locale = await getRequestLocale();
-  const gate = await checkPagePermission("orders.view");
-  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="orders.view" locale={locale} /></main>);
+  const gate = await checkPagePermission("customers.view");
+  if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="customers.view" locale={locale} /></main>);
   const s = pick(locale, INBOX_STRINGS);
   await ensureDbFeatureFlags().catch(() => {});
   if (!isInboxEnabled(demoInboxFlags)) {
@@ -72,11 +80,11 @@ export default async function AdminInboxPage() {
       getMetaChannelLiveStatus(),
       getInboxChannelsLiveMeta({ getSetting }),
     ]);
-  const anyLive = channelLive.MESSENGER || channelLive.WHATSAPP || channelLive.INSTAGRAM;
   const channelLabels: Record<InboxChannel, string> = {
     MESSENGER: "Messenger",
     INSTAGRAM: "Instagram",
     WHATSAPP: "WhatsApp",
+    FACEBOOK_COMMENT: s.channelFacebookComment,
   };
   // Speed wave S1: the page no longer ships every thread. Each
   // conversation's entry carries just its latest message (all the

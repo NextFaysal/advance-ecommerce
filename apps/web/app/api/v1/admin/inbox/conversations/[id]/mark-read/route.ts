@@ -16,7 +16,7 @@ import { getSetting } from "@/lib/settings";
 // inbound message landed in between) is exactly what a reload shows.
 function locked() {
   return NextResponse.json(
-    { error: { code: "FEATURE_LOCKED", message: "F-commerce inbox is locked for this install (module.f_commerce is OFF)." } },
+    { error: { code: "FEATURE_LOCKED", message: "F-commerce inbox is locked for this install (module.f_commerce is OFF). / F-commerce ইনবক্স বন্ধ আছে (module.f_commerce OFF)।" } },
     { status: 403 },
   );
 }

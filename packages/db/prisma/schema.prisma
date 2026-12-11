@@ -2939,6 +2939,17 @@ model InboxConversation {
   customerPhoneMasked String?
   status           String   @default("OPEN")
   assignedToId     String?
+  // W3-W7 (2026-12-11 inbox programme): comment source, customer link,
+  // tags, profile, activity ordering, follow-up.
+  sourceType       String   @default("MESSAGE") // MESSAGE | COMMENT
+  externalPostId   String?
+  externalUserId   String?
+  avatarUrl        String?
+  customerId       String?
+  tags             String[] @default([])
+  lastMessageAt    DateTime @default(now())
+  lastInboundAt    DateTime?
+  followUpAt       DateTime?
   createdAt        DateTime @default(now())
   // Staff read marker (doc 21 G3-10, wave W0-D schema; W0-E wires the
   // store/UI): when a staff member last opened this conversation.
@@ -2946,6 +2957,8 @@ model InboxConversation {
   lastReadAt       DateTime?
   messages         InboxMessage[]
   @@unique([channel, externalThreadId])
+  @@index([status, lastMessageAt])
+  @@index([customerId])
 }
 
 model InboxMessage {
@@ -2960,9 +2973,64 @@ model InboxMessage {
   // PRODUCT_CARD / ORDER_CARD target id (variant / order) — doc 22
   // ADV-6, doc 21 G3-10 remainder. Nullable: TEXT/IMAGE/SYSTEM carry none.
   refId             String?
+  // W3-W7: media attachment, delivery lifecycle, comment linkage,
+  // template/payment-link metadata, send retry bookkeeping.
+  attachmentUrl     String?
+  attachmentType    String?
+  deliveryStatus    String?  // SENT|DELIVERED|READ|FAILED|QUEUED
+  externalCommentId String?
+  metaJson          Json?
+  sendAttempts      Int      @default(0)
   createdAt         DateTime @default(now())
   @@unique([channel, externalMessageId])
   @@index([conversationId, createdAt])
+  @@index([externalCommentId])
+}
+
+// Editable quick replies (W5) — replaces hardcoded templates.
+model InboxQuickReply {
+  id        String   @id @default(cuid())
+  titleBn   String
+  titleEn   String
+  bodyBn    String
+  bodyEn    String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Auto-reply rules (W5): welcome | away | keyword. Hours in Asia/Dhaka.
+model InboxAutoReplyRule {
+  id            String   @id @default(cuid())
+  kind          String   // WELCOME | AWAY | KEYWORD
+  keywords      String[] @default([])
+  replyBn       String
+  replyEn       String
+  channels      String[] @default([])
+  startHour     Int?
+  endHour       Int?
+  cooldownHours Int      @default(24)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([kind, isActive])
+}
+
+// WhatsApp template registry (W4): local mirror of Meta-approved
+// templates; status synced from Graph when WABA configured.
+model InboxWaTemplate {
+  id           String   @id @default(cuid())
+  name         String
+  language     String   @default("bn")
+  category     String   @default("UTILITY")
+  bodyText     String
+  variableCount Int     @default(0)
+  status       String   @default("LOCAL") // LOCAL|PENDING|APPROVED|REJECTED
+  metaId       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@unique([name, language])
 }
 
 // ---- Landing pages (added by integration, Agent 53 remaining wiring) ----

@@ -2,33 +2,27 @@
 import Link from "next/link";
 
 /**
- * F-commerce unified inbox UI — Agent 40, on Agent 14's src/inbox contracts.
+ * F-commerce unified inbox UI — W1–W7 integration.
  *
- * All conversation data comes from the src/inbox TEMPORARY DEMO store via
- * the server page (same shapes as GET /api/v1/admin/inbox). This component
- * holds page state only:
- * - The reply composer is REAL on configured channels (ADV-6 part 2):
- *   the server page passes a boolean `channelLive` map (Meta Settings
- *   presence only — tokens never reach the browser). On a LIVE channel
- *   "পাঠান" POSTs to /api/v1/admin/inbox/conversations/[id]/reply,
- *   which sends through the Meta API; success appends the persisted
- *   OUTBOUND message the route returns, and a provider failure shows
- *   the provider's error with the draft kept — never a fake "sent".
- *   On an UNCONFIGURED channel the composer keeps the original demo
- *   behaviour exactly: "{s.queueButton}" records the reply as an
- *   intent in page state, labelled পাঠানো হয়নি, and nothing is sent.
- *   (If the config changed after page load, the route can still answer
- *   status "queued" on a live-looking channel — handled the same way.)
- * - The conversion panel POSTs to /api/v1/admin/inbox/draft, which runs
- *   buildOrderDraft() SERVER-SIDE and resolves the customer's phone there
- *   (D1 fix — this component never receives or holds a full phone number;
- *   the page passes ConversationView[] + pre-masked detected phones only).
- *   A draft is NOT an order — it is shown here so staff can confirm it in
- *   the manual-order form.
- * - Phone numbers are masked in every list/panel view (maskPhone, the
- *   same helper src/inbox/service uses for ConversationView).
+ * Data: server page props (masked ConversationView[] + latest-message
+ * stubs, full thread for the first conversation) then the inbox API:
+ * list search/filters/cursor pagination, per-conversation thread,
+ * health, quick replies, catalog search, templates, auto-reply rules.
+ * Sends are REAL on configured channels and honestly queued/not-sent
+ * otherwise — never a fake "sent" (see composer-tools.tsx).
+ *
+ * Realtime decision: 20s polling KEPT (visibility-aware: hidden tabs
+ * skip ticks and sync on return). There is no websocket/SSE infra in
+ * this install and the bice deployment is Vercel-only (no worker), so
+ * a socket layer would be new infrastructure, not a UI change. New
+ * messages surface via a document-title unread badge and an optional
+ * browser Notification (permission button in the health banner); no
+ * sound asset exists, so no sound is faked.
+ *
+ * Privacy: only masked views reach the browser; the order draft and
+ * convert-to-order resolve the phone server-side.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,9 +35,28 @@ import { formatBdt } from "@/checkout/pricing";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { apiErrorText } from "@/admin/api-error";
-import { INBOX_STRINGS, type InboxStrings } from "./strings";
+import { INBOX_STRINGS } from "./strings";
 import type { DraftResult, OrderDraft } from "@/inbox/conversion";
 import BotDraftPanel from "./bot-draft-panel";
+import ComposerTools from "./composer-tools";
+import ConversationMeta from "./conversation-meta";
+import HealthBanner from "./health-banner";
+import ManagementPanels from "./management-panels";
+import {
+  ALL_CHANNELS,
+  CHANNEL_TONE,
+  DeliveryTicks,
+  MessageBody,
+  channelLabel,
+  chipClass,
+  inboxApi,
+  inputClass,
+  labelClass,
+  messagePreview,
+  metaString,
+  smallButtonClass,
+  statusLabels,
+} from "./inbox-shared";
 import type {
   ConversationStatus,
   ConversationView,
@@ -52,94 +65,14 @@ import type {
 } from "@/inbox/types";
 
 type ChannelFilter = "ALL" | InboxChannel;
+type StatusFilter = "ALL" | ConversationStatus;
 
 interface QueuedReply {
   text: string;
   queuedAt: string;
 }
 
-const CHANNEL_LABEL: Record<InboxChannel, string> = {
-  MESSENGER: "Messenger",
-  WHATSAPP: "WhatsApp",
-  INSTAGRAM: "Instagram",
-};
-
-const CHANNEL_TONE: Record<InboxChannel, "info" | "success" | "brand"> = {
-  MESSENGER: "info",
-  WHATSAPP: "success",
-  INSTAGRAM: "brand",
-};
-
-function statusLabels(s: InboxStrings): Record<ConversationStatus, string> {
-  return { OPEN: s.statusOpen, PENDING: s.statusPending, RESOLVED: s.statusResolved };
-}
-
-const QUICK_REPLIES: { labelKey: "qrDeliveryLabel" | "qrPaymentLabel" | "qrOrderInfoLabel" | "qrThanksLabel"; text: string }[] = [
-  { labelKey: "qrDeliveryLabel", text: "আমাদের ডেলিভারি চার্জ: ঢাকার ভেতরে ৬০ টাকা, ঢাকার বাইরে ১২০ টাকা।" },
-  { labelKey: "qrPaymentLabel", text: "ক্যাশ অন ডেলিভারি এবং বিকাশ/নগদে পেমেন্ট করার সুবিধা রয়েছে।" },
-  { labelKey: "qrOrderInfoLabel", text: "অর্ডারটি নিশ্চিত করতে অনুগ্রহ করে আপনার নাম, মোবাইল নম্বর এবং সম্পূর্ণ ঠিকানা পাঠান।" },
-  { labelKey: "qrThanksLabel", text: "আমাদের সাথে থাকার জন্য ধন্যবাদ! আর কোনো তথ্য জানার থাকলে অবশ্যই জানাবেন।" },
-];
-
-function channelFilters(s: InboxStrings): { id: ChannelFilter; label: string }[] {
-  return [
-  { id: "ALL", label: s.filterAll },
-  { id: "MESSENGER", label: "Messenger" },
-  { id: "WHATSAPP", label: "WhatsApp" },
-  { id: "INSTAGRAM", label: "Instagram" },
-  ];
-}
-
-function messagePreview(m: InboxMessage | undefined, s: InboxStrings): string {
-  if (!m) return "—";
-  if (m.text) return m.text;
-  switch (m.kind) {
-    case "PRODUCT_CARD":
-      return s.previewProductCard;
-    case "IMAGE":
-      return s.previewImage;
-    case "ORDER_CARD":
-      return s.previewOrderCard;
-    default:
-      return s.previewSystem;
-  }
-}
-
-function MessageBody({ message, s }: { message: InboxMessage; s: InboxStrings }) {
-  switch (message.kind) {
-    case "PRODUCT_CARD":
-      return (
-        <div>
-          <p>
-{s.parserConfidenceLabel}{" "}
-            {message.refId ? <span className="font-mono text-xs">({message.refId})</span> : null}
-          </p>
-          {message.text ? <p className="mt-1">{message.text}</p> : null}
-        </div>
-      );
-    case "IMAGE":
-      return (
-        <div>
-          <p>{s.previewImage}</p>
-          {message.text ? <p className="mt-1">{message.text}</p> : null}
-        </div>
-      );
-    case "ORDER_CARD":
-      return (
-        <div>
-          <p>
-            {s.previewOrderCard}{" "}
-            {message.refId ? <span className="font-mono text-xs">({message.refId})</span> : null}
-          </p>
-          {message.text ? <p className="mt-1">{message.text}</p> : null}
-        </div>
-      );
-    case "SYSTEM":
-      return <p className="italic">{message.text ?? s.previewSystem}</p>;
-    default:
-      return <p>{message.text ?? ""}</p>;
-  }
-}
+const PAGE_LIMIT = 50;
 
 export default function InboxClient({
   conversations,
@@ -147,87 +80,202 @@ export default function InboxClient({
   detectedPhoneMasked,
   channelLive,
 }: {
-  /** Masked views only — full customer phones never reach the browser. */
   conversations: ConversationView[];
   threads: Record<string, InboxMessage[]>;
-  /** Phone detected in chat, already masked server-side (null = none). */
   detectedPhoneMasked: Record<string, string | null>;
-  /** Per-channel Meta configuration presence (booleans only, computed
-   *  server-side from encrypted Settings — no token material). Live
-   *  channel -> the composer really sends; otherwise demo queueing. */
   channelLive: Record<InboxChannel, boolean>;
 }) {
   const { locale } = useLocale();
   const s = pick(locale, INBOX_STRINGS);
   const statusLabel = statusLabels(s);
-  const [liveConversations, setLiveConversations] = useState<ConversationView[]>(conversations);
-  const [liveThreads, setLiveThreads] = useState<Record<string, InboxMessage[]>>(threads);
-  // Speed wave S1: the page ships a FULL thread only for the
-  // initially selected conversation (conversations[0]); every other
-  // entry in `threads` is a one-message preview stub (the latest
-  // message, all the list renders). This set tracks which threads
-  // are fully loaded; selecting a conversation outside it fetches
-  // its thread via ?conversationId= (see the effect below).
+
+  const [liveConversations, setLiveConversations] =
+    useState<ConversationView[]>(conversations);
+  const [liveThreads, setLiveThreads] =
+    useState<Record<string, InboxMessage[]>>(threads);
   const [fullThreadIds, setFullThreadIds] = useState<ReadonlySet<string>>(
     () => new Set(conversations[0] ? [conversations[0].id] : []),
   );
-  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("ALL");
-  const [selectedId, setSelectedId] = useState<string | null>(conversations[0]?.id ?? null);
-  // Responsive Wave R2: below lg the layout shows EITHER the list OR
-  // the open thread (never one long stacked scroll); lg+ master/detail
-  // ignores this state entirely.
+  const [selectedId, setSelectedId] = useState<string | null>(
+    conversations[0]?.id ?? null,
+  );
   const [mobileView, setMobileView] = useState<"list" | "thread">("list");
   const [replyText, setReplyText] = useState("");
+  const [commentMode, setCommentMode] = useState<"private" | "public">("private");
   const [queuedReplies, setQueuedReplies] = useState<Record<string, QueuedReply[]>>({});
+  const [sentMessages, setSentMessages] = useState<Record<string, InboxMessage[]>>({});
+  const [readViews, setReadViews] = useState<Record<string, ConversationView>>({});
+  const [moderationNotice, setModerationNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
+
+  /* ---- list filters + pagination ---- */
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [tagInput, setTagInput] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [dueOnly, setDueOnly] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [listTotal, setListTotal] = useState<number | null>(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
 
   useEffect(() => {
-    setLiveConversations(conversations);
-  }, [conversations]);
-  useEffect(() => {
-    setLiveThreads(threads);
-    // A rebuilt page payload re-stubs every thread except the
-    // initially selected one — reset the full-thread registry to
-    // match, so a stale "loaded" mark never hides a stub.
-    setFullThreadIds(new Set(conversations[0] ? [conversations[0].id] : []));
-  }, [threads, conversations]);
+    const t = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setTagFilter(tagInput.trim().toLowerCase());
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput, tagInput]);
 
-  const [autoSync, setAutoSync] = useState(true);
-  const [syncing, setSyncing] = useState(false);
-  const [lastSyncTime, setLastSyncTime] = useState<string>("");
+  const listParams = useCallback(
+    (cursor: string | null) => {
+      const params = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+      if (cursor) params.set("cursor", cursor);
+      if (searchQuery) params.set("q", searchQuery);
+      if (channelFilter !== "ALL") params.set("channel", channelFilter);
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (tagFilter) params.set("tag", tagFilter);
+      if (dueOnly) params.set("dueFollowUp", "1");
+      return params.toString();
+    },
+    [searchQuery, channelFilter, statusFilter, tagFilter, dueOnly],
+  );
 
-  const syncInbox = async () => {
-    setSyncing(true);
-    try {
-      const res = await fetch("/api/v1/admin/inbox");
-      if (res.ok) {
-        const json = await res.json();
-        if (json?.data?.conversations && Array.isArray(json.data.conversations)) {
-          setLiveConversations(json.data.conversations);
-        }
+  const fetchListPage = useCallback(
+    async (cursor: string | null, mode: "replace" | "append" | "merge") => {
+      const res = await inboxApi<{
+        conversations: ConversationView[];
+        total: number;
+        nextCursor: string | null;
+      }>(`/api/v1/admin/inbox?${listParams(cursor)}`, locale, s.listLoadFailed);
+      if (!res.ok || !res.data) {
+        if (mode === "replace") setListFailed(true);
+        return false;
       }
-      if (selectedId) {
-        const msgRes = await fetch(`/api/v1/admin/inbox?conversationId=${selectedId}`);
-        if (msgRes.ok) {
-          const msgJson = await msgRes.json();
-          if (msgJson?.data?.messages && Array.isArray(msgJson.data.messages)) {
-            setLiveThreads((prev) => ({ ...prev, [selectedId]: msgJson.data.messages }));
-            setFullThreadIds((prev) => new Set(prev).add(selectedId));
+      setListFailed(false);
+      setListTotal(res.data.total);
+      // Poll-merge keeps load-more pages, but with filters active a
+      // merge would retain non-matching rows — replace instead.
+      const hasFilters =
+        searchQuery !== "" ||
+        channelFilter !== "ALL" ||
+        statusFilter !== "ALL" ||
+        tagFilter !== "" ||
+        dueOnly;
+      const effectiveMode = mode === "merge" && hasFilters ? "replace" : mode;
+      if (effectiveMode !== "merge") setNextCursor(res.data.nextCursor);
+      const incoming = res.data.conversations;
+      setLiveConversations((prev) => {
+        if (effectiveMode === "replace") return incoming;
+        const byId = new Map(prev.map((c) => [c.id, c]));
+        for (const c of incoming) byId.set(c.id, c);
+        const merged = [...byId.values()];
+        // Newest first (server order is lastMessageAt desc).
+        merged.sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+        return merged;
+      });
+      // Latest-message previews ride along on each list item.
+      setLiveThreads((prev) => {
+        const next = { ...prev };
+        for (const c of incoming) {
+          if (c.latestMessage && !fullThreadIds.has(c.id)) {
+            next[c.id] = [c.latestMessage];
           }
         }
+        return next;
+      });
+      return true;
+    },
+    [listParams, locale, s.listLoadFailed, fullThreadIds, searchQuery, channelFilter, statusFilter, tagFilter, dueOnly],
+  );
+
+  // Filter/search changes reload the first page from the server.
+  const firstFilterRun = useRef(true);
+  useEffect(() => {
+    if (firstFilterRun.current) {
+      firstFilterRun.current = false;
+      void fetchListPage(null, "replace");
+      return;
+    }
+    void fetchListPage(null, "replace");
+  }, [fetchListPage]);
+
+  const loadMore = async () => {
+    if (!nextCursor || listLoading) return;
+    setListLoading(true);
+    await fetchListPage(nextCursor, "append");
+    setListLoading(false);
+  };
+
+  const clearFilters = () => {
+    setChannelFilter("ALL");
+    setStatusFilter("ALL");
+    setSearchInput("");
+    setTagInput("");
+    setDueOnly(false);
+  };
+  const filtersActive =
+    channelFilter !== "ALL" ||
+    statusFilter !== "ALL" ||
+    searchQuery !== "" ||
+    tagFilter !== "" ||
+    dueOnly;
+
+  /* ---- polling (20s, visibility-aware) + title badge ---- */
+  const [autoSync, setAutoSync] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncTime, setLastSyncTime] = useState("");
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
+  const fetchThread = useCallback(
+    async (conversationId: string) => {
+      const res = await inboxApi<{
+        conversation: ConversationView;
+        messages: InboxMessage[];
+      }>(
+        `/api/v1/admin/inbox?conversationId=${encodeURIComponent(conversationId)}`,
+        locale,
+        s.listLoadFailed,
+      );
+      if (res.ok && res.data) {
+        setLiveThreads((prev) => ({ ...prev, [conversationId]: res.data!.messages }));
+        setFullThreadIds((prev) => new Set(prev).add(conversationId));
+        setReadViews((prev) => ({
+          ...prev,
+          [conversationId]: res.data!.conversation,
+        }));
+        return true;
       }
-      setLastSyncTime(new Date().toLocaleTimeString(locale === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
-    } catch {
-      // non-blocking
+      return false;
+    },
+    [locale, s.listLoadFailed],
+  );
+
+  const syncInbox = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await fetchListPage(null, "merge");
+      const current = selectedIdRef.current;
+      if (current) await fetchThread(current);
+      setLastSyncTime(
+        new Date().toLocaleTimeString(locale === "bn" ? "bn-BD" : "en-GB", {
+          hour: "numeric",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      );
     } finally {
       setSyncing(false);
     }
-  };
+  }, [fetchListPage, fetchThread, locale]);
 
   useEffect(() => {
     if (!autoSync) return;
-    // Speed wave S1: 7 s -> 20 s, and no polling while the tab is
-    // hidden (the interval skips hidden ticks; returning to the tab
-    // syncs once immediately so the view is never stale on focus).
     const interval = setInterval(() => {
       if (document.hidden) return;
       void syncInbox();
@@ -240,246 +288,82 @@ export default function InboxClient({
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [autoSync, selectedId]);
+  }, [autoSync, syncInbox]);
 
-  // Speed wave S1: lazy full-thread load — selecting a conversation
-  // whose entry is still a one-message preview stub fetches the real
-  // thread through the same ?conversationId= path the poll uses.
-  // Until it lands, the pane shows the stub (the latest message);
-  // the composer-reset effect below re-runs when the full thread
-  // arrives, so the draft prefill lands exactly as before.
-  useEffect(() => {
-    if (!selectedId || fullThreadIds.has(selectedId)) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/v1/admin/inbox?conversationId=${selectedId}`);
-        if (!res.ok) return;
-        const json = await res.json();
-        const messages = json?.data?.messages;
-        if (cancelled || !Array.isArray(messages)) return;
-        setLiveThreads((prev) => ({ ...prev, [selectedId]: messages }));
-        setFullThreadIds((prev) => new Set(prev).add(selectedId));
-      } catch {
-        // Non-blocking: the stub stays; the next poll heals it.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, fullThreadIds]);
-
-  const [staffList, setStaffList] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    fetch("/api/v1/admin/staff?page=1&pageSize=100")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (payload?.data?.members && Array.isArray(payload.data.members)) {
-          setStaffList(payload.data.members.map((m: any) => ({ id: m.id, name: m.name || m.email })));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const [statusUpdating, setStatusUpdating] = useState(false);
-  const changeConversationStatus = async (newStatus: ConversationStatus) => {
-    if (!selected || statusUpdating) return;
-    setStatusUpdating(true);
-    try {
-      const res = await fetch(`/api/v1/admin/inbox/conversations/${selected.id}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (res.ok) {
-        const payload = await res.json();
-        if (payload?.data?.conversation) {
-          setReadViews((prev) => ({ ...prev, [selected.id]: payload.data.conversation }));
-          setLiveConversations((prev) =>
-            prev.map((c) => (c.id === selected.id ? { ...c, status: newStatus } : c)),
-          );
-        }
-      }
-    } catch {
-      // non-blocking
-    } finally {
-      setStatusUpdating(false);
-    }
-  };
-
-  const changeAssignee = async (agentId: string) => {
-    if (!selected || statusUpdating) return;
-    setStatusUpdating(true);
-    const assignedToId = agentId === "" ? null : agentId;
-    try {
-      const res = await fetch(`/api/v1/admin/inbox/conversations/${selected.id}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assignedToId }),
-      });
-      if (res.ok) {
-        const payload = await res.json();
-        if (payload?.data?.conversation) {
-          setReadViews((prev) => ({ ...prev, [selected.id]: payload.data.conversation }));
-          setLiveConversations((prev) =>
-            prev.map((c) => (c.id === selected.id ? { ...c, assignedAgentId: assignedToId } : c)),
-          );
-        }
-      }
-    } catch {
-      // non-blocking
-    } finally {
-      setStatusUpdating(false);
-    }
-  };
-
-  const [showProductShare, setShowProductShare] = useState(false);
-  const [prodVariantId, setProdVariantId] = useState("");
-  const [prodTitle, setProdTitle] = useState("");
-  const [prodUrl, setProdUrl] = useState("");
-  const [prodSharing, setProdSharing] = useState(false);
-
-  const shareProductCard = async () => {
-    if (!selected || !prodVariantId.trim() || !prodTitle.trim() || prodSharing) return;
-    setProdSharing(true);
-    try {
-      const res = await fetch(`/api/v1/admin/inbox/conversations/${selected.id}/product-card`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          variantId: prodVariantId.trim(),
-          productTitle: prodTitle.trim(),
-          productUrl: prodUrl.trim() || undefined,
-        }),
-      });
-      if (res.ok) {
-        const payload = await res.json();
-        if (payload?.data?.message) {
-          setLiveThreads((prev) => ({
-            ...prev,
-            [selected.id]: [...(prev[selected.id] ?? []), payload.data.message],
-          }));
-          setProdVariantId("");
-          setProdTitle("");
-          setProdUrl("");
-          setShowProductShare(false);
-        }
-      }
-    } catch {
-      // error
-    } finally {
-      setProdSharing(false);
-    }
-  };
-  /* ---- ADV-6 part 2: real-send state. Sent messages returned by the
-   * reply route (persisted OUTBOUND rows with platform ids) are kept
-   * per conversation and appended to the server-prop thread for
-   * display; a reload shows the same rows from the DB. sendPhase is
-   * per open conversation and resets when the selection changes. */
-  const [sentMessages, setSentMessages] = useState<Record<string, InboxMessage[]>>({});
-  const [sendPhase, setSendPhase] = useState<
-    { kind: "idle" } | { kind: "sending" } | { kind: "failed"; message: string }
-  >({ kind: "idle" });
-  const [draftName, setDraftName] = useState("");
-  const [draftAddressText, setDraftAddressText] = useState("");
-  const [draftQty, setDraftQty] = useState(1);
-  const [draftResult, setDraftResult] = useState<DraftResult | null>(null);
-  const [draftSubmitting, setDraftSubmitting] = useState(false);
-  /* ---- O4 (wave 22): convert-to-order panel state. Delimited block —
-   * the panel below POSTs to /admin/inbox/conversations/[id]/
-   * convert-to-order, which creates a REAL order server-side through
-   * the shared manual-create service. This client never holds or
-   * sends a full phone number; the server resolves it from the
-   * conversation (D1 privacy rule above still holds). */
-  const [convItems, setConvItems] = useState<
-    { variantId: string; quantity: number; priceTaka: string }[]
-  >([{ variantId: "", quantity: 1, priceTaka: "" }]);
-  const [convDivision, setConvDivision] = useState("");
-  const [convDistrict, setConvDistrict] = useState("");
-  const [convUpazila, setConvUpazila] = useState("");
-  const [convAddressLine, setConvAddressLine] = useState("");
-  const [convPayment, setConvPayment] = useState<"cod" | "bkash" | "nagad">("cod");
-  const [convShipping, setConvShipping] = useState<"inside_dhaka" | "outside_dhaka" | "pickup">(
-    "inside_dhaka",
-  );
-  const [convSubmitting, setConvSubmitting] = useState(false);
-  const [convResult, setConvResult] = useState<
-    | { ok: true; orderId: string; orderNo: string; totalPoisha: number | null }
-    | { ok: false; message: string }
-    | null
-  >(null);
-
-  /* ---- W0-E (doc 21 G3-10): read markers. Conversations arrive as
-   * server props; when staff opens one, the mark-read route stamps
-   * lastReadAt server-side and returns the conversation re-read
-   * through the same read model the page used — that returned view
-   * replaces the prop in `readViews`, so the badge clears with the
-   * SERVER's number (a reload recomputes the same value from the
-   * persisted marker — the two always agree). On any failure nothing
-   * is overridden: the badge keeps the last server-reported count. */
-  const [readViews, setReadViews] = useState<Record<string, ConversationView>>({});
   const views = useMemo(
     () => liveConversations.map((c) => readViews[c.id] ?? c),
     [liveConversations, readViews],
   );
-  const filteredViews = useMemo(
-    () => views.filter((v) => channelFilter === "ALL" || v.channel === channelFilter),
-    [views, channelFilter],
-  );
-  const selected = liveConversations.find((c) => c.id === selectedId) ?? null;
-  const selectedView = selected;
-  const selectedMessages = selected
-    ? [...(liveThreads[selected.id] ?? []), ...(sentMessages[selected.id] ?? [])]
-    : [];
-  const selectedLive = selected ? channelLive[selected.channel] : false;
-  const anyChannelLive = channelLive.MESSENGER || channelLive.WHATSAPP || channelLive.INSTAGRAM;
-  const selectedQueued = selected ? (queuedReplies[selected.id] ?? []) : [];
   const totalUnread = views.reduce((sum, v) => sum + v.unreadCount, 0);
 
-  // The open conversation's thread as currently loaded (the page's
-  // initial full thread, a preview stub, or the lazily fetched full
-  // thread — liveThreads wins once a fetch lands). Memoised on the
-  // thread entry itself so the composer-reset effect below re-runs
-  // only when the open thread actually changes.
-  const selectedThread = useMemo(
-    () => (selected ? (liveThreads[selected.id] ?? threads[selected.id] ?? []) : []),
-    [selected, liveThreads, threads],
+  // Document-title unread badge + optional Notification on increase.
+  const prevUnreadRef = useRef<number | null>(null);
+  useEffect(() => {
+    const baseTitle = document.title.replace(/^\(\d+\)\s*/, "");
+    document.title = totalUnread > 0 ? `(${totalUnread}) ${baseTitle}` : baseTitle;
+    const prev = prevUnreadRef.current;
+    if (
+      prev !== null &&
+      totalUnread > prev &&
+      document.hidden &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      try {
+        new Notification(s.newMessageTitle, {
+          body: interpolate(s.unreadBadge, { n: totalUnread }),
+        });
+      } catch {
+        // Notification construction can throw on some mobile browsers.
+      }
+    }
+    prevUnreadRef.current = totalUnread;
+  }, [totalUnread, s.newMessageTitle, s.unreadBadge]);
+  useEffect(
+    () => () => {
+      document.title = document.title.replace(/^\(\d+\)\s*/, "");
+    },
+    [],
   );
 
-  // Reset the composer + draft form whenever the open conversation changes:
-  // name pre-fills from the platform display name, address text from the
-  // last inbound text message (the message a staffer would copy by hand).
-  // Speed wave S1: the prefill reads selectedThread and re-runs when the
-  // lazily fetched full thread replaces the preview stub, so the address
-  // prefill still comes from the thread's last inbound text.
-  useEffect(() => {
-    if (!selected) return;
-    setReplyText("");
-    setSendPhase({ kind: "idle" });
-    setDraftResult(null);
-    setDraftName(selected.customerDisplayName);
-    const inboundTexts = selectedThread.filter(
-      (m) => m.direction === "INBOUND" && m.kind === "TEXT" && m.text,
-    );
-    setDraftAddressText(inboundTexts[inboundTexts.length - 1]?.text ?? "");
-    setDraftQty(1);
-    // O4: reset the convert-to-order panel for the newly opened
-    // conversation; the first item row pre-fills from the product the
-    // conversation started from, when it has one.
-    setConvItems([{ variantId: selected.productRefId ?? "", quantity: 1, priceTaka: "" }]);
-    setConvDivision("");
-    setConvDistrict("");
-    setConvUpazila("");
-    setConvAddressLine("");
-    setConvPayment("cod");
-    setConvShipping("inside_dhaka");
-    setConvResult(null);
-  }, [selected, selectedThread]);
+  /* ---- selection / thread ---- */
+  const selected =
+    views.find((c) => c.id === selectedId) ??
+    (selectedId ? (readViews[selectedId] ?? null) : null);
+  const selectedMessages = useMemo(() => {
+    if (!selected) return [];
+    const seen = new Set<string>();
+    const all = [
+      ...(liveThreads[selected.id] ?? []),
+      ...(sentMessages[selected.id] ?? []),
+    ];
+    return all.filter((m) => {
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+  }, [selected, liveThreads, sentMessages]);
+  const selectedLive = selected ? channelLive[selected.channel] : false;
+  const anyChannelLive = ALL_CHANNELS.some((c) => channelLive[c]);
+  const selectedQueued = selected ? (queuedReplies[selected.id] ?? []) : [];
+  const isCommentThread =
+    selected?.channel === "FACEBOOK_COMMENT" || selected?.sourceType === "COMMENT";
 
-  // W0-E: opening a conversation marks it read server-side (the
-  // initially displayed conversation counts as opened). One in-flight
-  // call per conversation; the effect re-runs when the returned view
-  // lands in readViews and stops because unreadCount is then 0.
+  const knownOrderId = useMemo(() => {
+    for (const m of selectedMessages) {
+      if (m.kind === "ORDER_CARD" && m.refId) return m.refId;
+      const orderId = metaString(m, "orderId");
+      if (orderId) return orderId;
+    }
+    return null;
+  }, [selectedMessages]);
+
+  useEffect(() => {
+    if (!selectedId || fullThreadIds.has(selectedId)) return;
+    void fetchThread(selectedId);
+  }, [selectedId, fullThreadIds, fetchThread]);
+
+  // Mark read on open (server stamps lastReadAt; badge uses its count).
   const markReadInFlight = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!selectedId) return;
@@ -487,34 +371,110 @@ export default function InboxClient({
     if (!view || view.unreadCount === 0) return;
     if (markReadInFlight.current.has(selectedId)) return;
     markReadInFlight.current.add(selectedId);
-    let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
-        const res = await fetch(`/api/v1/admin/inbox/conversations/${selectedId}/mark-read`, {
-          method: "POST",
-        });
+        const res = await fetch(
+          `/api/v1/admin/inbox/conversations/${selectedId}/mark-read`,
+          { method: "POST" },
+        );
         const payload: unknown = await res.json().catch(() => null);
         const updated = (
           payload as { data?: { conversation?: ConversationView } } | null
         )?.data?.conversation;
-        if (!cancelled && res.ok && updated) {
+        if (res.ok && updated) {
           setReadViews((prev) => ({ ...prev, [updated.id]: updated }));
         }
       } catch {
-        // Best-effort by design: a failed mark-read leaves the badge
-        // at the last server-reported count — never a fake zero.
+        // Best-effort: badge keeps the last server-reported count.
       } finally {
         markReadInFlight.current.delete(selectedId);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [selectedId, views]);
 
+  const patchConversation = useCallback(
+    (patch: Partial<ConversationView>) => {
+      if (!selectedId) return;
+      setLiveConversations((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, ...patch } : c)),
+      );
+      setReadViews((prev) =>
+        prev[selectedId]
+          ? { ...prev, [selectedId]: { ...prev[selectedId], ...patch } }
+          : prev,
+      );
+    },
+    [selectedId],
+  );
+
+  const appendSentMessage = useCallback((message: InboxMessage) => {
+    setSentMessages((prev) => ({
+      ...prev,
+      [message.conversationId]: [...(prev[message.conversationId] ?? []), message],
+    }));
+  }, []);
+
+  /* ---- staff list / status / assignment ---- */
+  const [staffList, setStaffList] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    fetch("/api/v1/admin/staff?page=1&pageSize=100")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (payload?.data?.members && Array.isArray(payload.data.members)) {
+          setStaffList(
+            payload.data.members.map(
+              (m: { id: string; name?: string; email?: string }) => ({
+                id: m.id,
+                name: m.name || m.email || m.id,
+              }),
+            ),
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const [statusUpdating, setStatusUpdating] = useState(false);
+  const postStatus = async (body: Record<string, unknown>) => {
+    if (!selected || statusUpdating) return;
+    setStatusUpdating(true);
+    try {
+      const res = await fetch(
+        `/api/v1/admin/inbox/conversations/${selected.id}/status`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (res.ok) {
+        const payload = await res.json().catch(() => null);
+        const updated = payload?.data?.conversation as ConversationView | undefined;
+        if (updated) {
+          setReadViews((prev) => ({ ...prev, [updated.id]: updated }));
+          setLiveConversations((prev) =>
+            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+          );
+        }
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setStatusUpdating(false);
+    }
+  };
+
+  /* ---- composer send (text or comment reply) ---- */
+  const [sendPhase, setSendPhase] = useState<
+    { kind: "idle" } | { kind: "sending" } | { kind: "failed"; message: string }
+  >({ kind: "idle" });
+
   const queueReply = () => {
-    if (!selected || replyText.trim().length === 0) return;
-    const entry: QueuedReply = { text: replyText.trim(), queuedAt: new Date().toISOString() };
+    if (!selected || !replyText.trim()) return;
+    const entry: QueuedReply = {
+      text: replyText.trim(),
+      queuedAt: new Date().toISOString(),
+    };
     setQueuedReplies((prev) => ({
       ...prev,
       [selected.id]: [...(prev[selected.id] ?? []), entry],
@@ -522,37 +482,33 @@ export default function InboxClient({
     setReplyText("");
   };
 
-  // ADV-6 part 2: REAL send on a live channel. The route decides from
-  // live Settings: "sent" returns the persisted OUTBOUND message (it
-  // is appended to the thread and the composer clears); "queued"
-  // means the channel turned out not to be configured after all —
-  // fall back to the exact demo intent rendering; any error keeps the
-  // draft text and shows the provider's own message (no fake sent).
   const sendReply = async () => {
-    if (!selected || sendPhase.kind === "sending" || replyText.trim().length === 0) return;
+    if (!selected || sendPhase.kind === "sending" || !replyText.trim()) return;
     const conversationId = selected.id;
     const text = replyText.trim();
     setSendPhase({ kind: "sending" });
+    const url = isCommentThread
+      ? `/api/v1/admin/inbox/conversations/${conversationId}/comment-reply`
+      : `/api/v1/admin/inbox/conversations/${conversationId}/reply`;
+    const body = isCommentThread
+      ? { mode: commentMode, body: text }
+      : { text };
     try {
-      const res = await fetch(`/api/v1/admin/inbox/conversations/${conversationId}/reply`, {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(body),
       });
       const payload: unknown = await res.json().catch(() => null);
-      const body = payload as {
+      const envelope = payload as {
         data?: { status?: string; message?: InboxMessage };
         error?: { message?: string };
       } | null;
-      if (res.ok && body?.data?.status === "sent" && body.data.message) {
-        const message = body.data.message;
-        setSentMessages((prev) => ({
-          ...prev,
-          [conversationId]: [...(prev[conversationId] ?? []), message],
-        }));
+      if (res.ok && envelope?.data?.status === "sent" && envelope.data.message) {
+        appendSentMessage(envelope.data.message);
         setReplyText("");
         setSendPhase({ kind: "idle" });
-      } else if (res.ok && body?.data?.status === "queued") {
+      } else if (res.ok && envelope?.data?.status === "queued") {
         const entry: QueuedReply = { text, queuedAt: new Date().toISOString() };
         setQueuedReplies((prev) => ({
           ...prev,
@@ -563,39 +519,124 @@ export default function InboxClient({
       } else {
         setSendPhase({
           kind: "failed",
-          message: apiErrorText(body?.error, locale, s.sendFailedFallback),
+          message: apiErrorText(envelope?.error, locale, s.sendFailedFallback),
         });
       }
     } catch {
-      setSendPhase({
-        kind: "failed",
-        message: s.serverUnreachable,
-      });
+      setSendPhase({ kind: "failed", message: s.serverUnreachable });
     }
   };
 
-  // The draft is built by the server draft route: it resolves the phone
-  // from the conversation / chat server-side (this client has no full
-  // number to send) and runs the same buildOrderDraft() logic there.
-  const buildDraft = async () => {
-    if (!selected || draftSubmitting) return;
-    if (!selected.productRefId) {
-      setDraftResult({
-        ok: false,
-        errors: [
-          s.draftNoProduct,
-        ],
+  /* ---- comment moderation ---- */
+  const moderate = async (
+    message: InboxMessage,
+    action: "hide" | "unhide" | "delete",
+  ) => {
+    if (!selected) return;
+    if (action === "delete" && !window.confirm(s.moderateConfirmDelete)) return;
+    setModerationNotice(null);
+    const res = await inboxApi<{ status?: string; message?: InboxMessage }>(
+      `/api/v1/admin/inbox/conversations/${selected.id}/comment-moderate`,
+      locale,
+      s.sendFailedFallback,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          ...(message.externalCommentId
+            ? { commentId: message.externalCommentId }
+            : {}),
+        }),
+      },
+    );
+    if (!res.ok) {
+      setModerationNotice({
+        kind: "error",
+        text: interpolate(s.moderateFailed, { message: res.errorMessage ?? "" }),
       });
       return;
     }
-    const conversationId = selected.id;
+    if (res.data?.status === "queued") {
+      setModerationNotice({ kind: "warn", text: s.moderateQueued });
+      return;
+    }
+    setModerationNotice({ kind: "ok", text: s.moderateDone });
+    void fetchThread(selected.id);
+  };
+
+  /* ---- order draft + convert-to-order (server resolves phone) ---- */
+  const [draftName, setDraftName] = useState("");
+  const [draftAddressText, setDraftAddressText] = useState("");
+  const [draftQty, setDraftQty] = useState(1);
+  const [draftResult, setDraftResult] = useState<DraftResult | null>(null);
+  const [draftSubmitting, setDraftSubmitting] = useState(false);
+  const [convItems, setConvItems] = useState<
+    { variantId: string; quantity: number; priceTaka: string }[]
+  >([{ variantId: "", quantity: 1, priceTaka: "" }]);
+  const [convDivision, setConvDivision] = useState("");
+  const [convDistrict, setConvDistrict] = useState("");
+  const [convUpazila, setConvUpazila] = useState("");
+  const [convAddressLine, setConvAddressLine] = useState("");
+  const [convPayment, setConvPayment] = useState<"cod" | "bkash" | "nagad">("cod");
+  const [convShipping, setConvShipping] = useState<
+    "inside_dhaka" | "outside_dhaka" | "pickup"
+  >("inside_dhaka");
+  const [convSubmitting, setConvSubmitting] = useState(false);
+  const [convResult, setConvResult] = useState<
+    | { ok: true; orderId: string; orderNo: string; totalPoisha: number | null }
+    | { ok: false; message: string }
+    | null
+  >(null);
+
+  // Reset composer/draft only when the OPEN conversation changes —
+  // polling thread updates must never wipe a half-typed reply.
+  const prefilledForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    setReplyText("");
+    setSendPhase({ kind: "idle" });
+    setModerationNotice(null);
+    setDraftResult(null);
+    setDraftName(selected.customerDisplayName);
+    setDraftQty(1);
+    setConvItems([
+      { variantId: selected.productRefId ?? "", quantity: 1, priceTaka: "" },
+    ]);
+    setConvDivision("");
+    setConvDistrict("");
+    setConvUpazila("");
+    setConvAddressLine("");
+    setConvPayment("cod");
+    setConvShipping("inside_dhaka");
+    setConvResult(null);
+    prefilledForRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  // Address prefill once the full thread for this conversation lands.
+  useEffect(() => {
+    if (!selected || prefilledForRef.current === selected.id) return;
+    if (!fullThreadIds.has(selected.id)) return;
+    const inboundTexts = selectedMessages.filter(
+      (m) => m.direction === "INBOUND" && m.kind === "TEXT" && m.text,
+    );
+    setDraftAddressText(inboundTexts[inboundTexts.length - 1]?.text ?? "");
+    prefilledForRef.current = selected.id;
+  }, [selected, selectedMessages, fullThreadIds]);
+
+  const buildDraft = async () => {
+    if (!selected || draftSubmitting) return;
+    if (!selected.productRefId) {
+      setDraftResult({ ok: false, errors: [s.draftNoProduct] });
+      return;
+    }
     setDraftSubmitting(true);
     try {
       const res = await fetch("/api/v1/admin/inbox/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          conversationId,
+          conversationId: selected.id,
           customerName: draftName,
           addressText: draftAddressText,
           items: [{ variantId: selected.productRefId, quantity: draftQty }],
@@ -612,21 +653,17 @@ export default function InboxClient({
         const details = body?.error?.details;
         const errors =
           Array.isArray(details) && details.every((d) => typeof d === "string")
-            ? details
+            ? (details as string[])
             : [apiErrorText(body?.error, locale, s.serverUnreachable)];
         setDraftResult({ ok: false, errors });
       }
     } catch {
-      setDraftResult({
-        ok: false,
-        errors: [s.serverUnreachable],
-      });
+      setDraftResult({ ok: false, errors: [s.serverUnreachable] });
     } finally {
       setDraftSubmitting(false);
     }
   };
 
-  /* ---- O4 (wave 22): convert-to-order actions ---- */
   const fillConvertFromDraft = () => {
     if (!draftResult?.ok) return;
     const d = draftResult.draft;
@@ -639,9 +676,6 @@ export default function InboxClient({
     );
   };
 
-  // Creates a REAL order (unlike the draft above). The phone is NOT
-  // sent — the server resolves it from the conversation; if none is
-  // usable the server answers 422 and its message is shown as-is.
   const convertOrder = async () => {
     if (!selected || convSubmitting) return;
     const items = convItems
@@ -698,111 +732,197 @@ export default function InboxClient({
         });
       }
     } catch {
-      setConvResult({
-        ok: false,
-        message: s.serverUnreachable,
-      });
+      setConvResult({ ok: false, message: s.serverUnreachable });
     } finally {
       setConvSubmitting(false);
     }
   };
 
+  const channelFilterOptions: { id: ChannelFilter; label: string }[] = [
+    { id: "ALL", label: s.filterAll },
+    ...ALL_CHANNELS.map((c) => ({ id: c as ChannelFilter, label: channelLabel(c, s) })),
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {anyChannelLive ? (
-          <div className="flex-1 rounded-xl border border-success-solid/30 bg-success-soft px-4 py-2.5 text-xs text-text-main">
-            {s.liveBannerPrefix}<strong>{s.liveBannerStrong}</strong>{s.liveBannerSuffix}
-            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
-              {s.liveSettingsLink}
-            </Link>
-          </div>
-        ) : (
-          <div className="flex-1 rounded-xl border border-warning-solid/30 bg-warning-soft px-4 py-2.5 text-xs text-text-main">
-            {s.demoBannerText}
-            <Link href="/admin/settings/integrations" className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300">
-              {s.demoSettingsLink}
-            </Link>
-          </div>
-        )}
+      <HealthBanner s={s} locale={locale} />
 
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className={`min-w-[240px] flex-1 rounded-xl border px-4 py-2.5 text-xs text-text-main ${
+            anyChannelLive
+              ? "border-success-solid/30 bg-success-soft"
+              : "border-warning-solid/30 bg-warning-soft"
+          }`}
+        >
+          {anyChannelLive ? (
+            <>
+              {s.liveBannerPrefix}
+              <strong>{s.liveBannerStrong}</strong>
+              {s.liveBannerSuffix}
+            </>
+          ) : (
+            s.demoBannerText
+          )}
+          <Link
+            href="/admin/settings/integrations"
+            className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300"
+          >
+            {anyChannelLive ? s.liveSettingsLink : s.demoSettingsLink}
+          </Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void syncInbox()}
             disabled={syncing}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-text-main shadow-2xs hover:bg-surface-2 transition"
+            className={smallButtonClass}
           >
-            <span>{syncing ? "🔄" : "⚡"}</span>
             <span>{syncing ? s.syncing : s.refresh}</span>
-            {lastSyncTime && <span className="text-[10px] text-text-muted font-normal">({lastSyncTime})</span>}
+            {lastSyncTime ? (
+              <span className="text-[10px] font-normal text-text-muted">
+                ({lastSyncTime})
+              </span>
+            ) : null}
           </button>
           <button
             type="button"
+            aria-pressed={autoSync}
             onClick={() => setAutoSync((p) => !p)}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
-              autoSync ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-border bg-card text-text-muted"
+            className={`${smallButtonClass} ${
+              autoSync ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : ""
             }`}
           >
-            <span className={`inline-block h-2 w-2 rounded-full ${autoSync ? "bg-emerald-500 animate-pulse" : "bg-neutral-400"}`} />
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                autoSync ? "animate-pulse bg-emerald-500" : "bg-neutral-400"
+              }`}
+            />
             <span>{autoSync ? s.autoSyncOn : s.autoSyncOff}</span>
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label={s.statTotalConversations} value={String(views.length)} delta={s.statDb} icon="💬" />
+        <StatCard
+          label={s.statTotalConversations}
+          value={String(listTotal ?? views.length)}
+          delta={s.statDb}
+          icon="💬"
+        />
         <StatCard label={s.statUnread} value={String(totalUnread)} delta={s.statDb} icon="🔔" />
-        <StatCard label={s.statChannels} value="3" delta={s.statChannelsDelta} icon="🔌" />
+        <StatCard label={s.statChannels} value="4" delta={s.statChannelsDelta4} icon="🔌" />
         <StatCard
           label={s.statConnection}
           value={anyChannelLive ? s.statPartialLive : s.statNone}
-          delta={
-            anyChannelLive
-              ? (Object.keys(CHANNEL_LABEL) as InboxChannel[])
-                  .map((ch) => `${CHANNEL_LABEL[ch]} ${channelLive[ch] ? "✓" : s.statDemo}`)
-                  .join(" · ")
-              : s.statTypeOnlyDemo
-          }
+          delta={ALL_CHANNELS.map(
+            (ch) => `${channelLabel(ch, s)} ${channelLive[ch] ? "✓" : s.statDemo}`,
+          ).join(" · ")}
           icon="🔌"
         />
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label={s.filterTablistLabel}>
-        {channelFilters(s).map((f) => {
-          const count =
-            f.id === "ALL" ? views.length : views.filter((v) => v.channel === f.id).length;
-          const active = channelFilter === f.id;
-          return (
-            <Button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              variant={active ? "primary" : "outline"}
-              size="sm"
-              onClick={() => setChannelFilter(f.id)}
+      {/* Search + filters (server-side: q/channel/status/tag/due) */}
+      <div className="space-y-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label htmlFor="inbox-search" className={labelClass}>{s.searchLabel}</label>
+            <input
+              id="inbox-search"
+              className={inputClass}
+              placeholder={s.searchPh}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              type="search"
+            />
+          </div>
+          <div>
+            <label htmlFor="inbox-status-filter" className={labelClass}>
+              {s.statusFilterLabel}
+            </label>
+            <select
+              id="inbox-status-filter"
+              className={inputClass}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
             >
-              {f.label} ({count})
-            </Button>
-          );
-        })}
+              <option value="ALL">{s.filterAll}</option>
+              {(["OPEN", "PENDING", "RESOLVED"] as ConversationStatus[]).map((st) => (
+                <option key={st} value={st}>{statusLabel[st]}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="inbox-tag-filter" className={labelClass}>{s.tagFilterLabel}</label>
+            <input
+              id="inbox-tag-filter"
+              className={inputClass}
+              placeholder={s.tagFilterPh}
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <button
+              type="button"
+              aria-pressed={dueOnly}
+              onClick={() => setDueOnly((p) => !p)}
+              className={`${chipClass} ${dueOnly ? "border-warning-solid bg-warning-soft font-semibold" : ""}`}
+            >
+              {s.dueFollowUpFilter}
+            </button>
+            {filtersActive ? (
+              <button type="button" className={chipClass} onClick={clearFilters}>
+                {s.clearFilters}
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label={s.filterTablistLabel}>
+          {channelFilterOptions.map((f) => {
+            const active = channelFilter === f.id;
+            return (
+              <Button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                variant={active ? "primary" : "outline"}
+                size="sm"
+                onClick={() => setChannelFilter(f.id)}
+              >
+                {f.label}
+              </Button>
+            );
+          })}
+        </div>
+        {listFailed ? (
+          <p role="alert" className="text-xs font-medium text-danger">{s.listLoadFailed}</p>
+        ) : listTotal !== null ? (
+          <p className="text-xs text-text-muted">
+            {interpolate(s.listTotal, { n: listTotal })}
+          </p>
+        ) : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Card className={`h-fit ${mobileView === "thread" ? "hidden lg:block" : ""}`}>
-          <h2 className="mb-3 font-display text-base font-semibold text-text-main">{s.conversationsHeading}</h2>
-          {filteredViews.length === 0 ? (
-            <EmptyState
-              title={s.emptyConvTitle}
-              description={s.emptyConvDesc}
-            />
+          <h2 className="mb-3 font-display text-base font-semibold text-text-main">
+            {s.conversationsHeading}
+          </h2>
+          {views.length === 0 ? (
+            <EmptyState title={s.emptyConvTitle} description={s.emptyConvDesc} />
           ) : (
             <ul className="divide-y divide-border">
-              {filteredViews.map((v) => {
-                const msgs = threads[v.id] ?? [];
-                const last = msgs[msgs.length - 1];
+              {views.map((v) => {
+                const last =
+                  v.latestMessage ??
+                  (liveThreads[v.id] ?? [])[(liveThreads[v.id] ?? []).length - 1];
                 const isActive = v.id === selectedId;
+                const due =
+                  v.followUpAt !== null &&
+                  v.followUpAt !== undefined &&
+                  Date.parse(v.followUpAt) <= Date.now();
                 return (
                   <li key={v.id}>
                     <button
@@ -812,25 +932,73 @@ export default function InboxClient({
                         setMobileView("thread");
                       }}
                       aria-current={isActive}
-                      className={`w-full rounded-xl px-2 py-3 text-left ${isActive ? "bg-brand-soft" : "hover:bg-surface-2"}`}
+                      className={`min-h-[44px] w-full rounded-xl px-2 py-3 text-left ${
+                        isActive ? "bg-brand-soft" : "hover:bg-surface-2"
+                      }`}
                     >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="font-medium">{v.customerDisplayName}</span>
+                      <span className="flex items-center gap-2">
+                        {v.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={v.avatarUrl}
+                            alt=""
+                            className="h-9 w-9 shrink-0 rounded-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-semibold text-text-muted"
+                          >
+                            {(v.customerDisplayName || "?").slice(0, 1)}
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1 truncate font-medium text-text-main">
+                          {v.customerDisplayName}
+                        </span>
                         {v.unreadCount > 0 ? (
-                          <Badge tone="danger">{interpolate(s.unreadBadge, { n: v.unreadCount })}</Badge>
+                          <Badge tone="danger">
+                            {interpolate(s.unreadBadge, { n: v.unreadCount })}
+                          </Badge>
                         ) : null}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                        <Badge tone={CHANNEL_TONE[v.channel]}>{CHANNEL_LABEL[v.channel]}</Badge>
+                        <Badge tone={CHANNEL_TONE[v.channel]}>
+                          {channelLabel(v.channel, s)}
+                        </Badge>
                         <span>{statusLabel[v.status]}</span>
-                        <span>{formatDisplayDateTime(v.lastMessageAt, locale, { variant: "compact" })}</span>
+                        <span>
+                          {formatDisplayDateTime(v.lastMessageAt, locale, {
+                            variant: "compact",
+                          })}
+                        </span>
+                        {due ? <Badge tone="warning">{s.followUpDueBadge}</Badge> : null}
+                        {v.followUpAt && !due ? (
+                          <span>
+                            {interpolate(s.followUpAtBadge, {
+                              when: formatDisplayDateTime(v.followUpAt, locale, {
+                                variant: "compact",
+                              }),
+                            })}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="mt-1 block truncate text-sm text-text-muted">
                         {messagePreview(last, s)}
                       </span>
+                      {(v.tags ?? []).length > 0 ? (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {(v.tags ?? []).map((tag) => (
+                            <Badge key={tag} tone="neutral">{tag}</Badge>
+                          ))}
+                        </span>
+                      ) : null}
                       <span className="mt-1 block text-xs text-text-muted">
-{s.phoneLabel} {v.phoneMasked ?? s.phoneNotFound} · {s.assignedLabel}{" "}
-                        {v.assignedAgentId ?? s.assignedNone}
+                        {s.phoneLabel} {v.phoneMasked ?? s.phoneNotFound} ·{" "}
+                        {s.assignedLabel}{" "}
+                        {staffList.find((m) => m.id === v.assignedAgentId)?.name ??
+                          v.assignedAgentId ??
+                          s.assignedNone}
                       </span>
                     </button>
                   </li>
@@ -838,106 +1006,196 @@ export default function InboxClient({
               })}
             </ul>
           )}
+          {nextCursor ? (
+            <div className="mt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={listLoading}
+                onClick={() => void loadMore()}
+              >
+                {listLoading ? s.loadingMore : s.loadMore}
+              </Button>
+            </div>
+          ) : null}
         </Card>
 
-        <div className={`space-y-6 ${mobileView === "list" ? "hidden lg:block" : ""}`}>
-          {/* Back to the conversation list — mobile/tablet only (lg+
-              keeps master/detail side by side). */}
+        <div className={`min-w-0 space-y-6 ${mobileView === "list" ? "hidden lg:block" : ""}`}>
           <button
             type="button"
             onClick={() => setMobileView("list")}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-text-main shadow-xs transition hover:bg-surface-2 lg:hidden"
+            className={`${smallButtonClass} lg:hidden`}
           >
             {s.backToList}
           </button>
-          {selected && selectedView ? (
+          {selected ? (
             <>
               <Card>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-base font-semibold text-text-main">{selected.customerDisplayName}</h2>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {selected.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={selected.avatarUrl}
+                        alt=""
+                        className="h-9 w-9 rounded-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <h2 className="font-display text-base font-semibold text-text-main">
+                      {selected.customerDisplayName}
+                    </h2>
                     <Badge tone={CHANNEL_TONE[selected.channel]}>
-                      {CHANNEL_LABEL[selected.channel]}
+                      {channelLabel(selected.channel, s)}
                     </Badge>
                     <span className="text-xs text-text-muted">
-                      📞 {selectedView.phoneMasked ?? s.phoneMissing}
+                      📞 {selected.phoneMasked ?? s.phoneMissing}
                     </span>
+                    {(selected.tags ?? []).map((tag) => (
+                      <Badge key={tag} tone="neutral">{tag}</Badge>
+                    ))}
                   </div>
-
-                  {/* Status & Assignment controls */}
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="inline-flex rounded-lg border border-border bg-card p-0.5 text-xs">
                       {(["OPEN", "PENDING", "RESOLVED"] as ConversationStatus[]).map((st) => (
                         <button
                           key={st}
                           type="button"
-                          onClick={() => void changeConversationStatus(st)}
+                          onClick={() => void postStatus({ status: st })}
                           disabled={statusUpdating || selected.status === st}
-                          className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          className={`min-h-[44px] rounded-md px-2.5 py-1 font-medium transition ${
                             selected.status === st
                               ? st === "RESOLVED"
-                                ? "bg-emerald-600 text-white font-semibold shadow-xs"
+                                ? "bg-emerald-600 font-semibold text-white shadow-xs"
                                 : st === "PENDING"
-                                  ? "bg-amber-600 text-white font-semibold shadow-xs"
-                                  : "bg-brand-600 text-white font-semibold shadow-xs"
-                              : "text-text-muted hover:text-text-main hover:bg-surface-2"
+                                  ? "bg-amber-600 font-semibold text-white shadow-xs"
+                                  : "bg-brand-600 font-semibold text-white shadow-xs"
+                              : "text-text-muted hover:bg-surface-2 hover:text-text-main"
                           }`}
                         >
                           {statusLabel[st]}
                         </button>
                       ))}
                     </div>
-
                     <div className="flex items-center gap-1.5 text-xs text-text-muted">
                       <span>👤 {s.assignedLabel}</span>
                       <select
+                        aria-label={s.assignedLabel}
                         value={selected.assignedAgentId ?? ""}
-                        onChange={(e) => void changeAssignee(e.target.value)}
+                        onChange={(e) =>
+                          void postStatus({
+                            assignedToId: e.target.value === "" ? null : e.target.value,
+                          })
+                        }
                         disabled={statusUpdating}
-                        className="rounded-lg border border-border bg-card px-2 py-1 text-xs outline-none focus:border-brand-500"
+                        className="min-h-[44px] rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main outline-none focus:border-brand-500"
                       >
                         <option value="">{s.unassignedOption}</option>
-                        {staffList.map((st) => (
-                          <option key={st.id} value={st.id}>
-                            {st.name}
-                          </option>
+                        {staffList.map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
                         ))}
                       </select>
                     </div>
                   </div>
                 </div>
 
+                {moderationNotice ? (
+                  <p
+                    role={moderationNotice.kind === "error" ? "alert" : "status"}
+                    className={`mb-3 rounded-xl px-3 py-2 text-xs ${
+                      moderationNotice.kind === "ok"
+                        ? "bg-success-soft text-text-main"
+                        : moderationNotice.kind === "warn"
+                          ? "bg-warning-soft text-text-main"
+                          : "bg-danger-soft text-danger"
+                    }`}
+                  >
+                    {moderationNotice.text}
+                  </p>
+                ) : null}
+
                 <div className="space-y-3">
-                  {selectedMessages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`flex ${m.direction === "OUTBOUND" ? "justify-end" : "justify-start"}`}
-                    >
+                  {selectedMessages.map((m) => {
+                    const outbound = m.direction === "OUTBOUND";
+                    const failed = m.deliveryStatus === "FAILED";
+                    const isComment = m.kind === "COMMENT";
+                    return (
                       <div
-                        className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
-                          m.direction === "OUTBOUND"
-                            ? "bg-brand-600 text-white"
-                            : "bg-surface-2 text-text-main"
-                        }`}
+                        key={m.id}
+                        className={`flex ${outbound ? "justify-end" : "justify-start"}`}
                       >
-                        <MessageBody message={m} s={s} />
-                        <p
-                          className={`mt-1 text-right text-[11px] ${
-                            m.direction === "OUTBOUND" ? "text-white/70" : "text-text-muted"
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm sm:max-w-[80%] ${
+                            failed
+                              ? "border-2 border-danger bg-danger-soft text-text-main"
+                              : outbound
+                                ? "bg-brand-600 text-white"
+                                : isComment
+                                  ? "border border-warning-solid/40 bg-warning-soft text-text-main"
+                                  : "bg-surface-2 text-text-main"
                           }`}
                         >
-                          {formatDisplayDateTime(m.sentAt, locale, { variant: "compact" })}
-                        </p>
+                          <MessageBody message={m} s={s} />
+                          <p
+                            className={`mt-1 flex flex-wrap items-center justify-end gap-2 text-[11px] ${
+                              outbound && !failed ? "text-white/70" : "text-text-muted"
+                            }`}
+                          >
+                            <span>
+                              {formatDisplayDateTime(m.sentAt, locale, {
+                                variant: "compact",
+                              })}
+                            </span>
+                            {outbound ? (
+                              <DeliveryTicks
+                                status={m.deliveryStatus}
+                                s={s}
+                                onDark={!failed}
+                              />
+                            ) : null}
+                          </p>
+                          {isComment && !outbound ? (
+                            <span className="mt-1 flex flex-wrap gap-1.5">
+                              {metaString(m, "moderation") === "hidden" ? (
+                                <button
+                                  type="button"
+                                  className={chipClass}
+                                  onClick={() => void moderate(m, "unhide")}
+                                >
+                                  {s.moderateUnhide}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={chipClass}
+                                  onClick={() => void moderate(m, "hide")}
+                                >
+                                  {s.moderateHide}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={`${chipClass} text-danger`}
+                                onClick={() => void moderate(m, "delete")}
+                              >
+                                {s.moderateDelete}
+                              </button>
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {selectedQueued.map((q, i) => (
                     <div key={`queued-${i}`} className="flex justify-end">
-                      <div className="max-w-[80%] rounded-2xl border border-dashed border-warning-solid/50 bg-warning-soft px-3 py-2 text-sm text-text-main">
-                        <p>{q.text}</p>
+                      <div className="max-w-[85%] rounded-2xl border border-dashed border-warning-solid/50 bg-warning-soft px-3 py-2 text-sm text-text-main sm:max-w-[80%]">
+                        <p className="whitespace-pre-wrap break-words">{q.text}</p>
                         <p className="mt-1 text-right text-[11px]">
                           <Badge tone="warning">{s.queuedBadge}</Badge>{" "}
-                          {formatDisplayDateTime(q.queuedAt, locale, { variant: "compact" })}
+                          {formatDisplayDateTime(q.queuedAt, locale, {
+                            variant: "compact",
+                          })}
                         </p>
                       </div>
                     </div>
@@ -948,77 +1206,57 @@ export default function InboxClient({
                 </div>
 
                 <div className="mt-5 rounded-2xl border border-border/60 bg-surface-2/40 p-4">
-                  {/* Quick Replies row */}
-                  <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-text-muted">{s.quickReplyHeading}</span>
-                    {QUICK_REPLIES.map((qr, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setReplyText((prev) => (prev ? `${prev} ${qr.text}` : qr.text))}
-                        className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-text-main shadow-2xs hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition"
-                      >
-                        {s[qr.labelKey]}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setShowProductShare((prev) => !prev)}
-                      className="ml-auto rounded-full border border-brand-300 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 transition"
-                    >
-                      {s.recommendProduct}
-                    </button>
-                  </div>
+                  <ComposerTools
+                    key={selected.id}
+                    conversation={selected}
+                    s={s}
+                    locale={locale}
+                    knownOrderId={convResult?.ok ? convResult.orderId : knownOrderId}
+                    onInsertText={(text) =>
+                      setReplyText((prev) => (prev ? `${prev} ${text}` : text))
+                    }
+                    onMessageSent={appendSentMessage}
+                  />
 
-                  {showProductShare && (
-                    <div className="mb-3 rounded-xl border border-brand-200 bg-brand-soft/50 p-3 text-xs">
-                      <p className="font-semibold text-brand-900 mb-2 dark:text-brand-200">{s.recommendCardTitle}</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input
-                          type="text"
-                          placeholder={s.recommendVariantPh}
-                          value={prodVariantId}
-                          onChange={(e) => setProdVariantId(e.target.value)}
-                          className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder={s.recommendNamePh}
-                          value={prodTitle}
-                          onChange={(e) => setProdTitle(e.target.value)}
-                          className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder={s.recommendUrlPh}
-                          value={prodUrl}
-                          onChange={(e) => setProdUrl(e.target.value)}
-                          className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
-                        />
+                  {isCommentThread ? (
+                    <div className="mb-3">
+                      <span className={labelClass}>{s.commentModeLabel}</span>
+                      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={s.commentModeLabel}>
+                        {(
+                          [
+                            { id: "private", label: s.commentModePrivate },
+                            { id: "public", label: s.commentModePublic },
+                          ] as const
+                        ).map((mode) => (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={commentMode === mode.id}
+                            onClick={() => setCommentMode(mode.id)}
+                            className={`${chipClass} ${
+                              commentMode === mode.id
+                                ? "border-brand-400 bg-brand-soft font-semibold"
+                                : ""
+                            }`}
+                          >
+                            {mode.label}
+                          </button>
+                        ))}
                       </div>
-                      <div className="mt-2 flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowProductShare(false)}
-                          className="px-2.5 py-1 text-xs text-text-muted hover:text-text-main"
-                        >
-                          {s.cancel}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void shareProductCard()}
-                          disabled={!prodVariantId.trim() || !prodTitle.trim() || prodSharing}
-                          className="rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50"
-                        >
-                          {prodSharing ? s.sendingCard : s.sendCard}
-                        </button>
-                      </div>
+                      <p className="mt-1 text-xs text-text-muted">
+                        {commentMode === "private"
+                          ? s.commentReplyNotePrivate
+                          : s.commentReplyNotePublic}
+                      </p>
                     </div>
-                  )}
+                  ) : null}
 
-                  <label htmlFor="inbox-reply" className="mb-1 block text-xs font-medium text-text-muted">
+                  <label htmlFor="inbox-reply" className={labelClass}>
                     {selectedLive
-                      ? interpolate(s.replyLabelLive, { channel: CHANNEL_LABEL[selected.channel] })
+                      ? interpolate(s.replyLabelLive, {
+                          channel: channelLabel(selected.channel, s),
+                        })
                       : s.replyLabelDemo}
                   </label>
                   <textarea
@@ -1027,42 +1265,65 @@ export default function InboxClient({
                     onChange={(e) => setReplyText(e.target.value)}
                     rows={3}
                     placeholder={s.replyPlaceholder}
-                    className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                    className={`${inputClass} h-auto`}
                   />
                   {selectedLive ? (
                     <div className="mt-2 flex flex-wrap items-center gap-3">
                       <Button
                         type="button"
-                        onClick={sendReply}
-                        disabled={replyText.trim().length === 0 || sendPhase.kind === "sending"}
+                        onClick={() => void sendReply()}
+                        disabled={!replyText.trim() || sendPhase.kind === "sending"}
                       >
                         {sendPhase.kind === "sending" ? s.sending : s.send}
                       </Button>
                       {sendPhase.kind === "failed" ? (
                         <p role="alert" className="text-xs font-medium text-danger">
-                          {interpolate(s.sendFailedText, { message: sendPhase.message })}</p>
+                          {interpolate(s.sendFailedText, { message: sendPhase.message })}
+                        </p>
                       ) : (
                         <p className="text-xs text-text-muted">
-{interpolate(s.liveSendNote, { channel: CHANNEL_LABEL[selected.channel] })}</p>
+                          {interpolate(s.liveSendNote, {
+                            channel: channelLabel(selected.channel, s),
+                          })}
+                        </p>
                       )}
                     </div>
                   ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-3">
-                      <Button type="button" onClick={queueReply} disabled={replyText.trim().length === 0}>
+                      <Button
+                        type="button"
+                        onClick={queueReply}
+                        disabled={!replyText.trim()}
+                      >
                         {s.queueButton}
                       </Button>
                       <p className="text-xs text-text-muted">{s.queueNote}</p>
                     </div>
                   )}
+
+                  <ConversationMeta
+                    key={`meta-${selected.id}`}
+                    conversation={selected}
+                    s={s}
+                    locale={locale}
+                    onConversationPatch={patchConversation}
+                    onThreadRefresh={() => void fetchThread(selected.id)}
+                  />
                 </div>
               </Card>
 
-              {selected ? <BotDraftPanel conversationId={selected.id} /> : null}
+              <BotDraftPanel conversationId={selected.id} />
 
               <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">{s.draftHeading}</h2>
+                <h2 className="mb-1 font-display text-base font-semibold text-text-main">
+                  {s.draftHeading}
+                </h2>
                 <p className="mb-4 text-sm text-text-muted">
-                  {s.draftDescA}<code>buildOrderDraft()</code>{s.draftDescB}<strong>{s.draftDescNotOrder}</strong>{s.draftDescC}
+                  {s.draftDescA}
+                  <code>buildOrderDraft()</code>
+                  {s.draftDescB}
+                  <strong>{s.draftDescNotOrder}</strong>
+                  {s.draftDescC}
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
@@ -1077,7 +1338,9 @@ export default function InboxClient({
                     type="number"
                     min={1}
                     value={draftQty}
-                    onChange={(e) => setDraftQty(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) =>
+                      setDraftQty(Math.max(1, Number(e.target.value) || 1))
+                    }
                     helper={
                       selected.productRefId
                         ? interpolate(s.draftProductHelper, { id: selected.productRefId })
@@ -1086,7 +1349,7 @@ export default function InboxClient({
                   />
                 </div>
                 <div className="mt-3">
-                  <label htmlFor="draft-address" className="mb-1 block text-xs font-medium text-text-muted">
+                  <label htmlFor="draft-address" className={labelClass}>
                     {s.draftAddressLabel}
                   </label>
                   <textarea
@@ -1094,14 +1357,14 @@ export default function InboxClient({
                     value={draftAddressText}
                     onChange={(e) => setDraftAddressText(e.target.value)}
                     rows={3}
-                    className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                    className={`${inputClass} h-auto`}
                   />
                 </div>
                 <p className="mt-2 text-xs text-text-muted">
                   {s.detectedPhoneLabel}{" "}
                   <span className="font-mono tabular-nums">
                     {detectedPhoneMasked[selected.id] ??
-                      selectedView.phoneMasked ??
+                      selected.phoneMasked ??
                       s.detectedPhoneNone}
                   </span>
                 </p>
@@ -1109,19 +1372,16 @@ export default function InboxClient({
                   <Button
                     type="button"
                     variant="gradient"
-                    onClick={buildDraft}
+                    onClick={() => void buildDraft()}
                     disabled={draftSubmitting}
                   >
                     {draftSubmitting ? s.draftBuilding : s.draftBuild}
                   </Button>
                 </div>
-
                 {draftResult ? (
                   draftResult.ok ? (
                     <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">
-{s.draftDoneTitle}
-                      </p>
+                      <p className="font-semibold">{s.draftDoneTitle}</p>
                       <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>{s.nameLineLabel} {draftResult.draft.customerName}</li>
                         <li>
@@ -1132,8 +1392,9 @@ export default function InboxClient({
                           {s.fullPhoneNote}
                         </li>
                         <li>
-{s.addressLineLabel} {draftResult.draft.address.addressLine},{" "}
-                          {draftResult.draft.address.upazila}, {draftResult.draft.address.district},{" "}
+                          {s.addressLineLabel} {draftResult.draft.address.addressLine},{" "}
+                          {draftResult.draft.address.upazila},{" "}
+                          {draftResult.draft.address.district},{" "}
                           {draftResult.draft.address.division}
                           {draftResult.draft.address.union
                             ? `, ${draftResult.draft.address.union}`
@@ -1152,9 +1413,7 @@ export default function InboxClient({
                       </ul>
                       {draftResult.draft.needsStaffConfirmation ? (
                         <p className="mt-2">
-                          <Badge tone="warning">
-                            {s.staffConfirmBadge}
-                          </Badge>
+                          <Badge tone="warning">{s.staffConfirmBadge}</Badge>
                         </p>
                       ) : null}
                       <p className="mt-3">
@@ -1164,9 +1423,7 @@ export default function InboxClient({
                         >
                           {s.manualOrderCta}
                         </Link>{" "}
-                        <span className="text-xs">
-                          {s.manualOrderNote}
-                        </span>
+                        <span className="text-xs">{s.manualOrderNote}</span>
                       </p>
                     </div>
                   ) : (
@@ -1182,16 +1439,14 @@ export default function InboxClient({
                 ) : null}
               </Card>
 
-              {/* ===== O4 (wave 22): convert-to-order panel — creates a
-                  REAL order via POST /admin/inbox/conversations/[id]/
-                  convert-to-order (shared manual-create service,
-                  source "inbox"). Distinct from the draft above: this
-                  persists. The phone is resolved server-side from the
-                  conversation; no full number is held or sent here. */}
               <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">{s.convHeading}</h2>
+                <h2 className="mb-1 font-display text-base font-semibold text-text-main">
+                  {s.convHeading}
+                </h2>
                 <p className="mb-4 text-sm text-text-muted">
-                  {s.convDescA}<strong>{s.convDescStrong}</strong>{s.convDescB}
+                  {s.convDescA}
+                  <strong>{s.convDescStrong}</strong>
+                  {s.convDescB}
                 </p>
                 {draftResult?.ok ? (
                   <div className="mb-3">
@@ -1200,7 +1455,6 @@ export default function InboxClient({
                     </Button>
                   </div>
                 ) : null}
-
                 <div className="space-y-2">
                   {convItems.map((item, idx) => (
                     <div key={idx} className="grid gap-2 sm:grid-cols-[1fr_90px_130px_auto]">
@@ -1210,7 +1464,9 @@ export default function InboxClient({
                         value={item.variantId}
                         onChange={(e) =>
                           setConvItems((prev) =>
-                            prev.map((p, j) => (j === idx ? { ...p, variantId: e.target.value } : p)),
+                            prev.map((p, j) =>
+                              j === idx ? { ...p, variantId: e.target.value } : p,
+                            ),
                           )
                         }
                         placeholder="variant id"
@@ -1224,7 +1480,9 @@ export default function InboxClient({
                         onChange={(e) =>
                           setConvItems((prev) =>
                             prev.map((p, j) =>
-                              j === idx ? { ...p, quantity: Math.max(1, Number(e.target.value) || 1) } : p,
+                              j === idx
+                                ? { ...p, quantity: Math.max(1, Number(e.target.value) || 1) }
+                                : p,
                             ),
                           )
                         }
@@ -1237,7 +1495,9 @@ export default function InboxClient({
                         value={item.priceTaka}
                         onChange={(e) =>
                           setConvItems((prev) =>
-                            prev.map((p, j) => (j === idx ? { ...p, priceTaka: e.target.value } : p)),
+                            prev.map((p, j) =>
+                              j === idx ? { ...p, priceTaka: e.target.value } : p,
+                            ),
                           )
                         }
                         placeholder={s.pricePlaceholder}
@@ -1263,47 +1523,27 @@ export default function InboxClient({
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                      setConvItems((prev) => [...prev, { variantId: "", quantity: 1, priceTaka: "" }])
+                      setConvItems((prev) => [
+                        ...prev,
+                        { variantId: "", quantity: 1, priceTaka: "" },
+                      ])
                     }
                   >
                     {s.addItem}
                   </Button>
                 </div>
-
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <Input
-                    label={s.divisionLabel}
-                    name="conv-division"
-                    value={convDivision}
-                    onChange={(e) => setConvDivision(e.target.value)}
-                  />
-                  <Input
-                    label={s.districtLabel}
-                    name="conv-district"
-                    value={convDistrict}
-                    onChange={(e) => setConvDistrict(e.target.value)}
-                  />
-                  <Input
-                    label={s.upazilaLabel}
-                    name="conv-upazila"
-                    value={convUpazila}
-                    onChange={(e) => setConvUpazila(e.target.value)}
-                  />
-                  <Input
-                    label={s.fullAddressLabel}
-                    name="conv-address-line"
-                    value={convAddressLine}
-                    onChange={(e) => setConvAddressLine(e.target.value)}
-                  />
+                  <Input label={s.divisionLabel} name="conv-division" value={convDivision} onChange={(e) => setConvDivision(e.target.value)} />
+                  <Input label={s.districtLabel} name="conv-district" value={convDistrict} onChange={(e) => setConvDistrict(e.target.value)} />
+                  <Input label={s.upazilaLabel} name="conv-upazila" value={convUpazila} onChange={(e) => setConvUpazila(e.target.value)} />
+                  <Input label={s.fullAddressLabel} name="conv-address-line" value={convAddressLine} onChange={(e) => setConvAddressLine(e.target.value)} />
                   <div>
-                    <label htmlFor="conv-payment" className="mb-1 block text-xs font-medium text-text-muted">
-                      {s.paymentLabel}
-                    </label>
+                    <label htmlFor="conv-payment" className={labelClass}>{s.paymentLabel}</label>
                     <select
                       id="conv-payment"
                       value={convPayment}
                       onChange={(e) => setConvPayment(e.target.value as "cod" | "bkash" | "nagad")}
-                      className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                      className={inputClass}
                     >
                       <option value="cod">{s.payCod}</option>
                       <option value="bkash">{s.payBkash}</option>
@@ -1311,16 +1551,16 @@ export default function InboxClient({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="conv-shipping" className="mb-1 block text-xs font-medium text-text-muted">
-                      {s.shippingLabel}
-                    </label>
+                    <label htmlFor="conv-shipping" className={labelClass}>{s.shippingLabel}</label>
                     <select
                       id="conv-shipping"
                       value={convShipping}
                       onChange={(e) =>
-                        setConvShipping(e.target.value as "inside_dhaka" | "outside_dhaka" | "pickup")
+                        setConvShipping(
+                          e.target.value as "inside_dhaka" | "outside_dhaka" | "pickup",
+                        )
                       }
-                      className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                      className={inputClass}
                     >
                       <option value="inside_dhaka">{s.shipInsideDhaka}</option>
                       <option value="outside_dhaka">{s.shipOutsideDhaka}</option>
@@ -1328,18 +1568,16 @@ export default function InboxClient({
                     </select>
                   </div>
                 </div>
-
                 <div className="mt-4">
                   <Button
                     type="button"
                     variant="gradient"
-                    onClick={convertOrder}
+                    onClick={() => void convertOrder()}
                     disabled={convSubmitting}
                   >
                     {convSubmitting ? s.convSubmitting : s.convSubmit}
                   </Button>
                 </div>
-
                 {convResult ? (
                   convResult.ok ? (
                     <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
@@ -1348,7 +1586,7 @@ export default function InboxClient({
                         {s.convOrderNoLabel}{" "}
                         <Link
                           href={`/admin/orders/${convResult.orderId}`}
-                          className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline"
+                          className="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300"
                         >
                           {convResult.orderNo}
                         </Link>
@@ -1367,13 +1605,12 @@ export default function InboxClient({
               </Card>
             </>
           ) : (
-            <EmptyState
-              title={s.noSelectionTitle}
-              description={s.noSelectionDesc}
-            />
+            <EmptyState title={s.noSelectionTitle} description={s.noSelectionDesc} />
           )}
         </div>
       </div>
+
+      <ManagementPanels s={s} locale={locale} />
     </div>
   );
 }

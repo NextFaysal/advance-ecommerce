@@ -6,8 +6,9 @@
  * (channel, externalMessageId)); all routes and the admin page
  * read/write through it. toConversationView / messagesForConversation
  * below stay — they are the pure view helpers the DB store reuses. The
- * DEMO_* arrays remain only as labelled fixtures. No channel API is
- * called (channels are still types only).
+ * DEMO_* arrays remain only as labelled fixtures. Channel I/O lives
+ * in src/inbox/meta-channels.ts (receive) + src/inbox/send.ts (send);
+ * this module calls no channel API.
  */
 import { maskPhone } from "../checkout/validation";
 import type { Conversation, ConversationView, InboxMessage } from "./types";
@@ -74,6 +75,18 @@ export function toConversationView(c: Conversation): ConversationView {
     productRefId: c.productRefId,
     unreadCount: c.unreadCount,
     lastMessageAt: c.lastMessageAt,
+    // W7 fields (W3–W6 schema): populate so page/list consumers never
+    // see a view missing sourceType/tags/avatar/customer link/window
+    // + follow-up state. Defaults mirror the API route's view builder.
+    sourceType: c.sourceType ?? "MESSAGE",
+    externalPostId: c.externalPostId ?? null,
+    externalUserId: c.externalUserId ?? null,
+    avatarUrl: c.avatarUrl ?? null,
+    customerId: c.customerId ?? null,
+    tags: c.tags ?? [],
+    lastInboundAt: c.lastInboundAt ?? null,
+    followUpAt: c.followUpAt ?? null,
+    createdAt: c.createdAt,
   };
 }
 

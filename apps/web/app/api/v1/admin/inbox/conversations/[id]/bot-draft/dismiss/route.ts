@@ -21,7 +21,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
       {
         error: {
           code: "FEATURE_LOCKED",
-          message: "F-commerce inbox is locked for this install (module.f_commerce is OFF).",
+          message: "F-commerce inbox is locked for this install (module.f_commerce is OFF). / F-commerce ইনবক্স বন্ধ আছে (module.f_commerce OFF)।",
         },
       },
       { status: 403 },

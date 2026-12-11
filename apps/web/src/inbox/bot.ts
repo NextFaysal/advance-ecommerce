@@ -24,6 +24,15 @@
  * conversation thread fingerprint) so a dismissed draft stays dismissed
  * until a NEW message arrives — labelled in-memory wherever surfaced.
  *
+ * ITEM EXTRACTION (W5): card refs (productRefId / PRODUCT_CARD) stay
+ * the high-confidence source (confidence 1). On top, product NAMES
+ * mentioned in inbound chat text are matched against the live catalog
+ * (ACTIVE products, bn/en fuzzy token match — matchBotCatalogItems)
+ * at deliberately LOWER confidence (<= 0.75), priced from the catalog.
+ * A name-matched item therefore never one-tap confirms: the draft is
+ * surfaced for staff to verify in the conversion panel. Staff-confirm
+ * remains the only path to an order, unchanged.
+ *
  * GATING (both evaluated server-side, in this order):
  *   1. feature flag `module.f_commerce` (the inbox module itself), and
  *   2. Settings key `f_commerce.bot_enabled` === "true" (default OFF —
@@ -67,10 +76,33 @@ export const BOT_MIN_CONFIRM_CONFIDENCE = 0.8;
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
+export type BotItemSource = "card" | "name_match";
+
 export interface BotDraftItem {
   variantId: string;
   quantity: number;
+  /** "card" = productRefId/PRODUCT_CARD ref; "name_match" = W5 catalog
+   *  name match from chat text. Absent on pre-W5 shapes = card. */
+  source?: BotItemSource;
+  /** 1 for card refs; <= BOT_NAME_MATCH_MAX_CONFIDENCE for name matches. */
+  confidence?: number;
+  /** Catalog unit price (poisha) at match time — informational; the
+   *  confirm path always re-prices from the catalog. */
+  unitPricePoisha?: number;
+  /** Catalog title the name match hit, for staff verification. */
+  productTitle?: string;
 }
+
+/** One catalog candidate for name matching (cheapest active variant). */
+export interface BotCatalogCandidate {
+  variantId: string;
+  titleBn: string;
+  titleEn: string;
+  unitPricePoisha: number;
+}
+
+/** Name matches are capped below the one-tap confirm threshold. */
+export const BOT_NAME_MATCH_MAX_CONFIDENCE = 0.75;
 
 export interface BotDraft {
   /** Always BOT_ENGINE — the draft is parser output, never an LLM guess. */
@@ -91,6 +123,11 @@ export interface BotDraft {
   /** Address parser confidence 0–1 — surfaced, never hidden. */
   addressConfidence: number;
   items: BotDraftItem[];
+  /** Lowest item confidence (1 = all card refs, 0 = no items). */
+  itemConfidence: number;
+  /** True when any item came from a catalog name match (W5) — staff
+   *  must verify the product before ordering; one-tap is blocked. */
+  itemsNeedStaffReview: boolean;
   /**
    * Machine-readable gaps, e.g. "phone", "items", "address.district".
    * Empty means every required piece was found in the thread.
@@ -100,7 +137,7 @@ export interface BotDraft {
   errors: string[];
   /** A fully valid draft could be assembled (buildOrderDraft ok). */
   ready: boolean;
-  /** ready AND confidence >= BOT_MIN_CONFIRM_CONFIDENCE — one-tap confirm allowed. */
+  /** ready AND address + item confidence >= BOT_MIN_CONFIRM_CONFIDENCE. */
   confirmable: boolean;
   /** The assembled draft when ready, else null. */
   draft: OrderDraft | null;
@@ -121,6 +158,12 @@ export interface BotDeps {
   isBotEnabled(): Promise<boolean>;
   /** Catalog unit price (poisha) for a variant, null when unknown. */
   variantPrice(variantId: string): Promise<number | null>;
+  /**
+   * W5: catalog candidates whose bn/en title shares a token with the
+   * inbound chat text. Optional so pre-W5 dep objects keep compiling;
+   * absent = name matching off (card refs only, old behaviour).
+   */
+  searchCatalogByName?(text: string): Promise<BotCatalogCandidate[]>;
   createOrder(
     input: ManualCreateInput,
     actor: ManualOrderActor,
@@ -134,6 +177,47 @@ export const defaultBotDeps: BotDeps = {
   variantPrice: async (variantId) => {
     const snapshots = await getVariantSnapshots([variantId]);
     return snapshots.get(variantId)?.unitPricePoisha ?? null;
+  },
+  searchCatalogByName: async (text) => {
+    // Title-token recall straight from Postgres (source of truth;
+    // ACTIVE only). The pure matcher does the fuzzy scoring — this
+    // only narrows to products sharing a significant chat token.
+    // Cheapest active variant per product; price is catalog truth.
+    const tokens = [...new Set(tokenizeBotText(text))].slice(0, 8);
+    if (tokens.length === 0) return [];
+    const { prisma } = await import("@advance-ecommerce/db");
+    const products = await prisma.product.findMany({
+      where: {
+        status: "ACTIVE",
+        OR: tokens.flatMap((token) => [
+          { titleBn: { contains: token } },
+          { titleEn: { contains: token, mode: "insensitive" as const } },
+        ]),
+      },
+      select: {
+        titleBn: true,
+        titleEn: true,
+        variants: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: { pricePoisha: "asc" },
+          take: 1,
+          select: { id: true, pricePoisha: true },
+        },
+      },
+      take: 60,
+    });
+    return products.flatMap((p) =>
+      p.variants[0]
+        ? [
+            {
+              variantId: p.variants[0].id,
+              titleBn: p.titleBn,
+              titleEn: p.titleEn,
+              unitPricePoisha: p.variants[0].pricePoisha,
+            },
+          ]
+        : [],
+    );
   },
   createOrder: (input, actor) => createManualOrder(input, actor),
 };
@@ -211,7 +295,169 @@ export function extractBotItems(
     if (m.kind === "PRODUCT_CARD") push(m.refId);
   }
   const quantity = extractQuantityFromMessages(messages) ?? 1;
-  return ids.map((variantId) => ({ variantId, quantity }));
+  return ids.map((variantId) => ({
+    variantId,
+    quantity,
+    source: "card" as const,
+    confidence: 1,
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* W5: product-name matching from chat text (pure matcher)             */
+/* ------------------------------------------------------------------ */
+
+/** Chat filler that must never count as a product-name token. */
+const BOT_STOPWORDS = new Set([
+  // English / Banglish
+  "the", "and", "for", "price", "dam", "koto", "chai", "ami", "order",
+  "delivery", "charge", "please", "want", "buy", "this", "that", "with",
+  "ache", "ase", "hobe", "nibo", "nite", "lagbe", "din", "den", "vai",
+  "apu", "taka", "tk", "cod", "cash", "home", "address", "phone",
+  // Bangla
+  "দাম", "কত", "চাই", "আমি", "অর্ডার", "ডেলিভারি", "চার্জ", "টাকা",
+  "আছে", "হবে", "নিব", "নিতে", "লাগবে", "দিন", "ভাই", "আপু", "এই",
+  "ওই", "টা", "টি", "করে", "করতে", "পারি", "জানতে", "বলুন", "ঠিকানা",
+]);
+
+/** Significant tokens of a chat/title string (bn + en, digits folded). */
+export function tokenizeBotText(text: string): string[] {
+  return foldBanglaDigits(text)
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !BOT_STOPWORDS.has(t) && !/^\d+$/.test(t));
+}
+
+function levenshteinAtMostOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    edits += 1;
+    if (edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else {
+      i += 1;
+      j += 1;
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+/**
+ * Fuzzy token equality: exact, prefix either way (Bangla suffixes —
+ * "ঘড়িটা" vs "ঘড়ি"; English plurals), or one edit apart for longer
+ * Latin tokens ("wacth" vs "watch"). Short tokens must match exactly
+ * so "cap" never matches "cup" by fuzz.
+ */
+function botTokenMatches(chatToken: string, titleToken: string): boolean {
+  if (chatToken === titleToken) return true;
+  const [shorter, longer] =
+    chatToken.length <= titleToken.length
+      ? [chatToken, titleToken]
+      : [titleToken, chatToken];
+  if (shorter.length >= 3 && longer.startsWith(shorter)) return true;
+  if (shorter.length >= 5 && /^[a-z]+$/.test(shorter) && /^[a-z]+$/.test(longer)) {
+    return levenshteinAtMostOne(chatToken, titleToken);
+  }
+  return false;
+}
+
+/**
+ * Match catalog candidates against inbound chat text. Score = share of
+ * the product title's significant tokens (best of titleBn/titleEn)
+ * found in the chat; a candidate needs score >= 0.5 (a lone generic
+ * token of a long title is not a match). Confidence is scaled into
+ * [0.45, BOT_NAME_MATCH_MAX_CONFIDENCE] — always below card refs (1)
+ * and below the one-tap threshold, so staff verify before ordering.
+ * At most 3 items, best score first. Pure: candidates are injected.
+ */
+export function matchBotCatalogItems(
+  text: string,
+  candidates: readonly BotCatalogCandidate[],
+  quantity = 1,
+): BotDraftItem[] {
+  const chatTokens = [...new Set(tokenizeBotText(text))];
+  if (chatTokens.length === 0) return [];
+  const scored: { item: BotDraftItem; score: number }[] = [];
+  const seenVariants = new Set<string>();
+  for (const candidate of candidates) {
+    if (seenVariants.has(candidate.variantId)) continue;
+    let bestScore = 0;
+    let bestTitle = "";
+    for (const title of [candidate.titleBn, candidate.titleEn]) {
+      const titleTokens = [...new Set(tokenizeBotText(title))];
+      if (titleTokens.length === 0) continue;
+      const matched = titleTokens.filter((tt) =>
+        chatTokens.some((ct) => botTokenMatches(ct, tt)),
+      ).length;
+      const score = matched / titleTokens.length;
+      if (score > bestScore) {
+        bestScore = score;
+        bestTitle = title;
+      }
+    }
+    if (bestScore < 0.5) continue;
+    seenVariants.add(candidate.variantId);
+    scored.push({
+      score: bestScore,
+      item: {
+        variantId: candidate.variantId,
+        quantity,
+        source: "name_match",
+        confidence: Math.min(
+          BOT_NAME_MATCH_MAX_CONFIDENCE,
+          0.45 + 0.3 * bestScore,
+        ),
+        unitPricePoisha: candidate.unitPricePoisha,
+        productTitle: bestTitle,
+      },
+    });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((s) => s.item);
+}
+
+/**
+ * Card items + name-matched items, de-duplicated by variant (a card
+ * ref for the same variant wins — it is the surer signal). Async only
+ * because of the catalog lookup; a lookup failure degrades to the
+ * pre-W5 card-only behaviour rather than breaking the draft.
+ */
+export async function extractBotItemsWithCatalog(
+  conversation: Conversation,
+  messages: readonly InboxMessage[],
+  deps: BotDeps = defaultBotDeps,
+): Promise<BotDraftItem[]> {
+  const cardItems = extractBotItems(conversation, messages);
+  if (!deps.searchCatalogByName) return cardItems;
+  const inboundText = messages
+    .filter((m) => m.direction === "INBOUND" && m.text)
+    .map((m) => m.text as string)
+    .join("\n");
+  if (!inboundText.trim()) return cardItems;
+  let candidates: BotCatalogCandidate[];
+  try {
+    candidates = await deps.searchCatalogByName(inboundText);
+  } catch {
+    return cardItems;
+  }
+  const quantity = extractQuantityFromMessages(messages) ?? 1;
+  const cardIds = new Set(cardItems.map((i) => i.variantId));
+  const nameItems = matchBotCatalogItems(inboundText, candidates, quantity).filter(
+    (i) => !cardIds.has(i.variantId),
+  );
+  return [...cardItems, ...nameItems];
 }
 
 function threadFingerprint(
@@ -235,6 +481,7 @@ function threadFingerprint(
 export function analyzeBotDraft(
   conversation: Conversation,
   messages: readonly InboxMessage[],
+  opts?: { items?: BotDraftItem[] },
 ): BotDraft {
   const phone =
     conversation.customerPhone ?? extractPhoneFromMessages(messages);
@@ -249,7 +496,14 @@ export function analyzeBotDraft(
     upazila: parsed.upazila ?? parsed.area ?? undefined,
     addressLine: parsed.addressLine ? parsed.addressLine : undefined,
   };
-  const items = extractBotItems(conversation, messages);
+  // Default = pre-W5 card-only extraction (pure, unchanged). Callers
+  // that ran the catalog name match pass its merged items in.
+  const items = opts?.items ?? extractBotItems(conversation, messages);
+  const itemConfidence =
+    items.length === 0
+      ? 0
+      : Math.min(...items.map((i) => i.confidence ?? 1));
+  const itemsNeedStaffReview = items.some((i) => i.source === "name_match");
 
   const missingFields: string[] = [];
   if (!phone) missingFields.push("phone");
@@ -284,10 +538,18 @@ export function analyzeBotDraft(
     address,
     addressConfidence: parsed.confidence,
     items,
+    itemConfidence,
+    itemsNeedStaffReview,
     missingFields,
     errors: result.ok ? [] : result.errors,
     ready: result.ok,
-    confirmable: result.ok && parsed.confidence >= BOT_MIN_CONFIRM_CONFIDENCE,
+    // One-tap needs BOTH a confident address parse AND sure items:
+    // a W5 name-matched product (confidence <= 0.75) always goes
+    // through staff verification in the conversion panel instead.
+    confirmable:
+      result.ok &&
+      parsed.confidence >= BOT_MIN_CONFIRM_CONFIDENCE &&
+      itemConfidence >= BOT_MIN_CONFIRM_CONFIDENCE,
     draft: result.ok ? result.draft : null,
     threadFingerprint: threadFingerprint(conversation, messages),
     generatedAt: new Date().toISOString(),
@@ -353,7 +615,12 @@ export async function maybeCreateBotDraft(
   const found = await deps.loadConversation(conversationId);
   if (!found) return { status: "not_found" };
   if (opts?.force) dismissedThreads.delete(conversationId);
-  const draft = analyzeBotDraft(found.conversation, found.messages);
+  const items = await extractBotItemsWithCatalog(
+    found.conversation,
+    found.messages,
+    deps,
+  );
+  const draft = analyzeBotDraft(found.conversation, found.messages, { items });
   if (!opts?.force && isBotDraftDismissed(draft)) {
     return { status: "dismissed", conversationId };
   }
@@ -403,7 +670,8 @@ export async function confirmBotDraft(
   const found = await deps.loadConversation(conversationId);
   if (!found) return { status: "not_found" };
   const { conversation } = found;
-  const draft = analyzeBotDraft(conversation, found.messages);
+  const botItems = await extractBotItemsWithCatalog(conversation, found.messages, deps);
+  const draft = analyzeBotDraft(conversation, found.messages, { items: botItems });
 
   if (!draft.phone) {
     return {
@@ -440,9 +708,11 @@ export async function confirmBotDraft(
       httpStatus: 422,
       code: "BOT_LOW_CONFIDENCE",
       message:
-        "ঠিকানা পার্সারে আস্থা কম — এক ক্লিকে অর্ডার করা যাবে না। ড্রাফটটি কনভার্সন প্যানেলে যাচাই করে নিন। / Low address-parser confidence — one-tap confirm is not allowed. Review the draft in the conversion panel.",
+        "ঠিকানা পার্সার বা পণ্য শনাক্তকরণে আস্থা কম — এক ক্লিকে অর্ডার করা যাবে না। ড্রাফটটি কনভার্সন প্যানেলে যাচাই করে নিন। / Low address-parser or item-match confidence — one-tap confirm is not allowed. Review the draft in the conversion panel.",
       details: {
         addressConfidence: draft.addressConfidence,
+        itemConfidence: draft.itemConfidence,
+        itemsNeedStaffReview: draft.itemsNeedStaffReview,
         requiredConfidence: BOT_MIN_CONFIRM_CONFIDENCE,
       },
     };

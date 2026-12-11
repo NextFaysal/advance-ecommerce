@@ -35,7 +35,14 @@ interface BotDraftView {
     addressLine?: string;
   };
   addressConfidence: number;
-  items: { variantId: string; quantity: number }[];
+  items: {
+    variantId: string;
+    quantity: number;
+    source?: "card" | "name_match";
+    confidence?: number;
+    productTitle?: string;
+  }[];
+  itemsNeedStaffReview?: boolean;
   missingFields: string[];
   errors: string[];
   ready: boolean;
@@ -119,7 +126,7 @@ export default function BotDraftPanel({
         setBusy(false);
       }
     },
-    [base, s],
+    [base, s, locale],
   );
 
   useEffect(() => {
@@ -205,7 +212,7 @@ export default function BotDraftPanel({
           type="button"
           disabled={busy}
           onClick={() => void load(true)}
-          className="ml-2 rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main hover:bg-surface-2"
+          className="ml-2 inline-flex min-h-[44px] items-center rounded-lg border border-border bg-card px-3 py-1 text-xs text-text-main hover:bg-surface-2"
         >
           {s.botRegenerate}
         </button>
@@ -217,11 +224,13 @@ export default function BotDraftPanel({
   }
 
   const { draft } = state;
-  const confirmBlockedReason = !draft.ready
-    ? s.botBlockedIncomplete
-    : !draft.confirmable
-      ? s.botBlockedLowConfidence
-      : null;
+  const confirmBlockedReason = draft.itemsNeedStaffReview
+    ? s.botItemsNeedReview
+    : !draft.ready
+      ? s.botBlockedIncomplete
+      : !draft.confirmable
+        ? s.botBlockedLowConfidence
+        : null;
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm shadow-xs">
@@ -260,12 +269,28 @@ export default function BotDraftPanel({
           <dd className="inline">
             {draft.items.length > 0
               ? draft.items
-                  .map((i) => `${i.variantId.slice(0, 8)}… × ${i.quantity}`)
+                  .map(
+                    (i) =>
+                      `${i.productTitle ?? `${i.variantId.slice(0, 8)}…`} × ${i.quantity}` +
+                      (i.source === "name_match"
+                        ? ` (${interpolate(s.botItemNameMatch, {
+                            pct: Math.round((i.confidence ?? 0) * 100),
+                          })})`
+                        : i.source === "card"
+                          ? ` (${s.botItemCard})`
+                          : ""),
+                  )
                   .join(", ")
               : s.notFound}
           </dd>
         </div>
       </dl>
+
+      {draft.itemsNeedStaffReview ? (
+        <p role="alert" className="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-text-main">
+          {s.botItemsNeedReview}
+        </p>
+      ) : null}
 
       {draft.missingFields.length > 0 ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -292,7 +317,7 @@ export default function BotDraftPanel({
           disabled={busy || confirmBlockedReason !== null}
           title={confirmBlockedReason ?? undefined}
           onClick={() => void act("confirm", () => undefined)}
-          className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {s.botConfirm}
         </button>
@@ -302,7 +327,7 @@ export default function BotDraftPanel({
           onClick={() =>
             void act("dismiss", () => setState({ kind: "dismissed" }))
           }
-          className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
+          className="inline-flex min-h-[44px] items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
         >
           {s.botDismiss}
         </button>
@@ -310,7 +335,7 @@ export default function BotDraftPanel({
           type="button"
           disabled={busy}
           onClick={() => void load(true)}
-          className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
+          className="inline-flex min-h-[44px] items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-text-main hover:bg-surface-2"
         >
           {s.botRegenerate}
         </button>

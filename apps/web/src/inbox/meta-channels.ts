@@ -15,20 +15,38 @@
  *     (channel, externalMessageId), so a Meta retry is a no-op).
  *
  * Honesty rules: nothing here calls the Meta Graph API (the SEND side
- * is a separate slice). Webhook payloads carry NO sender display name
- * for Messenger/Instagram (that needs a Graph profile lookup), so
+ * is src/inbox/send.ts, ADV-6 part 2). Webhook payloads carry NO
+ * sender display name for Messenger/Instagram (that needs a Graph profile lookup), so
  * conversations get a neutral per-channel label until a phone/name is
  * captured in chat; WhatsApp payloads DO carry a profile name and it
  * is used. Media messages persist an honest Bangla placeholder label
- * ("[ছবি]" etc.) — never invented content. Echo, delivery and read
- * events never create messages.
+ * ("[ছবি]" etc.) — never invented content. Echo events create
+ * nothing; delivery/read events create no messages either, but since
+ * W7 they DO update the outbound row's deliveryStatus via
+ * src/inbox/delivery.ts, and a non-duplicate message ingest fires
+ * the W5 auto-reply hook (fire-and-forget, self-gated).
  *
  * The handlers take an injected settings reader + ingest function so
  * they are unit-testable with zero network and zero DB; the public
  * route (app/api/v1/public/meta/webhook) wires the real ones.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { InboundMessageInput, InboxChannel, MessageKind } from "./types";
+import { demoInboxFlags, isInboxEnabled } from "./flags";
+import {
+  applyDeliveryReceipts,
+  countInboundMessages,
+  createPrismaDeliveryStore,
+  parseDeliveryReceipts,
+  type DeliveryApplySummary,
+  type DeliveryReceiptEvent,
+} from "./delivery";
+import type { CommentIngestResult, ParsedCommentEvent } from "./comments";
+import type {
+  Conversation,
+  InboundMessageInput,
+  InboxChannel,
+  MessageKind,
+} from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Settings contract                                                   */
@@ -61,6 +79,8 @@ export const META_CHANNEL_FIELDS: Record<InboxChannel, readonly string[]> = {
   // Instagram messaging is served through the linked Page's token.
   INSTAGRAM: ["ig_id", "page_access_token"],
   WHATSAPP: ["whatsapp_phone_number_id", "whatsapp_access_token"],
+  // Comments ride the same Page token (feed webhook).
+  FACEBOOK_COMMENT: ["page_id", "page_access_token"],
 };
 
 const FIELD_TO_KEY: Record<string, string> = {
@@ -356,13 +376,72 @@ export function normalizeMetaWebhookPayload(payload: unknown): NormalizedMetaMes
 /* Webhook handlers (deps injected; the route wires the real ones)   */
 /* ------------------------------------------------------------------ */
 
-export type MetaIngestFn = (
-  input: NormalizedMetaMessage,
-) => Promise<{ duplicate: boolean }>;
+export interface MetaIngestResult {
+  duplicate: boolean;
+  /** Present in the real wiring (store.ingestInboundMessage). The W7
+   *  auto-reply hook needs it; test stubs may omit it, in which case
+   *  the hook is skipped for that message. */
+  conversation?: Conversation;
+  /** Optional precomputed first-inbound flag; when omitted the hook
+   *  counts inbound rows for the conversation (count === 1 after
+   *  ingest means this was the first). */
+  isFirstMessage?: boolean;
+}
+
+export type MetaIngestFn = (input: NormalizedMetaMessage) => Promise<MetaIngestResult>;
 
 export interface MetaWebhookDeps {
   reader: MetaSettingsReader;
   ingest: MetaIngestFn;
+  /**
+   * W3 Facebook comments: Page feed comment events (field=feed,
+   * item=comment) parsed from the same payload. Optional — when a
+   * wiring omits it, the default is src/inbox/comments.ts
+   * ingestCommentEvent (prisma-backed, dedupes on
+   * (FACEBOOK_COMMENT, comment_id)), loaded lazily so this module
+   * stays DB-free for tests. Runs ONLY after signature + flag gates,
+   * exactly like message ingestion.
+   */
+  ingestComment?: (event: ParsedCommentEvent) => Promise<CommentIngestResult>;
+  /**
+   * module.f_commerce state (W1 flag gating). Required so every
+   * wiring of this handler decides it explicitly: while the flag is
+   * OFF, POST ingestion is refused (see handleMetaWebhookPost) — a
+   * switched-off add-on must not silently accumulate customer
+   * messages staff cannot see or answer. The GET handshake ignores
+   * it on purpose (see handleMetaWebhookGet). Runtime fallback: if a
+   * wiring omits it anyway, the shared flag store is read directly
+   * (fail-closed) rather than ingesting ungated.
+   */
+  isInboxEnabled: () => boolean;
+  /**
+   * W5 auto-reply hook (src/inbox/automation.ts maybeAutoReply).
+   * Optional — default lazily imports automation.ts. Fired
+   * fire-and-forget after each successful NON-duplicate MESSAGE
+   * ingest (never for comments: private-reply semantics differ, and
+   * never for duplicates: a Meta replay must not re-trigger a reply).
+   * The hook self-gates on module.f_commerce +
+   * f_commerce.auto_reply_enabled and never throws; failures are
+   * caught and logged here regardless, so a broken auto-reply can
+   * never fail webhook ingestion.
+   */
+  maybeAutoReply?: (input: {
+    conversation: Conversation;
+    inboundText: string;
+    isFirstMessage: boolean;
+  }) => Promise<unknown>;
+  /**
+   * W7 delivery/read receipts (src/inbox/delivery.ts). Optional —
+   * default applies through the Prisma store. Runs after the flag
+   * gate, exactly like message ingestion; a summary key is added to
+   * the response only when the payload carried receipts.
+   */
+  applyDeliveryReceipts?: (
+    events: DeliveryReceiptEvent[],
+  ) => Promise<DeliveryApplySummary>;
+  /** Inbound count for the isFirstMessage check; default = DB count. */
+  countInboundMessages?: (conversationId: string) => Promise<number>;
+  log?: (message: string) => void;
 }
 
 export interface MetaWebhookResult {
@@ -376,6 +455,13 @@ export interface MetaWebhookResult {
  * GET handshake. Not configured at all -> 404 (the endpoint is
  * effectively closed; Meta is never told a fake success). Configured
  * but a wrong token/mode -> 403 with no challenge echoed.
+ *
+ * Deliberately NOT flag-gated (W1 decision): the handshake must keep
+ * working while module.f_commerce is OFF so the merchant/developer
+ * can complete Meta app verification BEFORE the add-on is activated.
+ * It echoes only the challenge Meta itself sent, stores nothing, and
+ * still requires the configured verify token — setup verification is
+ * not ingestion.
  */
 export async function handleMetaWebhookGet(
   url: URL,
@@ -392,7 +478,14 @@ export async function handleMetaWebhookGet(
  * POST ingestion. Order of operations is the security contract:
  *   1. not configured (no app secret) -> 404, nothing read further;
  *   2. signature over the RAW body fails -> 401, NO state change;
- *   3. only then parse + normalise + ingest (the store dedupes
+ *   3. module.f_commerce OFF -> 200 { received: true,
+ *      ignored: "feature_off" } and NOTHING is parsed or stored.
+ *      200 (not 403/404) so Meta does not retry-storm or disable the
+ *      subscription while the add-on is switched off; the signature
+ *      check still ran first, so this never confirms anything to an
+ *      unauthenticated caller. Messages sent during the OFF period
+ *      are not recovered later — that is the honest meaning of OFF;
+ *   4. only then parse + normalise + ingest (the store dedupes
  *      replays on (channel, externalMessageId)).
  * A payload with zero message events is a valid 200 (receipts etc.).
  */
@@ -406,6 +499,10 @@ export async function handleMetaWebhookPost(
   if (!verifyMetaSignature(rawBody, signatureHeader, appSecret)) {
     return { status: 401, json: { error: { code: "BAD_SIGNATURE" } } };
   }
+  const inboxEnabled = deps.isInboxEnabled?.() ?? isInboxEnabled(demoInboxFlags);
+  if (!inboxEnabled) {
+    return { status: 200, json: { received: true, ignored: "feature_off" } };
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(rawBody);
@@ -415,12 +512,144 @@ export async function handleMetaWebhookPost(
   const messages = normalizeMetaWebhookPayload(payload);
   let ingested = 0;
   let duplicates = 0;
+  const log = deps.log ?? ((m: string) => console.error(m));
   for (const message of messages) {
     const result = await deps.ingest(message);
-    if (result.duplicate) duplicates += 1;
-    else ingested += 1;
+    if (result.duplicate) {
+      duplicates += 1;
+      continue;
+    }
+    ingested += 1;
+    // W7 automation wiring: W5 auto-reply after a successful
+    // non-duplicate MESSAGE ingest. Fire-and-forget with catch-log —
+    // the webhook ack must not wait on (or fail because of) an
+    // auto-reply send. isFirstMessage = no prior INBOUND message:
+    // the ingest result may carry it precomputed, otherwise count
+    // inbound rows now that this one landed (=== 1 means first).
+    // Narrow race, documented in automation.ts: two simultaneous
+    // first messages can both count 2 and skip WELCOME; AWAY/KEYWORD
+    // still fire. Skipped when the wiring returns no conversation
+    // (unit-test stubs) — production ingest always carries it.
+    const conversation = result.conversation;
+    if (conversation) {
+      const inboundText = message.text ?? "";
+      const precomputedFirst = result.isFirstMessage;
+      void (async () => {
+        const isFirstMessage =
+          precomputedFirst ??
+          ((await (deps.countInboundMessages ?? countInboundMessages)(
+            conversation.id,
+          )) === 1);
+        const hook =
+          deps.maybeAutoReply ??
+          (async (input: {
+            conversation: Conversation;
+            inboundText: string;
+            isFirstMessage: boolean;
+          }) => {
+            const { maybeAutoReply } = await import("./automation");
+            return maybeAutoReply(input);
+          });
+        await hook({ conversation, inboundText, isFirstMessage });
+      })().catch((err: unknown) => {
+        log(
+          `[inbox-automation] auto-reply hook failed conversation=${conversation.id}: ${
+            err instanceof Error ? err.message : "unknown error"
+          }`,
+        );
+      });
+    }
   }
-  return { status: 200, json: { received: messages.length, ingested, duplicates } };
+  // W6: inbound media attachments + sender profile. Awaited (serverless
+  // freeze would drop fire-and-forget mirroring); failures logged, never
+  // webhook 500 — message rows already landed with honest placeholders.
+  if (ingested > 0) {
+    try {
+      const mediaModule = await import("./media-profile");
+      await mediaModule.persistInboundMedia(payload, { reader: deps.reader });
+    } catch (err) {
+      log(`[inbox-media] persist failed: ${err instanceof Error ? err.message : "unknown error"}`);
+    }
+  }
+  // W7: delivery/read receipts ride the same payload (Messenger/IG
+  // delivery+read events, WhatsApp statuses). Applied after the flag
+  // gate above; failures are counted + logged inside
+  // applyDeliveryReceipts, never a webhook 500 (Meta would retry the
+  // whole payload; message ingest dedupes, receipts are idempotent
+  // by precedence, but a 200 with an honest summary is cleaner).
+  const receiptEvents = parseDeliveryReceipts(payload);
+  let deliverySummary: DeliveryApplySummary | null = null;
+  if (receiptEvents.length > 0) {
+    try {
+      deliverySummary = await (
+        deps.applyDeliveryReceipts ??
+        ((events: DeliveryReceiptEvent[]) =>
+          applyDeliveryReceipts(events, createPrismaDeliveryStore(), { log }))
+      )(receiptEvents);
+    } catch (err) {
+      log(
+        `[inbox-delivery] receipt application failed: ${
+          err instanceof Error ? err.message : "unknown error"
+        }`,
+      );
+      deliverySummary = {
+        received: receiptEvents.length,
+        updated: 0,
+        ignored: 0,
+        notFound: 0,
+        failed: receiptEvents.length,
+      };
+    }
+  }
+  // W3: Page feed comment events ride the same payload (object=page,
+  // changes field=feed). Parsed + persisted by src/inbox/comments.ts;
+  // own-Page comments are dropped at parse time using the configured
+  // page id (entry id is the fallback). The `comments` summary key is
+  // added ONLY when the payload carried comment events, so existing
+  // message-only responses keep their exact shape.
+  const commentsModule = await import("./comments");
+  const pageId = await commentsModule.loadConfiguredPageId(deps.reader);
+  const commentEvents = commentsModule.parsePageFeedCommentEvents(payload, { pageId });
+  if (commentEvents.length === 0) {
+    return {
+      status: 200,
+      json: {
+        received: messages.length,
+        ingested,
+        duplicates,
+        ...(deliverySummary ? { delivery: deliverySummary } : {}),
+      },
+    };
+  }
+  const ingestComment =
+    deps.ingestComment ?? ((event: ParsedCommentEvent) => commentsModule.ingestCommentEvent(event));
+  let commentsIngested = 0;
+  let commentsDuplicates = 0;
+  let commentsUpdated = 0;
+  let commentsIgnored = 0;
+  for (const event of commentEvents) {
+    const result = await ingestComment(event);
+    if (result.duplicate) commentsDuplicates += 1;
+    else if (result.action === "created") commentsIngested += 1;
+    else if (result.action === "ignored") commentsIgnored += 1;
+    else commentsUpdated += 1;
+  }
+  return {
+    status: 200,
+    json: {
+      received: messages.length,
+      ingested,
+      duplicates,
+      comments: {
+        received: commentEvents.length,
+        ingested: commentsIngested,
+        duplicates: commentsDuplicates,
+        updated: commentsUpdated,
+        ignored: commentsIgnored,
+      },
+      ...(deliverySummary ? { delivery: deliverySummary } : {}),
+    },
+  };
 }
 
 /**
@@ -442,7 +671,7 @@ export async function getInboxChannelsLiveMeta(
   } catch {
     return {
       channelsLive: false,
-      channels: { MESSENGER: false, INSTAGRAM: false, WHATSAPP: false },
+      channels: { MESSENGER: false, INSTAGRAM: false, WHATSAPP: false, FACEBOOK_COMMENT: false },
     };
   }
 }

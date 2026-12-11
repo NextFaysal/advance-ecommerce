@@ -75,7 +75,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const guard = await requireAdmin("orders.create");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   if (!isInboxEnabled(demoInboxFlags)) {
-    return errorJson(403, "FEATURE_LOCKED", "F-commerce inbox is locked for this install (module.f_commerce is OFF).");
+    return errorJson(403, "FEATURE_LOCKED", "F-commerce inbox is locked for this install (module.f_commerce is OFF). / F-commerce ইনবক্স বন্ধ আছে (module.f_commerce OFF)।");
   }
   const parsed = convertSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {

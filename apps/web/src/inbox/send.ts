@@ -50,6 +50,13 @@
  * exposes booleans and missing KEY NAMES, never values.
  *
  * Honesty contract (mirrors src/integrations/sms-resolver.ts):
+ * - module.f_commerce OFF -> sendStaffReply throws MetaSendError
+ *   FEATURE_LOCKED before anything else (W1): a switched-off add-on
+ *   never sends, and never returns the queued outcome either — staff
+ *   must see the honest locked error, not a page-state intent that
+ *   looks like it might go out later. (sendMetaTextMessage itself is
+ *   NOT flag-gated: marketing broadcast reuses it under its own
+ *   module gate; the inbox gate lives in sendStaffReply + routes.)
  * - Not configured -> sendStaffReply returns { status: "queued" } —
  *   the caller keeps the old demo behaviour (page-state intent, dashed
  *   "কিউ করা — পাঠানো হয়নি" bubble). No fetch, no persistence.
@@ -64,6 +71,7 @@
  * fetch and no DB.
  */
 import { getSetting } from "../lib/settings";
+import { demoInboxFlags, isInboxEnabled } from "./flags";
 import { META_CHANNEL_FIELDS, META_CORE_FIELDS, type MetaSettingsReader } from "./meta-channels";
 import type { Conversation, InboxChannel, InboxMessage } from "./types";
 
@@ -77,8 +85,8 @@ type FetchLike = typeof fetch;
 
 export class MetaSendError extends Error {
   readonly channel: InboxChannel;
-  /** NOT_CONFIGURED | EMPTY_MESSAGE | NETWORK | HTTP_<status> |
-   *  META_<provider code> | UNRECOGNIZED_RESPONSE */
+  /** FEATURE_LOCKED | NOT_CONFIGURED | EMPTY_MESSAGE | NETWORK |
+   *  HTTP_<status> | META_<provider code> | UNRECOGNIZED_RESPONSE */
   readonly code: string;
 
   constructor(channel: InboxChannel, code: string, message: string) {
@@ -143,6 +151,7 @@ export async function getMetaChannelLiveStatus(
     MESSENGER: false,
     WHATSAPP: false,
     INSTAGRAM: false,
+    FACEBOOK_COMMENT: false,
   };
   try {
     const [messenger, instagram, whatsapp] = await Promise.all([
@@ -153,6 +162,7 @@ export async function getMetaChannelLiveStatus(
     status.MESSENGER = messenger.configured;
     status.INSTAGRAM = instagram.configured;
     status.WHATSAPP = whatsapp.configured;
+    status.FACEBOOK_COMMENT = messenger.configured;
   } catch {
     // Settings store unavailable -> stay in honest demo mode.
   }
@@ -265,6 +275,10 @@ export async function sendMetaTextMessage(input: {
 }
 
 export interface StaffReplyDeps {
+  /** module.f_commerce state; defaults to the unified flag store
+   *  (fail-closed all-OFF until the DB source is hydrated — callers
+   *  run ensureDbFeatureFlags() first, as the reply route does). */
+  isInboxEnabled?: () => boolean;
   reader?: MetaSettingsReader;
   fetchImpl?: FetchLike;
   /** Defaults to the DB store (lazy import keeps this module DB-free
@@ -280,17 +294,27 @@ export type StaffReplyOutcome =
   | { status: "queued"; reason: "CHANNEL_NOT_CONFIGURED"; missingFields: string[] };
 
 /**
- * The reply route's one entry point. Configured -> real send, then
- * persist; provider failure propagates as MetaSendError with nothing
- * persisted; unconfigured -> the honest queued outcome (no fetch, no
- * persistence — the client keeps the reply as a page-state intent,
- * exactly the pre-ADV-6 demo behaviour).
+ * The reply route's one entry point. Flag OFF -> MetaSendError
+ * FEATURE_LOCKED, nothing fetched or persisted, never queued.
+ * Configured -> real send, then persist; provider failure
+ * propagates as MetaSendError with nothing persisted; unconfigured
+ * -> the honest queued outcome (no fetch, no persistence — the
+ * client keeps the reply as a page-state intent, exactly the
+ * pre-ADV-6 demo behaviour).
  */
 export async function sendStaffReply(
   conversation: Conversation,
   text: string,
   deps: StaffReplyDeps = {},
 ): Promise<StaffReplyOutcome> {
+  const inboxEnabled = deps.isInboxEnabled ?? (() => isInboxEnabled(demoInboxFlags));
+  if (!inboxEnabled()) {
+    throw new MetaSendError(
+      conversation.channel,
+      "FEATURE_LOCKED",
+      "F-commerce inbox is locked for this install (module.f_commerce is OFF) — the message was not sent. / F-commerce ইনবক্স বন্ধ আছে (module.f_commerce OFF) — বার্তা পাঠানো হয়নি।",
+    );
+  }
   const resolved = await resolveMetaChannel(conversation.channel, deps.reader ?? defaultReader);
   if (!resolved.configured) {
     return { status: "queued", reason: "CHANNEL_NOT_CONFIGURED", missingFields: resolved.missingFields };

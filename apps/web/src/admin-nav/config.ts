@@ -221,7 +221,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     section: "sales",
     // The shipments API guards on its own shipments.view/book/cancel
     // permissions; nav uses orders.view as the shared read permission
-    // for the sales section (same pattern as call-center / POS / inbox).
+    // for the sales section (same pattern as call-center).
     permission: "orders.view",
     featureFlag: null,
     badge: null,
@@ -357,9 +357,13 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     labelEn: "Inbox (F-commerce)",
     icon: "Inbox",
     section: "sales",
-    // No dedicated inbox permission exists in PERMISSIONS; the inbox API
-    // guards on orders.view.
-    permission: "orders.view",
+    // No dedicated inbox permission exists in PERMISSIONS. Nav uses
+    // customers.view — the inbox page + list/detail/mark-read API read
+    // gate (W1 unify; was orders.view, which mismatched the API).
+    // Writes are stricter in the API: reply/status/product-card need
+    // customers.edit; convert-to-order/draft/bot need orders.create
+    // because they create or prepare a real order.
+    permission: "customers.view",
     featureFlag: "module.f_commerce",
     badge: "locked-add-on",
   },

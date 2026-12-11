@@ -1,0 +1,24 @@
+-- Inbox programme W3-W7 additive (2026-12-11). Idempotent.
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "sourceType" TEXT NOT NULL DEFAULT 'MESSAGE';
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "externalPostId" TEXT;
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "externalUserId" TEXT;
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "avatarUrl" TEXT;
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "customerId" TEXT;
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "lastMessageAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "lastInboundAt" TIMESTAMP(3);
+ALTER TABLE "InboxConversation" ADD COLUMN IF NOT EXISTS "followUpAt" TIMESTAMP(3);
+CREATE INDEX IF NOT EXISTS "InboxConversation_status_lastMessageAt_idx" ON "InboxConversation"("status","lastMessageAt");
+CREATE INDEX IF NOT EXISTS "InboxConversation_customerId_idx" ON "InboxConversation"("customerId");
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "attachmentUrl" TEXT;
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "attachmentType" TEXT;
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "deliveryStatus" TEXT;
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "externalCommentId" TEXT;
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "metaJson" JSONB;
+ALTER TABLE "InboxMessage" ADD COLUMN IF NOT EXISTS "sendAttempts" INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS "InboxMessage_externalCommentId_idx" ON "InboxMessage"("externalCommentId");
+CREATE TABLE IF NOT EXISTS "InboxQuickReply" ("id" TEXT NOT NULL, "titleBn" TEXT NOT NULL, "titleEn" TEXT NOT NULL, "bodyBn" TEXT NOT NULL, "bodyEn" TEXT NOT NULL, "sortOrder" INTEGER NOT NULL DEFAULT 0, "isActive" BOOLEAN NOT NULL DEFAULT true, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "InboxQuickReply_pkey" PRIMARY KEY ("id"));
+CREATE TABLE IF NOT EXISTS "InboxAutoReplyRule" ("id" TEXT NOT NULL, "kind" TEXT NOT NULL, "keywords" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[], "replyBn" TEXT NOT NULL, "replyEn" TEXT NOT NULL, "channels" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[], "startHour" INTEGER, "endHour" INTEGER, "cooldownHours" INTEGER NOT NULL DEFAULT 24, "isActive" BOOLEAN NOT NULL DEFAULT true, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "InboxAutoReplyRule_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "InboxAutoReplyRule_kind_isActive_idx" ON "InboxAutoReplyRule"("kind","isActive");
+CREATE TABLE IF NOT EXISTS "InboxWaTemplate" ("id" TEXT NOT NULL, "name" TEXT NOT NULL, "language" TEXT NOT NULL DEFAULT 'bn', "category" TEXT NOT NULL DEFAULT 'UTILITY', "bodyText" TEXT NOT NULL, "variableCount" INTEGER NOT NULL DEFAULT 0, "status" TEXT NOT NULL DEFAULT 'LOCAL', "metaId" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "InboxWaTemplate_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX IF NOT EXISTS "InboxWaTemplate_name_language_key" ON "InboxWaTemplate"("name","language");

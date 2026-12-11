@@ -15,8 +15,17 @@
 // When Meta is not configured in Settings at all, both verbs answer
 // 404 — the endpoint is effectively closed and never fake-accepts.
 // Secrets are read server-side only and never logged or returned.
+//
+// Flag gating (W1): while module.f_commerce is OFF, a signature-valid
+// POST is acknowledged 200 { received: true, ignored: "feature_off" }
+// and NOTHING is stored (no retry storm, no silent accumulation).
+// The GET handshake deliberately keeps working while OFF so Meta app
+// verification can be completed before the add-on is activated; it
+// stores nothing and still requires the configured verify token.
 import { NextResponse } from "next/server";
+import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { getSetting } from "@/lib/settings";
+import { demoInboxFlags, isInboxEnabled } from "@/inbox/flags";
 import { ingestInboundMessage } from "@/inbox/store";
 import {
   handleMetaWebhookGet,
@@ -29,6 +38,7 @@ export const dynamic = "force-dynamic";
 
 const deps: MetaWebhookDeps = {
   reader: { getSetting },
+  isInboxEnabled: () => isInboxEnabled(demoInboxFlags),
   ingest: async (input) => {
     const result = await ingestInboundMessage(input);
     // ADV-6 bot v1 trigger (parent wiring, wave 38): after a NEW
@@ -59,6 +69,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  // Hydrate DB flag state first: in a fresh process the in-memory
+  // flag source is all-OFF (fail-closed), so without this an ON
+  // install could wrongly ignore real messages as feature_off.
+  await ensureDbFeatureFlags().catch(() => {});
   const rawBody = await req.text();
   const signature = req.headers.get("x-hub-signature-256");
   return respond(await handleMetaWebhookPost(rawBody, signature, deps));

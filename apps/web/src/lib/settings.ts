@@ -284,6 +284,11 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // "true" — default OFF, so installing the code changes nothing until
   // an admin deliberately enables the bot.
   "f_commerce.bot_enabled": { category: "general", value: "false", isPublic: false },
+  // Inbox programme W4-W7 (2026-12-11): automation + follow-up config.
+  "f_commerce.auto_reply_enabled": { category: "general", value: "false", isPublic: false },
+  "f_commerce.working_start_hour": { category: "general", value: "9", isPublic: false },
+  "f_commerce.working_end_hour": { category: "general", value: "21", isPublic: false },
+  "f_commerce.follow_up_hours": { category: "general", value: "24", isPublic: false },
   // Reseller tier engine (ADV-12, src/reseller/tiers.ts). JSON maps keyed
   // by tier name; invalid/missing fields fall back per-field to the
   // built-in defaults in DEFAULT_TIER_CONFIG. Rates are basis points;
