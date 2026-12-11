@@ -130,6 +130,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "automation.view", "automation.manage", "fraud.view", "fraud.manage",
     "pos.view", "pos.manage",
     "callcenter.export",
+    // W8 (audit Low): b2b.view only for Manager (manage stays
+    // Owner-level, like vendors/resellers). Mirrors rbac.ts;
+    // existing installs get it via migration
+    // 20261211140000_b2b_manager_view_grant.
+    "b2b.view",
   ],
   "Order Processor": [
     "orders.view", "orders.create", "orders.update_status", "orders.print", "orders.export",

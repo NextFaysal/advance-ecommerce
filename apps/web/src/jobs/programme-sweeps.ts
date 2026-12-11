@@ -25,6 +25,10 @@
  *     evaluateCommissionRelease with the live marketplace config)
  *     flip to PAYABLE. No notice (payout notices cover vendor money
  *     movement; a per-line text would be noise).
+ *  6. B2B overdue notices (W6) — buyers whose order-derived due is
+ *     past its due date get one SMS+email per overdue episode
+ *     (src/b2b/notify.ts sweepB2bOverdueNotices; dedupe ledger keys
+ *     on the oldest overdue order). Flag-gated on module.b2b.
  *
  * Bounded batches: each sweep processes at most `batchSize` rows per
  * batch and `maxBatches` batches per run (defaults 200 × 5); a
@@ -55,6 +59,7 @@ import {
   notifyPointsExpiring,
   notifyReferralRewarded,
 } from "../loyalty/notifications";
+import { sweepB2bOverdueNotices } from "../b2b/notify";
 import { rowToCommissionLine, storedCommissionStatus } from "../vendors/db-store";
 import { evaluateCommissionRelease } from "../vendors/money-core";
 import type { MarketplaceConfigInput } from "../vendors/policy";
@@ -140,6 +145,7 @@ export interface ProgrammeSweepSummary {
   referralMaturation: { matured: number; notices: number };
   affiliateMaturation: { matured: number; notices: number; held: number };
   vendorMaturation: { matured: number; scanned: number };
+  b2bOverdueNotices: { candidates: number; overdue: number; notices: number; deduped: number };
   failures: number;
 }
 
@@ -393,6 +399,7 @@ export async function processProgrammeSweeps(
     referralMaturation: { matured: 0, notices: 0 },
     affiliateMaturation: { matured: 0, notices: 0, held: 0 },
     vendorMaturation: { matured: 0, scanned: 0 },
+    b2bOverdueNotices: { candidates: 0, overdue: 0, notices: 0, deduped: 0 },
     failures: 0,
   };
   const sections: Array<[keyof ProgrammeSweepSummary, () => Promise<unknown>]> = [
@@ -401,6 +408,18 @@ export async function processProgrammeSweeps(
     ["referralMaturation", () => sweepReferralMaturation(now, sweepOpts)],
     ["affiliateMaturation", () => sweepAffiliateMaturation(now, sweepOpts)],
     ["vendorMaturation", () => sweepVendorMaturation(now, sweepOpts)],
+    [
+      "b2bOverdueNotices",
+      async () => {
+        const out = await sweepB2bOverdueNotices(now);
+        return {
+          candidates: out.candidates,
+          overdue: out.overdue,
+          notices: out.notices,
+          deduped: out.deduped,
+        };
+      },
+    ],
   ];
   for (const [key, run] of sections) {
     try {

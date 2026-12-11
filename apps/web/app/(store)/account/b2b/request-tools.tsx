@@ -32,7 +32,7 @@ export interface B2bRequestProductOption {
   stock: number;
   cataloguePricePoisha: number;
   effectivePricePoisha: number;
-  pricingSource: "override" | "group_discount" | "catalogue";
+  pricingSource: "override" | "quantity_tier" | "group_discount" | "catalogue";
 }
 
 interface RowIssue {

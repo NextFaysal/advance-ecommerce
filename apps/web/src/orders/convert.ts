@@ -16,13 +16,14 @@
  *    quotation price is a contract, never re-priced from the catalog
  *    (manual-create records the difference from catalog on the note).
  *  - paymentMethod: the manual-create enum has no "b2b_credit" value,
- *    so credit orders ride as "cod" (pay later); the due itself is
- *    tracked on the B2B account (duePoisha incremented by the order
- *    total on conversion).
- *  - OUTSTANDING (for enforcement) = Σ remaining over the account's
- *    B2B orders: source "b2b", matched to the account by its unique
- *    phone, not CANCELLED, paymentStatus UNPAID / PARTIAL /
- *    PARTIALLY_REFUNDED; remaining per order =
+ *    so credit orders ride as "cod" (pay later). W2: the due is
+ *    ORDER-DERIVED (src/b2b/balances.ts — the one formula shared by
+ *    enforcement and every display); B2bCustomer.duePoisha survives
+ *    only as a cache reconciled to that figure at finalize.
+ *  - OUTSTANDING = Σ remaining over the account's B2B orders:
+ *    source "b2b", matched to the account by its unique phone, not
+ *    CANCELLED / REFUNDED / RETURNED, paymentStatus UNPAID /
+ *    PARTIAL / PARTIALLY_REFUNDED; remaining per order =
  *    totalPoisha − Σ Payment.paidPoisha + Σ money-moved refunds.
  *  - The wave-7 rule itself is NOT re-implemented: the computed
  *    outstanding is fed into checkCredit() (src/b2b/service.ts). Its
@@ -43,12 +44,23 @@
  *    exists, a finalize transaction re-locks the account and re-runs
  *    checkCredit against the order's ACTUAL totalPoisha (outstanding
  *    excluding the new order — other conversions' fresh orders DO
- *    count); only then are convertedOrderId and the duePoisha
- *    increment booked. If the actual total breaches (estimate drift),
+ *    count); only then are convertedOrderId booked and the duePoisha
+ *    cache reconciled to the order-derived outstanding. If the actual total breaches (estimate drift),
  *    the just-created PENDING order is cancelled through the
  *    transition funnel, the claim reverts to ACCEPTED, and the
  *    conversion refuses with the actual numbers. A clean create
  *    refusal likewise reverts the claim.
+ *  - W4 PAYMENT TERMS + OVERDUE (2026-12-11, audit High #3): finalize
+ *    stamps Order.b2bDueDate = order date + the account's
+ *    paymentTermsDays (read fresh under the lock; frozen on the
+ *    order, later terms edits never move it) and maintains
+ *    B2bCustomer.oldestDueDate order-derived (earliest due date
+ *    still owing). The claim step self-heals oldestDueDate from the
+ *    due orders under the same lock before checkCredit, so the
+ *    CREDIT_OVERDUE refusal fires on real dates — and a stale stored
+ *    date (oldest order cancelled/refunded outside these paths)
+ *    cannot block a customer who owes nothing overdue. Due today is
+ *    not overdue; terms 0 blocks from tomorrow until cleared.
  *
  * PREORDER MONEY RULES (fulfilPreorder):
  *  - The PreOrder row carries the deposit ONLY as depositPoisha — no
@@ -93,7 +105,14 @@ import { createHash } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "@/lib/audit";
 import { b2bStore } from "@/b2b/db-store";
-import { checkCredit } from "@/b2b/service";
+import { formatBdt } from "@advance-ecommerce/validators";
+import { b2bAcceptedExpired, b2bAcceptedExpiresAt, checkCredit } from "@/b2b/service";
+import {
+  b2bDueDateFor,
+  b2bOutstandingPoisha,
+  listB2bDueOrders,
+  oldestDueDateOf,
+} from "@/b2b/balances";
 import type { QuotationLine } from "@/b2b/types";
 import type { BdAddress } from "@/checkout/validation";
 import { quoteCheckoutShipping } from "@/checkout/vendor-shipping";
@@ -216,48 +235,11 @@ export type ConvertQuotationResult =
       /** Outstanding BEFORE this conversion (order-derived, see header). */
       outstandingPoisha: number;
       creditLimitPoisha: number;
+      /** Date-only ISO due date stamped on the booked order (W4);
+       *  absent on an idempotent replay of a pre-W4 conversion. */
+      b2bDueDate?: string;
     }
   | Fail;
-
-/** Σ remaining over the account's unpaid/partial B2B orders. The db
- *  parameter lets the claim/finalize transactions (F2a) compute the
- *  figure under the account row lock; excludeOrderId lets finalize
- *  measure the balance WITHOUT the order this conversion just
- *  created (other conversions' orders still count). */
-async function b2bOutstandingPoisha(
-  phone: string,
-  db: Pick<typeof prisma, "order" | "payment" | "refund"> = prisma,
-  excludeOrderId?: string,
-): Promise<number> {
-  const orders = await db.order.findMany({
-    where: {
-      customerPhone: phone,
-      source: "b2b",
-      deletedAt: null,
-      status: { notIn: ["CANCELLED", "REFUNDED"] },
-      paymentStatus: { in: ["UNPAID", "PARTIAL", "PARTIALLY_REFUNDED"] },
-      ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}),
-    },
-    select: { id: true, totalPoisha: true },
-  });
-  let outstanding = 0;
-  for (const order of orders) {
-    const [paid, refunded] = await Promise.all([
-      db.payment.aggregate({
-        where: { orderId: order.id, deletedAt: null },
-        _sum: { paidPoisha: true },
-      }),
-      db.refund.aggregate({
-        where: { orderId: order.id, status: { in: ["SENT", "CONFIRMED", "COMPLETED"] } },
-        _sum: { amountPoisha: true },
-      }),
-    ]);
-    const remaining =
-      order.totalPoisha - (paid._sum.paidPoisha ?? 0) + (refunded._sum.amountPoisha ?? 0);
-    outstanding += Math.max(0, remaining);
-  }
-  return outstanding;
-}
 
 export async function convertQuotation(
   quotationId: string,
@@ -275,7 +257,7 @@ export async function convertQuotation(
   if (quotation.status === "CONVERTED" && quotation.convertedOrderId) {
     const order = await prisma.order.findFirst({
       where: { id: quotation.convertedOrderId, deletedAt: null },
-      select: { id: true, orderNo: true },
+      select: { id: true, orderNo: true, b2bDueDate: true },
     });
     if (order) {
       const customer = await b2bStore.getCustomer(quotation.b2bCustomerId);
@@ -287,6 +269,9 @@ export async function convertQuotation(
         quotationTotalPoisha: quotation.totalPoisha,
         outstandingPoisha: customer ? await b2bOutstandingPoisha(customer.phone) : 0,
         creditLimitPoisha: customer?.creditLimitPoisha ?? 0,
+        ...(order.b2bDueDate
+          ? { b2bDueDate: order.b2bDueDate.toISOString().slice(0, 10) }
+          : {}),
       };
     }
   }
@@ -296,6 +281,27 @@ export async function convertQuotation(
       "QUOTATION_NOT_ACCEPTED",
       `শুধু ACCEPTED কোটেশন অর্ডারে রূপান্তর করা যায় — বর্তমান অবস্থা ${quotation.status}। / Only an ACCEPTED quotation can be converted — current status is ${quotation.status}.`,
       { status: quotation.status },
+    );
+  }
+
+  // W8 (audit Medium #16): ACCEPTED expiry enforced HERE, in the one
+  // conversion service both paths share — W5 checked only the portal
+  // accept path, so admin-convert could book stale prices forever.
+  // Rule (src/b2b/service.ts): validUntil + 7d grace, expiry date
+  // itself still convertible. Stored status is left untouched
+  // (effective-status read rule, as in the portal); staff re-quote.
+  const validUntilIso = quotation.validUntil
+    ? quotation.validUntil.toISOString().slice(0, 10)
+    : "";
+  const updatedAtIso = quotation.updatedAt.toISOString();
+  const todayForExpiry = new Date().toISOString().slice(0, 10);
+  if (b2bAcceptedExpired(validUntilIso, updatedAtIso, todayForExpiry)) {
+    const expiresAt = b2bAcceptedExpiresAt(validUntilIso, updatedAtIso);
+    return fail(
+      409,
+      "QUOTATION_EXPIRED",
+      `কোটেশনটির মেয়াদ শেষ হয়ে গেছে (${expiresAt}) — নতুন কোটেশনের জন্য স্টোরে যোগাযোগ করুন। / This quotation has expired (${expiresAt}) — ask the store for a fresh quotation.`,
+      { status: quotation.status, validUntil: validUntilIso, acceptedExpiresAt: expiresAt },
     );
   }
 
@@ -386,9 +392,42 @@ export async function convertQuotation(
       select: { status: true },
     });
     if (!fresh || fresh.status !== "ACCEPTED") return { kind: "not_accepted" };
-    const outstanding = await b2bOutstandingPoisha(customer.phone, tx);
+    // Fresh account figures under the lock (W4): the pre-lock snapshot
+    // can lag a terms/limit/status edit or a due settlement, and
+    // oldestDueDate is self-healed from the due orders themselves —
+    // the overdue rule below therefore fires (or not) on the real
+    // order-derived dates, never on a stale stored value.
+    const freshCustomer = await tx.b2bCustomer.findFirst({
+      where: { id: customerRow.id, deletedAt: null },
+      select: { creditLimitPoisha: true, oldestDueDate: true, status: true },
+    });
+    const creditLimitPoisha = freshCustomer?.creditLimitPoisha ?? customer.creditLimitPoisha;
+    const dueOrders = await listB2bDueOrders(customer.phone, tx);
+    const outstanding = dueOrders.reduce((sum, o) => sum + o.remainingPoisha, 0);
+    const oldestDueDate = oldestDueDateOf(dueOrders);
+    const storedOldest = freshCustomer?.oldestDueDate
+      ? freshCustomer.oldestDueDate.toISOString().slice(0, 10)
+      : null;
+    if (storedOldest !== oldestDueDate) {
+      await tx.b2bCustomer.update({
+        where: { id: customerRow.id },
+        data: {
+          oldestDueDate: oldestDueDate ? new Date(`${oldestDueDate}T00:00:00.000Z`) : null,
+        },
+      });
+    }
+    const freshApproved =
+      freshCustomer !== null
+        ? freshCustomer.status === "APPROVED"
+        : customer.approvalStatus === "APPROVED";
     const credit = checkCredit(
-      { ...customer, outstandingPoisha: outstanding },
+      {
+        ...customer,
+        creditLimitPoisha,
+        outstandingPoisha: outstanding,
+        oldestDueDate: oldestDueDate ?? undefined,
+        approvalStatus: freshApproved ? "APPROVED" : customer.approvalStatus,
+      },
       estimatedBookedTotalPoisha,
       todayIso,
     );
@@ -396,8 +435,9 @@ export async function convertQuotation(
       outstandingPoisha: outstanding,
       quotationTotalPoisha,
       bookedTotalPoisha: estimatedBookedTotalPoisha,
-      creditLimitPoisha: customer.creditLimitPoisha,
+      creditLimitPoisha,
       availablePoisha: credit.availablePoisha,
+      oldestDueDate,
     };
     if (credit.overdue) {
       return {
@@ -405,18 +445,18 @@ export async function convertQuotation(
         refusal: fail(
           409,
           "CREDIT_OVERDUE",
-          `এই B2B অ্যাকাউন্টের মেয়াদোত্তীর্ণ বকেয়া আছে — আগে বকেয়া পরিশোধ না হলে নতুন ক্রেডিট অর্ডার করা যাবে না। বকেয়া ${outstanding} পয়সা, এই অর্ডারের মোট (শিপিংসহ) ${estimatedBookedTotalPoisha} পয়সা, ক্রেডিট সীমা ${customer.creditLimitPoisha} পয়সা। / This B2B account has overdue dues — no new credit order until cleared. Outstanding ${outstanding} poisha, this order's booked total incl. shipping ${estimatedBookedTotalPoisha} poisha, credit limit ${customer.creditLimitPoisha} poisha.`,
+          `এই B2B অ্যাকাউন্টের মেয়াদোত্তীর্ণ বকেয়া আছে (সবচেয়ে পুরনো মেয়াদ-তারিখ ${oldestDueDate}) — আগে বকেয়া পরিশোধ না হলে নতুন ক্রেডিট অর্ডার করা যাবে না। বকেয়া ${formatBdt(outstanding)}, এই অর্ডারের মোট (শিপিংসহ) ${formatBdt(estimatedBookedTotalPoisha)}, ক্রেডিট সীমা ${formatBdt(creditLimitPoisha)}। / This B2B account has overdue dues (oldest due date ${oldestDueDate}) — no new credit order until cleared. Outstanding ${formatBdt(outstanding)}, this order's booked total incl. shipping ${formatBdt(estimatedBookedTotalPoisha)}, credit limit ${formatBdt(creditLimitPoisha)}.`,
           creditNumbers,
         ),
       };
     }
-    if (customer.approvalStatus !== "APPROVED") {
+    if (!freshApproved) {
       return {
         kind: "refused",
         refusal: fail(
           409,
           "CUSTOMER_NOT_APPROVED",
-          `B2B গ্রাহক APPROVED নন (বর্তমান অবস্থা ${customer.approvalStatus}) — ক্রেডিট অর্ডার করা যাবে না। বকেয়া ${outstanding} পয়সা, এই অর্ডারের মোট (শিপিংসহ) ${estimatedBookedTotalPoisha} পয়সা, ক্রেডিট সীমা ${customer.creditLimitPoisha} পয়সা। / The B2B customer is not APPROVED (status ${customer.approvalStatus}) — no credit order. Outstanding ${outstanding} poisha, this order's booked total incl. shipping ${estimatedBookedTotalPoisha} poisha, credit limit ${customer.creditLimitPoisha} poisha.`,
+          `B2B গ্রাহক APPROVED নন (বর্তমান অবস্থা ${freshCustomer?.status ?? customer.approvalStatus}) — ক্রেডিট অর্ডার করা যাবে না। বকেয়া ${formatBdt(outstanding)}, এই অর্ডারের মোট (শিপিংসহ) ${formatBdt(estimatedBookedTotalPoisha)}, ক্রেডিট সীমা ${formatBdt(creditLimitPoisha)}। / The B2B customer is not APPROVED (status ${freshCustomer?.status ?? customer.approvalStatus}) — no credit order. Outstanding ${formatBdt(outstanding)}, this order's booked total incl. shipping ${formatBdt(estimatedBookedTotalPoisha)}, credit limit ${formatBdt(creditLimitPoisha)}.`,
           creditNumbers,
         ),
       };
@@ -427,7 +467,7 @@ export async function convertQuotation(
         refusal: fail(
           409,
           "CREDIT_LIMIT_EXCEEDED",
-          `ক্রেডিট সীমা ছাড়িয়ে যাবে: বকেয়া ${outstanding} + এই অর্ডারের মোট (শিপিংসহ) ${estimatedBookedTotalPoisha} > ক্রেডিট সীমা ${customer.creditLimitPoisha} পয়সা। / Credit limit exceeded: outstanding ${outstanding} + this order's booked total incl. shipping ${estimatedBookedTotalPoisha} > credit limit ${customer.creditLimitPoisha} poisha.`,
+          `ক্রেডিট সীমা ছাড়িয়ে যাবে: বকেয়া ${formatBdt(outstanding)} + এই অর্ডারের মোট (শিপিংসহ) ${formatBdt(estimatedBookedTotalPoisha)} > ক্রেডিট সীমা ${formatBdt(creditLimitPoisha)}। / Credit limit exceeded: outstanding ${formatBdt(outstanding)} + this order's booked total incl. shipping ${formatBdt(estimatedBookedTotalPoisha)} > credit limit ${formatBdt(creditLimitPoisha)}.`,
           creditNumbers,
         ),
       };
@@ -504,17 +544,34 @@ export async function convertQuotation(
   // the claim flip above is what a replay finds).
   const orderRow = await prisma.order.findFirst({
     where: { id: created.orderId },
-    select: { totalPoisha: true },
+    select: { totalPoisha: true, createdAt: true, b2bDueDate: true },
   });
   const orderTotalPoisha = orderRow?.totalPoisha ?? estimatedBookedTotalPoisha;
   type FinalizeOutcome =
-    | { kind: "booked" }
-    | { kind: "breach"; outstandingPoisha: number; availablePoisha: number };
+    | { kind: "booked"; b2bDueDate: string; paymentTermsDays: number; creditLimitPoisha: number }
+    | { kind: "breach"; outstandingPoisha: number; availablePoisha: number; creditLimitPoisha: number };
   const finalize = await prisma.$transaction(async (tx): Promise<FinalizeOutcome> => {
     await tx.$queryRaw`SELECT "id" FROM "B2bCustomer" WHERE "id" = ${customerRow.id} FOR UPDATE`;
-    const outstandingExcl = await b2bOutstandingPoisha(customer.phone, tx, created.orderId);
+    // Fresh terms/limit under the lock (W4): the due date stamped
+    // below uses the terms in force at booking, and the credit
+    // re-check sees the same self-healed oldestDueDate as the claim.
+    const freshCustomer = await tx.b2bCustomer.findFirst({
+      where: { id: customerRow.id, deletedAt: null },
+      select: { creditLimitPoisha: true, paymentTermsDays: true },
+    });
+    const creditLimitPoisha = freshCustomer?.creditLimitPoisha ?? customer.creditLimitPoisha;
+    const paymentTermsDays = freshCustomer?.paymentTermsDays ?? customer.paymentTermsDays ?? 30;
+    const dueOrdersExcl = (await listB2bDueOrders(customer.phone, tx)).filter(
+      (o) => o.orderId !== created.orderId,
+    );
+    const outstandingExcl = dueOrdersExcl.reduce((sum, o) => sum + o.remainingPoisha, 0);
     const credit = checkCredit(
-      { ...customer, outstandingPoisha: outstandingExcl },
+      {
+        ...customer,
+        creditLimitPoisha,
+        outstandingPoisha: outstandingExcl,
+        oldestDueDate: oldestDueDateOf(dueOrdersExcl) ?? undefined,
+      },
       orderTotalPoisha,
       todayIso,
     );
@@ -523,17 +580,43 @@ export async function convertQuotation(
         kind: "breach",
         outstandingPoisha: outstandingExcl,
         availablePoisha: credit.availablePoisha,
+        creditLimitPoisha,
       };
     }
+    // W4: stamp the order's due date — order date + terms, frozen on
+    // the order. An already-stamped date (finalize re-run after a
+    // crash) is kept verbatim: terms edits never move a booked due.
+    const dueDate =
+      orderRow?.b2bDueDate ??
+      b2bDueDateFor(orderRow?.createdAt ?? new Date(), paymentTermsDays);
+    const b2bDueDate = dueDate.toISOString().slice(0, 10);
+    await tx.order.update({
+      where: { id: created.orderId },
+      data: { b2bDueDate: dueDate },
+    });
     await tx.quotation.update({
       where: { id: quotation.id },
       data: { convertedOrderId: created.orderId },
     });
+    // W2: duePoisha is a reconciled cache, never a display source
+    // (src/b2b/balances.ts). Set it to the order-derived truth —
+    // outstanding excluding this order, plus this order's total —
+    // instead of blindly incrementing a figure that payments,
+    // cancellations and refunds never decremented. W4: oldestDueDate
+    // is maintained the same way — earliest due date still owing,
+    // this order included.
+    const oldestDueDate = oldestDueDateOf([
+      ...dueOrdersExcl,
+      { remainingPoisha: orderTotalPoisha, b2bDueDate },
+    ]);
     await tx.b2bCustomer.update({
       where: { id: customerRow.id },
-      data: { duePoisha: { increment: orderTotalPoisha } },
+      data: {
+        duePoisha: outstandingExcl + orderTotalPoisha,
+        oldestDueDate: oldestDueDate ? new Date(`${oldestDueDate}T00:00:00.000Z`) : null,
+      },
     });
-    return { kind: "booked" };
+    return { kind: "booked", b2bDueDate, paymentTermsDays, creditLimitPoisha };
   });
   if (finalize.kind === "breach") {
     // The ACTUAL booked total breaches the limit (estimate drift, or
@@ -551,12 +634,12 @@ export async function convertQuotation(
     return fail(
       409,
       "CREDIT_LIMIT_EXCEEDED",
-      `ক্রেডিট সীমা ছাড়িয়ে যাবে: বকেয়া ${finalize.outstandingPoisha} + এই অর্ডারের প্রকৃত মোট (শিপিংসহ) ${orderTotalPoisha} > ক্রেডিট সীমা ${customer.creditLimitPoisha} পয়সা — তৈরি হওয়া অর্ডারটি বাতিল করে রূপান্তর ফিরিয়ে নেওয়া হয়েছে। / Credit limit exceeded: outstanding ${finalize.outstandingPoisha} + this order's actual booked total incl. shipping ${orderTotalPoisha} > credit limit ${customer.creditLimitPoisha} poisha — the created order was cancelled and the conversion rolled back.`,
+      `ক্রেডিট সীমা ছাড়িয়ে যাবে: বকেয়া ${formatBdt(finalize.outstandingPoisha)} + এই অর্ডারের প্রকৃত মোট (শিপিংসহ) ${formatBdt(orderTotalPoisha)} > ক্রেডিট সীমা ${formatBdt(finalize.creditLimitPoisha)} — তৈরি হওয়া অর্ডারটি বাতিল করে রূপান্তর ফিরিয়ে নেওয়া হয়েছে। / Credit limit exceeded: outstanding ${formatBdt(finalize.outstandingPoisha)} + this order's actual booked total incl. shipping ${formatBdt(orderTotalPoisha)} > credit limit ${formatBdt(finalize.creditLimitPoisha)} — the created order was cancelled and the conversion rolled back.`,
       {
         outstandingPoisha: finalize.outstandingPoisha,
         quotationTotalPoisha,
         bookedTotalPoisha: orderTotalPoisha,
-        creditLimitPoisha: customer.creditLimitPoisha,
+        creditLimitPoisha: finalize.creditLimitPoisha,
         availablePoisha: finalize.availablePoisha,
       },
     );
@@ -564,7 +647,7 @@ export async function convertQuotation(
 
   await addOrderTimelineNote(
     created.orderId,
-    `B2B কোটেশন ${quotation.id} থেকে তৈরি ক্রেডিট অর্ডার — কোটেশন মূল্য ${quotationTotalPoisha} পয়সা, অর্ডারের মোট ${orderTotalPoisha} পয়সা অ্যাকাউন্টের বকেয়ায় যোগ হয়েছে। / Credit order created from B2B quotation ${quotation.id} — quotation value ${quotationTotalPoisha} poisha; order total ${orderTotalPoisha} poisha added to the account's outstanding dues.` +
+    `B2B কোটেশন ${quotation.id} থেকে তৈরি ক্রেডিট অর্ডার — কোটেশন মূল্য ${formatBdt(quotationTotalPoisha)}, অর্ডারের মোট ${formatBdt(orderTotalPoisha)} অ্যাকাউন্টের বকেয়ায় যোগ হয়েছে। পেমেন্টের শর্ত ${finalize.paymentTermsDays} দিন — পরিশোধের শেষ তারিখ ${finalize.b2bDueDate}। / Credit order created from B2B quotation ${quotation.id} — quotation value ${formatBdt(quotationTotalPoisha)}; order total ${formatBdt(orderTotalPoisha)} added to the account's outstanding dues. Payment terms ${finalize.paymentTermsDays} days — due date ${finalize.b2bDueDate}.` +
       (isCustomerActor
         ? ` ক্রেতা নিজে B2B পোর্টাল থেকে গ্রহণ ও রূপান্তর করেছেন (B2B অ্যাকাউন্ট ${quotation.b2bCustomerId} — ${customer.businessName})। / Accepted and converted by the buyer in the B2B portal (B2B account ${quotation.b2bCustomerId} — ${customer.businessName}).`
         : ""),
@@ -600,7 +683,9 @@ export async function convertQuotation(
       quotationTotalPoisha,
       orderTotalPoisha,
       outstandingBeforePoisha: outstandingPoisha,
-      creditLimitPoisha: customer.creditLimitPoisha,
+      creditLimitPoisha: finalize.creditLimitPoisha,
+      paymentTermsDays: finalize.paymentTermsDays,
+      b2bDueDate: finalize.b2bDueDate,
       replayed: created.replayed,
     },
     ip: actor.ip,
@@ -622,7 +707,8 @@ export async function convertQuotation(
     orderNo: created.orderNo,
     quotationTotalPoisha,
     outstandingPoisha,
-    creditLimitPoisha: customer.creditLimitPoisha,
+    creditLimitPoisha: finalize.creditLimitPoisha,
+    b2bDueDate: finalize.b2bDueDate,
   };
 }
 

@@ -77,7 +77,12 @@ function percentLabel(bps: number): string {
   return `${Number.isInteger(pct) ? pct : pct.toFixed(2)}%`;
 }
 
-export function B2bGroupsCard() {
+export function B2bGroupsCard({ canManage = false }: { canManage?: boolean }) {
+  // W8 (audit Low): b2b.view-only staff previously saw every edit
+  // control enabled and only learned at save-time 403. All controls
+  // now disable without b2b.manage (fail-closed default), matching
+  // customers/quotations/record-payment cards. The API still
+  // enforces b2b.manage on PUT — this is honesty, not the gate.
   const { locale } = useLocale();
   const s = pick(locale, B2B_STRINGS);
   const [doc, setDoc] = useState<GroupsDoc>(EMPTY_DOC);
@@ -92,6 +97,7 @@ export function B2bGroupsCard() {
   const [newOverrideGroup, setNewOverrideGroup] = useState("");
   const [newOverrideVariant, setNewOverrideVariant] = useState("");
   const [newOverridePrice, setNewOverridePrice] = useState("");
+  const locked = busy || !canManage;
 
   useEffect(() => {
     let cancelled = false;
@@ -224,6 +230,9 @@ export function B2bGroupsCard() {
       <p className="mt-1 text-sm leading-6 text-text-muted">
         {s.groupsDesc}
       </p>
+      {!canManage ? (
+        <p role="status" className="mt-2 text-sm text-text-muted">{s.viewOnlyNote}</p>
+      ) : null}
 
       {loading ? (
         <p className="mt-4 text-sm text-text-muted">{s.loading}</p>
@@ -232,7 +241,7 @@ export function B2bGroupsCard() {
           <section>
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-display text-sm font-semibold text-text-main">{s.groupsHeading}</h4>
-              <Button onClick={addGroup} disabled={busy}>
+              <Button onClick={addGroup} disabled={locked}>
                 {s.addGroup}
               </Button>
             </div>
@@ -253,7 +262,7 @@ export function B2bGroupsCard() {
                         className={inputCls}
                         value={group.name}
                         onChange={(e) => updateGroup(group.id, { name: e.target.value })}
-                        disabled={busy}
+                        disabled={locked}
                       />
                     </label>
                     <label className="block">
@@ -272,10 +281,10 @@ export function B2bGroupsCard() {
                             discountBps: Math.max(0, Math.min(10000, Math.trunc(Number(e.target.value) || 0))),
                           })
                         }
-                        disabled={busy}
+                        disabled={locked}
                       />
                     </label>
-                    <Button onClick={() => removeGroup(group.id)} disabled={busy}>
+                    <Button onClick={() => removeGroup(group.id)} disabled={locked}>
                       {s.remove}
                     </Button>
                   </li>
@@ -306,7 +315,7 @@ export function B2bGroupsCard() {
                       className={selectCls}
                       value={doc.assignments[customer.id] ?? ""}
                       onChange={(e) => setAssignment(customer.id, e.target.value)}
-                      disabled={busy}
+                      disabled={locked}
                       aria-label={interpolate(s.customerGroupAria, { name: customer.businessName })}
                     >
                       <option value="">{s.noGroupOption}</option>
@@ -331,7 +340,7 @@ export function B2bGroupsCard() {
                   className={selectCls}
                   value={newOverrideGroup}
                   onChange={(e) => setNewOverrideGroup(e.target.value)}
-                  disabled={busy}
+                  disabled={locked}
                 >
                   <option value="">{s.chooseGroup}</option>
                   {doc.groups.map((group) => (
@@ -351,7 +360,7 @@ export function B2bGroupsCard() {
                     const variant = variantById.get(e.target.value);
                     if (variant) setNewOverridePrice(String(variant.cataloguePricePoisha));
                   }}
-                  disabled={busy}
+                  disabled={locked}
                 >
                   <option value="">{s.chooseVariant}</option>
                   {variants.map((variant) => (
@@ -370,12 +379,12 @@ export function B2bGroupsCard() {
                   step={1}
                   value={newOverridePrice}
                   onChange={(e) => setNewOverridePrice(e.target.value)}
-                  disabled={busy}
+                  disabled={locked}
                 />
               </label>
               <Button
                 onClick={addOverride}
-                disabled={busy || newOverrideGroup === "" || newOverrideVariant === ""}
+                disabled={locked || newOverrideGroup === "" || newOverrideVariant === ""}
               >
                 {s.addBtn}
               </Button>
@@ -414,9 +423,9 @@ export function B2bGroupsCard() {
                               onChange={(e) =>
                                 setOverride(groupId, variantId, Math.max(0, Math.trunc(Number(e.target.value) || 0)))
                               }
-                              disabled={busy}
+                              disabled={locked}
                             />
-                            <Button onClick={() => removeOverride(groupId, variantId)} disabled={busy}>
+                            <Button onClick={() => removeOverride(groupId, variantId)} disabled={locked}>
                               {s.removeBtn}
                             </Button>
                           </li>
@@ -438,7 +447,7 @@ export function B2bGroupsCard() {
             onChange={(e) => setReason(e.target.value)}
             placeholder={s.reasonPlaceholder}
             required
-            disabled={busy}
+            disabled={locked}
           />
 
           {error ? (
@@ -460,7 +469,7 @@ export function B2bGroupsCard() {
           ) : null}
 
           <div className="flex justify-end">
-            <Button onClick={save} disabled={busy || reason.trim() === ""}>
+            <Button onClick={save} disabled={locked || reason.trim() === ""}>
               {busy ? s.saving : s.saveBtn}
             </Button>
           </div>

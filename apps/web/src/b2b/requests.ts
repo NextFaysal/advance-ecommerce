@@ -6,8 +6,10 @@
  *
  * WHAT AN RFQ IS HERE: a Quotation row with status DRAFT — the status
  * the codebase already uses for an unpriced / not-yet-sent quotation —
- * whose lines snapshot the buyer's GROUP price at submission time
- * (src/b2b/group-pricing.ts). Staff see and price DRAFT quotations in
+ * whose lines snapshot the buyer's resolved B2B price at submission
+ * time (src/b2b/group-pricing.ts: override > lowest of quantity
+ * tier / group discount / catalogue, at the line's COMBINED
+ * quantity — duplicate rows merge before pricing, W7). Staff see and price DRAFT quotations in
  * the existing admin quotations list; sending one (DRAFT → SENT) is
  * still the staff action it always was, and conversion never
  * re-prices. There is deliberately NO new request table/model.
@@ -15,7 +17,7 @@
  * SOURCE MARKER: Quotation has no source/note columns and this wave
  * changes no schema, so the request-only fields live in a companion
  * Setting doc `b2b.rfq_requests` = { requests: { [quotationId]: meta } }
- * (cap: newest 1,000 entries). Its presence is how the admin list and
+ * (cap: newest 5,000 entries, advisory-locked write — W8). Its presence is how the admin list and
  * the portal tell a buyer RFQ from a staff-created DRAFT. This mirrors
  * the wave-42 privacy convention for customer-actor records: the
  * staff AuditLog keys actorId to the staff User FK, so a buyer
@@ -35,8 +37,10 @@ import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "@/lib/audit";
 import { b2bStore } from "./db-store";
+import { notifyAdminB2bRfqReceived } from "./notify";
 import {
   readB2bGroupsDoc,
+  readB2bTiersDoc,
   resolveB2bVariantPrice,
 } from "./group-pricing";
 import { quotationTotalPoisha } from "./service";
@@ -49,7 +53,14 @@ import type {
 } from "./types";
 
 export const B2B_RFQ_REQUESTS_SETTING_KEY = "b2b.rfq_requests";
-const RFQ_META_CAP = 1_000;
+// W8 (audit Low): cap raised 1,000 → 5,000 and the write below is
+// advisory-locked. Marker loss is not cosmetic: a pruned DRAFT RFQ
+// reads as a staff draft (hidden from the buyer, unmarked for
+// staff), so the cap is a runway, not a retention policy — at the
+// W8 submission rate limit (10/hour/buyer) 5,000 markers is years
+// for a typical install. The real fix is a source column/table on
+// Quotation; until then this doc must not silently eat markers.
+const RFQ_META_CAP = 5_000;
 /** Placeholder validity for an unpriced request (see validUntilFor). */
 const RFQ_VALIDITY_DAYS = 30;
 export const B2B_BULK_MAX_ROWS = 500;
@@ -97,24 +108,45 @@ async function recordB2bRequestMeta(
   quotationId: string,
   meta: B2bQuotationRequestMeta,
 ): Promise<void> {
-  const current = await readB2bRequestMetaMap();
-  const entries = Object.entries({ ...current, [quotationId]: meta })
-    .sort((a, b) => b[1].submittedAt.localeCompare(a[1].submittedAt))
-    .slice(0, RFQ_META_CAP);
-  const doc = { requests: Object.fromEntries(entries) };
-  const value = JSON.stringify(doc);
-  await prisma.setting.upsert({
-    where: { key: B2B_RFQ_REQUESTS_SETTING_KEY },
-    create: {
-      key: B2B_RFQ_REQUESTS_SETTING_KEY,
-      value,
-      valueEncrypted: false,
-      isPublic: false,
-      category: "b2b",
-      description: "B2B buyer RFQ markers (JSON, ADV-14): source/note/desired-date per quotation id",
-      updatedById: meta.submittedByCustomerId,
-    },
-    update: { value, valueEncrypted: false, updatedById: meta.submittedByCustomerId },
+  // W8 (audit Low): the read-modify-write runs under a transaction
+  // advisory lock keyed on the Setting key, so two concurrent
+  // submissions cannot each read the same doc and overwrite the
+  // other's marker (previously the loser RFQ silently became an
+  // unmarked staff-looking DRAFT). Same lock idiom as the account
+  // row lock in convert.ts, without needing a row to exist first.
+  await prisma.$transaction(async (tx) => {
+    // IS NULL: pg_advisory_xact_lock returns void, which Prisma
+    // $queryRaw cannot deserialize — the boolean keeps it readable.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${B2B_RFQ_REQUESTS_SETTING_KEY})) IS NULL AS locked`;
+    const row = await tx.setting.findUnique({
+      where: { key: B2B_RFQ_REQUESTS_SETTING_KEY },
+    });
+    let current: Record<string, B2bQuotationRequestMeta> = {};
+    if (row !== null && row.value.trim() !== "") {
+      try {
+        const parsed = requestMetaDocSchema.safeParse(JSON.parse(row.value));
+        if (parsed.success) current = parsed.data.requests;
+      } catch {
+        current = {};
+      }
+    }
+    const entries = Object.entries({ ...current, [quotationId]: meta })
+      .sort((a, b) => b[1].submittedAt.localeCompare(a[1].submittedAt))
+      .slice(0, RFQ_META_CAP);
+    const value = JSON.stringify({ requests: Object.fromEntries(entries) });
+    await tx.setting.upsert({
+      where: { key: B2B_RFQ_REQUESTS_SETTING_KEY },
+      create: {
+        key: B2B_RFQ_REQUESTS_SETTING_KEY,
+        value,
+        valueEncrypted: false,
+        isPublic: false,
+        category: "b2b",
+        description: "B2B buyer RFQ markers (JSON, ADV-14): source/note/desired-date per quotation id",
+        updatedById: meta.submittedByCustomerId,
+      },
+      update: { value, valueEncrypted: false, updatedById: meta.submittedByCustomerId },
+    });
   });
 }
 
@@ -148,9 +180,12 @@ export interface B2bRequestRowResult {
   errors: B2bRequestRowIssue[];
   warnings: B2bRequestRowIssue[];
   productName?: string;
-  /** Group-priced snapshot for this row's variant (valid rows). */
+  /** Resolved B2B snapshot for this row's variant (valid rows).
+   *  Duplicate rows report the COMBINED line's price (W7). */
   unitPricePoisha?: number;
   pricingSource?: B2bPricingSource;
+  /** Winning quantity-tier break (minQty), when a tier priced it. */
+  tierMinQty?: number;
 }
 
 export interface B2bResolvedRequestRows {
@@ -207,14 +242,18 @@ function fetchVariantsBySkus(skus: string[]) {
 
 /**
  * Validate EVERY input row against the catalogue and price the valid
- * ones for this buyer (group resolver). Nothing is dropped: each
+ * ones for this buyer (B2B resolver, quantity tiers included).
+ * Nothing is dropped: each
  * input produces exactly one result row, in submission order.
  */
 export async function resolveB2bRequestRows(
   profile: B2bCustomer,
   inputs: B2bRequestRowInput[],
 ): Promise<B2bResolvedRequestRows> {
-  const groupsDoc = await readB2bGroupsDoc();
+  const [groupsDoc, tiersDoc] = await Promise.all([
+    readB2bGroupsDoc(),
+    readB2bTiersDoc(),
+  ]);
   const wantedIds = [...new Set(inputs.map((i) => i.variantId?.trim()).filter((v): v is string => Boolean(v)))];
   const wantedSkus = [...new Set(inputs.map((i) => i.sku?.trim()).filter((v): v is string => Boolean(v)))];
   const [byIdRows, bySkuRows] = await Promise.all([
@@ -300,14 +339,16 @@ export async function resolveB2bRequestRows(
       continue;
     }
 
-    const resolved = resolveB2bVariantPrice(groupsDoc, profile.id, {
-      id: variant.id,
-      pricePoisha: variant.pricePoisha,
-    });
+    const resolved = resolveB2bVariantPrice(
+      groupsDoc,
+      profile.id,
+      { id: variant.id, pricePoisha: variant.pricePoisha },
+      { quantity, tiersDoc },
+    );
     if (variant.product.priceOnRequest) {
       warnings.push({
         code: "PRICE_ON_REQUEST",
-        message: "This product is normally price-on-request; the B2B group price is snapshotted for staff review.",
+        message: "This product is normally price-on-request; the resolved B2B price (group/quantity tier) is snapshotted for staff review.",
       });
     }
     if (quantity > variant.stock) {
@@ -343,7 +384,34 @@ export async function resolveB2bRequestRows(
       productName: variant.product.titleBn || variant.product.titleEn,
       unitPricePoisha: resolved.effectivePricePoisha,
       pricingSource: resolved.pricingSource,
+      ...(resolved.tierApplied ? { tierMinQty: resolved.tierApplied.minQty } : {}),
     });
+  }
+
+  // W7: duplicate rows merged above, so a line's quantity can exceed
+  // what any single row was priced at. Re-resolve every line at its
+  // COMBINED quantity and report that price on the line AND its
+  // rows — the snapshot staff see is the tier the buyer actually
+  // reached (60 + 60 reaches a 100+ tier; pricing rows separately
+  // would silently charge the 60-unit price twice).
+  for (const line of lineByVariant.values()) {
+    const variant = byId.get(line.variantId) ?? bySku.get(line.sku);
+    if (variant === undefined) continue;
+    const resolved = resolveB2bVariantPrice(
+      groupsDoc,
+      profile.id,
+      { id: variant.id, pricePoisha: variant.pricePoisha },
+      { quantity: line.quantity, tiersDoc },
+    );
+    line.unitPricePoisha = resolved.effectivePricePoisha;
+    for (const row of rows) {
+      if (row.status === "valid" && row.variantId === line.variantId) {
+        row.unitPricePoisha = resolved.effectivePricePoisha;
+        row.pricingSource = resolved.pricingSource;
+        if (resolved.tierApplied) row.tierMinQty = resolved.tierApplied.minQty;
+        else delete row.tierMinQty;
+      }
+    }
   }
 
   const lines = [...lineByVariant.values()];
@@ -592,6 +660,16 @@ export async function createB2bQuotationRequest(input: {
       resolution,
     };
   }
+
+  // W6: alert the store support contact that a new RFQ landed, so
+  // staff no longer depend on polling the admin list. Fail-soft by
+  // contract (never throws): an alert failure cannot fail the
+  // buyer's submission; the outcome is logged in notify.ts.
+  await notifyAdminB2bRfqReceived({
+    quotation: saved,
+    businessName: input.profile.businessName,
+    channel: input.channel,
+  });
 
   return { ok: true, httpStatus: 201, quotation: saved, meta, resolution };
 }

@@ -11,7 +11,7 @@ import { requireB2bPortalCustomer } from "../../guard";
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const guard = await requireB2bPortalCustomer();
   if (!guard.ok) return guard.response;
-  const quotation = await getB2bPortalQuotation(guard.profile, params.id);
+  const quotation = await getB2bPortalQuotation(guard.profile, params.id, guard.customer);
   if (quotation === null) {
     return errorResponse("QUOTATION_NOT_FOUND", "কোটেশন পাওয়া যায়নি। / Quotation not found.", 404);
   }

@@ -1104,6 +1104,15 @@ model Order {
   loyaltyEarnBasePoisha         Int?
   programmeConfigSnapshot       Json?
   source           String?
+  // B2B credit due date (B2B W4, 2026-12-11): set ONLY on booked B2B
+  // credit orders (source "b2b") at quotation conversion, as the order
+  // date + the account's paymentTermsDays at that moment (date-only,
+  // UTC midnight — the oldestDueDate convention). NULL on every other
+  // order and on B2B orders booked before W4 (no terms were recorded
+  // for them, so they carry no due date and never read overdue; the
+  // aging report buckets them as current). Terms edits never rewrite
+  // this column.
+  b2bDueDate       DateTime?
   idempotencyKey   String       @unique
   deletedAt        DateTime?
   createdAt        DateTime     @default(now())
@@ -1141,6 +1150,8 @@ model Order {
   // Perf (wave O1): phone-history reads (fraud/coupon prior-order
   // lookups) filter on customerPhone and sort by createdAt.
   @@index([customerPhone, createdAt])
+  // B2B W4: aging report scans source "b2b" due orders by due date.
+  @@index([source, b2bDueDate])
 }
 
 // Kitchen tickets (ADV-23 vertical 1, doc 23 wave 56): the restaurant
@@ -2187,10 +2198,19 @@ model B2bCustomer {
   phone           String    @unique
   tradeLicenseNo  String?
   creditLimitPoisha Int     @default(0)
+  // Payment terms (B2B W4, 2026-12-11): days from a credit order's
+  // date until its due date (Order.b2bDueDate = order date + this,
+  // frozen at conversion — later edits never move existing dues).
+  // 0 = due on the order day itself. Existing rows default to net-30.
+  paymentTermsDays Int      @default(30)
   duePoisha       Int       @default(0)
   // Oldest unpaid invoice due date (date-only semantics; the TS layer
-  // reads it back as an ISO date string). NULL = no dated dues known —
-  // checkCredit's overdue-by-date rule only fires when this is set.
+  // reads it back as an ISO date string). Maintained order-derived by
+  // src/b2b/balances.ts (recompute at conversion, at due-payment
+  // recording, and self-healed under the account lock before the
+  // credit check): earliest Order.b2bDueDate among orders with
+  // remaining due > 0, NULL when nothing dated is owed. checkCredit's
+  // overdue rule fires when this is before today AND outstanding > 0.
   oldestDueDate   DateTime?
   status          String    @default("PENDING_APPROVAL")
   deletedAt       DateTime?

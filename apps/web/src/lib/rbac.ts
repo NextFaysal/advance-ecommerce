@@ -180,6 +180,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "automation.view", "automation.manage", "fraud.view", "fraud.manage",
     "pos.view", "pos.manage",
     "callcenter.export",
+    // W8 (audit Low): Manager gets b2b.view only — see RFQs, aging
+    // and credit state and escalate. b2b.manage (credit limits,
+    // quotation pricing, recording due payments) stays Owner-level,
+    // like vendors.*/resellers.* which Manager also does not hold.
+    "b2b.view",
   ],
   "Order Processor": [
     // orders.export (wave C): the bulk CSV export in the order list

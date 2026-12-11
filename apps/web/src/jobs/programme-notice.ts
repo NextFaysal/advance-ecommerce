@@ -85,10 +85,16 @@ export const PROGRAMME_NOTICE_KINDS = [
   "vendor_parcel_shipped",
   "vendor_cancel_decision",
   "admin_cancel_request_alert",
+  // B2B full-ready W6: quotation sent + due overdue (to the buyer,
+  // "b2b" recipient), new buyer RFQ alert (to the store support
+  // contact, "admin" recipient). Producers: src/b2b/notify.ts.
+  "b2b_quotation_sent",
+  "b2b_due_overdue",
+  "b2b_rfq_received_admin",
 ] as const;
 
 export type ProgrammeNoticeKind = (typeof PROGRAMME_NOTICE_KINDS)[number];
-export type ProgrammeRecipientType = "customer" | "affiliate" | "vendor" | "admin";
+export type ProgrammeRecipientType = "customer" | "affiliate" | "vendor" | "admin" | "b2b";
 export type ProgrammeNoticeVars = Record<string, string | number>;
 
 export function isProgrammeNoticeKind(v: unknown): v is ProgrammeNoticeKind {
@@ -221,6 +227,18 @@ export function renderProgrammeNotice(
         body = `Vendor ${str(vars, "vendorName") || "(unnamed)"} requested cancellation of sub-order ${str(vars, "subOrderNo")}${orderNo ? ` (order ${orderNo})` : ""}.${reason ? ` Reason: ${reason}` : ""} Staff decision needed.`;
         subjectCore = `Vendor cancellation request: ${str(vars, "subOrderNo")}`;
         break;
+      case "b2b_quotation_sent":
+        body = `A quotation${str(vars, "businessName") ? ` for ${str(vars, "businessName")}` : ""} is ready: total ${amount}${date ? `, valid until ${date}` : ""}. Review and accept it in your B2B portal${str(vars, "link") ? `: ${str(vars, "link")}` : ""}.`;
+        subjectCore = `Quotation ready — total ${amount}`;
+        break;
+      case "b2b_due_overdue":
+        body = `${str(vars, "businessName") ? `${str(vars, "businessName")}: ` : ""}${amount} of your B2B due is overdue${date ? ` (oldest due date ${date})` : ""}. Please arrange payment${str(vars, "link") ? `. Details: ${str(vars, "link")}` : ""}.`;
+        subjectCore = `B2B due overdue — ${amount}`;
+        break;
+      case "b2b_rfq_received_admin":
+        body = `New B2B ${str(vars, "channel") === "BULK_CSV" ? "bulk CSV order" : "RFQ"}${str(vars, "businessName") ? ` from ${str(vars, "businessName")}` : ""}: ${num(vars, "lineCount")} line(s), estimated total ${amount}. Review it in Admin > B2B${str(vars, "link") ? `: ${str(vars, "link")}` : ""}.`;
+        subjectCore = `New B2B RFQ${str(vars, "businessName") ? ` from ${str(vars, "businessName")}` : ""}`;
+        break;
     }
   } else {
     switch (kind) {
@@ -295,6 +313,18 @@ export function renderProgrammeNotice(
         body = `ভেন্ডর ${str(vars, "vendorName") || "(নামহীন)"} সাব-অর্ডার ${str(vars, "subOrderNo")}${orderNo ? ` (অর্ডার ${orderNo})` : ""} বাতিলের অনুরোধ করেছেন।${reason ? ` কারণ: ${reason}` : ""} স্টাফের সিদ্ধান্ত প্রয়োজন।`;
         subjectCore = `ভেন্ডর বাতিলের অনুরোধ: ${str(vars, "subOrderNo")}`;
         break;
+      case "b2b_quotation_sent":
+        body = `${str(vars, "businessName") ? `${str(vars, "businessName")}-এর জন্য ` : ""}কোটেশন প্রস্তুত: মোট ${amount}${date ? `, ${date} তারিখ পর্যন্ত বৈধ` : ""}। B2B পোর্টালে দেখে গ্রহণ করুন${str(vars, "link") ? `: ${str(vars, "link")}` : ""}।`;
+        subjectCore = `কোটেশন প্রস্তুত — মোট ${amount}`;
+        break;
+      case "b2b_due_overdue":
+        body = `${str(vars, "businessName") ? `${str(vars, "businessName")}: ` : ""}আপনার B2B বকেয়া ${amount} মেয়াদোত্তীর্ণ হয়েছে${date ? ` (সবচেয়ে পুরনো বকেয়ার তারিখ ${date})` : ""}। অনুগ্রহ করে পরিশোধের ব্যবস্থা করুন${str(vars, "link") ? `। বিস্তারিত: ${str(vars, "link")}` : ""}।`;
+        subjectCore = `B2B বকেয়া মেয়াদোত্তীর্ণ — ${amount}`;
+        break;
+      case "b2b_rfq_received_admin":
+        body = `${str(vars, "businessName") ? `${str(vars, "businessName")} থেকে ` : ""}নতুন B2B ${str(vars, "channel") === "BULK_CSV" ? "বাল্ক CSV অর্ডার" : "RFQ"} এসেছে: ${num(vars, "lineCount")}টি লাইন, আনুমানিক মোট ${amount}। Admin > B2B-তে দেখুন${str(vars, "link") ? `: ${str(vars, "link")}` : ""}।`;
+        subjectCore = `${str(vars, "businessName") ? `${str(vars, "businessName")} থেকে ` : ""}নতুন B2B RFQ`;
+        break;
     }
   }
   const prefix = store !== "" ? `${store}: ` : "";
@@ -356,6 +386,28 @@ export async function resolveProgrammeRecipient(
     } catch {
       return { phone: "", email: "", locale: null };
     }
+  }
+  if (recipientType === "b2b") {
+    // B2B buyer (W6): recipientId is the B2bCustomer id. The SMS
+    // target is the B2B account phone (staff-created accounts may
+    // not have a storefront Customer row yet); email + locale come
+    // from the Customer account matched by that phone when one
+    // exists — no Customer row means SMS-only in the store default
+    // locale, never a guessed address.
+    const account = await prisma.b2bCustomer.findFirst({
+      where: { id: recipientId, deletedAt: null },
+      select: { phone: true },
+    });
+    if (!account) return null;
+    const customer = await prisma.customer.findFirst({
+      where: { phone: account.phone, deletedAt: null },
+      select: { email: true, locale: true },
+    });
+    return {
+      phone: account.phone ?? "",
+      email: (customer?.email ?? "").trim(),
+      locale: normalizeLocale(customer?.locale),
+    };
   }
   const row = await prisma.vendor.findFirst({
     where: { id: recipientId, deletedAt: null },
@@ -633,7 +685,8 @@ function parseNoticeJob(job: {
     job.recipientType !== "customer" &&
     job.recipientType !== "affiliate" &&
     job.recipientType !== "vendor" &&
-    job.recipientType !== "admin"
+    job.recipientType !== "admin" &&
+    job.recipientType !== "b2b"
   ) {
     return null;
   }

@@ -16,7 +16,7 @@ import { z } from "zod";
 import { errorResponse, methodNotAllowed } from "@/customer-auth/http";
 import { getB2bPortalQuotation } from "@/b2b/portal";
 import { createB2bQuotationRequest } from "@/b2b/requests";
-import { requireB2bPortalCustomer } from "../guard";
+import { b2bSubmitRateLimitResponse, requireB2bPortalCustomer } from "../guard";
 
 const dateSchema = z
   .string()
@@ -46,8 +46,12 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const guard = await requireB2bPortalCustomer();
+  // W8: trading gate (module.b2b also ON + buyer APPROVED) and the
+  // per-profile submission rate limit — audit Medium #10/#12.
+  const guard = await requireB2bPortalCustomer({ trading: true });
   if (!guard.ok) return guard.response;
+  const rateLimited = await b2bSubmitRateLimitResponse(guard.profile.id);
+  if (rateLimited) return rateLimited;
 
   const body = await req.json().catch(() => null);
   const parsed = bodySchema.safeParse(body);
@@ -75,7 +79,7 @@ export async function POST(req: Request) {
   }
 
   const quotation =
-    (await getB2bPortalQuotation(guard.profile, result.quotation.id)) ?? result.quotation;
+    (await getB2bPortalQuotation(guard.profile, result.quotation.id, guard.customer)) ?? result.quotation;
   return NextResponse.json(
     {
       data: {

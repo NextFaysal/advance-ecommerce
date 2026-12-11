@@ -5,8 +5,13 @@
  *         pickers' data (B2B customers, catalogue variants).
  * PUT  -> replace the whole doc. Guarded by the sibling B2B routes'
  *         guard (requireB2bAdmin: module.b2b flag, then b2b.view /
- *         b2b.manage) and additionally by module.b2b_portal — group
- *         pricing only exists inside the portal wave. Writes are
+ *         b2b.manage). W8 (audit Medium #10): this API deliberately
+ *         does NOT also require module.b2b_portal — group pricing is
+ *         staff configuration, so it can be set up before the portal
+ *         is switched on; the portal flag gates buyer exposure, not
+ *         admin editing. (Before, admin ON + portal OFF rendered the
+ *         card but every call failed with a generic FEATURE_LOCKED
+ *         the UI mapped to an opaque "module locked".) Writes are
  *         reason-required and audited (settings.update on the
  *         Setting doc, the IP-rules pattern): the generic
  *         setSetting() path rejects unregistered keys by design, so
@@ -31,30 +36,15 @@ import {
   validateB2bGroupsDocReferences,
   writeB2bGroupsDoc,
 } from "@/b2b/group-pricing";
-import { isFeatureEnabled } from "@/lib/feature-flags";
 import { writeAudit } from "@/lib/audit";
 import { invalidateSettingCache } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-function portalLocked() {
-  return NextResponse.json(
-    {
-      error: {
-        code: "FEATURE_LOCKED",
-        message:
-          "Module is locked: module.b2b_portal is off. Group pricing belongs to the B2B buyer portal — enable that feature flag to manage it.",
-      },
-    },
-    { status: 403 },
-  );
-}
-
 export async function GET() {
   await ensureDbFeatureFlags().catch(() => {});
   const guard = await requireB2bAdmin("b2b.view");
   if (!guard.ok) return NextResponse.json(b2bGuardError(guard), { status: guard.status });
-  if (!isFeatureEnabled("module.b2b_portal")) return portalLocked();
 
   const [groups, customers, variants] = await Promise.all([
     readB2bGroupsDoc(),
@@ -85,7 +75,6 @@ export async function PUT(req: Request) {
   await ensureDbFeatureFlags().catch(() => {});
   const guard = await requireB2bAdmin("b2b.manage");
   if (!guard.ok) return NextResponse.json(b2bGuardError(guard), { status: guard.status });
-  if (!isFeatureEnabled("module.b2b_portal")) return portalLocked();
 
   const body = await req.json().catch(() => null);
   const parsed = putSchema.safeParse(body);

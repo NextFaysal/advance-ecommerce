@@ -185,7 +185,7 @@ export interface SmsJob {
    *  order/sub-order numbers, product name, decision + reason);
    *  never log it. */
   noticeKind?: string;
-  recipientType?: "customer" | "affiliate" | "vendor" | "admin";
+  recipientType?: "customer" | "affiliate" | "vendor" | "admin" | "b2b";
   noticeVars?: Record<string, string | number>;
   /** Vendor-login OTP flavour marker (jobKind === "vendor-login-otp",
    *  ADV-13): the Vendor row id; the phone is resolved from the DB at
@@ -321,7 +321,7 @@ export interface EmailJob {
    *  at send time by src/jobs/programme-notice.ts, recipient
    *  resolved from the DB. Never logged. */
   noticeKind?: string;
-  recipientType?: "customer" | "affiliate" | "vendor" | "admin";
+  recipientType?: "customer" | "affiliate" | "vendor" | "admin" | "b2b";
   noticeVars?: Record<string, string | number>;
 }
 export interface WebhookJob { event: string; payloadId: string; }

@@ -1,20 +1,55 @@
 // B2B types — Agent 16, Step 48 (A12). Money integer poisha; percentages basis points.
 import { z } from "zod";
 
-// ---- Wholesale pricing ----
+// ---- Wholesale quantity tiers (W7, 2026-12-11) ----
 
-export type PriceTier = {
+/**
+ * Quantity tiers are a Setting document (`b2b.tiers`), NOT schema —
+ * the same pattern as group pricing (`b2b.groups`):
+ *   { variantTiers: { [variantId]: [{ minQty, unitPricePoisha }] },
+ *     globalTiers:  [{ minQty, discountBps }] }
+ * Per-variant tiers carry an absolute unit price (the wholesale norm,
+ * like group overrides); global tiers carry a % off catalogue for
+ * every variant without a better price. minQty >= 2 (quantity 1 is
+ * the base price — a tier at 1 would be a stealth override for every
+ * buyer), strictly ascending, prices strictly decreasing.
+ *
+ * RESOLUTION (src/b2b/group-pricing.ts resolveB2bVariantPrice):
+ *   group override (contract price) wins outright; otherwise the
+ *   buyer pays the LOWEST of { applicable quantity tier, group
+ *   discount, catalogue } — so ordering more can never raise the
+ *   unit price, and a tier only ever helps the buyer.
+ */
+export interface B2bQuantityTier {
   minQty: number;
-  /** Unit price at this quantity break, integer poisha. */
+  /** Unit price at this quantity break, integer poisha (> 0). */
   unitPricePoisha: number;
-};
+}
 
-export type WholesalePriceList = {
-  variantId: string;
-  retailPricePoisha: number;
-  /** Must be sorted ascending by minQty; each tier price <= the previous. */
-  tiers: PriceTier[];
-};
+export interface B2bGlobalQuantityTier {
+  minQty: number;
+  /** Discount off catalogue at this break, basis points (1..10000). */
+  discountBps: number;
+}
+
+export interface B2bTiersDoc {
+  variantTiers: Record<string, B2bQuantityTier[]>;
+  globalTiers: B2bGlobalQuantityTier[];
+}
+
+/** The quantity tier that produced a resolved price, when one did. */
+export interface B2bAppliedTier {
+  scope: "variant" | "global";
+  minQty: number;
+  unitPricePoisha: number;
+}
+
+/** One displayable price break for a buyer (portal price list). */
+export interface B2bTierBreak {
+  minQty: number;
+  /** Effective unit price for THIS buyer at minQty, integer poisha. */
+  unitPricePoisha: number;
+}
 
 // ---- Quotation ----
 
@@ -78,7 +113,11 @@ export interface B2bGroupsDoc {
   overrides: Record<string, Record<string, number>>;
 }
 
-export type B2bPricingSource = "override" | "group_discount" | "catalogue";
+export type B2bPricingSource =
+  | "override"
+  | "quantity_tier"
+  | "group_discount"
+  | "catalogue";
 
 export interface B2bResolvedVariantPrice {
   variantId: string;
@@ -86,8 +125,13 @@ export interface B2bResolvedVariantPrice {
   effectivePricePoisha: number;
   pricingSource: B2bPricingSource;
   group: B2bPriceGroup | null;
-  /** The group discount actually applied (0 for override/catalogue). */
+  /** Discount actually applied: group bps for group_discount, the
+   *  global tier's bps for a global quantity tier, else 0. */
   discountBpsApplied: number;
+  /** Quantity the price was resolved for (1 = base price). */
+  quantity: number;
+  /** The winning quantity tier, or null when another source won. */
+  tierApplied: B2bAppliedTier | null;
 }
 
 /** One sellable variant on the B2B portal price list, group-priced. */
@@ -102,15 +146,25 @@ export interface B2bPortalProductVariant {
   attributesLabel: string;
   stock: number;
   cataloguePricePoisha: number;
+  /** Effective unit price at quantity 1 for this buyer. */
   effectivePricePoisha: number;
   pricingSource: B2bPricingSource;
   priceOnRequest: boolean;
+  /** Quantity breaks that actually lower THIS buyer's price below
+   *  the quantity-1 price, ascending (empty when none apply — e.g.
+   *  a group override already beats every tier). */
+  tierBreaks: B2bTierBreak[];
 }
 
 export interface B2bPortalPriceList {
   /** The buyer's assigned group, or null (catalogue prices apply). */
   group: B2bPriceGroup | null;
   products: B2bPortalProductVariant[];
+  /** Pagination over PRODUCTS (variants ride along flattened). */
+  page: number;
+  pageSize: number;
+  totalProducts: number;
+  totalPages: number;
 }
 
 // ---- Buyer-submitted quotation requests / RFQs (ADV-14 remainder) ----
@@ -151,6 +205,11 @@ export interface B2bCustomer {
   tradeLicenseNo?: string;
   approvalStatus: B2bApprovalStatus;
   creditLimitPoisha: number;
+  /** Payment terms in days (W4): a credit order's due date is its
+   *  order date + this, frozen at conversion. 0 = due same day.
+   *  Optional in the TS shape for pre-W4 literals; DB rows always
+   *  carry it (schema default 30) — read as `?? 30`. */
+  paymentTermsDays?: number;
   /** Outstanding invoiced amount not yet paid. */
   outstandingPoisha: number;
   /** Oldest unpaid invoice due date (ISO), if any. */

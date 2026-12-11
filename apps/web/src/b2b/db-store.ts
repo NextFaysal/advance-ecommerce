@@ -11,18 +11,22 @@
  *    "PENDING_APPROVAL" reads back as "PENDING"). Quotation lines ride
  *    in itemsJson verbatim; validUntil is a DateTime read back as a
  *    date-only string, matching the TS contract's ISO-date shape.
+ *  - paymentTermsDays is a real column since migration
+ *    20261211130000_b2b_payment_terms_due_dates (W4) and rides through
+ *    rowToCustomer / createCustomer / updateCustomer below.
  *  - tradeLicenseNo and oldestDueDate are real columns since migration
  *    20261025112500_b2b_credit_dates_and_order_vat (wave 7): they persist
  *    on write and read back — oldestDueDate as a date-only ISO string,
  *    the same shape as Quotation.validUntil — so checkCredit's
  *    overdue-by-date rule now fires for persisted customers.
  *  - Soft delete (deletedAt) is respected on every read.
- *  - Wholesale price tiers (WholesalePriceList) remain pure pricing
- *    inputs — no tier table exists and no route persists them.
+ *  - Wholesale quantity tiers (W7) persist as the `b2b.tiers`
+ *    Setting doc (src/b2b/group-pricing.ts) — still no tier table.
  */
 import { prisma } from "@advance-ecommerce/db";
 import type { B2bApprovalStatus, B2bCustomer, Quotation, QuotationLine, QuotationStatus } from "./types";
 import type { B2bStore } from "./store";
+import type { B2bCustomerCreateInput, B2bCustomerPatch } from "./customer-admin";
 
 type B2bCustomerRow = Awaited<ReturnType<typeof prisma.b2bCustomer.findMany>>[number];
 type QuotationRow = Awaited<ReturnType<typeof prisma.quotation.findMany>>[number];
@@ -46,6 +50,7 @@ function rowToCustomer(row: B2bCustomerRow): B2bCustomer {
     tradeLicenseNo: row.tradeLicenseNo ?? undefined,
     approvalStatus: approvalFromDb(row.status),
     creditLimitPoisha: row.creditLimitPoisha,
+    paymentTermsDays: row.paymentTermsDays,
     outstandingPoisha: row.duePoisha,
     oldestDueDate: row.oldestDueDate ? row.oldestDueDate.toISOString().slice(0, 10) : undefined,
     createdAt: row.createdAt.toISOString(),
@@ -83,6 +88,73 @@ export class PrismaB2bStore implements B2bStore {
     return row ? rowToCustomer(row) : undefined;
   }
 
+  /**
+   * Lookup by normalized phone INCLUDING soft-deleted rows: the DB
+   * unique constraint on phone covers deleted rows too, so duplicate
+   * detection must see them (a deleted record still blocks reuse).
+   */
+  async findCustomerByPhone(
+    phone: string,
+  ): Promise<{ customer: B2bCustomer; deleted: boolean } | undefined> {
+    const row = await prisma.b2bCustomer.findFirst({ where: { phone } });
+    return row ? { customer: rowToCustomer(row), deleted: row.deletedAt !== null } : undefined;
+  }
+
+  /**
+   * Staff create path (W1): due starts at 0, no due date. Input is
+   * already validated + phone-normalized by planB2bCustomerCreate.
+   * Throws Prisma P2002 on a duplicate phone (race backstop — the
+   * route pre-checks and maps both paths to 409).
+   */
+  async createCustomer(input: B2bCustomerCreateInput): Promise<B2bCustomer> {
+    const row = await prisma.b2bCustomer.create({
+      data: {
+        companyName: input.businessName,
+        contactName: input.contactName,
+        phone: input.phone,
+        tradeLicenseNo: input.tradeLicenseNo ?? null,
+        creditLimitPoisha: input.creditLimitPoisha,
+        paymentTermsDays: input.paymentTermsDays,
+        duePoisha: 0,
+        oldestDueDate: null,
+        status: input.approvalStatus,
+      },
+    });
+    return rowToCustomer(row);
+  }
+
+  /**
+   * Partial update (W1): writes ONLY the fields present in the patch.
+   * Deliberately never touches duePoisha/oldestDueDate — those belong
+   * to conversion/settlement, and a full-row replaceCustomer() from a
+   * stale read would clobber a concurrent settlement.
+   */
+  async updateCustomer(id: string, patch: B2bCustomerPatch): Promise<B2bCustomer> {
+    const row = await prisma.b2bCustomer.update({
+      where: { id },
+      data: {
+        ...(patch.businessName !== undefined ? { companyName: patch.businessName } : {}),
+        ...(patch.contactName !== undefined ? { contactName: patch.contactName } : {}),
+        ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+        ...(patch.tradeLicenseNo !== undefined ? { tradeLicenseNo: patch.tradeLicenseNo } : {}),
+        ...(patch.creditLimitPoisha !== undefined
+          ? { creditLimitPoisha: patch.creditLimitPoisha }
+          : {}),
+        ...(patch.paymentTermsDays !== undefined
+          ? { paymentTermsDays: patch.paymentTermsDays }
+          : {}),
+        ...(patch.approvalStatus !== undefined ? { status: patch.approvalStatus } : {}),
+      },
+    });
+    return rowToCustomer(row);
+  }
+
+  /**
+   * Full-row overwrite kept for the B2bStore interface. Prefer
+   * updateCustomer() for admin edits: this writes duePoisha /
+   * oldestDueDate from the caller's snapshot and can clobber a
+   * concurrent due settlement.
+   */
   async replaceCustomer(c: B2bCustomer): Promise<void> {
     await prisma.b2bCustomer.update({
       where: { id: c.id },
@@ -92,6 +164,7 @@ export class PrismaB2bStore implements B2bStore {
         phone: c.phone,
         tradeLicenseNo: c.tradeLicenseNo ?? null,
         creditLimitPoisha: c.creditLimitPoisha,
+        paymentTermsDays: c.paymentTermsDays ?? 30,
         duePoisha: c.outstandingPoisha,
         oldestDueDate: c.oldestDueDate ? new Date(c.oldestDueDate) : null,
         status: c.approvalStatus,
@@ -99,8 +172,8 @@ export class PrismaB2bStore implements B2bStore {
     });
   }
 
-  /** Create path used by staff tooling/tests — no admin route creates
-   *  B2B customers yet (they arrive via application review upstream). */
+  /** Full-row create kept for staff tooling/tests. The admin route
+   *  uses createCustomer() above (validated input, due forced to 0). */
   async addCustomer(c: B2bCustomer): Promise<B2bCustomer> {
     const row = await prisma.b2bCustomer.create({
       data: {
@@ -110,6 +183,7 @@ export class PrismaB2bStore implements B2bStore {
         phone: c.phone,
         tradeLicenseNo: c.tradeLicenseNo ?? null,
         creditLimitPoisha: c.creditLimitPoisha,
+        paymentTermsDays: c.paymentTermsDays ?? 30,
         duePoisha: c.outstandingPoisha,
         oldestDueDate: c.oldestDueDate ? new Date(c.oldestDueDate) : null,
         status: c.approvalStatus,

@@ -1,7 +1,7 @@
 /**
  * GET /api/v1/public/account/b2b — the signed-in B2B buyer's company
  * dashboard (ADV-14): approval status, trade license as recorded,
- * credit limit, credit used (duePoisha as recorded), oldest due date,
+ * credit limit, credit used (order-derived, src/b2b/balances.ts), oldest due date,
  * computed available credit, plus their quotations and orders.
  * Only the session customer's own company data is ever returned.
  */
@@ -18,8 +18,8 @@ export async function GET() {
     data: dashboard,
     meta: {
       persistence: "database",
-      creditUsedSource: "B2bCustomer.duePoisha (recorded)",
-      availableCredit: "computed: creditLimitPoisha - duePoisha, floored at 0",
+      creditUsedSource: "order-derived outstanding (src/b2b/balances.ts)",
+      availableCredit: "computed: creditLimitPoisha - order-derived outstanding, floored at 0",
     },
   });
 }
