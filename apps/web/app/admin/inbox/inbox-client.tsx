@@ -1268,8 +1268,11 @@ export default function InboxClient({
                   type="search"
                 />
               </div>
+              {/* 3×2 grid (not a scroll row): all six controls stay
+                  visible inside the narrow list pane — no horizontal
+                  scrollbar, no clipped labels, at every breakpoint. */}
               <div
-                className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
+                className="grid grid-cols-3 gap-1.5"
                 role="tablist"
                 aria-label={s.filterTablistLabel}
               >
@@ -1282,7 +1285,7 @@ export default function InboxClient({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setChannelFilter(f.id)}
-                      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                      className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[11px] font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 min-[400px]:text-xs ${
                         active
                           ? "border-brand-600 bg-brand-600 font-semibold text-white"
                           : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -1297,7 +1300,7 @@ export default function InboxClient({
                   type="button"
                   aria-expanded={filtersOpen}
                   onClick={() => setFiltersOpen((p) => !p)}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                  className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[11px] font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 min-[400px]:text-xs ${
                     filtersOpen || filtersActive
                       ? "border-brand-400 bg-brand-soft font-semibold text-text-main"
                       : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
