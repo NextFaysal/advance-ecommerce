@@ -1,5 +1,10 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
+import { pick } from "@/i18n/locale";
+import { ADMIN_STRINGS } from "@/admin/strings";
 import {
   ADMIN_NAV,
   filterNavByPermissions,
@@ -42,6 +47,32 @@ import { PresenceHeartbeatGlobal } from "./presence-heartbeat";
 // with the interactive islands (sidebar collapse, mobile drawer, ⌘K
 // palette, switchers) as small client components inside them.
 
+
+/**
+ * Admin document title — the MERCHANT's store name, never the
+ * platform's. The dashboard tab reads "<Store> — অ্যাডমিন/Admin";
+ * child pages that set their own title get the same store suffix
+ * through the template (mirroring the root layout's shape). The
+ * login segment overrides with its own bare title, which this
+ * template then suffixes exactly once.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const [locale, identity] = await Promise.all([
+    getRequestLocale(),
+    getBusinessIdentity().catch(() => null),
+  ]);
+  const store = displayStoreName(identity?.storeName, locale);
+  const adminLabel = pick(locale, ADMIN_STRINGS).admin;
+  return {
+    title: {
+      // absolute (not default): a plain default string would ALSO
+      // pass through this segment's own template and double the
+      // store name in the tab.
+      absolute: `${store} — ${adminLabel}`,
+      template: `%s | ${store}`,
+    },
+  };
+}
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Auth screens (login / 2FA / invite acceptance) render WITHOUT the
@@ -91,11 +122,22 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // is memoised 30 s per token hash). A missing/invalid/forged
   // session never reaches the shell or any page below it.
   const sessionUserPromise = getAdminSessionUser();
-  const [locale, offFeatureFlags, sessionUser] = await Promise.all([
+  // Merchant identity for the shell brand lockup (sidebar / topbar /
+  // mobile drawer): the store's own name + logo, resolved in the
+  // same parallel batch. Fail-soft — an identity read problem must
+  // never take the admin down; the lockup falls back to the neutral
+  // "আমার দোকান / My Store" name and monogram tile.
+  const identityPromise = getBusinessIdentity().catch(() => null);
+  const [locale, offFeatureFlags, sessionUser, identity] = await Promise.all([
     localePromise,
     offFeatureFlagsPromise,
     sessionUserPromise,
+    identityPromise,
   ]);
+  const brand = {
+    storeName: identity?.storeName ?? "",
+    logoUrl: identity?.logoUrl ?? "",
+  };
   if (!sessionUser) {
     redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
   }
@@ -142,12 +184,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           never heartbeat). */}
       <PresenceHeartbeatGlobal />
       <div className="flex">
-        <Sidebar groups={navGroups} pathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} />
+        <Sidebar groups={navGroups} pathname={pathname} locale={locale} offFeatureFlags={offFeatureFlags} brand={brand} />
         {/* Content column */}
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar
             pathname={pathname}
             locale={locale}
+            brand={brand}
             showQuickPos={!offFlagSet.has("module.pos")}
           />
           <main id="main-content" className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8">
@@ -156,7 +199,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </div>
 
-      <MobileNav groups={navGroups} mobileItems={visibleMobileItems} pathname={pathname} offFeatureFlags={offFeatureFlags} />
+      <MobileNav groups={navGroups} mobileItems={visibleMobileItems} pathname={pathname} offFeatureFlags={offFeatureFlags} brand={brand} />
     </div>
   );
 }

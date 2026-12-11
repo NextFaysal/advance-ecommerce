@@ -17,7 +17,7 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   pageTitle: "অর্ডার ট্র্যাক করুন",
   pageIntro: "অর্ডার নম্বর ও অর্ডারের সময় দেওয়া মোবাইল নম্বর দিন।",
-  metaTitle: "অর্ডার ট্র্যাকিং — Advance Ecommerce",
+  metaTitle: "অর্ডার ট্র্যাকিং",
   metaDescription: "অর্ডার নম্বর ও মোবাইল নম্বর দিয়ে আপনার অর্ডারের অবস্থা দেখুন।",
   orderNoLabel: "অর্ডার নম্বর",
   phoneLabel: "মোবাইল নম্বর (অর্ডারের সময় দেওয়া)",
@@ -50,7 +50,7 @@ export type TrackStrings = { [K in keyof typeof bn]: string };
 const en: TrackStrings = {
   pageTitle: "Track Your Order",
   pageIntro: "Enter your order number and the mobile number used for the order.",
-  metaTitle: "Order Tracking — Advance Ecommerce",
+  metaTitle: "Order Tracking",
   metaDescription: "See your order status with your order number and mobile number.",
   orderNoLabel: "Order Number",
   phoneLabel: "Mobile Number (used for the order)",

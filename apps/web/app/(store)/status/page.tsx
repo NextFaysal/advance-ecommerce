@@ -9,16 +9,21 @@
  * incident history. No such records exist, and inventing them would
  * be fabrication — the note at the bottom says so in plain words.
  */
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import type { Metadata } from "next";
 import { getSystemStatus, type ComponentState } from "@/status/checks";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "সিস্টেম অবস্থা — Advance Ecommerce",
-  description:
-    "Advance Ecommerce-এর ডাটাবেস, ক্যাশ, ব্যাকগ্রাউন্ড কিউ, সার্চ ও স্টোরেজের এই মুহূর্তের অবস্থা। Live status of the database, cache, job queues, search and storage.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getBusinessIdentity().catch(() => null);
+  const store = displayStoreName(identity?.storeName, "bn");
+  return {
+    title: "সিস্টেম অবস্থা",
+    description: `${store}-এর ডাটাবেস, ক্যাশ, ব্যাকগ্রাউন্ড কিউ, সার্চ ও স্টোরেজের এই মুহূর্তের অবস্থা। Live status of the database, cache, job queues, search and storage.`,
+  };
+}
 
 const STATE_PRESENTATION: Record<
   ComponentState | "degraded",

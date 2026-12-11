@@ -6,6 +6,8 @@ import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ShellIdentity } from "./ShellIdentity";
+import type { ShellBrand } from "@/identity/BrandLockup";
+import { displayStoreName } from "@/identity/types";
 import { TopbarBreadcrumb } from "./TopbarBreadcrumb";
 
 /**
@@ -40,10 +42,13 @@ import { TopbarBreadcrumb } from "./TopbarBreadcrumb";
 export function Topbar({
   pathname,
   locale,
+  brand,
   showQuickPos = false,
 }: {
   pathname: string;
   locale: Locale;
+  /** Merchant identity from the admin layout (mobile brand text). */
+  brand: ShellBrand;
   /** Resolved in app/admin/layout.tsx: the QuickCreateMenu POS item is
    *  shown only when module.pos is ON or the viewer is the Developer. */
   showQuickPos?: boolean;
@@ -51,7 +56,7 @@ export function Topbar({
   const s = pick(locale, ADMIN_STRINGS);
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/70 bg-card/80 px-4 shadow-xs backdrop-blur-xl sm:px-6">
-      <span className="min-w-0 truncate font-bold text-brand-700 dark:text-brand-300 md:hidden">Advance Ecommerce</span>
+      <span className="min-w-0 truncate font-bold text-brand-700 dark:text-brand-300 md:hidden">{displayStoreName(brand.storeName, locale)}</span>
       {/* Breadcrumb — client island (TopbarBreadcrumb): it derives the
           section from usePathname(), because this server component's
           `pathname` prop is frozen by the preserved layout on soft

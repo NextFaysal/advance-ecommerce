@@ -5,7 +5,7 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
-  NEXT_PUBLIC_APP_NAME: z.string().default("Advance Ecommerce"),
+  NEXT_PUBLIC_APP_NAME: z.string().default(""),
   ADMIN_PATH: z.string().default("/admin"),
   TZ: z.string().default("Asia/Dhaka"),
   DEFAULT_LOCALE: z.string().default("bn"),

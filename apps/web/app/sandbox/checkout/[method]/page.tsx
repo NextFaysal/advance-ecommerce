@@ -34,7 +34,7 @@ import SandboxCheckoutForm from "./SandboxCheckoutForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Sandbox Checkout — Advance Ecommerce",
+  title: "Sandbox Checkout",
   robots: { index: false, follow: false },
 };
 

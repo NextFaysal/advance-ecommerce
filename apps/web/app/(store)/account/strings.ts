@@ -25,7 +25,7 @@ const bn = {
   reasonLabel: "কারণ",
 
   // ---- account home (page.tsx) ----
-  metaTitle: "আমার অ্যাকাউন্ট — Advance Ecommerce",
+  metaTitle: "আমার অ্যাকাউন্ট",
   metaDescription: "লগইন করুন, আপনার অর্ডার ও সংরক্ষিত ঠিকানা দেখুন।",
   loginIntro: "মোবাইল নম্বরে OTP কোড দিয়ে লগইন করুন — পাসওয়ার্ডও ব্যবহার করা যাবে।",
   authPanelTagline: "অর্ডার, ঠিকানা আর অফার — সব এক জায়গায়, নিরাপদে।",
@@ -324,7 +324,7 @@ const bn = {
   apiTokenRevoke: "টোকেন বাতিল করুন",
 
   // ---- preferences page + language control ----
-  prefsMetaTitle: "পছন্দ — Advance Ecommerce",
+  prefsMetaTitle: "পছন্দ",
   themePreference: "থিম পছন্দ",
   themePreferenceDesc: "আপনার পছন্দের স্টোর থিম বেছে নিন। এই পছন্দ শুধু আপনার ডিভাইসে সংরক্ষিত হবে।",
   defaultTheme: "ডিফল্ট থিম",
@@ -336,7 +336,7 @@ const bn = {
   languagePreferenceDesc: "আপনার পছন্দের ভাষা বেছে নিন — পুরো স্টোর সেই ভাষাতেই দেখাবে। এই পছন্দ আপনার ডিভাইসে সংরক্ষিত থাকে।",
 
   // ---- B2B portal ----
-  b2bMetaTitle: "B2B পোর্টাল — Advance Ecommerce",
+  b2bMetaTitle: "B2B পোর্টাল",
   b2bMetaDescription: "আপনার কোম্পানির কোটেশন, ক্রেডিট ও অর্ডারের হিসাব।",
   b2bApprovalApproved: "অনুমোদিত",
   b2bApprovalPending: "অনুমোদনের অপেক্ষায়",
@@ -459,7 +459,7 @@ const bn = {
   b2bRowWarningPrefix: "সতর্কতা",
 
   // ---- courses ----
-  coursesMetaTitle: "আমার কোর্স — Advance Ecommerce",
+  coursesMetaTitle: "আমার কোর্স",
   coursesMetaDescription: "আপনার কেনা কোর্সসমূহ — লেসন দেখুন।",
   coursesNotEnabled: "কোর্স সুবিধাটি এই দোকানে এখনো চালু হয়নি।",
   coursesIntro: "কেনা কোর্সগুলোর লেসন এখান থেকে দেখুন। অর্ডার রিফান্ড বা রিটার্ন হলে সেই কোর্সের অ্যাক্সেস সরে যায়।",
@@ -469,7 +469,7 @@ const bn = {
   coursesModulesLessons: "{modules}টি মডিউল · {lessons}টি লেসন",
   coursesOutlineUnpublished: "পাঠ্যক্রম এখনো প্রকাশিত হয়নি",
   coursesGoToCourse: "কোর্সে যান",
-  courseMetaTitle: "কোর্স — Advance Ecommerce",
+  courseMetaTitle: "কোর্স",
   backToMyCourses: "← আমার কোর্স",
   courseKindVideo: "ভিডিও",
   courseKindText: "লেখা",
@@ -483,7 +483,7 @@ const bn = {
   courseModule: "মডিউল {n}: {title}",
 
   // ---- subscriptions ----
-  subsMetaTitle: "আমার সাবস্ক্রিপশন — Advance Ecommerce",
+  subsMetaTitle: "আমার সাবস্ক্রিপশন",
   subsMetaDescription: "আপনার সাবস্ক্রিপশনসমূহ — অটো-ডেলিভারি পরিচালনা করুন।",
   mySubscriptions: "আমার সাবস্ক্রিপশন",
   subsNotEnabled: "সাবস্ক্রিপশন সুবিধাটি এই দোকানে এখনো চালু হয়নি।",
@@ -533,9 +533,9 @@ const bn = {
   subsCancelledMsg: "সাবস্ক্রিপশন বাতিল হয়েছে।",
 
   // ---- tickets ----
-  ticketsMetaTitle: "সাপোর্ট টিকিট — Advance Ecommerce",
+  ticketsMetaTitle: "সাপোর্ট টিকিট",
   ticketsMetaDescription: "আপনার সাপোর্ট টিকিটসমূহ ও নতুন টিকিট খুলুন।",
-  ticketMetaTitle: "টিকিট — Advance Ecommerce",
+  ticketMetaTitle: "টিকিট",
   ticketsIntroBefore: "অর্ডার বা কেনাকাটা নিয়ে কোনো সমস্যা থাকলে টিকিট খুলুন — আমাদের টিম এখানেই উত্তর দেবে। প্রতিটি টিকিটের সব বার্তা এক জায়গায় থাকে। টিকিট খোলার আগে",
   ticketsKbLink: "সাহায্য কেন্দ্র / Knowledge base",
   ticketsIntroAfter: "-এ সাধারণ প্রশ্নের উত্তর খুঁজে দেখতে পারেন।",
@@ -585,7 +585,7 @@ const en: AccountStrings = {
   reasonLabel: "Reason",
 
   // ---- account home ----
-  metaTitle: "My Account — Advance Ecommerce",
+  metaTitle: "My Account",
   metaDescription: "Log in and view your orders and saved addresses.",
   loginIntro: "Log in with an OTP code sent to your mobile number — you can also use a password.",
   authPanelTagline: "Orders, addresses and offers — everything in one safe place.",
@@ -882,7 +882,7 @@ const en: AccountStrings = {
   apiTokenRevoke: "Revoke token",
 
   // ---- preferences page + language control ----
-  prefsMetaTitle: "Preferences — Advance Ecommerce",
+  prefsMetaTitle: "Preferences",
   themePreference: "Theme Preference",
   themePreferenceDesc: "Choose your preferred store theme. This choice is saved only on your device.",
   defaultTheme: "Default theme",
@@ -894,7 +894,7 @@ const en: AccountStrings = {
   languagePreferenceDesc: "Choose your preferred language — the whole store will be shown in that language. This choice is saved on your device.",
 
   // ---- B2B portal ----
-  b2bMetaTitle: "B2B Portal — Advance Ecommerce",
+  b2bMetaTitle: "B2B Portal",
   b2bMetaDescription: "Your company's quotations, credit and order accounts.",
   b2bApprovalApproved: "Approved",
   b2bApprovalPending: "Awaiting approval",
@@ -1017,7 +1017,7 @@ const en: AccountStrings = {
   b2bRowWarningPrefix: "Warning",
 
   // ---- courses ----
-  coursesMetaTitle: "My Courses — Advance Ecommerce",
+  coursesMetaTitle: "My Courses",
   coursesMetaDescription: "Your purchased courses — watch the lessons.",
   coursesNotEnabled: "The courses feature has not been enabled in this store yet.",
   coursesIntro: "Watch the lessons of your purchased courses from here. If an order is refunded or returned, access to that course is removed.",
@@ -1027,7 +1027,7 @@ const en: AccountStrings = {
   coursesModulesLessons: "{modules} modules · {lessons} lessons",
   coursesOutlineUnpublished: "Curriculum not published yet",
   coursesGoToCourse: "Go to course",
-  courseMetaTitle: "Course — Advance Ecommerce",
+  courseMetaTitle: "Course",
   backToMyCourses: "← My Courses",
   courseKindVideo: "Video",
   courseKindText: "Text",
@@ -1041,7 +1041,7 @@ const en: AccountStrings = {
   courseModule: "Module {n}: {title}",
 
   // ---- subscriptions ----
-  subsMetaTitle: "My Subscriptions — Advance Ecommerce",
+  subsMetaTitle: "My Subscriptions",
   subsMetaDescription: "Your subscriptions — manage auto-delivery.",
   mySubscriptions: "My Subscriptions",
   subsNotEnabled: "The subscriptions feature has not been enabled in this store yet.",
@@ -1091,9 +1091,9 @@ const en: AccountStrings = {
   subsCancelledMsg: "Subscription cancelled.",
 
   // ---- tickets ----
-  ticketsMetaTitle: "Support Tickets — Advance Ecommerce",
+  ticketsMetaTitle: "Support Tickets",
   ticketsMetaDescription: "Your support tickets and open a new ticket.",
-  ticketMetaTitle: "Ticket — Advance Ecommerce",
+  ticketMetaTitle: "Ticket",
   ticketsIntroBefore: "Open a ticket if you have a problem with an order or a purchase — our team will reply right here. All messages of each ticket stay in one place. Before opening a ticket,",
   ticketsKbLink: "Help centre / Knowledge base",
   ticketsIntroAfter: "may already have the answer to common questions.",

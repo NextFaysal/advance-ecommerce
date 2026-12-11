@@ -33,7 +33,6 @@ const bn = {
   deliveryPartnersLabel: "ডেলিভারি পার্টনার:",
   copyrightLine: "© {year} {brand} — সর্বস্বত্ব সংরক্ষিত।",
   footerContactHint: "যোগাযোগের জন্য এখানে দেখুন",
-  poweredBy: "চালনায় Advance Ecommerce",
 
   // Home hero
   heroHighlightAria: "হাইলাইট",
@@ -211,7 +210,6 @@ const en: CircuitStrings = {
   deliveryPartnersLabel: "Delivery Partners:",
   copyrightLine: "© {year} {brand} — All rights reserved.",
   footerContactHint: "See here for contact details",
-  poweredBy: "Powered by Advance Ecommerce",
 
   // Home hero
   heroHighlightAria: "Highlights",

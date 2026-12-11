@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePublicIdentity } from "@/identity/use-public-identity";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
@@ -58,10 +59,22 @@ export function ShippingLabelsPanel() {
   const numFmt = locale === "bn" ? "bn-BD" : "en-BD";
   const [orders, setOrders] = useState<LabelOrder[]>(SAMPLE_ORDERS);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(SAMPLE_ORDERS.map((o) => o.id)));
-  const [storeName, setStoreName] = useState("Advance E-Commerce");
-  const [storePhone, setStorePhone] = useState("01900-000000");
-  const [storeAddress, setStoreAddress] = useState("ঢাকা, বাংলাদেশ");
+  const [storeName, setStoreName] = useState("");
+  const [storePhone, setStorePhone] = useState("");
+  const [storeAddress, setStoreAddress] = useState("");
   const [labelSize, setLabelSize] = useState<"thermal_4x6" | "thermal_3x2">("thermal_4x6");
+  // Sender identity: seed from Business Identity once it loads;
+  // fields stay editable and are never overwritten after seeding.
+  const publicIdentity = usePublicIdentity();
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (seededRef.current) return;
+    if (!publicIdentity.storeName && !publicIdentity.supportPhone && !publicIdentity.storeAddress) return;
+    seededRef.current = true;
+    if (publicIdentity.storeName) setStoreName((v) => v || publicIdentity.storeName);
+    if (publicIdentity.supportPhone) setStorePhone((v) => v || publicIdentity.supportPhone);
+    if (publicIdentity.storeAddress) setStoreAddress((v) => v || publicIdentity.storeAddress);
+  }, [publicIdentity]);
 
   const toggleSelect = (id: string) => {
     const next = new Set(selectedIds);

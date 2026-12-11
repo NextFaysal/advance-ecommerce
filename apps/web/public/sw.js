@@ -1,5 +1,5 @@
 /**
- * Service worker — Advance Ecommerce (Agent 12, Step 30 base).
+ * Service worker (Agent 12, Step 30 base).
  *
  * Offline shell + Web Push handlers (push slice, 2026-10-25 — see the
  * bottom of this file). No secrets, no API caching.
@@ -16,11 +16,11 @@
  */
 "use strict";
 
-var CACHE_VERSION = "v3";
+var CACHE_VERSION = "v4";
 var STATIC_CACHE = "advance-ecommerce-static-" + CACHE_VERSION;
 var PAGE_CACHE = "advance-ecommerce-pages-" + CACHE_VERSION;
 var OFFLINE_URL = "/offline";
-var PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest"];
+var PRECACHE_URLS = [OFFLINE_URL, "/api/pwa-manifest/store"];
 
 var STATIC_PATH_PREFIXES = ["/_next/static/", "/icons/", "/fonts/"];
 var STATIC_FILE_RE = /\.(?:css|js|png|jpg|jpeg|webp|avif|svg|ico|woff2?|ttf|webmanifest)$/;
@@ -133,7 +133,7 @@ self.addEventListener("push", function (event) {
       data = { body: event.data.text() };
     }
   }
-  var title = data.title || "Advance Ecommerce";
+  var title = data.title || "নতুন নোটিফিকেশন";
   var options = {
     body: data.body || "",
     icon: data.icon || "/icons/icon-192.png",

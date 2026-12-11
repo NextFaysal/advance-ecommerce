@@ -61,6 +61,7 @@ import { openCartDrawer } from "../cart-drawer-events";
 import { CIRCUIT_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { CIRCUIT_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
@@ -119,7 +120,7 @@ function SearchForm({
 }
 
 export default function CircuitHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
@@ -129,6 +130,9 @@ export default function CircuitHeader({
   const showFloatingActions = themeView.options.showFloatingActions !== false;
 
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, CIRCUIT_STRINGS);
   const [localCartCount, setLocalCartCount] = useState(0);
 

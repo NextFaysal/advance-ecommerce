@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { OWNER_MANIFEST_PATH } from "@/pwa/config";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 
 // Owner PWA shell (wave 58) — installable segment whose manifest
 // (metadata override below) replaces the root storefront manifest
@@ -10,11 +12,14 @@ import { OWNER_MANIFEST_PATH } from "@/pwa/config";
 // before rendering any figure (see page.tsx); this layout is only
 // chrome. The shared service worker (scope "/") already covers this
 // segment — no second worker, and /api/* is never cached by it.
-export const metadata: Metadata = {
-  title: "Owner — Advance Ecommerce",
-  description: "Owner summary: today's sales, orders and pending work.",
-  manifest: OWNER_MANIFEST_PATH,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getBusinessIdentity().catch(() => null);
+  return {
+    title: { absolute: `Owner — ${displayStoreName(identity?.storeName, "en")}` },
+    description: "Owner summary: today's sales, orders and pending work.",
+    manifest: OWNER_MANIFEST_PATH,
+  };
+}
 
 export default function OwnerLayout({ children }: { children: ReactNode }) {
   return (

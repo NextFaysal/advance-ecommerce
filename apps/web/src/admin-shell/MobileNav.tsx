@@ -13,6 +13,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { ShellIcon } from "./icons";
 import { NavGroups } from "./NavGroups";
+import { BrandLockup, type ShellBrand } from "@/identity/BrandLockup";
 import { isActiveItem } from "./nav-utils";
 
 /**
@@ -31,10 +32,13 @@ export function MobileNav({
   mobileItems,
   pathname,
   offFeatureFlags,
+  brand,
 }: {
   groups: readonly AdminNavGroup[];
   mobileItems: readonly AdminNavItem[];
   pathname: string;
+  /** Merchant identity from the admin layout (drawer brand lockup). */
+  brand: ShellBrand;
   /** Feature-flag keys currently OFF (live, from the admin layout);
    *  forwarded to the drawer's NavGroups for the lock badges. The
    *  bottom tab bar renders no badges, so it ignores this. */
@@ -125,16 +129,14 @@ export function MobileNav({
           className="fixed inset-0 z-50 flex animate-fade-slide-in flex-col bg-card md:hidden"
         >
           <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
-            {/* Logo mark — one of the three sanctioned brand-gradient
-                uses (hero / primary CTA / logo, doc 35); glow dropped
-                in wave 3. */}
-            <span aria-hidden="true" className="brand-gradient flex h-9 w-9 items-center justify-center rounded-md text-sm font-bold text-white">
-              A
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-bold leading-5">Advance Ecommerce</span>
-              <span className="block text-caption text-text-muted">{s.adminConsole}</span>
-            </span>
+            <BrandLockup
+              storeName={brand.storeName}
+              logoUrl={brand.logoUrl}
+              locale={locale}
+              subtitle={s.adminConsole}
+              size="sm"
+              className="min-w-0 flex-1"
+            />
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}

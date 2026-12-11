@@ -20,7 +20,7 @@ export async function generateMetadata({
   params: { slug: string };
 }): Promise<Metadata> {
   const article = await getPublishedKbArticleSafe(params.slug);
-  if (!article) return { title: "সাহায্য কেন্দ্র — Advance Ecommerce" };
+  if (!article) return { title: "সাহায্য কেন্দ্র" };
   return {
     title: `${article.titleBn} — সাহায্য কেন্দ্র`,
     description: article.bodyBn.slice(0, 160),

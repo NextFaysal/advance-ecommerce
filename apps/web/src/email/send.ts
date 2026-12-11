@@ -558,6 +558,7 @@ export async function processEmailJob(
     const built = buildReport(definition, rows, locale);
     const watermark = buildExportWatermark({
       title: `SCHEDULED REPORT — ${saved.name}`,
+      storeName: identity.storeName,
       exportedBy: `schedule:${job.scheduleId ?? "unknown"}`,
       exportedAt: new Date(),
       reason: "Scheduled report delivery (ADV-8)",

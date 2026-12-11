@@ -18,6 +18,7 @@
  * Language (doc 30): every UI string comes from ACCOUNT_STRINGS via
  * getRequestLocale(); order/payment badges receive lang={locale}.
  */
+import { displayStoreName } from "@/identity/types";
 import type { Metadata } from "next";
 import Image from "next/image";
 import {
@@ -262,15 +263,16 @@ export default async function AccountPage({
     // shell renders in its header (store name + logo). Fail-safe to
     // the platform default — a settings read problem must never
     // break the sign-in page.
-    let storeName = "Advance Ecommerce";
+    let rawStoreName = "";
     let logoUrl = "";
     try {
       const settings = await getPublicSettings();
-      storeName = settings["general.store_name"] || storeName;
+      rawStoreName = settings["general.store_name"] || rawStoreName;
       logoUrl = settings["branding.logo_url"] || "";
     } catch {
       // Keep the defaults above.
     }
+    const storeName = displayStoreName(rawStoreName, locale);
     const storeInitial = [...storeName][0] ?? "A";
     const trustPoints = [
       { icon: "package", title: s.authTrustTrackTitle, desc: s.authTrustTrackDesc },

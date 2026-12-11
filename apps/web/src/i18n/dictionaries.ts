@@ -88,7 +88,7 @@ const bn = {
   notFoundHomeCta: "হোমপেজ",
   notFoundCategoriesLabel: "জনপ্রিয় ক্যাটাগরি",
   notFoundShortcutsLabel: "দরকারি লিংক",
-  offlineMetaTitle: "অফলাইন — Advance Ecommerce",
+  offlineMetaTitle: "অফলাইন",
   offlineMetaDescription: "ইন্টারনেট সংযোগ নেই। সংযোগ ফিরে এলে আবার চেষ্টা করুন।",
   offlineTitle: "ইন্টারনেট সংযোগ নেই",
   offlineBody:
@@ -218,7 +218,7 @@ const en: CommonStrings = {
   notFoundHomeCta: "Homepage",
   notFoundCategoriesLabel: "Popular categories",
   notFoundShortcutsLabel: "Useful links",
-  offlineMetaTitle: "Offline — Advance Ecommerce",
+  offlineMetaTitle: "Offline",
   offlineMetaDescription: "No internet connection. Please try again when you're back online.",
   offlineTitle: "No internet connection",
   offlineBody:

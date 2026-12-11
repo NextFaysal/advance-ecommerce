@@ -46,6 +46,7 @@
  * authenticator — so neither is ever redacted or treated as a secret;
  * challenges, by contrast, are never logged or returned twice.
  */
+import { displayStoreName } from "@/identity/types";
 import { prisma } from "@advance-ecommerce/db";
 import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import {
@@ -107,7 +108,7 @@ export async function getRpConfig(): Promise<RpConfig | null> {
   return {
     rpID: url.hostname,
     origin: url.origin,
-    rpName: storeName !== undefined && storeName !== null && storeName !== "" ? storeName : "Advance Ecommerce",
+    rpName: displayStoreName(storeName, "en"),
   };
 }
 

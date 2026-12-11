@@ -77,6 +77,40 @@ export const EMPTY_BUSINESS_IDENTITY: BusinessIdentity = {
 };
 
 /**
+ * Neutral display name for a fresh install whose merchant has not
+ * set general.store_name yet. Deliberately NOT the platform's name:
+ * a client install must never brand itself "Advance Ecommerce"
+ * just because setup is unfinished (the admin shell, login pages
+ * and titles all resolve through displayStoreName below).
+ */
+export const FALLBACK_STORE_NAME = {
+  bn: "আমার দোকান",
+  en: "My Store",
+} as const;
+
+/**
+ * The store name as a human surface should print it: the merchant's
+ * configured name when set, otherwise the neutral localized
+ * fallback above. Every brand lockup / title / export header
+ * resolves through this so the fallback decision lives in one place.
+ */
+export function displayStoreName(
+  storeName: string | null | undefined,
+  locale: "bn" | "en" = "bn",
+): string {
+  const name = storeName?.trim() ?? "";
+  return name !== "" ? name : FALLBACK_STORE_NAME[locale];
+}
+
+/** First grapheme of a display name, upper-cased — the monogram
+ *  tile letter when no logo is configured. Grapheme-safe via
+ *  Array.from so non-Latin names don't split a surrogate pair. */
+export function storeMonogram(displayName: string): string {
+  const first = Array.from(displayName.trim())[0] ?? "";
+  return first.toUpperCase();
+}
+
+/**
  * Non-empty social URLs in a stable order — the JSON-LD `sameAs`
  * list and any "follow us" row. Empty when nothing is configured,
  * so callers can omit the key/row entirely (never emit `sameAs: []`).

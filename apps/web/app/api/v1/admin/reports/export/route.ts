@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import { dateRangeSchema } from "@/reports/types";
 import { aggregateSales, reportToCsv } from "@/reports/service";
@@ -53,9 +55,11 @@ export async function GET(req: Request) {
     ip: req.headers.get("x-forwarded-for") ?? undefined,
     userAgent: req.headers.get("user-agent") ?? undefined,
   });
+  const identity = await getBusinessIdentity().catch(() => null);
+  const storeDisplayName = displayStoreName(identity?.storeName, "en");
   const now = new Date();
   const watermark = [
-    "# SALES REPORT EXPORT — Advance Ecommerce (sales report, Order table records)",
+    `# SALES REPORT EXPORT — ${storeDisplayName} (sales report, Order table records)`,
     `# exported-by: ${guard.userId}`,
     `# exported-at: ${dhakaTimestamp(now)} (Asia/Dhaka)`,
     `# reason: ${reason.replace(/\n/g, " ")}`,

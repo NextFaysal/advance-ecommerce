@@ -9,6 +9,7 @@
  * Bengali renders through the embedded Hind Siliguri font with
  * fontkit shaping — see src/pdf/fonts.ts.
  */
+import { displayStoreName } from "@/identity/types";
 import { PDFDocument } from "pdf-lib";
 import { intlLocale } from "@/i18n/locale";
 import { embedPdfFonts } from "./fonts";
@@ -35,7 +36,7 @@ export async function renderInvoicePdf(data: InvoiceData, generatedAt: Date): Pr
     minute: "2-digit",
     hour12: false,
   }).format(generatedAt);
-  const footerStore = data.storeName !== "" ? data.storeName : "Advance Ecommerce";
+  const footerStore = displayStoreName(data.storeName, data.locale);
   const w = new PdfWriter(
     doc,
     fonts,

@@ -48,6 +48,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { DEFAULT_HEADER_MENU, type SiteMenuItem } from "@/cms/site-content-types";
 import type { PublicCategoryNode } from "@/catalog/category-tree";
 
@@ -77,7 +78,7 @@ const SUB_ROW_CLASS =
 const HEADING_CLASS = "px-3 pb-1 pt-5 text-xs font-bold text-text-subtle";
 
 export function MobileMenuDrawer({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   headerMenu,
   categories,
@@ -87,6 +88,9 @@ export function MobileMenuDrawer({
   overlayClassName = "",
 }: MobileMenuDrawerProps) {
   const { locale, t } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);

@@ -76,10 +76,10 @@ const bn = {
   totalWithDelivery: "সর্বমোট ({zone} ডেলিভারিসহ)",
 
   // Page metadata (/cart + /cart/shared)
-  cartMetaTitle: "আপনার কার্ট — Advance Ecommerce",
+  cartMetaTitle: "আপনার কার্ট",
   cartMetaDescription:
     "আপনার কার্টের পণ্য, কুপন ছাড় ও ডেলিভারি চার্জসহ মোট হিসাব দেখুন।",
-  sharedCartMetaTitle: "শেয়ার করা কার্ট — Advance Ecommerce",
+  sharedCartMetaTitle: "শেয়ার করা কার্ট",
   sharedCartMetaDescription:
     "শেয়ার করা কার্টের পণ্যগুলো লাইভ দাম ও স্টকসহ দেখুন এবং নিজের কার্টে যোগ করুন।",
   shareErrorAria: "শেয়ার লিংকের ত্রুটি",
@@ -171,10 +171,10 @@ const en: CartStrings = {
   totalWithDelivery: "Grand total (incl. {zone} delivery)",
 
   // Page metadata (/cart + /cart/shared)
-  cartMetaTitle: "Your Cart — Advance Ecommerce",
+  cartMetaTitle: "Your Cart",
   cartMetaDescription:
     "View your cart items with coupon discounts and delivery charges in the total.",
-  sharedCartMetaTitle: "Shared Cart — Advance Ecommerce",
+  sharedCartMetaTitle: "Shared Cart",
   sharedCartMetaDescription:
     "View the items in the shared cart with live prices and stock, and add them to your own cart.",
   shareErrorAria: "Share link error",

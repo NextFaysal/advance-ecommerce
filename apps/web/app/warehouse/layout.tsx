@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { WAREHOUSE_MANIFEST_PATH } from "@/pwa/config";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 
 // Warehouse scanner PWA shell (wave 58) — a phone-first, installable
 // segment over the EXISTING warehouse surface (app/admin/warehouse +
@@ -22,11 +24,14 @@ import { WAREHOUSE_MANIFEST_PATH } from "@/pwa/config";
 //
 // Width: max-w-3xl (wider than the rider shell) because the reused
 // pick-list tables need the room; targets stay 56px+ touch sized.
-export const metadata: Metadata = {
-  title: "Warehouse — Advance Ecommerce",
-  description: "Warehouse scanner: pick lists, scan-to-tick packing, ship handover scan.",
-  manifest: WAREHOUSE_MANIFEST_PATH,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getBusinessIdentity().catch(() => null);
+  return {
+    title: { absolute: `Warehouse — ${displayStoreName(identity?.storeName, "en")}` },
+    description: "Warehouse scanner: pick lists, scan-to-tick packing, ship handover scan.",
+    manifest: WAREHOUSE_MANIFEST_PATH,
+  };
+}
 
 export default function WarehouseLayout({ children }: { children: ReactNode }) {
   if (!cookies().get("admin_session")?.value) {

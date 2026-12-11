@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { demoCallCenterFlags, isCallCenterEnabled } from "@/callcenter/flags";
@@ -55,7 +57,13 @@ export async function GET(req: Request) {
   try {
     const report = await getCallCenterReport(range);
     const now = new Date();
-    const csv = buildCsv(report, { exportedBy: guard.userId, reason, now });
+    const identity = await getBusinessIdentity().catch(() => null);
+    const csv = buildCsv(report, {
+      exportedBy: guard.userId,
+      reason,
+      now,
+      storeName: displayStoreName(identity?.storeName, "en"),
+    });
 
     const auditEntry = await recordDemoAudit({
       actorId: guard.userId,

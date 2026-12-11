@@ -97,6 +97,8 @@ export interface AccountingExportContext {
   exportedBy: string;
   exportedAt: Date;
   reason: string;
+  /** Merchant store display name (identity), printed in the header. */
+  storeName: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -105,7 +107,7 @@ export interface AccountingExportContext {
 
 export function buildTallyXml(ctx: AccountingExportContext): string {
   const comment =
-    `<!-- Advance Ecommerce — Tally journal export | exported-by: ${commentSafe(ctx.exportedBy)}` +
+    `<!-- ${commentSafe(ctx.storeName)} — Tally journal export | exported-by: ${commentSafe(ctx.exportedBy)}` +
     ` | exported-at: ${dhakaTimestampText(ctx.exportedAt)} (Asia/Dhaka)` +
     ` | reason: ${commentSafe(ctx.reason)}` +
     ` | range: ${ctx.from}..${ctx.to} | entries: ${ctx.entries.length} | amounts: BDT -->`;
@@ -173,7 +175,7 @@ function qbDate(ymd: string): string {
 
 export function buildQuickBooksCsv(ctx: AccountingExportContext): string {
   const comment =
-    `# Advance Ecommerce — QuickBooks journal export | exported-by: ${commentSafe(ctx.exportedBy)}` +
+    `# ${commentSafe(ctx.storeName)} — QuickBooks journal export | exported-by: ${commentSafe(ctx.exportedBy)}` +
     ` | exported-at: ${dhakaTimestampText(ctx.exportedAt)} (Asia/Dhaka)` +
     ` | reason: ${commentSafe(ctx.reason)}` +
     ` | range: ${ctx.from}..${ctx.to} | entries: ${ctx.entries.length} | amounts: BDT` +

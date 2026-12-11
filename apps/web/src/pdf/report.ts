@@ -9,6 +9,7 @@
  * ("Generated from <store> admin" + generated-at + exported-by +
  * reason), mirroring the CSV watermark header's facts.
  */
+import { displayStoreName } from "@/identity/types";
 import { PDFDocument } from "pdf-lib";
 import { embedPdfFonts } from "./fonts";
 import { A4_LANDSCAPE, BORDER, BRAND, INK, MUTED, PdfWriter } from "./text";
@@ -43,7 +44,7 @@ function dhakaTimestamp(date: Date): string {
 export async function renderReportPdf(built: BuiltReport, meta: ReportPdfMeta): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const fonts = await embedPdfFonts(doc);
-  const store = meta.storeName.trim() !== "" ? meta.storeName.trim() : "Advance Ecommerce";
+  const store = displayStoreName(meta.storeName, "en");
   const generated = dhakaTimestamp(meta.generatedAt);
   const w = new PdfWriter(
     doc,

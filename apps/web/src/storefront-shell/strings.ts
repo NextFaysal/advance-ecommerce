@@ -57,7 +57,6 @@ const bn = {
   deliveryPartnerLabel: "ডেলিভারি পার্টনার:",
   copyrightLine: "© {year} {brandName} — সর্বস্বত্ব সংরক্ষিত।",
   contactPrompt: "যোগাযোগের জন্য এখানে দেখুন",
-  poweredBy: "Advance Ecommerce দ্বারা পরিচালিত",
 
   // Support chat bubble
   chatWhatsappGreeting: "আসসালামু আলাইকুম! {storeName} থেকে কিছু জানতে চাচ্ছিলাম।",
@@ -109,7 +108,6 @@ const en: ShellStrings = {
   deliveryPartnerLabel: "Delivery partner:",
   copyrightLine: "© {year} {brandName} — All rights reserved.",
   contactPrompt: "See here for contact details",
-  poweredBy: "Powered by Advance Ecommerce",
 
   chatWhatsappGreeting: "Assalamu Alaikum! I wanted to ask something from {storeName}.",
   chatSupportTeam: "Direct support team",

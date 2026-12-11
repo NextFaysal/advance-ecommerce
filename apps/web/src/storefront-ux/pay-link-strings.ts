@@ -16,7 +16,7 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   // ---- page chrome ----
-  payLinkMetaTitle: "পেমেন্ট — Advance Ecommerce",
+  payLinkMetaTitle: "পেমেন্ট",
   payLinkTitle: "পেমেন্ট",
   payLinkSecure: "নিরাপদ পেমেন্ট লিংক",
   payLinkOnline: "অনলাইন পেমেন্ট",
@@ -65,7 +65,7 @@ export type PayLinkStrings = { [K in keyof typeof bn]: string };
 
 const en: PayLinkStrings = {
   // ---- page chrome ----
-  payLinkMetaTitle: "Payment — Advance Ecommerce",
+  payLinkMetaTitle: "Payment",
   payLinkTitle: "Payment",
   payLinkSecure: "Secure payment link",
   payLinkOnline: "Online payment",

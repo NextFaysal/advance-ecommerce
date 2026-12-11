@@ -20,7 +20,7 @@ import { VENDOR_STRINGS, cardClass } from "./_strings";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "ভেন্ডর পোর্টাল — Advance Ecommerce",
+  title: "ভেন্ডর পোর্টাল",
   robots: { index: false, follow: false },
 };
 

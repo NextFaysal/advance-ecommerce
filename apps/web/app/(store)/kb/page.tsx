@@ -13,13 +13,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listPublishedKbArticlesSafe } from "@/support/docs";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 
 export const revalidate = 300;
 
-export const metadata: Metadata = {
-  title: "সাহায্য কেন্দ্র — Advance Ecommerce",
-  description: "ডেলিভারি, পেমেন্ট, রিটার্নসহ সাধারণ সব প্রশ্নের উত্তর — Advance Ecommerce সাহায্য কেন্দ্র।",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getBusinessIdentity().catch(() => null);
+  const store = displayStoreName(identity?.storeName, "bn");
+  return {
+    title: "সাহায্য কেন্দ্র",
+    description: `ডেলিভারি, পেমেন্ট, রিটার্নসহ সাধারণ সব প্রশ্নের উত্তর — ${store} সাহায্য কেন্দ্র।`,
+  };
+}
 
 export default async function KbIndexPage() {
   const articles = await listPublishedKbArticlesSafe();

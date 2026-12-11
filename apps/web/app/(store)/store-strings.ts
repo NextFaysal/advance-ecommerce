@@ -17,8 +17,8 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   // ShopBrowser
-  shopDefaultTitle: "দোকান — Advance Ecommerce",
-  categoryFallbackTitle: "{name} — Advance Ecommerce",
+  shopDefaultTitle: "দোকান",
+  categoryFallbackTitle: "{name}",
   searchResultsHeading: "“{q}” — অনুসন্ধানের ফলাফল",
   searchChip: "খোঁজ: {q}",
   inStockOnlyChip: "শুধু স্টকে আছে",
@@ -86,9 +86,9 @@ const bn = {
   // these surfaces are ISR/static, so they follow the store default,
   // not the per-visitor cookie; see doc 30 resolution rules).
   shopMetaDescription: "সব পণ্য — ফিল্টার, সর্ট ও সার্চ দিয়ে খুঁজুন।",
-  searchMetaTitle: "Search — Advance Ecommerce",
+  searchMetaTitle: "Search",
   searchMetaDescription: "পণ্য খুঁজুন — বাংলা ও Banglish দুটোতেই।",
-  homeMetaTitle: "Advance Ecommerce — বাংলাদেশের অনলাইন শপ",
+  homeMetaTitle: "বাংলাদেশের অনলাইন শপ",
   homeMetaDescription: "ফ্যাশন, ইলেকট্রনিক্স ও আরও অনেক কিছু — সারাদেশে হোম ডেলিভারি, ক্যাশ অন ডেলিভারি।",
   homeOgDescription: "বাংলাদেশের অনলাইন শপ — হোম ডেলিভারি, COD।",
   homeStatProducts: "পণ্যের কালেকশন",
@@ -100,8 +100,8 @@ export type StoreStrings = { [K in keyof typeof bn]: string };
 
 const en: StoreStrings = {
   // ShopBrowser
-  shopDefaultTitle: "Shop — Advance Ecommerce",
-  categoryFallbackTitle: "{name} — Advance Ecommerce",
+  shopDefaultTitle: "Shop",
+  categoryFallbackTitle: "{name}",
   searchResultsHeading: "“{q}” — Search results",
   searchChip: "Search: {q}",
   inStockOnlyChip: "In stock only",
@@ -168,9 +168,9 @@ const en: StoreStrings = {
 
   // Server-page metadata + home hero stats (store-default locale).
   shopMetaDescription: "All products — find them with filters, sorting and search.",
-  searchMetaTitle: "Search — Advance Ecommerce",
+  searchMetaTitle: "Search",
   searchMetaDescription: "Search products — in Bangla and Banglish.",
-  homeMetaTitle: "Advance Ecommerce — Bangladesh's online shop",
+  homeMetaTitle: "Bangladesh's online shop",
   homeMetaDescription: "Fashion, electronics and much more — home delivery nationwide, cash on delivery.",
   homeOgDescription: "Bangladesh's online shop — home delivery, COD.",
   homeStatProducts: "Product collection",

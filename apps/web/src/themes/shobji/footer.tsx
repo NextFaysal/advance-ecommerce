@@ -36,6 +36,7 @@ import {
 } from "@/cms/site-content-types";
 import { pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { SHOBJI_STRINGS } from "./strings";
 import type { ThemeFooterProps } from "../slots";
 import { BrandLogo, FooterContact } from "../identity";
@@ -95,7 +96,7 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 }
 
 export default function ShobjiFooter({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   supportPhone,
   supportEmail,
@@ -104,10 +105,12 @@ export default function ShobjiFooter({
   whatsappNumber,
   tradeLicence,
   socialLinks,
-  showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, SHOBJI_STRINGS);
   const year = new Date().getFullYear();
   const groups: ReadonlyArray<FooterMenuGroup> =
@@ -205,9 +208,6 @@ export default function ShobjiFooter({
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactPrompt}
           </a>
-          {showPoweredBy ? (
-            <span className="ml-auto">{s.poweredBy}</span>
-          ) : null}
         </div>
       </div>
     </footer>

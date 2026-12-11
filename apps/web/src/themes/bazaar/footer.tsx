@@ -30,6 +30,7 @@
 import { usePathname } from "next/navigation";
 import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
 import {
@@ -95,7 +96,7 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 }
 
 export default function BazaarFooter({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   supportPhone,
   supportEmail,
@@ -104,10 +105,12 @@ export default function BazaarFooter({
   whatsappNumber,
   tradeLicence,
   socialLinks,
-  showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, BAZAAR_STRINGS);
   const pathname = usePathname();
   const barePathname = pathname ? stripLocalePrefix(pathname) : null;
@@ -222,9 +225,6 @@ export default function BazaarFooter({
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactHint}
           </a>
-          {showPoweredBy ? (
-            <span className="ml-auto">{s.poweredBy}</span>
-          ) : null}
         </div>
       </div>
     </footer>

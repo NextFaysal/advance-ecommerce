@@ -344,6 +344,8 @@ export function dhakaTimestamp(date: Date): string {
 
 export interface ExportWatermarkInput {
   title: string;
+  /** Merchant store display name (identity), printed in the header. */
+  storeName: string;
   exportedBy: string;
   exportedAt: Date;
   reason: string;
@@ -355,7 +357,7 @@ export interface ExportWatermarkInput {
 /** The watermark header block, same shape as the sales/audit exports. */
 export function buildExportWatermark(input: ExportWatermarkInput): string {
   return [
-    `# ${input.title} — Advance Ecommerce`,
+    `# ${input.title} — ${input.storeName.replace(/\n/g, " ")}`,
     `# exported-by: ${input.exportedBy}`,
     `# exported-at: ${dhakaTimestamp(input.exportedAt)} (Asia/Dhaka)`,
     `# reason: ${input.reason.replace(/\n/g, " ")}`,

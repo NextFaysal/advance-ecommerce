@@ -48,6 +48,7 @@ import { openCartDrawer } from "../cart-drawer-events";
 import { HAAT_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { HAAT_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
@@ -64,13 +65,16 @@ function CountBadge({ count, digits }: { count: number; digits: (t: string) => s
 }
 
 export default function HaatHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
   headerMenu,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, HAAT_STRINGS);
   const utilityLinks: ReadonlyArray<{ href: string; label: string; hideOnMobile?: boolean }> = [
     { href: "/track", label: s.trackOrderLink },

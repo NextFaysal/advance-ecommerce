@@ -1,15 +1,16 @@
 /**
  * PWA constants — Agent 12 (Step 30 base).
- * Single source of truth for the manifest, service worker caches and
- * the offline shell. Keep values in sync with:
- *  - apps/web/public/manifest.webmanifest
- *  - apps/web/public/sw.js (plain JS, cannot import this file)
+ * Single source of truth for the manifest paths, service worker
+ * caches and the offline shell. Keep values in sync with
+ * apps/web/public/sw.js (plain JS, cannot import this file).
+ *
+ * Manifest CONTENT is dynamic (app/api/pwa-manifest/[segment]):
+ * the installed app's name is the merchant's store name from
+ * Business Identity, never a hardcoded platform name. The static
+ * public/*.webmanifest files are unreferenced neutral fallbacks.
  */
 
-export const PWA_APP_NAME = "Advance Ecommerce";
-export const PWA_SHORT_NAME = "AdvEcommerce";
-export const PWA_DESCRIPTION =
-  "Bangladesh-first ecommerce — storefront and admin. Bangla (bn) default, BDT.";
+export const STORE_MANIFEST_PATH = "/api/pwa-manifest/store";
 export const PWA_LANG = "bn";
 /** Design token brand-600 / neutral bg from the design system. */
 export const PWA_THEME_COLOR = "#4F46E5";
@@ -21,25 +22,19 @@ export const PWA_DISPLAY = "standalone" as const;
 
 /**
  * Segment PWAs (wave 58): separate installable apps over existing
- * routes/APIs, each with its OWN static manifest in public/ and its
+ * routes/APIs, each with its OWN dynamic manifest segment and its
  * own scope — the shared service worker (scope "/") already covers
- * both, so there is deliberately no second worker. Keep in sync with:
- *  - apps/web/public/manifest-rider.webmanifest  (app/rider/layout.tsx)
- *  - apps/web/public/manifest-owner.webmanifest  (app/owner/layout.tsx)
- *  - apps/web/public/manifest-warehouse.webmanifest  (app/warehouse/layout.tsx)
+ * them, so there is deliberately no second worker.
  */
-export const RIDER_MANIFEST_PATH = "/manifest-rider.webmanifest";
-export const RIDER_PWA_NAME = "Rider — Advance Ecommerce";
+export const RIDER_MANIFEST_PATH = "/api/pwa-manifest/rider";
 export const RIDER_PWA_START_URL = "/rider";
 export const RIDER_PWA_SCOPE = "/rider/";
 
-export const OWNER_MANIFEST_PATH = "/manifest-owner.webmanifest";
-export const OWNER_PWA_NAME = "Owner — Advance Ecommerce";
+export const OWNER_MANIFEST_PATH = "/api/pwa-manifest/owner";
 export const OWNER_PWA_START_URL = "/owner";
 export const OWNER_PWA_SCOPE = "/owner/";
 
-export const WAREHOUSE_MANIFEST_PATH = "/manifest-warehouse.webmanifest";
-export const WAREHOUSE_PWA_NAME = "Warehouse — Advance Ecommerce";
+export const WAREHOUSE_MANIFEST_PATH = "/api/pwa-manifest/warehouse";
 export const WAREHOUSE_PWA_START_URL = "/warehouse";
 export const WAREHOUSE_PWA_SCOPE = "/warehouse/";
 
@@ -65,12 +60,12 @@ export const PWA_SHORTCUTS = [
 ] as const;
 
 /** Bump CACHE_VERSION whenever the offline shell changes. */
-export const CACHE_VERSION = "v3";
+export const CACHE_VERSION = "v4";
 export const STATIC_CACHE = `advance-ecommerce-static-${CACHE_VERSION}`;
 export const PAGE_CACHE = `advance-ecommerce-pages-${CACHE_VERSION}`;
 
 /** URLs precached at SW install: the offline shell only. */
-export const PRECACHE_URLS: readonly string[] = [OFFLINE_URL, "/manifest.webmanifest"];
+export const PRECACHE_URLS: readonly string[] = [OFFLINE_URL, STORE_MANIFEST_PATH];
 
 /** Path prefixes that must NEVER be cached: all API + auth routes. */
 export const NEVER_CACHE_PREFIXES: readonly string[] = ["/api/", "/admin/login"];

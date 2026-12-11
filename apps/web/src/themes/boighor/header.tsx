@@ -60,6 +60,7 @@ import { openCartDrawer } from "../cart-drawer-events";
 import { BOIGHOR_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { BOIGHOR_STRINGS, pickLocalized } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
@@ -76,7 +77,7 @@ function BlueBadge({ count }: { count: number }) {
 }
 
 export default function BoighorHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
@@ -86,6 +87,9 @@ export default function BoighorHeader({
   const showFacetRow = themeView.options.showFacetRow !== false;
 
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, BOIGHOR_STRINGS);
   const [localCartCount, setLocalCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);

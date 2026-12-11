@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import {
@@ -45,8 +47,10 @@ export async function POST(req: Request) {
     ip: req.headers.get("x-forwarded-for") ?? undefined,
     userAgent: req.headers.get("user-agent") ?? undefined,
   });
+  const identity = await getBusinessIdentity().catch(() => null);
   const watermark = buildExportWatermark({
     title: "CUSTOM REPORT EXPORT",
+    storeName: displayStoreName(identity?.storeName, "en"),
     exportedBy: guard.userId,
     exportedAt: new Date(),
     reason,

@@ -344,7 +344,7 @@ export function StoreNameCard({
         {/* Inputs Grid */}
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {textField("storeName", isBn ? "স্টোরের নাম (Store Name)" : "Store Name", {
-            placeholder: isBn ? "যেমন: Advance Ecommerce" : "e.g. Advance Ecommerce",
+            placeholder: isBn ? "যেমন: আমার দোকান" : "e.g. My Store",
             maxLength: 120,
             span2: true,
           })}

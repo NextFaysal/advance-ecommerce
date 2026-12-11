@@ -39,6 +39,7 @@ import type { ThemeFooterProps } from "../slots";
 import { BrandLogo, FooterContact } from "../identity";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { DigitText } from "@/components/ui/numerals";
 import { CIRCUIT_STRINGS } from "./strings";
 
@@ -97,7 +98,7 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 }
 
 export default function CircuitFooter({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   supportPhone,
   supportEmail,
@@ -106,10 +107,12 @@ export default function CircuitFooter({
   whatsappNumber,
   tradeLicence,
   socialLinks,
-  showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, CIRCUIT_STRINGS);
   const year = new Date().getFullYear();
   const groups: ReadonlyArray<FooterMenuGroup> =
@@ -209,9 +212,6 @@ export default function CircuitFooter({
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.footerContactHint}
           </a>
-          {showPoweredBy ? (
-            <span className="ml-auto">{s.poweredBy}</span>
-          ) : null}
         </div>
       </div>
     </footer>

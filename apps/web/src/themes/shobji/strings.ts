@@ -52,7 +52,6 @@ const bn = {
   paymentLabel: "পেমেন্ট:",
   deliveryPartnerLabel: "ডেলিভারি পার্টনার:",
   allRightsReserved: "সর্বস্বত্ব সংরক্ষিত।",
-  poweredBy: "চালনায় Advance Ecommerce",
   contactPrompt: "যোগাযোগের জন্য এখানে দেখুন",
 
   // Product card
@@ -259,7 +258,6 @@ const en: ShobjiStrings = {
   paymentLabel: "Payment:",
   deliveryPartnerLabel: "Delivery partners:",
   allRightsReserved: "All rights reserved.",
-  poweredBy: "Powered by Advance Ecommerce",
   contactPrompt: "See here for contact details",
 
   // Product card

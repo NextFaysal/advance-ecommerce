@@ -46,6 +46,8 @@ import type { ShopChromeProps } from "@/themes/slots";
 import { interpolate, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { STORE_STRINGS } from "../store-strings";
+import { usePublicIdentity } from "@/identity/use-public-identity";
+import { displayStoreName } from "@/identity/types";
 
 // Default document title lives in STORE_STRINGS (shopDefaultTitle, doc 30).
 
@@ -470,16 +472,23 @@ export function ShopBrowser() {
    *  via generateMetadata; the static shell can't, so the client
    *  applies the same resolution (SEO title, Bangla first, then the
    *  category name, then the shop default) once categories land. ---- */
+  const publicIdentity = usePublicIdentity();
   useEffect(() => {
+    // Same shape as the server title template: "<Page> | <Store>",
+    // the store being the merchant's identity name.
+    const store = displayStoreName(publicIdentity.storeName, locale);
     if (!category) {
-      document.title = s.shopDefaultTitle;
+      document.title = `${s.shopDefaultTitle} | ${store}`;
       return;
     }
     const cat = categories.find((c) => c.slug === category);
-    document.title = cat
-      ? (cat.seoTitle?.[locale] ?? cat.seoTitle?.bn ?? cat.seoTitle?.en ?? interpolate(s.categoryFallbackTitle, { name: cat.name[locale] || cat.name.bn }))
-      : s.shopDefaultTitle;
-  }, [category, categories, locale, s]);
+    const seoTitle = cat
+      ? (cat.seoTitle?.[locale] ?? cat.seoTitle?.bn ?? cat.seoTitle?.en)
+      : undefined;
+    document.title = seoTitle
+      ? seoTitle
+      : `${cat ? interpolate(s.categoryFallbackTitle, { name: cat.name[locale] || cat.name.bn }) : s.shopDefaultTitle} | ${store}`;
+  }, [category, categories, locale, s, publicIdentity.storeName]);
 
   /* ---- Derived render state (same derivations as the server page) - */
   const baseProducts = result?.products ?? [];

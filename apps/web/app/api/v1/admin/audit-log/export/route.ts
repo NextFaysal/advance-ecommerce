@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardError, requireAdmin } from "@/reports/guard";
@@ -85,6 +87,8 @@ export async function POST(req: Request) {
     }
   }
 
+  const identity = await getBusinessIdentity().catch(() => null);
+  const storeDisplayName = displayStoreName(identity?.storeName, "en");
   const rows = await filterDemoAuditEntries(filters);
   const now = new Date();
   const filterSummary =
@@ -94,7 +98,7 @@ export async function POST(req: Request) {
       .join("; ") || "none";
 
   const lines = [
-    "# AUDIT LOG EXPORT — Advance Ecommerce (AuditLog table records)",
+    `# AUDIT LOG EXPORT — ${storeDisplayName} (AuditLog table records)`,
     `# exported-by: ${guard.userId}`,
     `# exported-at: ${dhakaTimestamp(now)} (Asia/Dhaka)`,
     `# reason: ${reason.replace(/\n/g, " ")}`,

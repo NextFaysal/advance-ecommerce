@@ -47,7 +47,6 @@ const bn = {
   deliveryPartnerLabel: "ডেলিভারি পার্টনার:",
   rightsReserved: "সর্বস্বত্ব সংরক্ষিত।",
   contactPrompt: "যোগাযোগের জন্য এখানে দেখুন",
-  poweredBy: "চালনায় Advance Ecommerce",
 
   // Cart drawer
   yourCart: "আপনার কার্ট",
@@ -268,7 +267,6 @@ const en: NeelStrings = {
   deliveryPartnerLabel: "Delivery partners:",
   rightsReserved: "All rights reserved.",
   contactPrompt: "See here for contact details",
-  poweredBy: "Powered by Advance Ecommerce",
 
   // Cart drawer
   yourCart: "Your Cart",

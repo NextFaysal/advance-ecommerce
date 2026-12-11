@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { z } from "zod";
@@ -66,6 +68,7 @@ export async function POST(req: Request) {
     from,
     to,
     exportedBy: guard.userId,
+    storeName: displayStoreName((await getBusinessIdentity().catch(() => null))?.storeName, "en"),
     exportedAt: new Date(),
     reason,
   });

@@ -37,6 +37,8 @@ import { getRequestLocale } from "@/i18n/server";
 import { interpolate, intlLocale, pick, type Locale } from "@/i18n/locale";
 import { ADMIN_STRINGS, type AdminStrings } from "@/admin/strings";
 import { getDashboardData } from "@/reports/dashboard";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { featureFlags } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { AttendanceCard } from "@/team/attendance-card";
@@ -198,7 +200,11 @@ export default async function AdminHome() {
   await ensureDbFeatureFlags();
   const showRiders = featureFlags.isFeatureEnabled("module.rider");
 
-  const data = await getDashboardData();
+  const [data, identity] = await Promise.all([
+    getDashboardData(),
+    getBusinessIdentity().catch(() => null),
+  ]);
+  const storeDisplayName = displayStoreName(identity?.storeName, locale);
   const { totals } = data;
 
   /* Orders-by-status donut — all-time counts, real data only. */
@@ -270,7 +276,7 @@ export default async function AdminHome() {
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/10" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-40 h-56 w-56 rounded-full bg-white/10" />
         <div className="relative">
-          <p className="text-small font-medium text-white/80">{s.heroAdminLabel}</p>
+          <p className="text-small font-medium text-white/80">{interpolate(s.heroAdminLabel, { store: storeDisplayName })}</p>
           <h1 className="mt-1 text-h2">{greeting(s, locale)}!</h1>
           <p className="mt-1 max-w-xl text-small leading-relaxed text-white/90">
             {interpolate(s.heroTodaySales, { sales: formatPoisha(data.today.revenuePoisha), orders: data.today.orders })}

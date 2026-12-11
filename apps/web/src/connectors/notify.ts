@@ -58,19 +58,20 @@ async function runChannel(
     telegram: Awaited<ReturnType<typeof resolveTelegramConfig>>;
     sheets: Awaited<ReturnType<typeof resolveSheetsConfig>>;
   },
+  storeName = "",
 ): Promise<ChannelRun> {
   const at = deps.now().toISOString();
   let result: ChannelSendResult;
   if (channel === "slack") {
     result = await sendSlackMessage(
       configs.slack.webhookUrl,
-      formatConnectorMessage(event, summary),
+      formatConnectorMessage(event, summary, storeName),
       deps.fetchFn,
     );
   } else if (channel === "telegram") {
     result = await sendTelegramMessage(
       configs.telegram,
-      formatConnectorMessage(event, summary),
+      formatConnectorMessage(event, summary, storeName),
       deps.fetchFn,
     );
   } else {
@@ -138,10 +139,11 @@ export async function notifyExternal(
       return { event, attempts: [], skipped: "entity_not_found" };
     }
 
-    const [slack, telegram, sheets] = await Promise.all([
+    const [slack, telegram, sheets, storeName] = await Promise.all([
       resolveSlackConfig(getSetting),
       resolveTelegramConfig(getSetting),
       resolveSheetsConfig(getSetting),
+      getSetting("general.store_name").catch(() => null),
     ]);
     const configs = { slack, telegram, sheets };
     const at = now().toISOString();
@@ -162,7 +164,7 @@ export async function notifyExternal(
         await record(rec);
         return;
       }
-      const { record: rec } = await runChannel(channel, event, summary, fullDeps, configs);
+      const { record: rec } = await runChannel(channel, event, summary, fullDeps, configs, storeName ?? "");
       attempts.push(rec);
       await record(rec);
     };
@@ -219,10 +221,11 @@ export async function sendConnectorTest(
   const fullDeps = { ...deps, fetchFn, now };
   const at = now().toISOString();
 
-  const [slack, telegram, sheets] = await Promise.all([
+  const [slack, telegram, sheets, storeName] = await Promise.all([
     resolveSlackConfig(getSetting),
     resolveTelegramConfig(getSetting),
     resolveSheetsConfig(getSetting),
+    getSetting("general.store_name").catch(() => null),
   ]);
   const configs = { slack, telegram, sheets };
   const cfg = configs[channel];
@@ -238,6 +241,7 @@ export async function sendConnectorTest(
       summary,
       fullDeps,
       configs,
+      storeName ?? "",
     );
     rec = runRecord;
   }

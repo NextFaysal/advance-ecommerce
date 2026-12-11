@@ -14,7 +14,7 @@ import { FALLBACK_LOCALE, localePath, normalizeLocale, pick, type Locale } from 
 import { getStoreSeoDefaults } from "@/seo/store";
 import { localeAlternates } from "@/seo/alternates";
 import { buildHomeJsonLd, serializeJsonLd } from "@/seo/json-ld";
-import { socialLinkUrls } from "@/identity/types";
+import { displayStoreName, socialLinkUrls } from "@/identity/types";
 import { STORE_STRINGS } from "../(store)/store-strings";
 
 // NOTE on location: the home lives under the [locale] segment
@@ -73,13 +73,20 @@ export async function generateMetadata({
   const ogImage =
     seo.defaultOgImage || heroSlides.find((slide) => slide.imageUrl)?.imageUrl || seo.logoUrl;
   return {
-    title: s.homeMetaTitle,
+    // Home title is the store's own name (absolute — the root
+    // template would otherwise append it to itself), with the
+    // generic strapline only as the unset-name fallback tail.
+    title: {
+      absolute: seo.storeName
+        ? displayStoreName(seo.storeName, locale)
+        : `${displayStoreName(seo.storeName, locale)} — ${s.homeMetaTitle}`,
+    },
     // Explicit SEO description wins, then the store tagline, then
     // the built-in generic copy (identity core slice).
     description: seo.defaultDescription || seo.tagline || s.homeMetaDescription,
     alternates: localeAlternates(locale, "/"),
     openGraph: {
-      title: seo.storeName || s.homeMetaTitle,
+      title: displayStoreName(seo.storeName, locale),
       description: seo.defaultDescription || seo.tagline || s.homeOgDescription,
       type: "website",
       ...(ogImage ? { images: [{ url: ogImage }] } : {}),
@@ -185,7 +192,7 @@ export default async function Home({ params }: { params: { locale: string } }) {
   // home URL (prefixed), matching the page's own canonical.
   const seo = await getStoreSeoDefaults(locale);
   const homeJsonLd = buildHomeJsonLd({
-    name: seo.storeName || s.homeMetaTitle,
+    name: displayStoreName(seo.storeName, locale),
     url: seo.baseUrl ? `${seo.baseUrl}${localePath(locale, "/")}` : localePath(locale, "/"),
     ...(seo.logoUrl ? { logo: seo.logoUrl } : {}),
     ...(seo.supportPhone ? { phone: seo.supportPhone } : {}),

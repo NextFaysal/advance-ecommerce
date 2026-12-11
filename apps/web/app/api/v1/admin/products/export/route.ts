@@ -1,3 +1,5 @@
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 import { NextResponse } from "next/server";
 import {
   apiError,
@@ -154,6 +156,8 @@ export async function GET(req: Request) {
           }),
     }));
 
+    const identity = await getBusinessIdentity().catch(() => null);
+    const storeDisplayName = displayStoreName(identity?.storeName, "en");
     const rows = exportable.flatMap(productRows);
     const now = new Date();
     const filterSummary =
@@ -166,7 +170,7 @@ export async function GET(req: Request) {
         .join("; ") || "none";
 
     const csvBody = [
-      "# PRODUCTS EXPORT — Advance Ecommerce (catalog database)",
+      `# PRODUCTS EXPORT — ${storeDisplayName} (catalog database)`,
       `# exported-by: ${session.userId}`,
       `# exported-at: ${dhakaTimestamp(now)} (Asia/Dhaka)`,
       `# reason: ${reason.replace(/\n/g, " ")}`,

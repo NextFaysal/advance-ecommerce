@@ -51,6 +51,7 @@ import { CART_UPDATED_EVENT } from "@/cart/components/AddToCartButton";
 import { Icon } from "@/components/ui/icon";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
@@ -69,13 +70,16 @@ function WhiteBadge({ count }: { count: number }) {
 }
 
 export default function NeelHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
   headerMenu,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, NEEL_STRINGS);
   const stripLinks: ReadonlyArray<{ href: string; label: string }> = [
     { href: "/about", label: s.aboutUs },

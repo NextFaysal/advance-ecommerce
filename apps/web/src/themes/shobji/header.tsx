@@ -49,6 +49,7 @@ import { Icon } from "@/components/ui/icon";
 import { useThemeView } from "../theme-view";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { SHOBJI_STRINGS } from "./strings";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
@@ -69,13 +70,16 @@ function PurpleBadge({ count }: { count: number }) {
 }
 
 export default function ShobjiHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
   headerMenu,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, SHOBJI_STRINGS);
   const themeView = useThemeView();
   const showSidebar = themeView.options.showSidebar !== false;

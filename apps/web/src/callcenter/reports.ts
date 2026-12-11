@@ -413,9 +413,9 @@ function pct(bpsValue: number): string {
   return `${v === "" ? "0" : v}%`;
 }
 
-export function buildCsv(report: CallCenterReport, meta: { exportedBy: string; reason: string; now: Date }): string {
+export function buildCsv(report: CallCenterReport, meta: { exportedBy: string; reason: string; now: Date; storeName: string }): string {
   const lines: string[] = [
-    "# CALL CENTER REPORT EXPORT — Advance Ecommerce",
+    `# CALL CENTER REPORT EXPORT — ${meta.storeName.replace(/\n/g, " ")}`,
     `# exported-by: ${meta.exportedBy}`,
     `# exported-at: ${dhakaTimestamp(meta.now)} (Asia/Dhaka)`,
     `# reason: ${meta.reason.replace(/\n/g, " ")}`,

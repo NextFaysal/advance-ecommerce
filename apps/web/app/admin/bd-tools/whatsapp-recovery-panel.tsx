@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePublicIdentity } from "@/identity/use-public-identity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -84,8 +85,17 @@ export function WhatsAppRecoveryPanel() {
   const [advanceAmount, setAdvanceAmount] = useState("120");
   const [remainingAmount, setRemainingAmount] = useState("1,730");
   const [address, setAddress] = useState("মিরপুর ১০, ঢাকা");
-  const [storeName, setStoreName] = useState("Advance E-Commerce");
+  const [storeName, setStoreName] = useState("");
   const [checkoutUrl, setCheckoutUrl] = useState("https://mystore.com/checkout?cart=99");
+  // {storeName} in templates: seed from Business Identity once it
+  // loads; the field stays editable and is never overwritten after.
+  const publicIdentity = usePublicIdentity();
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (seededRef.current || !publicIdentity.storeName) return;
+    seededRef.current = true;
+    setStoreName((v) => v || publicIdentity.storeName);
+  }, [publicIdentity.storeName]);
   const [paymentLink, setPaymentLink] = useState("https://mystore.com/pay/bkash9842");
   const [customText, setCustomText] = useState(TEMPLATES[0].template);
 

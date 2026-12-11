@@ -33,6 +33,7 @@ import {
   type FooterMenuLink,
 } from "@/cms/site-content-types";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS, type NeelStrings } from "./strings";
 import { NEEL_COLORS } from "./tokens";
@@ -92,7 +93,7 @@ function distributeColumns(groups: ReadonlyArray<FooterMenuGroup>): FooterColumn
 }
 
 export default function NeelFooter({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   supportPhone,
   supportEmail,
@@ -101,10 +102,12 @@ export default function NeelFooter({
   whatsappNumber,
   tradeLicence,
   socialLinks,
-  showPoweredBy = false,
   footerMenu,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, NEEL_STRINGS);
   const year = new Date().getFullYear();
   const groups: ReadonlyArray<FooterMenuGroup> =
@@ -204,9 +207,6 @@ export default function NeelFooter({
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-white lg:min-h-0">
             {s.contactPrompt}
           </a>
-          {showPoweredBy ? (
-            <span className="ml-auto">{s.poweredBy}</span>
-          ) : null}
         </div>
       </div>
     </footer>

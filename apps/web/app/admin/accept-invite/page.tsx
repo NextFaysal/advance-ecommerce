@@ -5,6 +5,10 @@ import { AcceptInviteForm } from "./accept-form";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { ACCEPT_INVITE_STRINGS } from "./strings";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { BrandLockup, type ShellBrand } from "@/identity/BrandLockup";
+import { displayStoreName } from "@/identity/types";
+import type { Locale } from "@/i18n/locale";
 
 // Accept a staff invite — PUBLIC page (middleware allows it, the admin
 // layout renders it bare like login). The token from the link is looked
@@ -14,20 +18,15 @@ import { ACCEPT_INVITE_STRINGS } from "./strings";
 // token is never logged.
 export const dynamic = "force-dynamic";
 
-function BrandPanel({ welcome, text }: { welcome: string; text: string }) {
+function BrandPanel({ welcome, text, brand, locale }: { welcome: string; text: string; brand: ShellBrand; locale: Locale }) {
   return (
     <aside className="bg-brand-600 relative hidden w-[44%] flex-col justify-between overflow-hidden p-10 text-white lg:flex">
-      <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-xl font-extrabold backdrop-blur">
-          A
-        </span>
-        <span className="text-lg font-bold">Advance Ecommerce</span>
-      </div>
+      <BrandLockup storeName={brand.storeName} logoUrl={brand.logoUrl} locale={locale} size="lg" tone="gradient" />
       <div>
         <h2 className="max-w-md text-4xl font-extrabold leading-snug">{welcome}</h2>
         <p className="mt-4 max-w-md text-sm leading-relaxed text-white/85">{text}</p>
       </div>
-      <p className="text-xs text-white/70">© 2026 Advance Ecommerce</p>
+      <p className="text-xs text-white/70">© {new Date().getFullYear()} {displayStoreName(brand.storeName, locale)}</p>
     </aside>
   );
 }
@@ -37,7 +36,13 @@ export default async function AcceptInvitePage({
 }: {
   searchParams: { token?: string | string[] };
 }) {
-  const s = pick(await getRequestLocale(), ACCEPT_INVITE_STRINGS);
+  const locale = await getRequestLocale();
+  const s = pick(locale, ACCEPT_INVITE_STRINGS);
+  const identity = await getBusinessIdentity().catch(() => null);
+  const brand: ShellBrand = {
+    storeName: identity?.storeName ?? "",
+    logoUrl: identity?.logoUrl ?? "",
+  };
   const rawToken = Array.isArray(searchParams.token) ? searchParams.token[0] : searchParams.token;
   const invite =
     rawToken !== undefined && rawToken.length >= 32
@@ -46,14 +51,11 @@ export default async function AcceptInvitePage({
 
   return (
     <main className="flex min-h-screen">
-      <BrandPanel welcome={s.brandWelcome} text={s.brandText} />
+      <BrandPanel welcome={s.brandWelcome} text={s.brandText} brand={brand} locale={locale} />
       <section className="flex flex-1 items-center justify-center px-6 py-12">
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-lg">
-          <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <span className="brand-gradient flex h-10 w-10 items-center justify-center rounded-xl text-lg font-extrabold text-white">
-              A
-            </span>
-            <span className="font-bold text-text-main">Advance Ecommerce</span>
+          <div className="mb-6 lg:hidden">
+            <BrandLockup storeName={brand.storeName} logoUrl={brand.logoUrl} locale={locale} />
           </div>
           <h1 className="text-2xl font-bold text-text-main">{s.title}</h1>
           {invite !== null && rawToken !== undefined ? (

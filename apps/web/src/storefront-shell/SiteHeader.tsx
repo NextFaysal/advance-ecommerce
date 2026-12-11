@@ -11,8 +11,9 @@
 //   the localStorage value (e.g. once a server cart is wired); omit it to
 //   use the guest-cart value. Badge hides itself when the count is 0.
 //   The cart button links to /cart (page added by Agent 33).
-// Brand name is a prop (default "Advance Ecommerce") because each client
-// install is white-labelled via settings. Design tokens only.
+// Brand name is a prop (merchant identity; neutral localized
+// fallback when unset) because each client install is
+// white-labelled via settings. Design tokens only.
 // Design refresh (Direction A): gradient announcement bar (scrolls away),
 // sticky polished header, icon-in-field search, and a mobile bottom nav
 // (hidden on /product/* where the PDP sticky buy bar owns the bottom).
@@ -49,6 +50,7 @@ import type { PublicCategoryNode } from "@/catalog/category-tree";
 import { minVariantPricePoisha } from "@/catalog/types";
 import { DEFAULT_HEADER_MENU, type SiteMenuItem } from "@/cms/site-content-types";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
@@ -326,8 +328,11 @@ function SearchPanelContent({
   );
 }
 
-export default function SiteHeader({ brandName = "Advance Ecommerce", logoUrl, cartCount, categories, headerMenu }: SiteHeaderProps) {
+export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCount, categories, headerMenu }: SiteHeaderProps) {
   const { locale, t } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, SHELL_STRINGS);
   // CMS menu labels are owner content with their own {bn, en} fields:
   // pick the active locale's label, falling back to Bangla when the

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick } from "@/i18n/locale";
 import { SHELL_STRINGS } from "./strings";
 
@@ -16,7 +17,7 @@ interface ChatBubbleProps {
 }
 
 export function ChatBubble({
-  storeName = "Advance Ecommerce",
+  storeName: storeNameProp,
   supportPhone,
   whatsappNumber,
   logoUrl,
@@ -25,6 +26,9 @@ export function ChatBubble({
   // Doc 30: shared words come from COMMON_STRINGS via useLocale().t;
   // chat-specific copy from the shell slice dictionary.
   const { locale, t } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const storeName = storeNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, SHELL_STRINGS);
 
   const effectiveWhatsapp = whatsappNumber?.trim() || supportPhone;

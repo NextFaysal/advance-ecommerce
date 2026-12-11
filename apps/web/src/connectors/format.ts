@@ -6,6 +6,7 @@
  * the phone arrives already masked, and no address/email field
  * exists on a summary at all.
  */
+import { displayStoreName } from "@/identity/types";
 import type {
   ConnectorChannel,
   ConnectorEvent,
@@ -45,11 +46,13 @@ function orderLines(order: OrderSummary): string[] {
 export function formatConnectorMessage(
   event: ConnectorEvent | "test",
   summary: ConnectorSummary,
+  storeName = "",
 ): string {
   if (summary.kind === "test") {
+    const store = displayStoreName(storeName, "bn");
     return [
       "🧪 টেস্ট বার্তা / Test message",
-      `এই বার্তাটি Advance Ecommerce-এর ${summary.channel} কানেক্টর টেস্ট থেকে পাঠানো হয়েছে — সংযোগ কাজ করছে। / Sent from the Advance Ecommerce ${summary.channel} connector test — the connection works.`,
+      `এই বার্তাটি ${store}-এর ${summary.channel} কানেক্টর টেস্ট থেকে পাঠানো হয়েছে — সংযোগ কাজ করছে। / Sent from the ${store} ${summary.channel} connector test — the connection works.`,
     ].join("\n");
   }
   if (summary.kind === "stock") {

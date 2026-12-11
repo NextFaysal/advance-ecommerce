@@ -25,6 +25,7 @@
  *
  * No secrets, tokens, or internal notes are emitted — summaries only.
  */
+import { displayStoreName } from "@/identity/types";
 
 export type ApiAuth = "admin" | "public" | "partner";
 
@@ -366,13 +367,17 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("POST", "/api/v1/admin/advanced-orders", "admin", "Preview a warehouse split allocation (persists nothing)"),
   r("GET", "/api/v1/admin/advanced-orders/preorders", "admin", "List pre-orders with totals and dues"),
   r("POST", "/api/v1/admin/advanced-orders/preorders", "admin", "Create a pre-order with deposit validation"),
-  r("GET", "/api/v1/admin/b2b", "admin", "B2B overview (phones masked)"),
-  r("GET", "/api/v1/admin/b2b/customers", "admin", "B2B approval queue and credit state"),
-  r("PATCH", "/api/v1/admin/b2b/customers", "admin", "Transition a B2B customer approval state"),
-  r("POST", "/api/v1/admin/b2b/customers", "admin", "Run a B2B credit check"),
-  r("GET", "/api/v1/admin/b2b/quotations", "admin", "List quotations"),
-  r("POST", "/api/v1/admin/b2b/quotations", "admin", "Create a quotation"),
-  r("PATCH", "/api/v1/admin/b2b/quotations", "admin", "Transition a quotation (convert requires an order id)"),
+  r("GET", "/api/v1/admin/b2b", "admin", "B2B overview (phones masked; module.b2b + b2b.view)"),
+  r("GET", "/api/v1/admin/b2b/customers", "admin", "List B2B customers + order-derived credit state, phones masked; ?status= filter (b2b.view)"),
+  r("POST", "/api/v1/admin/b2b/customers", "admin", "Create a B2B customer { businessName, phone (normalized +8801…), creditLimitPoisha?, paymentTermsDays?, status? } (b2b.manage, audited); legacy { customerId, orderTotalPoisha } shape still runs a credit check (b2b.view)"),
+  r("PATCH", "/api/v1/admin/b2b/customers", "admin", "Edit a B2B customer / approval transition { customerId, …fields, to? } — credit-limit and terms changes need a reason (b2b.manage, audited)"),
+  r("GET", "/api/v1/admin/b2b/customers/{id}/payments", "admin", "Account outstanding (order-derived) + due orders oldest-first + available credit (b2b.view)"),
+  r("POST", "/api/v1/admin/b2b/customers/{id}/payments", "admin", "Record a due payment { amountPoisha, method, reason, idempotencyKey? } — allocates oldest-due-first, overpayment rejected (b2b.manage, audited)"),
+  r("GET", "/api/v1/admin/b2b/aging", "admin", "Aging report: per-customer outstanding bucketed by days past each order's due date + totals (b2b.view)"),
+  r("GET", "/api/v1/admin/b2b/quotations", "admin", "List quotations with source (BUYER_RFQ/staff) + effective status (b2b.view)"),
+  r("POST", "/api/v1/admin/b2b/quotations", "admin", "Create a staff quotation for an APPROVED customer (b2b.manage, audited)"),
+  r("PATCH", "/api/v1/admin/b2b/quotations", "admin", "One staff operation: transition DRAFT→SENT/REJECTED/EXPIRED or SENT→DRAFT recall, re-price lines (DRAFT only), or extend validUntil (b2b.manage, audited). ACCEPTED is buyer-only and CONVERTED is convert-endpoint-only — both refused"),
+  r("GET", "/api/v1/admin/b2b/quotations/variant-search", "admin", "Variant picker search for staff quotations/tiers (b2b.view)"),
   r("GET", "/api/v1/admin/vendors", "admin", "List vendors (phones masked)"),
   r("POST", "/api/v1/admin/vendors", "admin", "Create a vendor (starts PENDING)"),
   r("GET", "/api/v1/admin/vendors/{id}", "admin", "Vendor detail with products"),
@@ -403,9 +408,11 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("POST", "/api/v1/admin/modules/erp-journal", "admin", "Post an ERP journal entry (unbalanced entries rejected)"),
   r("POST", "/api/v1/admin/advanced-orders/execute-split", "admin", "Execute a split plan (wave 3D, doc 36 item A12): each posted warehouse group becomes one persisted split Shipment for the order (shipments.book)"),
   r("POST", "/api/v1/admin/advanced-orders/record-payment", "admin", "Record a partial payment against an order (wave 3D, doc 36 A12): positive integer poisha, never above the outstanding due, duplicate method+reference refused; audited"),
-  r("GET", "/api/v1/admin/b2b/groups", "admin", "B2B group pricing admin"),
-  r("PUT", "/api/v1/admin/b2b/groups", "admin", "B2B group pricing admin"),
-  r("POST", "/api/v1/admin/b2b/quotations/{id}/convert", "admin", "B2B quotation -> real order conversion — doc 17 batch O9-1"),
+  r("GET", "/api/v1/admin/b2b/groups", "admin", "B2B group pricing doc + assignment/override pickers (b2b.view; module.b2b only — portal flag not required)"),
+  r("PUT", "/api/v1/admin/b2b/groups", "admin", "Replace the group-pricing doc { groups, reason } — total validation, audited (b2b.manage)"),
+  r("GET", "/api/v1/admin/b2b/tiers", "admin", "B2B quantity-tier doc + tiered-variant metadata (b2b.view)"),
+  r("PUT", "/api/v1/admin/b2b/tiers", "admin", "Replace the quantity-tier doc { tiers, reason } — total validation, audited (b2b.manage)"),
+  r("POST", "/api/v1/admin/b2b/quotations/{id}/convert", "admin", "Convert an ACCEPTED quotation to a real credit order (b2b.manage) — race-safe credit check; ACCEPTED past validUntil+7d grace refused QUOTATION_EXPIRED"),
   r("GET", "/api/v1/admin/bookings", "admin", "List service bookings for the admin bookings board (orders.view, module.services flag)"),
   r("PATCH", "/api/v1/admin/bookings/{id}", "admin", "Advance/update a service booking (orders.edit, module.services flag)"),
   r("GET", "/api/v1/admin/boxes/config", "admin", "Admin subscription-boxes config API"),
@@ -561,7 +568,7 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("GET", "/api/v1/public/account/auth/google/start", "public", "Begin Google sign-in (doc 22 ADV-15)"),
   r("POST", "/api/v1/public/account/auth/otp/request", "public", "Issue a login OTP (doc 22 ADV-15, spec §1: OTP-primary sign-in)"),
   r("POST", "/api/v1/public/account/auth/otp/verify", "public", "Complete OTP login (doc 22 ADV-15)"),
-  r("GET", "/api/v1/public/account/b2b", "public", "The signed-in B2B buyer's company dashboard (ADV-14): approval status, trade license as recorded, credit limit, credit used (duePoisha as recorded), oldest due date,"),
+  r("GET", "/api/v1/public/account/b2b", "public", "The signed-in B2B buyer's company dashboard (ADV-14): approval status, trade license as recorded, credit limit, credit used (order-derived outstanding), oldest due date,"),
   r("POST", "/api/v1/public/account/b2b/bulk", "public", "Bulk order form submission (ADV-14 remainder): pasted or uploaded CSV rows of `sku,quantity` (variant SKUs). Every row is validated against the catalogue and"),
   r("GET", "/api/v1/public/account/b2b/orders", "public", "The buyer company's orders (the session customer's orders) with per-order payment/due state computed from real Payment / Refund rows. Quotation-converted"),
   r("GET", "/api/v1/public/account/b2b/products", "public", "The B2B portal price list: ACTIVE live catalogue variants priced for THIS buyer by the group-pricing resolver (override > group discount > catalogue,"),
@@ -723,7 +730,7 @@ export interface OpenApiDocument {
   };
 }
 
-export function buildOpenApiDocument(): OpenApiDocument {
+export function buildOpenApiDocument(storeName = ""): OpenApiDocument {
   const paths: Record<string, Record<string, OpenApiOperation>> = {};
   const tags = new Set<string>();
 
@@ -753,10 +760,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Advance Ecommerce API",
+      title: `${displayStoreName(storeName, "en")} API`,
       version: "1.0.0",
       description:
-        "Versioned API for the Bangladesh-first single-tenant ecommerce platform. Success responses use { data, meta }; errors use { error: { code, message, details } }. Money is integer poisha in request/response bodies unless a summary says otherwise.",
+        "Versioned API for this store. Success responses use { data, meta }; errors use { error: { code, message, details } }. Money is integer poisha in request/response bodies unless a summary says otherwise.",
     },
     tags: [...tags].sort().map((name) => ({ name })),
     paths,

@@ -21,6 +21,7 @@ import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { SHELL_STRINGS } from "./strings";
 import { FooterContact, type ThemeSocialLinks } from "@/themes/identity";
 
@@ -38,8 +39,6 @@ export interface SiteFooterProps {
   tradeLicence?: string | null;
   /** Social profile URLs/handles; only set networks render. */
   socialLinks?: ThemeSocialLinks | null;
-  /** "Powered by" line — OFF by default (white-label installs). */
-  showPoweredBy?: boolean;
   /** Owner-configured footer menu (Admin → Content, CMS site
    *  content), already visible-filtered by the public API. Omit to
    *  render the built-in default columns (DEFAULT_FOOTER_MENU) —
@@ -48,7 +47,7 @@ export interface SiteFooterProps {
 }
 
 export default function SiteFooter({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   supportPhone,
   supportEmail,
@@ -57,10 +56,12 @@ export default function SiteFooter({
   whatsappNumber,
   tradeLicence,
   socialLinks,
-  showPoweredBy = false,
   footerMenu,
 }: SiteFooterProps) {
   const { locale, t } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, SHELL_STRINGS);
   // CMS menu labels are owner content with {bn, en} fields: pick the
   // active locale's text, falling back to Bangla when En is blank.
@@ -163,7 +164,6 @@ export default function SiteFooter({
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-brand-700 lg:min-h-0">
             {s.contactPrompt}
           </a>
-          {showPoweredBy ? <span className="ml-auto">{s.poweredBy}</span> : null}
         </div>
       </div>
     </footer>

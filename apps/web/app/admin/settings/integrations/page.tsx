@@ -54,7 +54,7 @@ const INTEGRATIONS: IntegrationCardDef[] = [
     category: "storage",
     fields: [
       { key: "storage.r2.endpoint", label: "R2 Endpoint URL", placeholder: "https://<account_id>.r2.cloudflarestorage.com" },
-      { key: "storage.r2.bucket", label: "Bucket Name", placeholder: "advance-ecommerce-assets" },
+      { key: "storage.r2.bucket", label: "Bucket Name", placeholder: "my-store-assets" },
       { key: "storage.r2.access_key_id", label: "Access Key ID", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
       { key: "storage.r2.secret_access_key", label: "Secret Access Key", placeholder: "", placeholderKey: "intWriteOnly", secret: true },
       { key: "storage.cdn_url", label: "Public CDN URL", placeholder: "https://assets.yourstore.com" },

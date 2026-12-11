@@ -62,6 +62,7 @@ import { DEFAULT_HEADER_MENU } from "@/cms/site-content-types";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
@@ -80,7 +81,7 @@ function OrangeBadge({ count }: { count: number }) {
 }
 
 export default function BazaarHeader({
-  brandName = "Advance Ecommerce",
+  brandName: brandNameProp,
   logoUrl,
   cartCount,
   categories,
@@ -88,6 +89,9 @@ export default function BazaarHeader({
 }: ThemeHeaderProps) {
   const digits = useDigitText();
   const { locale, t } = useLocale();
+  // Merchant identity: configured store name, else the neutral
+  // localized fallback — never the platform name.
+  const brandName = brandNameProp?.trim() || displayStoreName("", locale);
   const s = pick(locale, BAZAAR_STRINGS);
   const themeView = useThemeView();
   const showFloatingCart = themeView.options.showFloatingCart !== false;

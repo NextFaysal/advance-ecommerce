@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@advance-ecommerce/db";
 import { enrollTotpSecret, hasUsableTotp } from "@/lib/auth";
 import { requireSelfSession, selfGuardError } from "../guard";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 
 // Self-service TOTP enrolment — start (POST) + status (GET).
 //
@@ -16,7 +18,9 @@ import { requireSelfSession, selfGuardError } from "../guard";
 // GET reports the usable state (flag AND secret — see hasUsableTotp),
 // never the secret itself.
 
-const ISSUER = "Advance Ecommerce";
+// The authenticator label is the merchant's store name (identity),
+// resolved per enrolment — never the platform name. Changing it
+// does not invalidate existing secrets; it only labels new ones.
 
 export async function GET() {
   const guard = await requireSelfSession();
@@ -55,6 +59,8 @@ export async function POST() {
     );
   }
   const account = user.email ?? user.phone ?? guard.userId;
+  const identity = await getBusinessIdentity().catch(() => null);
+  const issuer = displayStoreName(identity?.storeName, "en");
 
   let secretBase32: string;
   try {
@@ -69,8 +75,8 @@ export async function POST() {
   }
 
   const otpauthUrl =
-    `otpauth://totp/${encodeURIComponent(ISSUER)}:${encodeURIComponent(account)}` +
-    `?secret=${secretBase32}&issuer=${encodeURIComponent(ISSUER)}&algorithm=SHA1&digits=6&period=30`;
+    `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}` +
+    `?secret=${secretBase32}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 
   return NextResponse.json({
     data: { secretBase32, otpauthUrl, account },

@@ -85,7 +85,7 @@ export async function GET() {
     return NextResponse.json(
       {
         data: {
-          storeName: settings["general.store_name"] || "Advance Ecommerce",
+          storeName: settings["general.store_name"] || "",
           logoUrl: settings["branding.logo_url"] || "",
           faviconUrl: settings["branding.favicon_url"] || "",
           supportPhone: settings["general.support_phone"] || "",
@@ -113,7 +113,7 @@ export async function GET() {
   } catch (err) {
     return NextResponse.json({
       data: {
-        storeName: "Advance Ecommerce",
+        storeName: "",
         logoUrl: "",
         faviconUrl: "",
         supportPhone: "",

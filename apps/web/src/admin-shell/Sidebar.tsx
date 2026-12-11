@@ -5,6 +5,7 @@ import { ADMIN_STRINGS } from "@/admin/strings";
 import { SidebarNav } from "./SidebarNav";
 import { SidebarToggle } from "./SidebarToggle";
 import { ShellIdentity } from "./ShellIdentity";
+import { BrandLockup, type ShellBrand } from "@/identity/BrandLockup";
 
 /**
  * Sidebar — desktop admin navigation (doc 31, D2; Aurora Pro).
@@ -27,10 +28,14 @@ export function Sidebar({
   pathname,
   locale,
   offFeatureFlags,
+  brand,
 }: {
   groups: readonly AdminNavGroup[];
   pathname: string;
   locale: Locale;
+  /** Merchant identity from the admin layout — the lockup shows the
+   *  store's own name/logo, never the platform's. */
+  brand: ShellBrand;
   /** Feature-flag keys currently OFF (live, from the admin layout);
    *  forwarded to NavGroups for the add-on lock badges. */
   offFeatureFlags: readonly string[];
@@ -49,14 +54,14 @@ export function Sidebar({
           glow shadow was removed in wave 3; the gradient stays only
           because this is the logo mark. */}
       <div className="border-b border-border bg-gradient-to-b from-brand-soft/70 to-transparent px-5 pb-4 pt-5 group-data-[collapsed=true]/sidebar:px-3">
-        <Link href="/admin" className="flex items-center gap-3 group-data-[collapsed=true]/sidebar:justify-center">
-          <span aria-hidden="true" className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-base font-bold text-white">
-            A
-          </span>
-          <span className="min-w-0 group-data-[collapsed=true]/sidebar:hidden">
-            <span className="block truncate text-[15px] font-bold leading-5">Advance Ecommerce</span>
-            <span className="block text-caption text-text-muted">{s.adminConsole}</span>
-          </span>
+        <Link href="/admin" className="flex min-w-0 items-center group-data-[collapsed=true]/sidebar:justify-center">
+          <BrandLockup
+            storeName={brand.storeName}
+            logoUrl={brand.logoUrl}
+            locale={locale}
+            subtitle={s.adminConsole}
+            textClassName="group-data-[collapsed=true]/sidebar:hidden"
+          />
         </Link>
         <div className="mt-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 group-data-[collapsed=true]/sidebar:justify-center group-data-[collapsed=true]/sidebar:px-0">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-success-solid" />

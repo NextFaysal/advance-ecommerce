@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { RIDER_MANIFEST_PATH } from "@/pwa/config";
+import { getBusinessIdentity } from "@/identity/business-identity";
+import { displayStoreName } from "@/identity/types";
 
 // Rider PWA shell (wave 58) — a phone-first, installable segment over
 // the EXISTING rider APIs (app/api/v1/admin/riders/*). This layout
@@ -17,11 +19,14 @@ import { RIDER_MANIFEST_PATH } from "@/pwa/config";
 // they validate the staff session + riders.view/riders.manage +
 // the module.rider flag on every call, and the home component renders
 // their 401/403 states honestly if the session is stale.
-export const metadata: Metadata = {
-  title: "Rider — Advance Ecommerce",
-  description: "Own-rider deliveries: today's list, pickup/delivered actions, COD collection.",
-  manifest: RIDER_MANIFEST_PATH,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getBusinessIdentity().catch(() => null);
+  return {
+    title: { absolute: `Rider — ${displayStoreName(identity?.storeName, "en")}` },
+    description: "Own-rider deliveries: today's list, pickup/delivered actions, COD collection.",
+    manifest: RIDER_MANIFEST_PATH,
+  };
+}
 
 export default function RiderLayout({ children }: { children: ReactNode }) {
   if (!cookies().get("admin_session")?.value) {
