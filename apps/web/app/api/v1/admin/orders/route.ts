@@ -407,6 +407,8 @@ async function handleManualCreate(req: Request, session: AdminSession, body: unk
         couponCode: result.coupon?.code ?? null,
         couponReasonBn: result.coupon?.reasonBn ?? null,
         couponReasonEn: result.coupon?.reasonEn ?? null,
+        // W1: staff warnings (blocked-customer override) — UI must show.
+        warnings: result.warnings,
         note: "Manual order persisted via the shared create path. Item prices are staff-entered (DB snapshot for name/SKU/stock); shipping is the public-checkout rate for the method (or the staff override), and a coupon code is evaluated by the same evaluator as public checkout.",
       },
     },

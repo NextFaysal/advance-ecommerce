@@ -11,39 +11,53 @@ import { interpolate, pick } from "@/i18n/locale";
 import { BD_TOOLS_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
 export interface CourierBreakdown {
+  courier: string;
   courierName: string;
-  delivered: number;
-  cancelled: number;
-  returned: number;
-  successRate: number;
+  source: "external_api" | "unavailable";
+  available: boolean;
+  status: string;
+  reasonBn?: string;
+  reasonEn?: string;
+  delivered?: number;
+  cancelled?: number;
+  returned?: number;
+  successRatePercent?: number | null;
 }
 
 export interface CourierPhoneHistory {
   phone: string;
   phoneMasked: string;
+  phoneIsFull: boolean;
   isBlacklisted: boolean;
   blacklistReason?: string;
+  isCustomerBlocked: boolean;
   isWhitelisted: boolean;
   whitelistReason?: string;
   totalParcels: number;
   totalDelivered: number;
   totalCancelled: number;
   totalReturned: number;
-  successRatePercent: number;
-  riskLevel: "LOW" | "MEDIUM" | "HIGH";
-  suggestedAction: "auto_confirm" | "call_verify" | "require_advance" | "block";
+  successRatePercent: number | null;
+  riskLevel: "LOW" | "MEDIUM" | "HIGH" | "UNKNOWN";
+  suggestedAction: string;
   suggestedActionTextBn: string;
+  suggestedActionTextEn: string;
   courierBreakdown: CourierBreakdown[];
   storeHistory: {
+    source: "own_store";
     totalOrders: number;
     deliveredOrders: number;
     cancelledOrders: number;
     returnedOrders: number;
     lifetimeValuePoisha: number;
+    shipmentsByProvider: {
+      provider: string;
+      total: number;
+      delivered: number;
+      failedOrReturned: number;
+    }[];
   };
 }
-
-const SAMPLES = ["01712345678", "01811223344", "01987654321", "01655443322"];
 
 export function PhoneFraudCheckPanel() {
   const { locale } = useLocale();
@@ -90,7 +104,11 @@ export function PhoneFraudCheckPanel() {
   };
 
   const riskBadgeTone =
-    result?.riskLevel === "HIGH" ? "danger" : result?.riskLevel === "MEDIUM" ? "warning" : "success";
+    result?.riskLevel === "HIGH"
+      ? "danger"
+      : result?.riskLevel === "LOW"
+        ? "success"
+        : "warning";
 
   return (
     <div className="space-y-6">
@@ -127,21 +145,6 @@ export function PhoneFraudCheckPanel() {
           </Button>
         </form>
 
-        {/* Quick Samples */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
-          <span>{s.pfQuickSamples}</span>
-          {SAMPLES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => void handleSearch(s)}
-              className="rounded bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-text-main transition hover:bg-brand-100"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
         {error && (
           <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
             ⚠ {error}
@@ -162,38 +165,55 @@ export function PhoneFraudCheckPanel() {
                     {result.riskLevel === "HIGH"
                       ? s.pfRiskHigh
                       : result.riskLevel === "MEDIUM"
-                      ? s.pfRiskMedium
-                      : s.pfRiskLow}
+                        ? s.pfRiskMedium
+                        : result.riskLevel === "LOW"
+                          ? s.pfRiskLow
+                          : s.pfRiskUnknown}
                   </Badge>
                   {result.isBlacklisted && <Badge tone="danger">{s.pfBlacklisted}</Badge>}
+                  {result.isCustomerBlocked && <Badge tone="danger">{s.pfCustomerBlocked}</Badge>}
                   {result.isWhitelisted && <Badge tone="success">{s.pfWhitelisted}</Badge>}
                 </div>
                 <p className="mt-1 text-sm font-medium text-text-main">
-                  {result.suggestedActionTextBn}
+                  {locale === "bn" ? result.suggestedActionTextBn : result.suggestedActionTextEn}
                 </p>
                 {result.blacklistReason && (
                   <p className="mt-1 text-xs text-rose-600">{s.pfReasonPrefix} {result.blacklistReason}</p>
                 )}
               </div>
 
-              {/* Success Rate Circle / Stat */}
+              {/* External-API totals — real sources only; null rate
+                  means no courier API returned data (never faked). */}
               <div className="flex items-center gap-4 rounded-xl bg-surface-2 px-4 py-3">
-                <div className="text-center">
-                  <span className="block text-2xl font-black text-brand-600 dark:text-brand-300">
-                    {result.successRatePercent}%
-                  </span>
-                  <span className="text-[11px] font-medium text-text-muted">{s.pfSuccessRate}</span>
-                </div>
-                <div className="h-8 w-px bg-border" />
-                <div className="text-xs space-y-0.5">
-                  <p className="text-success-solid font-medium">{interpolate(s.pfReceived, { count: result.totalDelivered })}</p>
-                  <p className="text-danger font-medium">{interpolate(s.pfCancelled, { count: result.totalCancelled })}</p>
-                  <p className="text-text-muted">{interpolate(s.pfTotalBookings, { count: result.totalParcels })}</p>
-                </div>
+                {result.successRatePercent === null ? (
+                  <div className="text-center">
+                    <span className="block text-sm font-semibold text-text-muted">
+                      {s.pfNoExternalData}
+                    </span>
+                    <span className="text-[11px] font-medium text-text-muted">{s.pfExternalTotals}</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-center">
+                      <span className="block text-2xl font-black text-brand-600 dark:text-brand-300">
+                        {result.successRatePercent}%
+                      </span>
+                      <span className="text-[11px] font-medium text-text-muted">{s.pfSuccessRate}</span>
+                    </div>
+                    <div className="h-8 w-px bg-border" />
+                    <div className="text-xs space-y-0.5">
+                      <p className="text-success-solid font-medium">{interpolate(s.pfReceived, { count: result.totalDelivered })}</p>
+                      <p className="text-danger font-medium">{interpolate(s.pfCancelled, { count: result.totalCancelled })}</p>
+                      <p className="text-text-muted">{interpolate(s.pfTotalBookings, { count: result.totalParcels })}</p>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Quick Action Buttons */}
+            {/* Quick actions need the FULL number — hidden for masked
+                viewers (the API never sent it to them). */}
+            {result.phoneIsFull && (
             <div className="mt-4 flex flex-wrap gap-2 pt-3 border-t border-border">
               <a
                 href={`https://wa.me/880${result.phone.slice(-10)}`}
@@ -212,6 +232,7 @@ export function PhoneFraudCheckPanel() {
                 {s.pfCallNow}
               </a>
             </div>
+            )}
           </Card>
 
           {/* Courier Breakdown Grid */}
@@ -220,25 +241,38 @@ export function PhoneFraudCheckPanel() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {result.courierBreakdown.map((c) => (
                 <div
-                  key={c.courierName}
+                  key={c.courier}
                   className="rounded-xl border border-border bg-card p-3.5 shadow-sm"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-text-main">{c.courierName}</span>
-                    <Badge tone={c.successRate >= 80 ? "success" : c.successRate >= 60 ? "warning" : "danger"}>
-                      {c.successRate}%
-                    </Badge>
+                    {c.available && c.successRatePercent != null ? (
+                      <Badge tone={c.successRatePercent >= 80 ? "success" : c.successRatePercent >= 60 ? "warning" : "danger"}>
+                        {c.successRatePercent}%
+                      </Badge>
+                    ) : (
+                      <Badge tone="warning">{s.pfSourceUnavailable}</Badge>
+                    )}
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded bg-emerald-50/60 p-2 text-emerald-800">
-                      <span className="block text-[10px] text-text-muted">{s.pfDelivered}</span>
-                      <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.delivered })}</span>
+                  <p className="mt-1 text-[11px] font-medium text-text-muted">
+                    {c.available ? s.pfSourceExternal : s.pfSourceUnavailable}
+                  </p>
+                  {c.available ? (
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded bg-emerald-50/60 p-2 text-emerald-800">
+                        <span className="block text-[10px] text-text-muted">{s.pfDelivered}</span>
+                        <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.delivered ?? 0 })}</span>
+                      </div>
+                      <div className="rounded bg-rose-50/60 p-2 text-rose-800">
+                        <span className="block text-[10px] text-text-muted">{s.pfCancelledLabel}</span>
+                        <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.cancelled ?? 0 })}</span>
+                      </div>
                     </div>
-                    <div className="rounded bg-rose-50/60 p-2 text-rose-800">
-                      <span className="block text-[10px] text-text-muted">{s.pfCancelledLabel}</span>
-                      <span className="font-bold">{interpolate(s.pfCountSuffix, { count: c.cancelled })}</span>
-                    </div>
-                  </div>
+                  ) : (
+                    <p className="mt-3 text-xs text-text-muted">
+                      {locale === "bn" ? c.reasonBn : c.reasonEn}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -246,7 +280,7 @@ export function PhoneFraudCheckPanel() {
 
           {/* Store History */}
           <div className="rounded-xl border border-border bg-surface-2 p-4">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">{s.pfStoreTitle}</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">{s.pfStoreTitle} · {s.pfSourceOwnStore}</h4>
             <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4 text-sm">
               <div>
                 <span className="block text-xs text-text-muted">{s.pfStoreTotal}</span>

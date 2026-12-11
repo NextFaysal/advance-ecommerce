@@ -10,6 +10,21 @@ import { checkNewsletterRateLimit } from "@/newsletter/rate-limit";
 import { newsletterStore, unsubscribeNewsletter } from "@/newsletter/store-db";
 import { NewsletterStoreUnavailableError } from "@/newsletter/store";
 import { recordMarketingConsent } from "@/privacy/ledger";
+import { syncNewsletterConsent } from "@/customers/consent";
+
+/**
+ * CRM W4 linkage: link NewsletterSubscriber.customerId by email and,
+ * on a real subscribe/unsubscribe change, sync Customer email
+ * consent (source "newsletter"). Best-effort — never breaks the
+ * subscribe/unsubscribe the visitor asked for.
+ */
+async function linkConsent(email: string, subscribed: boolean, changed: boolean) {
+  try {
+    await syncNewsletterConsent(email, subscribed, { consentChanged: changed });
+  } catch (error) {
+    console.error("newsletter consent linkage failed:", error);
+  }
+}
 
 /**
  * Marketing consent log hook (ADV-29 — privacy.consent_log): every
@@ -118,6 +133,7 @@ export async function POST(req: Request) {
         email: parsed.data.email,
       });
     }
+    await linkConsent(parsed.data.email, true, !result.duplicate);
     return NextResponse.json(
       {
         data: { subscriber: result.subscriber, duplicate: result.duplicate },
@@ -197,6 +213,7 @@ export async function DELETE(req: Request) {
         email: parsed.data,
       });
     }
+    await linkConsent(parsed.data, false, result.changed);
     return NextResponse.json({
       data: { unsubscribed: true },
       meta: { persistence: "database" },

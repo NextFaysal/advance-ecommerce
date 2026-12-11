@@ -147,6 +147,8 @@ export function createSale(
     totalPoisha: total.totalPoisha,
     paymentMethod: input.paymentMethod,
     tenderedPoisha: input.paymentMethod === "CASH" ? input.tenderedPoisha : undefined,
+    customerPhone: input.customerPhone?.trim() || undefined,
+    customerName: input.customerName?.trim() || undefined,
     status: input.offline ? "QUEUED_OFFLINE" : "SYNCED",
     createdAt: meta.createdAt,
     offline: input.offline,

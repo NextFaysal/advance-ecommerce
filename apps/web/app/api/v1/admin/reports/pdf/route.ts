@@ -10,6 +10,7 @@ import {
 import { fetchSalesRows } from "@/reports/db-rows";
 import { dateRangeSchema } from "@/reports/types";
 import { writeAudit } from "@/lib/audit";
+import { hasPermission } from "@/lib/rbac";
 import { getSetting } from "@/lib/settings";
 import { renderReportPdf } from "@/pdf/report";
 
@@ -66,7 +67,8 @@ export async function POST(req: Request) {
   const definition = validated.definition;
   const rows = await fetchSalesRows(definition.range);
   // L6/F11: column labels follow the signed-in staff user's locale.
-  const built = buildReport(definition, rows, guard.locale);
+  const canViewFullPhone = hasPermission(guard.permissions, "customers.view_full_phone");
+  const built = buildReport(definition, rows, guard.locale, { canViewFullPhone });
   await writeAudit({
     actorId: guard.userId,
     action: "reports.builder.pdf",
@@ -76,6 +78,7 @@ export async function POST(req: Request) {
       rows: built.rows.length,
       range: definition.range,
       definition: describeDefinition(definition),
+      phones: canViewFullPhone ? "full" : "masked",
     },
     reason,
     ip: req.headers.get("x-forwarded-for") ?? undefined,

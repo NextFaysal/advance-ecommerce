@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { featureGuardError, requireFeatureAdmin } from "@/automation/guard";
 import { normalizeBdPhone } from "@/checkout/validation";
 import { fraudListStore } from "@/fraud/lists";
+import { loadCustomerBlockedForPhone } from "@/fraud/customer-block";
 import { scoreFraud } from "@/fraud/scoring";
 import { fraudScoreRequestSchema } from "@/fraud/types";
 
@@ -32,7 +33,14 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const assessment = scoreFraud({ ...parsed.data, phone });
+  // W1: the simulator scores the same unified blacklist order
+  // creation enforces — Customer.blocked is loaded server-side, never
+  // taken from the request body.
+  const assessment = scoreFraud({
+    ...parsed.data,
+    phone,
+    customerBlocked: await loadCustomerBlockedForPhone(phone),
+  });
   return NextResponse.json({
     data: { assessment },
     meta: { persistence: "database", applied: false },

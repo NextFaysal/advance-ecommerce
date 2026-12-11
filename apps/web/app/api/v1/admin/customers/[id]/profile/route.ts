@@ -1,10 +1,14 @@
 /**
  * Admin customer profile extras — GET /api/v1/admin/customers/[id]/profile
- * Wave 2A: addresses + loyalty wallet + CRM notes + activity feed for
- * the /admin/customers profile tabs. All data is real (Address table,
- * PointsLedgerEntry fold, Setting-doc notes, AuditLog + order status
- * history) via src/customers/crm. Gate: customers.view. No phone is
- * returned here — this route adds no new phone exposure.
+ * CRM W3 360° profile: addresses, wallet (points gated on
+ * module.loyalty, store credit always), notes (CustomerNote table),
+ * risk (stored fraudReasons + real counts), inbox, call history,
+ * tickets, reviews, B2B/reseller/vendor/affiliate cross-links,
+ * referral, consent, POS history, activity — all real rows via
+ * src/customers/crm. Gate: customers.view; the viewer's permissions
+ * ride in so write affordances (notes edit, points adjust) are
+ * server-computed, and the adjust itself stays on the
+ * loyalty.manage-gated loyalty API. No full phone is returned here.
  */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -42,7 +46,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!customer) return err("NOT_FOUND", "Customer not found.", 404);
 
   try {
-    const extras = await getCustomerProfileExtras(params.id);
+    const extras = await getCustomerProfileExtras(params.id, auth.session.user.permissions);
     return NextResponse.json({ data: extras, meta: { db: "PRISMA", source: "DATABASE" } });
   } catch {
     return err("DB_NOT_READY", "Customer profile data needs a working database.", 503);

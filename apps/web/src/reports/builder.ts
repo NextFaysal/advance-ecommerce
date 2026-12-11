@@ -20,6 +20,7 @@ import { z } from "zod";
 import { dateRangeSchema, type DateRange, type SalesRow } from "./types";
 import { addQty } from "../lib/quantity";
 import type { Locale } from "../i18n/locale";
+import { maskPhone } from "../checkout/validation";
 
 export const REPORT_DATASETS = ["orders", "products", "customers"] as const;
 export type ReportDataset = (typeof REPORT_DATASETS)[number];
@@ -218,7 +219,14 @@ export function buildReport(
   definition: ReportDefinition,
   salesRows: readonly SalesRow[],
   locale: Locale = "bn",
+  opts: { canViewFullPhone?: boolean } = {},
 ): BuiltReport {
+  // W1 masking: customerPhone is masked at the data layer unless the
+  // caller proves customers.view_full_phone. Default is MASKED so a
+  // caller that forgets the option (scheduled email, future routes)
+  // can never leak full numbers; routes pass the permission check.
+  const phoneForReport = (phone: string): string =>
+    phone === "" || opts.canViewFullPhone ? phone : maskPhone(phone);
   const { dataset, range, filters } = definition;
   const filtered = salesRows.filter((r) => {
     if (r.date < range.from || r.date > range.to) return false;
@@ -251,7 +259,7 @@ export function buildReport(
       paymentStatus: first.paymentStatus ?? "",
       customerId: first.customerId,
       customerName: first.customerName ?? "",
-      customerPhone: first.customerPhone ?? "",
+      customerPhone: phoneForReport(first.customerPhone ?? ""),
       district: first.district,
       courier: first.courier ?? "",
       ...moneyFields(agg),
@@ -306,7 +314,7 @@ export function buildReport(
     all = Array.from(byCustomer.entries()).map(([customerId, e]) => ({
       customerId,
       customerName: e.name,
-      customerPhone: e.phone,
+      customerPhone: phoneForReport(e.phone),
       ...moneyFields(e.agg),
       firstOrderDate: e.first,
       lastOrderDate: e.last,

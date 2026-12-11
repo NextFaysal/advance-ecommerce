@@ -5,5 +5,11 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "regions": [
     "sin1"
+  ],
+  "crons": [
+    {
+      "path": "/api/v1/internal/cron/lifecycle",
+      "schedule": "0 3 * * *"
+    }
   ]
 }

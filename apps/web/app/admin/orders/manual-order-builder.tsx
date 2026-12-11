@@ -759,6 +759,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
               pricing?: { discountPoisha: number; shippingPoisha: number; totalPoisha: number };
               couponStatus?: string;
               couponReasonBn?: string | null;
+              warnings?: { code: string; messageBn: string; messageEn: string }[];
             };
             error?: { code: string; message: string };
           }
@@ -777,6 +778,9 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                 ? interpolate(s.mobPricingDiscount, { discount: formatBdt(body.meta.pricing.discountPoisha) })
                 : ""),
           );
+        }
+        for (const w of body.meta?.warnings ?? []) {
+          parts.push(locale === "bn" ? w.messageBn : w.messageEn);
         }
         if (body.meta?.couponStatus === "rejected") {
           parts.push(interpolate(s.mobCouponRejected, { reason: body.meta.couponReasonBn ?? s.mobCouponFallback }));

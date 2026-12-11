@@ -108,6 +108,7 @@ import {
   recordCouponUse,
 } from "@/checkout/order-enrichment";
 import { scoreFraud } from "@/fraud/scoring";
+import { fraudReasonsSnapshot } from "@/fraud/reasons";
 import { publishOrderCreated } from "@/orders/event-bus";
 import { resolveResellerAttribution } from "@/reseller/store";
 import {
@@ -243,6 +244,14 @@ export interface ManualCreatePricing {
   totalPoisha: number;
 }
 
+/** Non-fatal staff-facing warning on a created order (W1: blocked-
+ *  customer override). Callers surface these; they never block. */
+export interface ManualCreateWarning {
+  code: string;
+  messageBn: string;
+  messageEn: string;
+}
+
 export type ManualCreateResult =
   | {
       ok: true;
@@ -289,6 +298,8 @@ export type ManualCreateResult =
         linkToken?: string;
       } | null;
       riskScore: number | null;
+      /** Staff warnings (e.g. CUSTOMER_BLOCKED_OVERRIDE). Empty when none. */
+      warnings: ManualCreateWarning[];
     }
   | {
       ok: false;
@@ -393,6 +404,7 @@ export async function createManualOrder(
       commissionChannel: null,
       advance: null,
       riskScore: null,
+      warnings: [],
     };
   }
 
@@ -519,13 +531,33 @@ export async function createManualOrder(
     }),
   );
   const enforcement = fraudEnforcement(assessment);
-  if (enforcement.blocked) {
+  // W1 unified blacklist: Customer.blocked hard-blocks every channel
+  // EXCEPT a deliberate staff manual order (source "manual"), where a
+  // human is on the phone and may override — with a surfaced warning
+  // and a dedicated audit row (below). Inbox / inbox-bot / import /
+  // subscription / b2b / preorder / exchange creates through this same
+  // service stay hard-blocked, as does any manual FraudListEntry hit
+  // (blockKind "blacklist") or score block, on every channel.
+  const blockedCustomerOverride =
+    enforcement.blocked && enforcement.blockKind === "customer_blocked" && source === "manual";
+  if (enforcement.blocked && !blockedCustomerOverride) {
     return fail(
       422,
       "FRAUD_BLOCKED",
       "দুঃখিত, এই অর্ডারটি গ্রহণ করা যাচ্ছে না। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন। / Sorry, this order cannot be accepted. Please contact support for help.",
     );
   }
+  const warnings: ManualCreateWarning[] = blockedCustomerOverride
+    ? [
+        {
+          code: "CUSTOMER_BLOCKED_OVERRIDE",
+          messageBn:
+            "সতর্কতা: এই গ্রাহক অ্যাডমিন থেকে ব্লক করা — কর্মীর সিদ্ধান্তে অর্ডারটি তৈরি হয়েছে এবং অডিট লগে রেকর্ড হয়েছে।",
+          messageEn:
+            "Warning: this customer is blocked in admin — the order was created by staff override and recorded in the audit log.",
+        },
+      ]
+    : [];
 
   // Advance requirement (wave 21, doc 17 batch O3): the staff-set
   // amount is validated against the computed grand total, then the
@@ -677,6 +709,7 @@ export async function createManualOrder(
       },
       paymentMethod: data.paymentMethod,
       riskScore: assessment.score,
+      fraudReasons: fraudReasonsSnapshot(assessment),
       // Wave 21: persisted advance requirement + OTP flag, same
       // contract as public checkout.
       advanceRequiredPoisha: advanceRequirement.advanceRequiredPoisha,
@@ -772,6 +805,7 @@ export async function createManualOrder(
         commissionChannel: null,
         advance: null,
         riskScore: null,
+        warnings,
       };
     }
     return fail(409, "IDEMPOTENCY_CONFLICT", "This manual order was already processed.");
@@ -826,10 +860,27 @@ export async function createManualOrder(
       advanceReason: advanceRequirement.advanceReason,
       advanceLinkIssued: advanceLink !== null,
       advanceLinkSuppressed,
+      customerBlockedOverride: blockedCustomerOverride,
     },
     ip: actor.ip,
     userAgent: actor.userAgent,
   });
+  if (blockedCustomerOverride) {
+    // W1: the override itself is audited as its own action so it is
+    // findable without scanning every orders.create payload. Phone is
+    // deliberately NOT recorded (masked-phone discipline); the order
+    // row carries the number for permitted viewers.
+    await writeAudit({
+      actorId: actor.id,
+      action: "orders.create_blocked_customer_override",
+      entityType: "Order",
+      entityId: created.orderId,
+      afterJson: { orderNo: created.orderNo, source, riskScore: assessment.score },
+      reason: "Staff manual order for admin-blocked customer (override)",
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    }).catch(() => null);
+  }
 
   // `stored` is null only if the post-create reload missed the
   // committed row (a delete race) — orderId/orderNo/pricing still
@@ -876,5 +927,6 @@ export async function createManualOrder(
           }
         : null,
     riskScore: assessment.score,
+    warnings,
   };
 }

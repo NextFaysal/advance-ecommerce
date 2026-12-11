@@ -178,6 +178,20 @@ const bn = {
   loyaltyWillSave: "{points} পয়েন্টে {amount} ছাড় পাবেন",
   loyaltyNote:
     "পয়েন্টের ছাড় কুপন প্রয়োগের পর পণ্যের মূল্যের ওপর হিসাব হয় (সর্বোচ্চ {percent}%)। ডেলিভারি চার্জ, ক্যাশ অন ডেলিভারি ফি বা ট্যাক্স পয়েন্ট দিয়ে পরিশোধ করা যায় না।",
+  storeCreditTitle: "স্টোর ক্রেডিট",
+  storeCreditAvailable: "আপনার স্টোর ক্রেডিট ব্যালেন্স {balance} — এই অর্ডারে সর্বোচ্চ {max} ব্যবহার করা যাবে।",
+  storeCreditUseMax: "সর্বোচ্চ ব্যবহার করুন",
+  storeCreditClear: "ব্যবহার করব না",
+  storeCreditWillSave: "স্টোর ক্রেডিটে {amount} পরিশোধ হবে",
+  storeCreditGuest: "স্টোর ক্রেডিট ব্যবহার করতে আপনার অ্যাকাউন্টে সাইন ইন করুন — অতিথি (গেস্ট) চেকআউটে ক্রেডিট ব্যবহার করা যায় না।",
+  storeCreditPhoneRequired: "ক্রেডিট দেখতে উপরে আপনার অ্যাকাউন্টের ফোন নম্বরটি দিন — ক্রেডিট শুধু সেই নম্বরের অর্ডারেই ব্যবহার করা যায়।",
+  storeCreditPhoneMismatch: "এই ফোন নম্বরটি আপনার সাইন-ইন করা অ্যাকাউন্টের নম্বরের সঙ্গে মিলছে না, তাই স্টোর ক্রেডিট ব্যবহার করা যাবে না।",
+  storeCreditNoBalance: "আপনার অ্যাকাউন্টে এখন স্টোর ক্রেডিট নেই।",
+  storeCreditQuoting: "স্টোর ক্রেডিটের হিসাব যাচাই করা হচ্ছে…",
+  storeCreditQuoteFailed: "স্টোর ক্রেডিটের হিসাব এখন যাচাই করা যাচ্ছে না — অর্ডারটি ক্রেডিট ছাড়াই করা যাবে।",
+  storeCreditLine: "স্টোর ক্রেডিট",
+  storeCreditApplied: "স্টোর ক্রেডিট প্রয়োগ হয়েছে: {amount}। অবশিষ্ট ব্যালেন্স {balance}।",
+  storeCreditRefused: "স্টোর ক্রেডিট প্রয়োগ করা যায়নি — অর্ডারটি ক্রেডিট ছাড়াই সম্পন্ন হয়েছে, কোনো ক্রেডিট কাটা হয়নি।",
   loyaltyGuest: "লয়্যালটি পয়েন্ট ব্যবহার করতে আপনার অ্যাকাউন্টে সাইন ইন করুন।",
   loyaltySignIn: "সাইন ইন করুন",
   loyaltyPhoneRequired:
@@ -230,6 +244,10 @@ const bn = {
   ageIntro:
     "আপনার কার্টে বয়স-সীমাবদ্ধ পণ্য আছে — কেনার জন্য বয়স কমপক্ষে {minAge} বছর হতে হবে। এই নিশ্চিতকরণটি অর্ডারে রেকর্ড থাকবে। এটি একটি স্ব-ঘোষণা — আমরা কোনো পরিচয়পত্র বা জন্মতারিখ যাচাই করি না।",
   ageAttest: "আপনি নিশ্চিত করছেন আপনার বয়স কমপক্ষে {minAge} বছর।",
+
+  // Marketing consent (CRM W4): optional, unchecked by default —
+  // ticking grants SMS + WhatsApp offers only, never required to order.
+  marketingConsentLabel: "অফার ও আপডেট SMS/WhatsApp-এ পেতে চাই",
 
   // Submit / sticky bar
   submitPlacing: "অর্ডার করা হচ্ছে…",
@@ -463,6 +481,20 @@ const en: CheckoutStrings = {
   loyaltyWillSave: "{points} points save you {amount}",
   loyaltyNote:
     "The points discount is calculated on the product total after any coupon (up to {percent}%). Delivery charge, cash-on-delivery fee and tax cannot be paid with points.",
+  storeCreditTitle: "Store credit",
+  storeCreditAvailable: "Your store-credit balance is {balance} — up to {max} can be used on this order.",
+  storeCreditUseMax: "Use maximum",
+  storeCreditClear: "Don't use",
+  storeCreditWillSave: "{amount} will be paid from store credit",
+  storeCreditGuest: "Sign in to your account to use store credit — guest checkout cannot spend credit.",
+  storeCreditPhoneRequired: "Enter your account phone number above to see your credit — it can only be spent on orders for that number.",
+  storeCreditPhoneMismatch: "This phone number does not match your signed-in account, so store credit cannot be used.",
+  storeCreditNoBalance: "Your account has no store credit right now.",
+  storeCreditQuoting: "Checking your store credit…",
+  storeCreditQuoteFailed: "Store credit cannot be checked right now — you can order without it.",
+  storeCreditLine: "Store credit",
+  storeCreditApplied: "Store credit applied: {amount}. Remaining balance {balance}.",
+  storeCreditRefused: "Store credit could not be applied — the order completed without it and no credit was deducted.",
   loyaltyGuest: "Sign in to your account to use loyalty points.",
   loyaltySignIn: "Sign in",
   loyaltyPhoneRequired:
@@ -514,6 +546,7 @@ const en: CheckoutStrings = {
     "Your cart contains an age-restricted product — you must be at least {minAge} years old to buy it. This confirmation will be recorded with the order. It is a self-declaration — we do not verify any identity document or date of birth.",
   ageAttest: "I confirm I am at least {minAge} years old.",
 
+  marketingConsentLabel: "I want offers and updates by SMS/WhatsApp",
   submitPlacing: "Placing order…",
   submitConfirm: "Confirm order",
   submitPlaceOrder: "Place order",

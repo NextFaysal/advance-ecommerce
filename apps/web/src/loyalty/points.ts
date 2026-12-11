@@ -245,6 +245,10 @@ export function lifetimeEarnedPoints(entries: readonly PointsLedgerEntry[]): num
     .reduce((sum, e) => sum + e.points, 0);
 }
 
+/** @deprecated Default-ladder only. CRM W7: thresholds are
+ *  admin-editable — server surfaces use loadCustomerTierLadder()
+ *  (src/loyalty/tier-server.ts) + tierForLifetimePointsInLadder
+ *  (src/loyalty/tier-config.ts). Kept for pure/test callers. */
 export function tierForLifetimePoints(lifetimePoints: number): LoyaltyTier {
   let current: LoyaltyTier = LOYALTY_TIERS[0];
   for (const tier of LOYALTY_TIERS) {

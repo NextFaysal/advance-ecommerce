@@ -45,7 +45,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import { getSetting } from "@/lib/settings";
-import { toPublicCustomer, type PublicCustomer } from "./auth";
+import { fireCustomerRegistered, toPublicCustomer, type PublicCustomer } from "./auth";
 
 export const GOOGLE_STATE_COOKIE = "google_oauth_state";
 export const GOOGLE_STATE_TTL_SECONDS = 600;
@@ -275,5 +275,10 @@ export async function findOrCreateCustomerForGoogle(
     },
     (data) => prisma.customer.create({ data }),
   );
+  // CRM W6: a brand-new Google-first account is a registration —
+  // fire customer.registered exactly like OTP/password signup.
+  // Bound-row logins and email-claims above return earlier and
+  // never fire (a login/claim is not a new registration).
+  await fireCustomerRegistered(created.id);
   return toPublicCustomer(created);
 }

@@ -110,7 +110,7 @@ export async function createAutoCallTask(
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { customerPhone: true },
+      select: { customerPhone: true, customerId: true },
     });
     if (!order) return { created: false, reason: "order_not_found" as const };
 
@@ -120,6 +120,8 @@ export async function createAutoCallTask(
         priority: priorityForSource(kind),
         status: "QUEUED",
         customerPhoneMasked: maskPhone(order.customerPhone),
+        // CRM W3: creation-time customer link for the 360° profile.
+        customerId: order.customerId,
         orderId,
         assignedToId: null,
         attempts: 0,

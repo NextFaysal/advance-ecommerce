@@ -98,6 +98,8 @@ export class InMemoryAutomationStore implements AutomationStore {
 
   async appendRun(run: AutomationRunLog): Promise<void> {
     this.runs.push({ ...run, trace: [...run.trace], effects: [...run.effects] });
+    const rule = this.rules.get(run.ruleId);
+    if (rule) rule.lastRunAt = run.evaluatedAt;
   }
 
   async listRuns(ruleId?: string): Promise<AutomationRunLog[]> {
@@ -155,6 +157,8 @@ interface AutomationRuleRowShape {
   actionJson: unknown;
   delaySeconds: number;
   isEnabled: boolean;
+  seededKey?: string | null;
+  lastRunAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -169,6 +173,8 @@ function ruleRowToRule(row: AutomationRuleRowShape): AutomationRule {
     actions: (row.actionJson as AutomationAction[] | null) ?? [],
     delaySeconds: row.delaySeconds,
     enabled: row.isEnabled,
+    ...(row.seededKey ? { seededKey: row.seededKey } : {}),
+    ...(row.lastRunAt ? { lastRunAt: row.lastRunAt.toISOString() } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -184,6 +190,7 @@ interface AutomationRunDetail {
   effects: AutomationRunLog["effects"];
   customerPhoneMasked?: string;
   orderId?: string;
+  customerId?: string;
   evaluatedAt: string;
 }
 
@@ -214,6 +221,7 @@ function runRowToLog(row: AutomationRunRowShape): AutomationRunLog {
   if (detail?.eventId) log.eventId = detail.eventId;
   if (detail?.customerPhoneMasked) log.customerPhoneMasked = detail.customerPhoneMasked;
   if (detail?.orderId) log.orderId = detail.orderId;
+  if (detail?.customerId) log.customerId = detail.customerId;
   if (row.executeAfter) log.executeAfter = row.executeAfter.toISOString();
   return log;
 }
@@ -242,6 +250,7 @@ export class PrismaAutomationStore implements AutomationStore {
         actionJson: rule.actions as never,
         delaySeconds: rule.delaySeconds,
         isEnabled: rule.enabled,
+        ...(rule.seededKey ? { seededKey: rule.seededKey } : {}),
       },
     });
     return ruleRowToRule(row);
@@ -282,24 +291,34 @@ export class PrismaAutomationStore implements AutomationStore {
       evaluatedAt: run.evaluatedAt,
       ...(run.customerPhoneMasked ? { customerPhoneMasked: run.customerPhoneMasked } : {}),
       ...(run.orderId ? { orderId: run.orderId } : {}),
+      ...(run.customerId ? { customerId: run.customerId } : {}),
     };
     await prisma.automationRunLog.create({
       data: {
         id: run.id,
         ruleId: run.ruleId,
-        eventRef: run.orderId ?? run.trigger,
+        eventRef: run.orderId ?? run.customerId ?? run.trigger,
         matched: run.matched,
         status: run.status,
         detailJson: detail as never,
         executeAfter: run.executeAfter ? new Date(run.executeAfter) : null,
       },
     });
+    // CRM W6: lastRunAt is the admin "last run" stamp — every
+    // persisted run (event, scheduled, lifecycle sweep) refreshes it.
+    await prisma.automationRule
+      .updateMany({ where: { id: run.ruleId }, data: { lastRunAt: new Date() } })
+      .catch(() => undefined);
   }
 
   async listRuns(ruleId?: string): Promise<AutomationRunLog[]> {
+    // Bounded + newest first (CRM W6): lifecycle sweeps write one
+    // row per recipient, so an unbounded ascending read would grow
+    // without limit and bury the recent runs the admin came to see.
     const rows = await prisma.automationRunLog.findMany({
       where: ruleId ? { ruleId } : {},
-      orderBy: { createdAt: "asc" },
+      orderBy: { createdAt: "desc" },
+      take: 200,
     });
     return rows.map(runRowToLog);
   }

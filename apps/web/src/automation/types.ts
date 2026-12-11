@@ -181,7 +181,32 @@ export function or(...nodes: ConditionNode[]): ConditionGroup {
 export type AutomationAction =
   | { type: "confirm_order" }
   | { type: "assign_courier"; courier: string }
-  | { type: "send_sms"; templateKey: string }
+  | {
+      type: "send_sms";
+      templateKey: string;
+      /** Lifecycle (CRM W6): merchant-editable body with {{name}} /
+       *  {{store}} variables. When present the effect executor sends
+       *  THIS text (locale pair below) instead of the built-in
+       *  templateKey copy. */
+      message?: string;
+      messageEn?: string;
+      /** CRM W6: marks a seeded lifecycle action ("welcome" |
+       *  "review_request" | "win_back" | "birthday" |
+       *  "abandoned_recovery"). The executor applies marketing
+       *  consent / blocked gating + cross-path dedupe ONLY to
+       *  lifecycle actions — merchant transactional rules keep
+       *  their pre-W6 behaviour. */
+      lifecycleKey?: string;
+    }
+  | {
+      type: "send_whatsapp";
+      /** Approved Meta template ref "name@language"; empty/absent =
+       *  free-form text (Meta 24h window only, labelled as such). */
+      templateKey?: string;
+      message?: string;
+      messageEn?: string;
+      lifecycleKey?: string;
+    }
   | {
       type: "send_email";
       templateKey: string;
@@ -198,6 +223,8 @@ export type AutomationAction =
        *  English field is blank the primary pair goes to everyone,
        *  exactly as before these slots existed. */
       subjectEn?: string;
+      /** CRM W6 lifecycle marker — see send_sms.lifecycleKey. */
+      lifecycleKey?: string;
       /** automation_notice only: optional English body text, pairs
        *  with `subjectEn` (the pair is picked whole, never mixed). */
       messageEn?: string;
@@ -243,6 +270,11 @@ export interface AutomationRule {
   /** 0 = run immediately. >0 = engine schedules (run log status "scheduled", executeAfter set); the BullMQ worker re-invokes after the delay. */
   delaySeconds: number;
   enabled: boolean;
+  /** CRM W6: seeded lifecycle rule key (AutomationRule.seededKey);
+   *  absent on merchant-authored rules. */
+  seededKey?: string;
+  /** ISO time the rule last executed (AutomationRule.lastRunAt). */
+  lastRunAt?: string;
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -339,6 +371,9 @@ export interface AutomationRunLog {
   /** Masked phone of the triggering order, when any — full phone is never logged. */
   customerPhoneMasked?: string;
   orderId?: string;
+  /** CRM W6: recipient customer id for lifecycle sweep runs (and
+   *  customer.registered event runs) — the dedupe/display ref. */
+  customerId?: string;
   /** ISO time the actions should execute when status is "scheduled". */
   executeAfter?: string;
   evaluatedAt: string;
@@ -393,7 +428,20 @@ export const automationActionSchema: z.ZodType<AutomationAction> = z.lazy(() =>
   z.discriminatedUnion("type", [
     z.object({ type: z.literal("confirm_order") }),
     z.object({ type: z.literal("assign_courier"), courier: z.string().min(1).max(50) }),
-    z.object({ type: z.literal("send_sms"), templateKey: z.string().min(1).max(100) }),
+    z.object({
+      type: z.literal("send_sms"),
+      templateKey: z.string().min(1).max(100),
+      message: z.string().max(2000).optional(),
+      messageEn: z.string().max(2000).optional(),
+      lifecycleKey: z.string().max(50).optional(),
+    }),
+    z.object({
+      type: z.literal("send_whatsapp"),
+      templateKey: z.string().max(100).optional(),
+      message: z.string().max(2000).optional(),
+      messageEn: z.string().max(2000).optional(),
+      lifecycleKey: z.string().max(50).optional(),
+    }),
     z.object({
       type: z.literal("send_email"),
       templateKey: z.string().min(1).max(100),
@@ -405,6 +453,7 @@ export const automationActionSchema: z.ZodType<AutomationAction> = z.lazy(() =>
       // Optional English pair (L6/F10) — never required; a blank or
       // half-filled pair simply never gets picked at send time.
       subjectEn: z.string().max(200).optional(),
+      lifecycleKey: z.string().max(50).optional(),
       messageEn: z.string().max(5000).optional(),
     }),
     z.object({ type: z.literal("add_tag"), tag: z.string().min(1).max(50) }),

@@ -55,7 +55,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { createCustomerWithReferralCode } from "../loyalty/referral-code";
 import { getSetting } from "@/lib/settings";
-import { toPublicCustomer, type PublicCustomer } from "./auth";
+import { fireCustomerRegistered, toPublicCustomer, type PublicCustomer } from "./auth";
 
 export const FACEBOOK_STATE_COOKIE = "facebook_oauth_state";
 export const FACEBOOK_STATE_TTL_SECONDS = 600;
@@ -273,5 +273,10 @@ export async function findOrCreateCustomerForFacebook(
     },
     (data) => prisma.customer.create({ data }),
   );
+  // CRM W6: a brand-new Facebook-first account is a registration —
+  // fire customer.registered exactly like OTP/password signup.
+  // Bound-row logins and email-claims above return earlier and
+  // never fire (a login/claim is not a new registration).
+  await fireCustomerRegistered(created.id);
   return toPublicCustomer(created);
 }

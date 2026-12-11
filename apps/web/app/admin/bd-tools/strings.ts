@@ -398,7 +398,7 @@ const bn = {
 
   // ---- Phone fraud check panel ----
   pfTitle: "কাস্টমার কুরিয়ার ফ্রড ও ডেলিভারি হিস্ট্রি চেকার",
-  pfIntro: "যেকোনো মোবাইল নম্বর লিখে সার্চ করুন — Steadfast, Pathao, RedX সহ সব কুরিয়ারে সে আগে কয়টি পার্সেল নিয়েছে বা ক্যানসেল করেছে তা এক নজরে দেখুন।",
+  pfIntro: "মোবাইল নম্বর লিখে যাচাই করুন — শুধু আসল তথ্য দেখানো হয়: কনফিগার করা Steadfast/Pathao API-র ইতিহাস আর নিজের দোকানের অর্ডার রেকর্ড। যে কুরিয়ারের তথ্য পাওয়া যায় না, সেখানে সংখ্যার বদলে কারণ দেখানো হয়।",
   pfErrEmpty: "মোবাইল নম্বর লিখুন।",
   pfErrFailed: "যাচাই করতে সমস্যা হয়েছে।",
   pfErrNetwork: "সার্ভার সংযোগে ত্রুটি।",
@@ -426,6 +426,13 @@ const bn = {
   pfStoreDelivered: "সফল ডেলিভারি",
   pfStoreCancelled: "বাতিল / ক্যানসেল",
   pfStoreValue: "মোট কেনাকাটার মূল্য",
+  pfRiskUnknown: "তথ্য অপর্যাপ্ত",
+  pfCustomerBlocked: "গ্রাহক ব্লক করা",
+  pfSourceExternal: "আসল কুরিয়ার API",
+  pfSourceUnavailable: "তথ্য পাওয়া যায়নি",
+  pfSourceOwnStore: "নিজের দোকানের রেকর্ড",
+  pfNoExternalData: "কোনো কুরিয়ার API থেকে আসল তথ্য পাওয়া যায়নি",
+  pfExternalTotals: "বাইরের কুরিয়ার API-র মোট (শুধু যেগুলো তথ্য দিয়েছে)",
 
   // ---- Courier coverage panel ----
   covTitle: "উপজেলা ও কুরিয়ার হোম ডেলিভারি কভারেজ চেকার",
@@ -916,7 +923,7 @@ const en: BdToolsStrings = {
 
   // ---- Phone fraud check panel ----
   pfTitle: "Courier Delivery & Fraud Checker",
-  pfIntro: "Lookup any customer mobile number to view cross-courier delivery success rate and cancel history.",
+  pfIntro: "Check a mobile number — only real data is shown: history from configured Steadfast/Pathao APIs plus own-store order records. Where a courier has no data, the reason is shown instead of numbers.",
   pfErrEmpty: "Please enter a mobile phone number.",
   pfErrFailed: "Check failed.",
   pfErrNetwork: "Network connection error.",
@@ -944,6 +951,13 @@ const en: BdToolsStrings = {
   pfStoreDelivered: "Delivered successfully",
   pfStoreCancelled: "Cancelled",
   pfStoreValue: "Lifetime purchase value",
+  pfRiskUnknown: "INSUFFICIENT DATA",
+  pfCustomerBlocked: "Customer blocked",
+  pfSourceExternal: "Real courier API",
+  pfSourceUnavailable: "Unavailable",
+  pfSourceOwnStore: "Own-store records",
+  pfNoExternalData: "No courier API returned real data",
+  pfExternalTotals: "External courier API totals (only sources that returned data)",
 
   // ---- Courier coverage panel ----
   covTitle: "Upazila & Courier Coverage Hub Checker",

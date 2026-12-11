@@ -87,6 +87,15 @@ export type PricingInput = {
    */
   giftCardAppliedPoisha?: number;
   /**
+   * Store credit applied to this order (CRM W7): the customer's own
+   * balance (src/customers/store-credit.ts), a stored-value tender
+   * at the SAME post-tax stage as the gift card, applied after it
+   * and capped at what remains due — never below 0, never covering
+   * the rental deposit/print fee added after this stage. Defaults
+   * to 0 — existing callers are unaffected.
+   */
+  storeCreditAppliedPoisha?: number;
+  /**
    * Rental security deposit (ADV-23 vertical 3): a REFUNDABLE
    * charge added to the amount due when the order carries a rental
    * (src/rental — the amount is computed by prepareRentalBooking
@@ -122,6 +131,8 @@ export type PricingBreakdown = {
   codFeePoisha: number;
   taxPoisha: number;
   giftCardAppliedPoisha: number;
+  /** Store-credit tender line (CRM W7) — 0 when none applied. */
+  storeCreditAppliedPoisha: number;
   /** Rental security deposit line (ADV-23) — 0 for non-rental
    *  orders; see PricingInput.rentalDepositPoisha. */
   rentalDepositPoisha: number;
@@ -172,6 +183,11 @@ export function computePricing(input: PricingInput): PricingBreakdown {
   const giftCardApplied = preGiftCardTotal.min(
     Money.fromPoisha(Math.max(0, input.giftCardAppliedPoisha ?? 0)),
   );
+  // CRM W7 store credit: caps at what is still due after the gift
+  // card, so the two tenders together can never exceed the total.
+  const storeCreditApplied = preGiftCardTotal
+    .subtract(giftCardApplied)
+    .min(Money.fromPoisha(Math.max(0, input.storeCreditAppliedPoisha ?? 0)));
   // ADV-23 rental deposit: added after the gift-card stage (the
   // gift-card cap above is computed WITHOUT it, so store credit can
   // never absorb the refundable deposit) and included in the grand
@@ -181,7 +197,7 @@ export function computePricing(input: PricingInput): PricingBreakdown {
   // the gift-card cap, which is computed without it) and included
   // in the grand total the customer actually pays.
   const printFee = Money.fromPoisha(Math.max(0, input.printFeePoisha ?? 0));
-  const grandTotal = preGiftCardTotal.subtract(giftCardApplied).add(rentalDeposit).add(printFee);
+  const grandTotal = preGiftCardTotal.subtract(giftCardApplied).subtract(storeCreditApplied).add(rentalDeposit).add(printFee);
   return {
     subtotalPoisha: subtotal.toPoisha(),
     couponDiscountPoisha: couponDiscount.toPoisha(),
@@ -191,6 +207,7 @@ export function computePricing(input: PricingInput): PricingBreakdown {
     codFeePoisha: codFee.toPoisha(),
     taxPoisha: tax.toPoisha(),
     giftCardAppliedPoisha: giftCardApplied.toPoisha(),
+    storeCreditAppliedPoisha: storeCreditApplied.toPoisha(),
     rentalDepositPoisha: rentalDeposit.toPoisha(),
     printFeePoisha: printFee.toPoisha(),
     grandTotalPoisha: grandTotal.toPoisha(),

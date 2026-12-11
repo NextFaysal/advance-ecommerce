@@ -52,6 +52,7 @@ import {
 } from "../orders/repository";
 import type { Order } from "../orders/types";
 import { scoreFraud } from "../fraud/scoring";
+import { fraudReasonsSnapshot } from "../fraud/reasons";
 import { loadOrderRules } from "./order-rules";
 import {
   assembleFraudInput,
@@ -60,6 +61,7 @@ import {
 import { computePricing } from "./pricing";
 import { parcelShippingByKey, quoteCheckoutShipping } from "./vendor-shipping";
 import { maskPhone, normalizeBdPhone, type BdAddress } from "./validation";
+import { pickReferralCodeInTx } from "../loyalty/referral-code";
 
 /* ------------------------------------------------------------------ */
 /* Errors                                                              */
@@ -437,14 +439,27 @@ export async function captureAbandonedCheckout(
       }
     } else {
       await prisma.$transaction(async (tx) => {
+        // CRM W2: an incomplete-checkout capture must not rename an
+        // existing record either (same rule as createOrderRecord) —
+        // only fill a placeholder/empty name. New rows are born with
+        // a referral code like every other create path.
+        const existingRow = await tx.customer.findUnique({
+          where: { phone },
+          select: { name: true },
+        });
+        const captureName = input.name?.trim() || "Customer";
+        const PLACEHOLDER_NAMES = new Set(["", "গ্রাহক", "Customer", "Pre-order customer"]);
         const customer = await tx.customer.upsert({
           where: { phone },
           create: {
-            name: input.name?.trim() || "Customer",
+            name: captureName,
             phone,
+            referralCode: await pickReferralCodeInTx(tx),
           },
           update: {
-            ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+            ...(existingRow && PLACEHOLDER_NAMES.has(existingRow.name.trim())
+              ? { name: captureName }
+              : {}),
           },
         });
         const orderNo = await nextOrderNoTx(tx);
@@ -641,9 +656,16 @@ export async function createAbandonedCallTask(id: string): Promise<{
     }
     const items = row.itemsJson as unknown as CapturedItem[];
     const itemCount = items.reduce((sum, i) => addQty(sum, i.quantity), 0);
+    // CRM W3: creation-time customer link when the capture phone
+    // already belongs to a customer (never creates one here).
+    const linkedCustomer = await tx.customer.findFirst({
+      where: { phone: row.customerPhone, deletedAt: null },
+      select: { id: true },
+    });
     const task = await tx.callTask.create({
       data: {
         kind: "ABANDONED_CHECKOUT",
+        customerId: linkedCustomer?.id ?? null,
         priority: priorityForSource("ABANDONED_CHECKOUT"),
         status: "QUEUED",
         customerPhoneMasked: maskPhone(row.customerPhone),
@@ -896,6 +918,7 @@ export async function convertAbandonedCheckout(id: string): Promise<ConvertResul
       },
       paymentMethod: "cod",
       riskScore: assessment.score,
+      fraudReasons: fraudReasonsSnapshot(assessment),
       advanceRequiredPoisha: advanceRequirement.advanceRequiredPoisha,
       advanceReason: advanceRequirement.advanceReason ?? undefined,
       requiresOtp: enforcement.requiresOtp,

@@ -28,6 +28,13 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
 import { apiErrorText } from "../../../../src/admin/api-error";
 import type { ProgrammeConfig } from "@/lib/programme-config";
+import {
+  EDITABLE_TIER_IDS,
+  TIER_THRESHOLDS_SETTING_KEY,
+  serializeTierThresholds,
+  validateTierThresholds,
+  type TierThresholds,
+} from "@/loyalty/tier-config";
 import { SETTINGS_STRINGS } from "../strings";
 import { PROGRAMME_STRINGS, type ProgrammeStrings } from "./strings";
 
@@ -98,7 +105,11 @@ function toStored(kind: NumKind, input: string): number | null {
 }
 
 /** Baseline: every one of the 21 keys as its stored string value. */
-function baselineFrom(config: ProgrammeConfig, notifications: { sms: boolean; email: boolean }): Record<string, string> {
+function baselineFrom(
+  config: ProgrammeConfig,
+  notifications: { sms: boolean; email: boolean },
+  tierThresholds: TierThresholds,
+): Record<string, string> {
   const base: Record<string, string> = {};
   for (const f of NUM_FIELDS) base[f.key] = String(f.get(config));
   base["loyalty.credit_basis"] = config.loyalty.creditBasis;
@@ -109,6 +120,7 @@ function baselineFrom(config: ProgrammeConfig, notifications: { sms: boolean; em
   base["programme.stacking_policy"] = config.stackingPolicy;
   base["programme.notifications.sms_enabled"] = String(notifications.sms);
   base["programme.notifications.email_enabled"] = String(notifications.email);
+  base[TIER_THRESHOLDS_SETTING_KEY] = serializeTierThresholds(tierThresholds);
   return base;
 }
 
@@ -219,17 +231,19 @@ function ToggleRow({ label, hint, checked, disabled, onText, offText, onChange }
 /* Main form                                                          */
 /* ------------------------------------------------------------------ */
 
-export function ProgrammeForm({ initial, flags, dbReady, notifications }: {
+export function ProgrammeForm({ initial, flags, dbReady, notifications, tierThresholds }: {
   initial: ProgrammeConfig;
   flags: ProgrammeFlagState[];
   dbReady: boolean;
   notifications: { sms: boolean; email: boolean };
+  /** CRM W7: effective customer-tier thresholds (loaded ladder). */
+  tierThresholds: TierThresholds;
 }) {
   const { locale } = useLocale();
   const s = pick(locale, PROGRAMME_STRINGS);
   const shared = pick(locale, SETTINGS_STRINGS);
 
-  const [baseline, setBaseline] = useState<Record<string, string>>(() => baselineFrom(initial, notifications));
+  const [baseline, setBaseline] = useState<Record<string, string>>(() => baselineFrom(initial, notifications, tierThresholds));
   const [draft, setDraft] = useState<Record<string, string>>(() => {
     const d: Record<string, string> = {};
     for (const f of NUM_FIELDS) d[f.key] = toHuman(f.kind, f.get(initial));
@@ -247,6 +261,11 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications }: {
     "programme.notifications.sms_enabled": notifications.sms,
     "programme.notifications.email_enabled": notifications.email,
   }));
+  const [tierDraft, setTierDraft] = useState<Record<string, string>>(() => ({
+    SILVER: String(tierThresholds.SILVER),
+    GOLD: String(tierThresholds.GOLD),
+    PLATINUM: String(tierThresholds.PLATINUM),
+  }));
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -261,8 +280,20 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications }: {
     }
     for (const [k, v] of Object.entries(enums)) cur[k] = v;
     for (const [k, v] of Object.entries(bools)) cur[k] = String(v);
+    // CRM W7 tier thresholds: one JSON document, validated with the
+    // exact server rules (strictly ascending) — invalid = null,
+    // which blocks save below instead of storing a broken ladder.
+    const tierCandidate: Record<string, number> = {};
+    for (const id of EDITABLE_TIER_IDS) {
+      const text = (tierDraft[id] ?? "").trim();
+      tierCandidate[id] = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+    }
+    const tierValidated = validateTierThresholds(tierCandidate);
+    cur[TIER_THRESHOLDS_SETTING_KEY] = tierValidated.ok
+      ? serializeTierThresholds(tierValidated.thresholds)
+      : null;
     return cur;
-  }, [draft, enums, bools]);
+  }, [draft, enums, bools, tierDraft]);
 
   const invalidFields = NUM_FIELDS.filter((f) => current[f.key] === null);
   const changedKeys = Object.keys(baseline).filter(
@@ -298,6 +329,11 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications }: {
     if (invalidFields.length > 0) {
       setStatusOk(false);
       setStatus(fieldError(invalidFields[0] as NumField) ?? "");
+      return;
+    }
+    if (current[TIER_THRESHOLDS_SETTING_KEY] === null) {
+      setStatusOk(false);
+      setStatus(s.tierError);
       return;
     }
     if (changedKeys.length === 0) {
@@ -452,6 +488,33 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications }: {
             {liability.warn && <p className="mt-1 font-medium">{s.liabilityWarn}</p>}
           </div>
         )}
+        <div>
+          <p className="text-sm font-semibold text-text-main">{s.tierTitle}</p>
+          <p className="mt-1 text-sm leading-relaxed text-text-muted">{s.tierDesc}</p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            {EDITABLE_TIER_IDS.map((id) => (
+              <label key={id} className="block">
+                <span className="text-sm font-medium text-text-main">
+                  {id === "SILVER" ? s.tierSilverLabel : id === "GOLD" ? s.tierGoldLabel : s.tierPlatinumLabel}
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={tierDraft[id] ?? ""}
+                  disabled={saving}
+                  aria-invalid={current[TIER_THRESHOLDS_SETTING_KEY] === null}
+                  onChange={(e) => setTierDraft((prev) => ({ ...prev, [id]: e.target.value }))}
+                  className="mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                />
+              </label>
+            ))}
+          </div>
+          <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{s.tierHint}</p>
+          {current[TIER_THRESHOLDS_SETTING_KEY] === null && (
+            <p className="mt-1 text-sm font-medium text-rose-600 dark:text-rose-400">{s.tierError}</p>
+          )}
+          <p className="mt-0.5 font-mono text-xs text-text-muted">{TIER_THRESHOLDS_SETTING_KEY}</p>
+        </div>
         <RadioGroup
           legend={s.creditBasisLabel}
           name="loyalty-credit-basis"

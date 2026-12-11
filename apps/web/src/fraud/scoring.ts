@@ -9,7 +9,16 @@
  *
  * Signal table (points):
  *  blacklist_hit        +90, and the total is floored at 90 — suggested
- *                       action is always "block".
+ *                       action is always "block". A hit whose entry
+ *                       source is "customer_block" is the mirror of
+ *                       Customer.blocked (W1) and is reported under
+ *                       customer_blocked instead, so staff-override
+ *                       semantics can tell the two apart.
+ *  customer_blocked     +90, floored at 90, action "block" — the
+ *                       Customer record for this phone is admin-blocked.
+ *                       Hard block on public/funnel/inbox channels;
+ *                       staff manual orders may override (warning +
+ *                       audit) — see blockKind / manual-create.
  *  duplicate_order      +35 for 1 duplicate in the window, +45 for 2+
  *                       (same phone, overlapping item, not cancelled).
  *  courier_success_rate needs >= 3 bookings: rate < 50% +30, 50-69% +15.
@@ -30,7 +39,7 @@
  */
 import { maskPhone } from "../checkout/validation";
 import { riskLevel } from "../orders/customer";
-import { findBlacklistHit, isWhitelisted } from "./lists";
+import { isWhitelisted, matchesAddressEntry, matchesPhoneEntry } from "./lists";
 import type {
   FraudAssessment,
   FraudScoreInput,
@@ -89,7 +98,23 @@ export function scoreFraud(input: FraudScoreInput): FraudAssessment {
   const signals: SignalResult[] = [];
   const district = input.shippingAddress.district;
 
-  const blacklistHit = findBlacklistHit(input.lists, { phone: input.phone, district, ip: input.ip });
+  // Prefer a manual (non-mirror) hit over the customer_block mirror so
+  // a manual entry is never masked by the mirror row for the same phone.
+  const hits = input.lists.blacklist.filter(
+    (e) => matchesPhoneEntry(e, input.phone) || matchesAddressEntry(e, district),
+  );
+  const rawBlacklistHit = hits.find((e) => e.source !== "customer_block") ?? hits[0];
+  // W1 unified blacklist: a "customer_block"-sourced phone entry is the
+  // mirror row of Customer.blocked, not an independent manual blacklist
+  // decision — it must not turn a staff-overridable customer block into
+  // a hard blacklist block. It still blocks via customer_blocked below
+  // (the mirror exists exactly while the customer is blocked; unblock
+  // deletes it). A manual entry for the same phone (source null/other)
+  // remains a hard blacklist hit and wins.
+  const mirrorHit =
+    rawBlacklistHit && rawBlacklistHit.source === "customer_block" ? rawBlacklistHit : undefined;
+  const blacklistHit = mirrorHit ? undefined : rawBlacklistHit;
+  const customerBlocked = input.customerBlocked !== undefined || mirrorHit !== undefined;
   signals.push(
     blacklistHit
       ? {
@@ -100,8 +125,28 @@ export function scoreFraud(input: FraudScoreInput): FraudAssessment {
         }
       : { key: "blacklist_hit", points: 0, triggered: false, detail: "No blacklist match." },
   );
+  signals.push(
+    customerBlocked
+      ? {
+          key: "customer_blocked",
+          points: SCORE_WEIGHTS.blacklistHit,
+          triggered: true,
+          detail: `Customer record is blocked by admin${
+            input.customerBlocked?.reason || mirrorHit?.reason
+              ? `: ${input.customerBlocked?.reason ?? mirrorHit?.reason}`
+              : ""
+          }.`,
+        }
+      : {
+          key: "customer_blocked",
+          points: 0,
+          triggered: false,
+          detail: "Customer record is not blocked.",
+        },
+  );
 
-  const whitelisted = !blacklistHit && isWhitelisted(input.lists, { phone: input.phone, district, ip: input.ip });
+  const whitelisted =
+    !blacklistHit && !customerBlocked && isWhitelisted(input.lists, { phone: input.phone, district });
   signals.push({
     key: "whitelist",
     points: whitelisted ? SCORE_WEIGHTS.whitelistCredit : 0,
@@ -188,13 +233,15 @@ export function scoreFraud(input: FraudScoreInput): FraudAssessment {
   }
 
   const raw = signals.reduce((sum, s) => sum + s.points, 0);
-  const floored = blacklistHit ? Math.max(raw, SCORE_WEIGHTS.blacklistHit) : raw;
+  const floored =
+    blacklistHit || customerBlocked ? Math.max(raw, SCORE_WEIGHTS.blacklistHit) : raw;
   const score = Math.min(100, Math.max(0, floored));
   const level = riskLevel(score);
 
-  const suggestedAction: SuggestedAction = blacklistHit
-    ? "block"
-    : score >= 90
+  const suggestedAction: SuggestedAction =
+    blacklistHit || customerBlocked
+      ? "block"
+      : score >= 90
       ? "block"
       : score >= 70
         ? "require_advance"
@@ -210,6 +257,13 @@ export function scoreFraud(input: FraudScoreInput): FraudAssessment {
     // flags OTP so a staff override flow can challenge the caller first.
     requiresOtp: score >= 70,
     signals,
+    blockKind: blacklistHit
+      ? "blacklist"
+      : customerBlocked
+        ? "customer_blocked"
+        : suggestedAction === "block"
+          ? "score"
+          : null,
     phoneMasked: maskPhone(input.phone),
     assessedAt: input.now,
   };

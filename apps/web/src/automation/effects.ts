@@ -36,10 +36,21 @@
  *    courier wins; a divergence is recorded as an override with the
  *    rule as its reason). Only CONFIRMED / PROCESSING / PACKED
  *    orders are booked; anything else is a recorded skip.
- *  - notify_staff remains PLAN-ONLY: there is no staff notification
- *    channel in the system (no inbox, no staff push) — the run log
- *    entry itself is the only record, and the effect text says so
- *    instead of pretending a notification was delivered.
+ *  - notify_staff (CRM W6): writes a real AuditLog row
+ *    (action "automation.notify_staff") staff can read in the audit
+ *    trail — that is the only staff-visible seam that exists.
+ *    There is still no staff push/email/inbox delivery, and the
+ *    effect text says exactly that instead of pretending a
+ *    notification was delivered to anyone.
+ *  - Lifecycle actions (CRM W6, action.lifecycleKey set — the
+ *    seeded welcome / review / win-back / abandoned rules) get
+ *    marketing consent + blocked/deleted gating, merchant-editable
+ *    {{name}}/{{store}} copy, ONE-channel-per-recipient selection
+ *    and dedupe against the sweep path's run logs, so the worker
+ *    and the cron sweep can never both send the same message.
+ *    Welcome is transactional (consent = channel preference, not a
+ *    gate; blocked/deleted/opted-out still skip). Merchant rules
+ *    without lifecycleKey keep their pre-W6 behaviour untouched.
  *
  * Failure discipline: a failing effect NEVER throws out of here and
  * never blocks its sibling effects. It is recorded on its own effect
@@ -246,6 +257,176 @@ async function resolveSmsLocale(event: AutomationEvent): Promise<Locale> {
 /* Effect execution                                                    */
 /* ------------------------------------------------------------------ */
 
+
+/* ------------------------------------------------------------------ */
+/* Lifecycle gating (CRM W6)                                           */
+/* ------------------------------------------------------------------ */
+
+const REAL_BD_PHONE = /^\+8801[3-9]\d{8}$/;
+
+interface LifecycleCustomer {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  locale: string;
+  blocked: boolean;
+  deletedAt: Date | null;
+  mergedIntoId: string | null;
+  consentSource: string | null;
+  marketingConsentSms: boolean;
+  marketingConsentEmail: boolean;
+  marketingConsentWhatsapp: boolean;
+  marketingConsentPush: boolean;
+}
+
+const LIFECYCLE_CUSTOMER_SELECT = {
+  id: true, name: true, phone: true, email: true, locale: true,
+  blocked: true, deletedAt: true, mergedIntoId: true, consentSource: true,
+  marketingConsentSms: true, marketingConsentEmail: true,
+  marketingConsentWhatsapp: true, marketingConsentPush: true,
+} as const;
+
+async function resolveLifecycleCustomer(
+  event: AutomationEvent,
+): Promise<LifecycleCustomer | null> {
+  try {
+    if (event.customer) {
+      return await prisma.customer.findUnique({
+        where: { id: event.customer.id },
+        select: LIFECYCLE_CUSTOMER_SELECT,
+      });
+    }
+    if (event.order) {
+      const order = await prisma.order.findUnique({
+        where: { id: event.order.id },
+        select: { customer: { select: LIFECYCLE_CUSTOMER_SELECT } },
+      });
+      return order?.customer ?? null;
+    }
+    if (event.checkout) {
+      const capture = await prisma.abandonedCheckout.findUnique({
+        where: { id: event.checkout.id },
+        select: { customerPhone: true },
+      });
+      if (!capture) return null;
+      return await prisma.customer.findUnique({
+        where: { phone: capture.customerPhone },
+        select: LIFECYCLE_CUSTOMER_SELECT,
+      });
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function lifecycleKeyOf(action: ActionEffect["action"]): string | null {
+  return "lifecycleKey" in action && action.lifecycleKey ? action.lifecycleKey : null;
+}
+
+function channelOf(action: ActionEffect["action"]): "sms" | "email" | "whatsapp" | null {
+  if (action.type === "send_sms") return "sms";
+  if (action.type === "send_email") return "email";
+  if (action.type === "send_whatsapp") return "whatsapp";
+  return null;
+}
+
+/** Why a lifecycle send must not happen, or null to proceed. */
+function lifecycleSkipReason(
+  lifecycleKey: string,
+  channel: "sms" | "email" | "whatsapp",
+  customer: LifecycleCustomer | null,
+): string | null {
+  if (customer === null) return "no_consent";
+  if (customer.deletedAt !== null || customer.mergedIntoId !== null) return "deleted_or_merged";
+  if (customer.blocked) return "blocked";
+  if (lifecycleKey === "welcome") {
+    // Transactional account-creation notice: marketing consent is a
+    // channel preference, not a gate — but an explicit unsubscribe
+    // (last consent change) is respected.
+    if (customer.consentSource === "unsubscribe") return "opted_out";
+    if (channel === "email" && (customer.email?.trim() ?? "") === "") return "unreachable_no_email";
+    if (channel !== "email" && !REAL_BD_PHONE.test(customer.phone)) return "unreachable_no_phone";
+    return null;
+  }
+  const consented =
+    channel === "sms" ? customer.marketingConsentSms
+    : channel === "email" ? customer.marketingConsentEmail
+    : customer.marketingConsentWhatsapp;
+  if (!consented) return "no_consent";
+  if (channel === "email" && (customer.email?.trim() ?? "") === "") return "unreachable_no_email";
+  if (channel !== "email" && !REAL_BD_PHONE.test(customer.phone)) return "unreachable_no_phone";
+  return null;
+}
+
+/**
+ * Dedupe against the sweep path (and earlier worker runs): a prior
+ * applied/planned/consent-skipped run log for the same rule +
+ * entity ref suppresses this send. Provider failures do not.
+ */
+async function lifecycleAlreadyHandled(
+  ruleId: string,
+  event: AutomationEvent,
+): Promise<boolean> {
+  const eventRef = event.order?.id ?? event.customer?.id ?? event.checkout?.id;
+  if (!eventRef) return false;
+  try {
+    const rows = await prisma.automationRunLog.findMany({
+      where: { ruleId, eventRef },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { detailJson: true, status: true },
+    });
+    for (const row of rows) {
+      if (row.status === "scheduled") continue;
+      const detail = row.detailJson as {
+        effects?: Array<{ status: string; reason?: string }>;
+      } | null;
+      const effects = detail?.effects ?? [];
+      if (effects.length === 0) continue;
+      if (
+        effects.some(
+          (e) =>
+            e.status === "applied" ||
+            e.status === "planned" ||
+            (e.status === "skipped" &&
+              e.reason !== undefined &&
+              !e.reason.startsWith("provider") &&
+              e.reason !== "send_failed" &&
+              e.reason !== "channel_not_selected"),
+        )
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    // Dedupe read failure must not block a legitimate send; the
+    // per-event idempotency claim below still guards redelivery.
+  }
+  return false;
+}
+
+/** Render merchant lifecycle copy ({{name}}/{{store}}, bn/en pair). */
+async function renderLifecycleCopy(
+  message: string,
+  messageEn: string | undefined,
+  customer: LifecycleCustomer | null,
+): Promise<string> {
+  const en = customer?.locale === "en";
+  const text = en && messageEn?.trim() ? messageEn : message;
+  const [{ renderMessageVariables }, settings, identity] = await Promise.all([
+    import("../marketing/campaign-cost"),
+    import("../lib/settings"),
+    import("../identity/types"),
+  ]);
+  const raw = await settings.getSetting("general.store_name").catch(() => null);
+  return renderMessageVariables(text, {
+    name: customer?.name?.trim() || (en ? "customer" : "ক্রেতা"),
+    store: identity.displayStoreName(raw, en ? "en" : "bn"),
+  });
+}
+
 async function executeSmsEffect(
   effect: ActionEffect,
   log: AutomationRunLog,
@@ -263,6 +444,19 @@ async function executeSmsEffect(
       description: `Send SMS (template ${templateKey}) — skipped, no customer phone is attached to this event.`,
       reason: "no_recipient_context",
     };
+  }
+  const smsLifecycleKey = lifecycleKeyOf(effect.action);
+  const smsCustomer = smsLifecycleKey ? await resolveLifecycleCustomer(event) : null;
+  if (smsLifecycleKey) {
+    const reason = lifecycleSkipReason(smsLifecycleKey, "sms", smsCustomer);
+    if (reason !== null) {
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${smsLifecycleKey} SMS — skipped (${reason}); nothing was sent.`,
+        reason,
+      };
+    }
   }
   // F3a idempotency: before this, the SMS effect had NO dedupe at
   // all — a BullMQ redelivery of the automation job (or the delayed
@@ -317,9 +511,13 @@ async function executeSmsEffect(
         return handlers.createSandboxSmsProvider();
       });
     const provider = await resolveProvider(null);
+    const customCopy =
+      effect.action.type === "send_sms" && effect.action.message?.trim()
+        ? await renderLifecycleCopy(effect.action.message, effect.action.messageEn, smsCustomer)
+        : null;
     const result = await provider.send({
       toPhone: phone,
-      message: renderAutomationSms(templateKey, event, await resolveSmsLocale(event)),
+      message: customCopy ?? renderAutomationSms(templateKey, event, await resolveSmsLocale(event)),
       templateKey,
       orderId: event.order?.id ?? null,
     });
@@ -419,6 +617,62 @@ async function executeEmailEffect(
         "Send email (template automation_notice) — skipped, automation_notice needs a non-empty subject and message on the action; nothing was queued.",
       reason: "notice_content_missing",
     };
+  }
+  const emailLifecycleKey = lifecycleKeyOf(effect.action);
+  if (emailLifecycleKey) {
+    const customer = await resolveLifecycleCustomer(event);
+    const reason = lifecycleSkipReason(emailLifecycleKey, "email", customer);
+    if (reason !== null || customer === null) {
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${emailLifecycleKey} email — skipped (${reason ?? "no_consent"}); nothing was sent.`,
+        reason: reason ?? "no_consent",
+      };
+    }
+    try {
+      const { sendSingleMessage } = await import("../marketing/bulk-send");
+      const en = customer.locale === "en";
+      const result = await sendSingleMessage({
+        channel: "email",
+        customer: { id: customer.id, name: customer.name, locale: customer.locale },
+        phone: customer.phone,
+        email: customer.email,
+        messageText:
+          en && effect.action.messageEn?.trim()
+            ? effect.action.messageEn
+            : (effect.action.message ?? ""),
+        templateRef:
+          en && effect.action.subjectEn?.trim()
+            ? effect.action.subjectEn
+            : (effect.action.subject ?? ""),
+        idempotencyKey: `lifecycle-${emailLifecycleKey}-${event.order?.id ?? event.customer?.id ?? event.checkout?.id ?? log.id}`,
+      });
+      return result.ok
+        ? {
+            ...effect,
+            status: "applied",
+            description: `Lifecycle ${emailLifecycleKey} email sent (${result.providerRef}).`,
+          }
+        : {
+            ...effect,
+            status: "skipped",
+            description: `Lifecycle ${emailLifecycleKey} email — ${result.kind}: ${result.error}`,
+            reason: result.error.startsWith("provider_not_configured")
+              ? "provider_not_configured"
+              : result.kind === "skipped"
+                ? result.error
+                : "send_failed",
+          };
+    } catch (error) {
+      const code = errorCodeOf(error);
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${emailLifecycleKey} email — send failed (${code}); nothing was sent.`,
+        reason: "send_failed",
+      };
+    }
   }
   if (!event.order) {
     return {
@@ -808,6 +1062,139 @@ async function executeAssignCourierEffect(
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* send_whatsapp (CRM W6) — through the bulk-send single-message     */
+/* seam: approved template when templateKey is set, free-form text   */
+/* (Meta 24h window only) otherwise. Lifecycle consent gating        */
+/* applies exactly as for SMS/email.                                 */
+/* ------------------------------------------------------------------ */
+
+async function executeWhatsAppEffect(
+  effect: ActionEffect,
+  log: AutomationRunLog,
+  event: AutomationEvent,
+): Promise<ActionEffect> {
+  if (effect.action.type !== "send_whatsapp") return effect;
+  const lifecycleKey = lifecycleKeyOf(effect.action);
+  const customer = await resolveLifecycleCustomer(event);
+  const phone = customer?.phone ?? (await resolveSmsRecipient(event));
+  if (lifecycleKey) {
+    const reason = lifecycleSkipReason(lifecycleKey, "whatsapp", customer);
+    if (reason !== null) {
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${lifecycleKey} WhatsApp — skipped (${reason}); nothing was sent.`,
+        reason,
+      };
+    }
+  }
+  if (!phone || !REAL_BD_PHONE.test(phone)) {
+    return {
+      ...effect,
+      status: "skipped",
+      description: "Send WhatsApp — skipped, no reachable customer phone on this event.",
+      reason: "no_recipient_context",
+    };
+  }
+  try {
+    const { sendSingleMessage } = await import("../marketing/bulk-send");
+    const en = customer?.locale === "en";
+    const result = await sendSingleMessage({
+      channel: "whatsapp",
+      customer: customer
+        ? { id: customer.id, name: customer.name, locale: customer.locale }
+        : null,
+      phone,
+      email: customer?.email ?? null,
+      messageText:
+        en && effect.action.messageEn?.trim()
+          ? effect.action.messageEn
+          : (effect.action.message ?? ""),
+      templateRef: effect.action.templateKey ?? "",
+      idempotencyKey: `automation-whatsapp-${event.id ?? log.id}-${log.ruleId}`,
+    });
+    return result.ok
+      ? {
+          ...effect,
+          status: "applied",
+          description: `WhatsApp sent (${result.providerRef})${effect.action.templateKey ? ` via template ${effect.action.templateKey}` : " as free-form text (Meta 24h window only)"}.`,
+        }
+      : {
+          ...effect,
+          status: "skipped",
+          description: `Send WhatsApp — ${result.kind}: ${result.error}`,
+          reason: result.error.startsWith("provider_not_configured")
+            ? "provider_not_configured"
+            : result.kind === "skipped"
+              ? result.error
+              : "send_failed",
+        };
+  } catch (error) {
+    const code = errorCodeOf(error);
+    return {
+      ...effect,
+      status: "skipped",
+      description: `Send WhatsApp — send failed (${code}); nothing was sent.`,
+      reason: "send_failed",
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* notify_staff (CRM W6) — AuditLog is the staff-visible seam.       */
+/* ------------------------------------------------------------------ */
+
+async function executeNotifyStaffEffect(
+  effect: ActionEffect,
+  log: AutomationRunLog,
+  event: AutomationEvent,
+): Promise<ActionEffect> {
+  if (effect.action.type !== "notify_staff") return effect;
+  const message = effect.action.message;
+  try {
+    const { writeAudit } = await import("../lib/audit");
+    const auditId = await writeAudit({
+      action: "automation.notify_staff",
+      entityType: "AutomationRule",
+      entityId: log.ruleId,
+      afterJson: {
+        message,
+        ruleName: log.ruleName,
+        trigger: event.type,
+        ...(event.order ? { orderId: event.order.id, orderNo: event.order.orderNo } : {}),
+        ...(event.customer ? { customerId: event.customer.id } : {}),
+        ...(event.checkout ? { checkoutId: event.checkout.id } : {}),
+      },
+      reason: "Automation rule notify_staff",
+    });
+    if (auditId === null) {
+      return {
+        ...effect,
+        status: "skipped",
+        description: `Notify staff: ${message} — the audit-log write failed, so no staff-visible record was created.`,
+        reason: "audit_write_failed",
+      };
+    }
+    return {
+      ...effect,
+      status: "applied",
+      description:
+        `Notify staff: ${message} — recorded in the admin audit log (automation.notify_staff, ${auditId}). ` +
+        "No staff push/email/inbox delivery exists in this system; staff see it in the audit trail, nobody is pinged.",
+    };
+  } catch (error) {
+    const code = errorCodeOf(error);
+    return {
+      ...effect,
+      status: "skipped",
+      description: `Notify staff: ${message} — audit-log write failed (${code}); no staff-visible record was created.`,
+      reason: "audit_write_failed",
+    };
+  }
+}
+
 /**
  * Execute the send effects of ONE matched, immediate, real (non-dry)
  * run and return the run log with outcomes written back. Every other
@@ -820,14 +1207,108 @@ export async function executeAutomationEffects(
   deps: AutomationEffectDeps = {},
 ): Promise<AutomationRunLog> {
   if (log.dryRun || log.status !== "matched" || !log.matched) return log;
+  // CRM W6 lifecycle: exactly ONE channel sends per recipient.
+  // Preference mirrors the sweep: welcome = consented SMS →
+  // consented email → email → SMS; marketing lifecycle = first
+  // action channel the customer consented to and is reachable on.
+  // Non-chosen lifecycle channels log channel_not_selected, and a
+  // prior sweep/worker log for the same entity suppresses all.
+  const lifecycleIndexes = log.effects
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => e.status === "applied" && lifecycleKeyOf(e.action) !== null);
+  let lifecycleChosen = -1;
+  let lifecycleDuplicate = false;
+  let lifecycleConverted = false;
+  if (lifecycleIndexes.length > 0) {
+    // Abandoned recovery re-check at execution time (the delayed
+    // re-invocation fires an hour after capture): a recovered /
+    // converted capture must never be messaged.
+    if (
+      lifecycleKeyOf(lifecycleIndexes[0]!.e.action) === "abandoned_recovery" &&
+      event.checkout
+    ) {
+      try {
+        const capture = await prisma.abandonedCheckout.findUnique({
+          where: { id: event.checkout.id },
+          select: { status: true, recoveredOrderId: true, customerPhone: true, createdAt: true },
+        });
+        if (!capture || capture.status !== "OPEN" || capture.recoveredOrderId) {
+          lifecycleConverted = true;
+        } else {
+          const converted = await prisma.order.findFirst({
+            where: {
+              customerPhone: capture.customerPhone,
+              createdAt: { gte: capture.createdAt },
+              status: { not: "INCOMPLETE" },
+            },
+            select: { id: true },
+          });
+          lifecycleConverted = converted !== null;
+        }
+      } catch {
+        lifecycleConverted = false;
+      }
+    }
+    lifecycleDuplicate = await lifecycleAlreadyHandled(log.ruleId, event);
+    const customer = await resolveLifecycleCustomer(event);
+    const key = lifecycleKeyOf(lifecycleIndexes[0]!.e.action);
+    const usable = lifecycleIndexes.filter(({ e }) => {
+      const channel = channelOf(e.action);
+      return channel !== null && lifecycleSkipReason(key!, channel, customer) === null;
+    });
+    if (key === "welcome" && customer) {
+      const consented = usable.filter(({ e }) => {
+        const channel = channelOf(e.action)!;
+        return channel === "sms"
+          ? customer.marketingConsentSms
+          : channel === "email"
+            ? customer.marketingConsentEmail
+            : customer.marketingConsentWhatsapp;
+      });
+      const pool = consented.length > 0 ? consented : usable;
+      lifecycleChosen = (pool.find(({ e }) => channelOf(e.action) === "email" && consented.length === 0) ?? pool[0])?.i ?? -1;
+      if (consented.length > 0) {
+        lifecycleChosen = (consented.find(({ e }) => channelOf(e.action) === "sms") ?? consented[0])!.i;
+      }
+    } else {
+      lifecycleChosen = usable[0]?.i ?? -1;
+    }
+  }
   const effects: ActionEffect[] = [];
   for (const [index, effect] of log.effects.entries()) {
     if (effect.status !== "applied") {
       effects.push(effect);
+    } else if (lifecycleKeyOf(effect.action) !== null && lifecycleConverted) {
+      effects.push({
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${lifecycleKeyOf(effect.action)} — the checkout was already recovered/converted; nothing was sent.`,
+        reason: "already_converted",
+      });
+    } else if (lifecycleKeyOf(effect.action) !== null && lifecycleDuplicate) {
+      effects.push({
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${lifecycleKeyOf(effect.action)} — already handled for this recipient (sweep or earlier run); duplicate suppressed.`,
+        reason: "duplicate_lifecycle_send",
+      });
+    } else if (
+      lifecycleKeyOf(effect.action) !== null &&
+      lifecycleChosen !== -1 &&
+      index !== lifecycleChosen
+    ) {
+      effects.push({
+        ...effect,
+        status: "skipped",
+        description: `Lifecycle ${lifecycleKeyOf(effect.action)} — another channel was selected for this recipient; exactly one channel sends.`,
+        reason: "channel_not_selected",
+      });
     } else if (effect.action.type === "send_sms") {
       effects.push(await executeSmsEffect(effect, log, event, index, deps));
     } else if (effect.action.type === "send_email") {
       effects.push(await executeEmailEffect(effect, log, event, index, deps));
+    } else if (effect.action.type === "send_whatsapp") {
+      effects.push(await executeWhatsAppEffect(effect, log, event));
     } else if (effect.action.type === "confirm_order") {
       effects.push(await executeConfirmOrderEffect(effect, event));
     } else if (effect.action.type === "add_tag" || effect.action.type === "remove_tag") {
@@ -835,18 +1316,7 @@ export async function executeAutomationEffects(
     } else if (effect.action.type === "assign_courier") {
       effects.push(await executeAssignCourierEffect(effect, event));
     } else {
-      // notify_staff remains plan-only (see the header): there is
-      // no staff notification channel to deliver through, so the
-      // effect is re-labelled honestly instead of left "applied".
-      effects.push({
-        ...effect,
-        status: "skipped",
-        description:
-          `Notify staff: ${effect.action.type === "notify_staff" ? effect.action.message : ""} — ` +
-          "plan-only: no staff notification channel exists in this system, so nothing was delivered; " +
-          "this run log entry is the only record.",
-        reason: "plan_only_no_staff_channel",
-      });
+      effects.push(await executeNotifyStaffEffect(effect, log, event));
     }
   }
   return { ...log, effects };

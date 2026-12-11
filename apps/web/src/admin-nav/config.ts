@@ -549,6 +549,20 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     badge: null,
   },
   {
+    // CRM W4: rule-based customer segments. Core CRM (no feature
+    // flag, like customers itself); API reads gate customers.view,
+    // writes customers.edit.
+    id: "customer-segments",
+    path: "/admin/customers/segments",
+    labelBn: "কাস্টমার সেগমেন্ট",
+    labelEn: "Customer Segments",
+    icon: "Filter",
+    section: "customers",
+    permission: "customers.view",
+    featureFlag: null,
+    badge: null,
+  },
+  {
     id: "support-tickets",
     path: "/admin/tickets",
     labelBn: "সাপোর্ট টিকিট",

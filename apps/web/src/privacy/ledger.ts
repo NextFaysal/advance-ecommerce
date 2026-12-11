@@ -154,7 +154,7 @@ export interface DeletionLedgerEntry {
   at: string;
   customerId: string;
   /** How the customer proved control of the account. */
-  proof: "password" | "otp" | "email-confirm";
+  proof: "password" | "otp" | "email-confirm" | "admin";
   ordersRetained: number;
   reviewsAnonymised: number;
   questionsAnonymised: number;

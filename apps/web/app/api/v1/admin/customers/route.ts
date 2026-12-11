@@ -1,59 +1,50 @@
 /**
  * Admin customers API — /api/v1/admin/customers
- * GET: list/filter. Phone is masked by default in every response
- * (phoneForViewer); a full phone is returned ONLY for a viewer with
- * customers.view_full_phone, and that view is audited via logPhoneAccess.
- * DB-BACKED: reads real Customer rows via src/orders/repository;
- * order aggregates (totals, LTV, last order) are computed from the
- * Order table, not stored counters.
+ * GET: list/filter (CRM W2: server search name/phone/email/tag +
+ * tag/blocked/hasOrders/created-range/min-spend/district filters,
+ * paginated max 100). Phone masked by default (phoneForViewer);
+ * full phone only with customers.view_full_phone, audited.
+ * POST: create a customer manually (customers.edit) — phone
+ * normalized +8801…, uniqueness 409 with the existing customer id,
+ * referral code minted like every other create path, audited.
  */
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { validateSessionToken } from "@/lib/auth";
-import { hasPermission, phoneForViewer, requirePermission, RbacError } from "@/lib/rbac";
-import { logPhoneAccessBatch } from "@/lib/audit";
+import { prisma } from "@advance-ecommerce/db";
+import { normalizeBdPhone } from "@advance-ecommerce/validators";
+import { hasPermission, phoneForViewer } from "@/lib/rbac";
+import { logPhoneAccessBatch, writeAudit } from "@/lib/audit";
 import { listCustomers } from "@/orders/repository";
-
-function err(code: string, message: string, status: number, details?: unknown) {
-  return NextResponse.json({ error: { code, message, details } }, { status });
-}
+import { createCustomerWithReferralCode } from "@/loyalty/referral-code";
+import {
+  filtersFromSearchParams,
+  normalizeTags,
+  parseBirthDate,
+  requestMeta,
+} from "@/customers/admin-core";
+import { adminErr, requireCustomerAdmin } from "@/customers/admin-guard";
 
 const listQuerySchema = z.object({
-  search: z.string().optional(),
-  tag: z.string().optional(),
-  blocked: z.enum(["true", "false"]).optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export async function GET(req: Request) {
-  const token = cookies().get("admin_session")?.value;
-  if (!token) return err("UNAUTHENTICATED", "Admin login required.", 401);
-  let session: Awaited<ReturnType<typeof validateSessionToken>> = null;
-  try {
-    session = await validateSessionToken(token);
-  } catch {
-    return err("DB_NOT_READY", "Session check needs a working database (Prisma generate + DB connection).", 503);
-  }
-  if (!session) return err("UNAUTHENTICATED", "Session expired or revoked.", 401);
-  try {
-    requirePermission(session.user.permissions, "customers.view");
-  } catch (e) {
-    if (e instanceof RbacError) return err("FORBIDDEN", e.message, 403);
-    throw e;
-  }
+  const auth = await requireCustomerAdmin("customers.view");
+  if ("error" in auth) return auth.error;
+  const session = auth.session;
 
   const url = new URL(req.url);
-  const parsed = listQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+  const parsed = listQuerySchema.safeParse({
+    page: url.searchParams.get("page") ?? undefined,
+    pageSize: url.searchParams.get("pageSize") ?? undefined,
+  });
   if (!parsed.success) {
-    return err("VALIDATION_ERROR", "List query invalid.", 400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
+    return adminErr("VALIDATION_ERROR", "List query invalid.", 400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
   }
   const q = parsed.data;
   const { rows, total } = await listCustomers({
-    search: q.search,
-    tag: q.tag,
-    blocked: q.blocked === undefined ? undefined : q.blocked === "true",
+    ...filtersFromSearchParams(url.searchParams),
     page: q.page,
     pageSize: q.pageSize,
   });
@@ -63,19 +54,97 @@ export async function GET(req: Request) {
     phone: phoneForViewer(c.phone, session.user.permissions) ?? "",
   }));
   if (canSeeFullPhone && pageRows.length > 0) {
-    // A list view that exposes full phones must leave an audit trail per customer.
-    // Perf S2: the same per-customer rows, written with ONE createMany
-    // (logPhoneAccessBatch) instead of a serial awaited create per row.
     await logPhoneAccessBatch({
       actorId: session.user.id,
       customerIds: rows.map((c) => c.id),
       reason: "Admin customer list view (full phone permission)",
-      ip: req.headers.get("x-forwarded-for") ?? undefined,
-      userAgent: req.headers.get("user-agent") ?? undefined,
+      ...requestMeta(req),
     });
   }
   return NextResponse.json({
     data: pageRows,
     meta: { total, page: q.page, pageSize: q.pageSize, db: "PRISMA", source: "DATABASE", phonesMasked: !canSeeFullPhone },
   });
+}
+
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  phone: z.string().min(1),
+  email: z.string().trim().email().max(254).optional().or(z.literal("")),
+  tags: z.array(z.string().max(40)).max(30).optional(),
+  birthDate: z.string().nullable().optional(),
+});
+
+export async function POST(req: Request) {
+  const auth = await requireCustomerAdmin("customers.edit");
+  if ("error" in auth) return auth.error;
+  const session = auth.session;
+
+  const parsed = createSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return adminErr("VALIDATION_ERROR", "Body must be { name, phone, email?, tags?, birthDate? }.", 400,
+      parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
+  }
+  const phone = normalizeBdPhone(parsed.data.phone);
+  if (phone === null) {
+    return adminErr("INVALID_PHONE", "Enter a valid Bangladeshi mobile number (01XXXXXXXXX).", 400);
+  }
+  let birthDate: Date | null = null;
+  if (parsed.data.birthDate !== undefined) {
+    const bd = parseBirthDate(parsed.data.birthDate);
+    if ("error" in bd) return adminErr("VALIDATION_ERROR", bd.error, 400);
+    birthDate = bd.date;
+  }
+  const existing = await prisma.customer.findUnique({
+    where: { phone },
+    select: { id: true, deletedAt: true },
+  });
+  if (existing) {
+    return adminErr(
+      "PHONE_EXISTS",
+      existing.deletedAt
+        ? "This phone belongs to a deleted/anonymised customer record."
+        : "A customer with this phone already exists.",
+      409,
+      { existingCustomerId: existing.id },
+    );
+  }
+  const created = await createCustomerWithReferralCode(
+    {
+      name: parsed.data.name,
+      phone,
+      email: parsed.data.email ? parsed.data.email : null,
+      tags: normalizeTags(parsed.data.tags),
+      birthDate,
+    },
+    (data) =>
+      prisma.customer.create({
+        data,
+        select: { id: true, name: true, phone: true, email: true, tags: true, birthDate: true, createdAt: true },
+      }),
+  );
+  await writeAudit({
+    actorId: session.user.id,
+    action: "customer.create",
+    entityType: "Customer",
+    entityId: created.id,
+    afterJson: {
+      name: created.name,
+      phone: phoneForViewer(created.phone, []) ?? "",
+      email: created.email,
+      tags: created.tags,
+      source: "admin",
+    },
+    ...requestMeta(req),
+  });
+  return NextResponse.json(
+    {
+      data: {
+        ...created,
+        phone: phoneForViewer(created.phone, session.user.permissions) ?? "",
+        birthDate: created.birthDate?.toISOString().slice(0, 10) ?? null,
+      },
+    },
+    { status: 201 },
+  );
 }

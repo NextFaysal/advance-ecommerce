@@ -156,6 +156,10 @@ enum NotificationStatus {
 enum CampaignChannel {
   SMS
   EMAIL
+  // CRM programme foundation (2026-12-11): bulk messaging reaches
+  // WhatsApp + push too (audit W5), not only SMS/email.
+  WHATSAPP
+  PUSH
 }
 
 enum CampaignStatus {
@@ -164,6 +168,10 @@ enum CampaignStatus {
   SENDING
   SENT
   COMPLETED
+  // CRM programme foundation (2026-12-11): a dispatch that could not
+  // run / failed wholesale — per-recipient failures live on
+  // CampaignRecipient.status, this is the campaign-level verdict.
+  FAILED
 }
 
 // ---------------------------------------------------------------- Phase 1
@@ -845,6 +853,33 @@ model Customer {
   tags                String[]
   blocked             Boolean   @default(false)
   blacklistReason     String?
+  // Marketing consent (CRM programme foundation, 2026-12-11): OPT-IN,
+  // default false on every channel — bulk marketing may only target
+  // customers who explicitly consented. Transactional messages
+  // (order/payment/delivery) are NOT gated by these flags.
+  // consentSource records where the last change came from
+  // ("checkout" | "account" | "admin" | "import" | "unsubscribe" |
+  // "newsletter" — free String, house style); consentUpdatedAt stamps
+  // that change. unsubscribeToken is the per-customer opt-out link
+  // token for email/SMS footers (NULL until first generated).
+  marketingConsentSms      Boolean   @default(false)
+  marketingConsentEmail    Boolean   @default(false)
+  marketingConsentWhatsapp Boolean   @default(false)
+  marketingConsentPush     Boolean   @default(false)
+  consentUpdatedAt         DateTime?
+  consentSource            String?
+  unsubscribeToken         String?   @unique
+  // Store credit (CRM programme foundation, 2026-12-11): spendable
+  // balance in poisha, maintained transactionally with
+  // StoreCreditLedgerEntry (the ledger is the audit trail, this is
+  // the cached fold — same discipline as points, but stored because
+  // checkout must check-and-debit atomically). Never negative.
+  storeCreditBalancePoisha Int       @default(0)
+  // Merge tombstone (CRM programme foundation, 2026-12-11): when this
+  // row is merged into another customer, mergedIntoId points at the
+  // survivor and this row is soft-deleted (deletedAt) — plain id, no
+  // self-relation, so merge never cascades into history rows.
+  mergedIntoId             String?
   // Customer account auth (nullable: guest customers created by checkout
   // have no password until they register with the same phone).
   passwordHash        String?
@@ -866,8 +901,75 @@ model Customer {
   downloadReissueRequests DownloadReissueRequest[]
   subscriptions       Subscription[]
   wishlistItems       WishlistItem[]
+  // CRM programme foundation (2026-12-11) back-relations.
+  notes               CustomerNote[]
+  storeCreditEntries  StoreCreditLedgerEntry[]
+  campaignRecipients  CampaignRecipient[]
+  fraudListEntries    FraudListEntry[]
+  callTasks           CallTask[]
+  posSales            PosSale[]
+  newsletterSubscriptions NewsletterSubscriber[]
   @@index([phone])
   @@index([deletedAt])
+  @@index([mergedIntoId])
+}
+
+// Customer notes (CRM programme foundation, 2026-12-11): a REAL table
+// replacing the Setting-JSON notes doc (cap 200, read-modify-write
+// race, no edit/delete/pin — audit §2). Legacy JSON notes are migrated
+// by the app wave, not SQL. authorId/authorName are plain snapshots
+// (staff row may be deleted; the name must survive for the timeline).
+model CustomerNote {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  body       String
+  pinned     Boolean  @default(false)
+  authorId   String?
+  authorName String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@index([customerId, createdAt])
+}
+
+// Saved customer segment (CRM programme foundation, 2026-12-11): the
+// rule document (tag/district/LTV/orders/last-order/RFM conditions)
+// is evaluated in app code; cachedCount/cachedAt are the last
+// computed size so list screens never re-run the rule to render.
+model CustomerSegment {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  rules       Json
+  cachedCount Int?
+  cachedAt    DateTime?
+  createdById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  campaigns   Campaign[]
+}
+
+// Store-credit ledger (CRM programme foundation, 2026-12-11):
+// append-only signed poisha movements; balanceAfterPoisha is the
+// running fold stamped in the same transaction that updates
+// Customer.storeCreditBalancePoisha. reason is a free String
+// ("admin_adjust" | "order_spend" | "order_refund" | "return" |
+// "expiry" | ...); refType/refId point at the source row (e.g.
+// "order"/<id>). The customer relation is Restrict (Prisma default
+// for a required relation): a money ledger must never cascade away —
+// anonymise keeps the customer row, so this never blocks privacy.
+model StoreCreditLedgerEntry {
+  id                 String   @id @default(cuid())
+  customerId         String
+  customer           Customer @relation(fields: [customerId], references: [id])
+  deltaPoisha        Int
+  balanceAfterPoisha Int
+  reason             String
+  refType            String?
+  refId              String?
+  createdById        String?
+  createdAt          DateTime @default(now())
+  @@index([customerId, createdAt])
 }
 
 // Customer web sessions — mirrors the staff Session model, but keyed to
@@ -1050,6 +1152,16 @@ model Order {
   courier          String?
   trackingId       String?
   riskScore        Int          @default(0)
+  // CRM programme foundation (2026-12-11): the fraud signals that
+  // produced riskScore, persisted at order-create (audit §6: score
+  // without explanation). Shape owned by src/fraud/scoring.ts —
+  // NULL on orders placed before this column / unscored paths.
+  fraudReasons     Json?
+  // Store credit actually spent on this order (CRM programme
+  // foundation, 2026-12-11), debited from
+  // Customer.storeCreditBalancePoisha via StoreCreditLedgerEntry in
+  // the order-create transaction; refunded back on cancel/return.
+  storeCreditAppliedPoisha Int  @default(0)
   assigneeId       String?
   assignee         User?        @relation("OrderAssignee", fields: [assigneeId], references: [id])
   // Management fields (wave 24, doc 17 batch O6): priority + a
@@ -1836,6 +1948,53 @@ model Campaign {
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
+  // CRM programme foundation (2026-12-11): the campaign actually
+  // sends now (audit §3 — messageText was not even persisted, the
+  // API returned sends:"not-wired"). messageText is the exact body
+  // dispatched; segmentId links the saved CustomerSegment targeted
+  // (segmentRef above stays as the legacy free-text label);
+  // startedAt/finishedAt bracket the dispatch run; the counters are
+  // folds of CampaignRecipient rows (totalRecipients = rows created,
+  // skippedCount = consent/blocked/no-address skips recorded, never
+  // silently dropped). createdById is a plain staff-id snapshot.
+  messageText        String?
+  segmentId          String?
+  segment            CustomerSegment? @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  totalRecipients    Int            @default(0)
+  skippedCount       Int            @default(0)
+  createdById        String?
+  recipients         CampaignRecipient[]
+  @@index([segmentId])
+  @@index([status, scheduledAt])
+}
+
+// One row per campaign recipient (CRM programme foundation,
+// 2026-12-11): the honest per-recipient dispatch record — queued →
+// sent/failed/skipped, with the provider reference and error kept
+// verbatim. customerId is nullable (newsletter-only / imported
+// addresses have no customer row); phone/email snapshot the exact
+// destination used. Postgres treats NULLs as distinct in the
+// @@unique below, so known customers are de-duped by the database
+// while anonymous destinations de-dupe in application code (the
+// WishlistItem precedent).
+model CampaignRecipient {
+  id          String    @id @default(cuid())
+  campaignId  String
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  phone       String?
+  email       String?
+  status      String    @default("queued")
+  providerRef String?
+  error       String?
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  @@unique([campaignId, customerId])
+  @@index([campaignId, status])
+  @@index([customerId])
 }
 
 model NotificationLog {
@@ -2032,6 +2191,13 @@ model AutomationRule {
   actionJson   Json
   delaySeconds Int               @default(0)
   isEnabled    Boolean           @default(true)
+  // CRM programme foundation (2026-12-11): seededKey marks a
+  // programme-seeded lifecycle rule (welcome / post-purchase /
+  // win-back / ...) so seeding is exactly-once and merchant edits
+  // are never overwritten by a re-seed; NULL on merchant-authored
+  // rules. lastRunAt is stamped by the runner on every execution.
+  seededKey    String?           @unique
+  lastRunAt    DateTime?
   deletedAt    DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
@@ -2053,15 +2219,25 @@ model AutomationRunLog {
 }
 
 model FraudListEntry {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   listType  String
   entryType String
   value     String
   district  String?
   reason    String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
+  // CRM programme foundation (2026-12-11): unify the two blacklists
+  // (audit §6 — Customer.blocked never stopped ordering because the
+  // fraud input read only this table). source says who wrote the
+  // entry ("customer_block" | "manual" | "automation" — free String);
+  // customerId links the blocked customer when known (SetNull: the
+  // phone entry must outlive the customer row).
+  source     String?
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   @@unique([listType, entryType, value])
   @@index([value])
+  @@index([customerId])
 }
 
 // ---- Advanced orders / B2B / Vendors (added by integration, Agent 16 remaining wiring) ----
@@ -2630,7 +2806,16 @@ model PosSale {
   idempotencyKey String   @unique
   syncedOrderId  String?
   createdAt      DateTime @default(now())
+  // CRM programme foundation (2026-12-11): POS buyers enter the CRM
+  // (audit §1 — PosSale had no customer fields). customerId links
+  // the resolved customer when a phone was captured (SetNull);
+  // customerPhone/customerName snapshot what the till recorded.
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerPhone  String?
+  customerName   String?
   @@index([shiftId, createdAt])
+  @@index([customerId])
   // Perf (2026-12-06): POS sales report scans a createdAt range.
   @@index([createdAt])
 }
@@ -2860,6 +3045,11 @@ model CallTask {
   customerName  String?
   note          String?
   orderId    String?
+  // CRM programme foundation (2026-12-11): direct customer link for
+  // the 360° profile call history (audit §2 — tasks joined only via
+  // order/phone). SetNull: call history outlives the customer row.
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   assignedToId String?
   // When the current IN_CALL claim began (set at claim, cleared when
   // the task leaves IN_CALL) — persists the workbench call timer.
@@ -2873,6 +3063,7 @@ model CallTask {
   createdAt  DateTime @default(now())
   logs       CallLogEntry[]
   @@index([status, priority, createdAt])
+  @@index([customerId])
 }
 
 model CallLogEntry {
@@ -3229,6 +3420,12 @@ model NewsletterSubscriber {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   unsubscribedAt DateTime?
+  // CRM programme foundation (2026-12-11): link to the customer row
+  // when the email resolves to one (audit §3 — newsletter was a
+  // disconnected silo). SetNull; consent sync is app-side.
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  @@index([customerId])
 }
 
 /// Storefront tracking events persisted for the analytics funnel

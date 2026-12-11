@@ -617,6 +617,13 @@ interface CampaignRow {
   note?: string;
   audienceCount: number;
   attemptedCount: number;
+  sentCount: number;
+  failedCount: number;
+  skippedCount: number;
+  queuedCount: number;
+  templateName: string | null;
+  audienceKind: string;
+  legacy: boolean;
   results: Array<{ phoneMasked: string; status: string; platformMessageId?: string; error?: string }>;
   createdAt: string;
   sentAt?: string;
@@ -625,7 +632,9 @@ interface CampaignRow {
 interface BroadcastData {
   campaigns: CampaignRow[];
   audienceCount: number;
+  audienceCounts: { allConsented: number; newsletterMatched: number };
   channel: { configured: boolean; missingSettings: string[] };
+  templates: Array<{ name: string; language: string; status: string; bodyText: string }>;
 }
 
 function BroadcastSection() {
@@ -634,6 +643,8 @@ function BroadcastSection() {
   const [data, setData] = useState<BroadcastData | null>(null);
   const [title, setTitle] = useState("");
   const [messageText, setMessageText] = useState("");
+  const [audience, setAudience] = useState<"all-consented" | "newsletter">("all-consented");
+  const [template, setTemplate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -654,7 +665,11 @@ function BroadcastSection() {
     setError(null);
     setNotice(null);
     try {
-      await api(locale, "/api/v1/admin/marketing/broadcasts", { method: "POST", body: JSON.stringify({ title, message: messageText }) });
+      const [templateName, templateLanguage] = template ? template.split("@") : [null, null];
+      await api(locale, "/api/v1/admin/marketing/broadcasts", {
+        method: "POST",
+        body: JSON.stringify({ title, message: messageText, audience, templateName, templateLanguage }),
+      });
       setTitle("");
       setMessageText("");
       setNotice(s.bcDraftSaved);
@@ -707,6 +722,24 @@ function BroadcastSection() {
           <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className={labelCls}>
+          {s.bcAudienceLabel}
+          <select className={inputCls} value={audience} onChange={(e) => setAudience(e.target.value as "all-consented" | "newsletter")}>
+            <option value="all-consented">{s.bcAudienceAll} ({data?.audienceCounts.allConsented ?? "…"})</option>
+            <option value="newsletter">{s.bcAudienceNewsletter} ({data?.audienceCounts.newsletterMatched ?? "…"})</option>
+          </select>
+        </label>
+        <label className={labelCls}>
+          {s.bcTemplateLabel}
+          <select className={inputCls} value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value="">{s.bcTemplateNone}</option>
+            {(data?.templates ?? []).filter((t) => t.status === "APPROVED").map((t) => (
+              <option key={`${t.name}@${t.language}`} value={`${t.name}@${t.language}`}>
+                {t.name} ({t.language})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={labelCls}>
           {s.bcMessageLabel}
           <textarea className={inputCls} rows={3} value={messageText} onChange={(e) => setMessageText(e.target.value)} />
         </label>
@@ -725,8 +758,12 @@ function BroadcastSection() {
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-text-muted">{campaign.status}</span>
               <span className="tnum text-xs text-text-subtle">
                 {interpolate(s.bcAudienceLine, { audience: campaign.audienceCount, attempted: campaign.attemptedCount })}
+                {" · "}
+                {interpolate(s.bcCountsLine, { sent: campaign.sentCount, failed: campaign.failedCount, skipped: campaign.skippedCount, queued: campaign.queuedCount })}
+                {campaign.templateName ? ` · ${campaign.templateName}` : ""}
+                {campaign.legacy ? ` · ${s.bcLegacy}` : ""}
               </span>
-              {campaign.status === "DRAFT" || campaign.status === "NOT_SENT" || campaign.status === "FAILED" || campaign.status === "PARTIALLY_SENT" ? (
+              {!campaign.legacy && (campaign.status === "DRAFT" || campaign.status === "NOT_SENT" || campaign.status === "FAILED" || campaign.status === "PARTIALLY_SENT") ? (
                 <button
                   type="button"
                   disabled={sendingId !== null}

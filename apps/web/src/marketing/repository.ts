@@ -29,18 +29,12 @@
  * it is evaluable immediately; after a restart the snapshot reloads
  * usage counts from CouponUsage, so limits survive restarts.
  *
- * CAMPAIGNS: definitions persist to the Campaign table. DRIFT: the TS
- * Campaign shape carries recipientCount, but the Campaign table has
- * NO recipientCount column — created campaigns echo the submitted
- * recipientCount in the create response only; list reads report 0
- * (nothing is invented). TS status also has "cancelled", which the
- * schema enum lacks (DRAFT/SCHEDULED/SENDING/SENT/COMPLETED); a
- * COMPLETED row reads back as "completed" via cast (the runtime
- * string is truthful, the TS union is narrower — same convention as
- * orders/repository payment methods).
+ * CAMPAIGNS (CRM W5): owned by the bulk-send engine
+ * (src/marketing/bulk-send.ts, incl. listCampaignsDb). This module
+ * must NOT import it: repository is reachable from client bundles
+ * and the engine pulls nodemailer (node:fs).
  */
 import { prisma } from "@advance-ecommerce/db";
-import type { Campaign } from "./campaign";
 import type { CouponInput } from "./coupon";
 import type {
   FlashSaleItemDisplay,
@@ -48,7 +42,7 @@ import type {
   LiveFlashSale,
 } from "./flash-sale";
 import type { FlashSaleInput } from "./flash-sale-server";
-import type { CouponRecord, CreateCampaignInput } from "./service";
+import type { CouponRecord } from "./service";
 
 /* ------------------------------------------------------------------ */
 /* Enum mapping (TS domain <-> Prisma schema)                          */
@@ -66,25 +60,6 @@ const COUPON_TYPE_FROM_DB: Record<string, CouponRecord["type"]> = {
   FIXED: "fixed",
   FREE_SHIPPING: "free_shipping",
   FIRST_ORDER: "first_order",
-};
-
-const CAMPAIGN_CHANNEL_TO_DB: Record<Campaign["channel"], string> = {
-  sms: "SMS",
-  email: "EMAIL",
-};
-
-const CAMPAIGN_CHANNEL_FROM_DB: Record<string, Campaign["channel"]> = {
-  SMS: "sms",
-  EMAIL: "email",
-};
-
-const CAMPAIGN_STATUS_FROM_DB: Record<string, Campaign["status"]> = {
-  DRAFT: "draft",
-  SCHEDULED: "scheduled",
-  SENDING: "sending",
-  SENT: "sent",
-  // No TS "completed" in the union; cast keeps the runtime string true.
-  COMPLETED: "completed" as Campaign["status"],
 };
 
 /* ------------------------------------------------------------------ */
@@ -274,56 +249,6 @@ export async function refreshCouponSnapshot(): Promise<void> {
 // enrichment module import this repository server-side only).
 if (typeof window === "undefined") {
   void refreshCouponSnapshot();
-}
-
-/* ------------------------------------------------------------------ */
-/* Campaigns                                                           */
-/* ------------------------------------------------------------------ */
-
-type CampaignRow = NonNullable<Awaited<ReturnType<typeof prisma.campaign.findFirst>>>;
-
-function campaignRowToCampaign(row: CampaignRow, recipientCount = 0): Campaign {
-  return {
-    id: row.id,
-    channel: CAMPAIGN_CHANNEL_FROM_DB[row.channel] ?? "sms",
-    segmentRef: row.segmentRef ?? "",
-    templateKey: row.templateKey ?? "",
-    scheduledAt: row.scheduledAt?.toISOString() ?? null,
-    recipientCount,
-    sentCount: row.sentCount,
-    deliveredCount: row.deliveredCount,
-    failedCount: row.failedCount,
-    costEstimatePoisha: row.costEstimatePoisha,
-    status: CAMPAIGN_STATUS_FROM_DB[row.status] ?? "draft",
-  };
-}
-
-export async function listCampaignsDb(): Promise<Campaign[]> {
-  const rows = await prisma.campaign.findMany({
-    where: { deletedAt: null },
-    orderBy: { createdAt: "desc" },
-  });
-  // recipientCount is not a column (see header drift) — reported as 0.
-  return rows.map((r) => campaignRowToCampaign(r));
-}
-
-export async function createCampaignDb(
-  input: CreateCampaignInput,
-  costEstimatePoisha: number,
-): Promise<Campaign> {
-  const row = await prisma.campaign.create({
-    data: {
-      channel: CAMPAIGN_CHANNEL_TO_DB[input.channel] as never,
-      segmentRef: input.segmentRef,
-      templateKey: input.templateKey,
-      scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-      costEstimatePoisha,
-      status: input.scheduledAt ? "SCHEDULED" : "DRAFT",
-    },
-  });
-  // The create response echoes the submitted recipientCount; it is not
-  // persisted (no column) — see header drift note.
-  return campaignRowToCampaign(row, input.recipientCount);
 }
 
 /* ------------------------------------------------------------------ */

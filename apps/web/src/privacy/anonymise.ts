@@ -10,7 +10,11 @@
  *                       গ্রাহক", phone → tombstone `deleted:<id>`
  *                       (unique, non-dialable — the row keeps its id
  *                       so every retained record below still joins),
- *                       email/googleId/birthDate → null, passwordHash
+ *                       email/googleId/facebookId/referralCode/
+ *                       birthDate → null (CRM W2: facebookId +
+ *                       referralCode were NOT cleared, so a deleted
+ *                       Facebook user could never re-register),
+ *                       marketing consent → all false, passwordHash
  *                       → null, tags cleared, deletedAt stamped.
  *   CustomerSession     DELETED (all rows — every device signed out).
  *   Address             DELETED (pure personal data, no other use).
@@ -76,7 +80,7 @@ export function tombstonePhone(customerId: string): string {
   return `deleted:${customerId}`;
 }
 
-export type DeletionProof = "password" | "otp" | "email-confirm";
+export type DeletionProof = "password" | "otp" | "email-confirm" | "admin";
 
 export interface AnonymiseResult extends Omit<DeletionLedgerEntry, "at" | "auditLogWritten"> {
   auditLogWritten: boolean;
@@ -84,7 +88,14 @@ export interface AnonymiseResult extends Omit<DeletionLedgerEntry, "at" | "audit
 
 export async function anonymiseCustomerAccount(
   customerId: string,
-  input: { proof: DeletionProof; ip?: string; userAgent?: string },
+  input: {
+    proof: DeletionProof;
+    ip?: string;
+    userAgent?: string;
+    /** Staff actor when proof="admin" (CRM W2 admin anonymize). */
+    actorId?: string | null;
+    reason?: string;
+  },
 ): Promise<AnonymiseResult | null> {
   const customer = await prisma.customer.findUnique({ where: { id: customerId } });
   if (customer === null || customer.deletedAt !== null) return null;
@@ -106,6 +117,24 @@ export async function anonymiseCustomerAccount(
     });
 
     const addresses = await tx.address.deleteMany({ where: { customerId } });
+    // CRM W7: the server wishlist dies with the account (it was
+    // previously left behind on the tombstone row).
+    await tx.wishlistItem.deleteMany({ where: { customerId } });
+    // CRM W7: store credit cannot outlive the account — zero the
+    // balance with a closing ledger entry (the ledger itself is
+    // retained as the money audit trail, Restrict relation).
+    if (customer.storeCreditBalancePoisha > 0) {
+      await tx.storeCreditLedgerEntry.create({
+        data: {
+          customerId,
+          deltaPoisha: -customer.storeCreditBalancePoisha,
+          balanceAfterPoisha: 0,
+          reason: "account_deletion",
+          refType: "privacy",
+          refId: null,
+        },
+      });
+    }
     const sessions = await tx.customerSession.deleteMany({ where: { customerId } });
 
     const carts = await tx.cart.findMany({
@@ -142,6 +171,16 @@ export async function anonymiseCustomerAccount(
         email: null,
         passwordHash: null,
         googleId: null,
+        facebookId: null,
+        referralCode: null,
+        marketingConsentSms: false,
+        marketingConsentEmail: false,
+        marketingConsentWhatsapp: false,
+        marketingConsentPush: false,
+        consentSource: "account-deletion",
+        storeCreditBalancePoisha: 0,
+        consentUpdatedAt: now,
+        unsubscribeToken: null,
         birthDate: null,
         tags: [],
         blacklistReason: null,
@@ -170,8 +209,9 @@ export async function anonymiseCustomerAccount(
   // + the privacy.deletions ledger (the guaranteed record) + the
   // consent withdrawal when marketing consent actually flipped.
   const auditId = await writeAudit({
-    actorId: null,
+    actorId: input.actorId ?? null,
     action: "customers.account_delete",
+    ...(input.reason ? { reason: input.reason } : {}),
     entityType: "Customer",
     entityId: customerId,
     afterJson: { ...counts, proof: input.proof, anonymised: true },

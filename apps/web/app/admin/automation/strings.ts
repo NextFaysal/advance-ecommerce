@@ -115,7 +115,7 @@ const bn = {
   noRunsDesc:
     "এখনো কোনো ইভেন্ট রান সংরক্ষণ হয়নি। ইভেন্ট ডিসপ্যাচ (POST /runs) হলে লগ এখানে ডাটাবেস থেকে দেখা যাবে।",
   runsCaption:
-    "ডাটাবেসে সংরক্ষিত রান লগ — ফোন সবসময় মাস্ক করা। ইফেক্ট worker (automation-run) দিয়ে কার্যকর হয় — SMS, ইমেইল, অর্ডার নিশ্চিতকরণ, কুরিয়ার বুকিং ও ট্যাগ আসলেই কার্যকর হয়; 'স্টাফকে জানান' শুধু পরিকল্পনা (plan-only) — স্টাফদের কাছে পৌঁছানোর কোনো চ্যানেল সিস্টেমে নেই, তাই রান লগই এর একমাত্র রেকর্ড। API meta: execution automation-run-worker।",
+    "ডাটাবেসে সংরক্ষিত রান লগ (সর্বশেষ ২০০টি) — ফোন সবসময় মাস্ক করা। ইফেক্ট worker (automation-run) বা দৈনিক sweep দিয়ে কার্যকর হয় — SMS, WhatsApp, ইমেইল, অর্ডার নিশ্চিতকরণ, কুরিয়ার বুকিং ও ট্যাগ আসলেই কার্যকর হয়; 'স্টাফকে জানান' অ্যাডমিন audit log-এ রেকর্ড হয় (স্টাফ push/ইমেইল নেই — কেউ ping পায় না)। বাদ পড়া (skipped) রানেও কারণ লেখা থাকে।",
   colRule: "নিয়ম",
   colTrigger: "ট্রিগার",
   colStatus: "অবস্থা",
@@ -123,6 +123,35 @@ const bn = {
   colCustomer: "গ্রাহক (মাস্ক করা)",
   colEffects: "পরিকল্পিত কাজ",
   colAt: "মূল্যায়নের সময়",
+  actSendWhatsapp: "WhatsApp পাঠান{key}",
+  seededTitle: "লাইফসাইকেল নিয়ম (রেডি-মেড)",
+  seededDesc:
+    "এই নিয়মগুলো সিস্টেম তৈরি করে দিয়েছে, সব বন্ধ অবস্থায়। যেটা চালু করবেন শুধু সেটাই চলবে। বার্তার লেখা নিয়মের action-এ সংরক্ষিত ({{name}}/{{store}} নিজে বসে); একাধিক action-ওয়ালা নিয়মে ফর্ম লেখা অপরিবর্তিত রাখে — লেখা বদলাতে automation API দিয়ে action সম্পাদনা করুন। মার্কেটিং বার্তা (রিভিউ/উইন-ব্যাক/কার্ট) শুধু সম্মতি দেওয়া গ্রাহককেই যাবে; ব্লক করা গ্রাহককে কখনোই নয়।",
+  seededWelcome: "নতুন গ্রাহক নিবন্ধন করলেই স্বাগতম বার্তা (SMS/ইমেইল — যেটা পৌঁছানো যায়, একটাই যাবে)।",
+  seededReview: "ডেলিভারির ৩ দিন পর রিভিউ অনুরোধ। সম্মতি ছাড়া যাবে না।",
+  seededWinBack: "৬০ দিন ধরে অর্ডার না করা গ্রাহককে ফিরিয়ে আনার বার্তা (৩০ দিনে একবারের বেশি নয়)। সময়ভিত্তিক — দৈনিক sweep-এ চলে।",
+  seededBirthday: "জন্মদিনের কুপন + বার্তা (birthday job চালায়; কুপনের কোড ও ছাড় সেখানেই বসে — এই নিয়মের লেখা বদলালে জন্মদিনের বার্তা বদলাবে না)। সময়ভিত্তিক — দৈনিক sweep-এ চলে।",
+  seededAbandoned: "কার্ট ফেলে যাওয়ার ১ ঘণ্টা পর WhatsApp/SMS মনে করিয়ে দেওয়া। সম্মতির রেকর্ড না থাকলে যাবে না।",
+  seededLastRun: "শেষ চলেছে: {at}",
+  seededNeverRun: "এখনো চলেনি",
+  seededTimeBased: "সময়ভিত্তিক (দৈনিক)",
+  seededEventBased: "ইভেন্টভিত্তিক",
+  seededDeleted: "মুছে ফেলা হয়েছে — আবার তৈরি হবে না।",
+  runNow: "এখনই চালান (sweep)",
+  runNowBusy: "চলছে…",
+  runNowDone: "Sweep শেষ: {summary}",
+  runNowFailed: "Sweep ব্যর্থ: {message}",
+  infraTitle: "চলার ব্যবস্থা (সৎ অবস্থা)",
+  infraNoRedis:
+    "⚠ Redis সেট করা নেই — ইভেন্ট-নিয়ম (অর্ডার/নিবন্ধন/কার্ট) সাথে সাথে চলবে না। দৈনিক cron sweep সময়ভিত্তিক নিয়মগুলো চালায় এবং স্বাগতম বার্তা পরের sweep-এ ধরে ফেলে (৪৮ ঘণ্টার মধ্যে)।",
+  infraRedis:
+    "Redis সেট করা আছে — ইভেন্ট-নিয়ম queue-তে যাবে। তবে worker প্রসেস চলছে কিনা এই পেজ থেকে যাচাই করা যায় না; worker বন্ধ থাকলে ইভেন্ট-নিয়ম চলবে না, দৈনিক sweep তখনও সময়ভিত্তিক কাজ ধরবে।",
+  infraCronOk: "দৈনিক cron চালু আছে (প্রতিদিন সকাল ৯টা, ঢাকা সময়) — CRON_SECRET সেট করা। Vercel Hobby প্ল্যানে cron দিনে একবারই চলে এবং নির্ধারিত ঘণ্টার মধ্যে যেকোনো সময় আসতে পারে।",
+  infraCronMissing:
+    "⚠ CRON_SECRET সেট করা নেই — দৈনিক cron endpoint চলতে অস্বীকার করবে। Deployment environment-এ CRON_SECRET সেট করুন, নাহলে sweep শুধু উপরের 'এখনই চালান' বোতামেই চলবে।",
+  infraCoreNote:
+    "Due campaign ও জন্মদিনের job মার্কেটিং-কোর: automation মডিউল বন্ধ থাকলেও cron সেগুলো চালায় (জন্মদিন তার নিজের marketing_mechanics ফ্ল্যাগে চলে)। মডিউল চালু থাকলে জন্মদিনের নিয়মটি বন্ধ করলে birthday sweep থামবে।",
+  colCustomerId: "গ্রাহক",
   statusScheduled: "◷ সময়সূচি",
   statusMatched: "✓ মিলেছে",
   statusNotMatched: "মিলেনি",
@@ -245,7 +274,7 @@ const en: AutomationStrings = {
   noRunsDesc:
     "No event run has been stored yet. Once events are dispatched (POST /runs), logs will appear here from the database.",
   runsCaption:
-    "Run logs stored in the database — phone numbers are always masked. Effects are executed by the worker (automation-run) — SMS, email, order confirmation, courier booking and tags really take effect; 'notify staff' is plan-only — the system has no channel to reach staff, so the run log is its only record. API meta: execution automation-run-worker.",
+    "Run logs stored in the database (latest 200) — phone numbers are always masked. Effects are executed by the worker (automation-run) or the daily sweep — SMS, WhatsApp, email, order confirmation, courier booking and tags really take effect; 'notify staff' is recorded in the admin audit log (no staff push/email exists — nobody is pinged). Skipped runs carry their reason.",
   colRule: "Rule",
   colTrigger: "Trigger",
   colStatus: "Status",
@@ -253,6 +282,35 @@ const en: AutomationStrings = {
   colCustomer: "Customer (masked)",
   colEffects: "Planned effects",
   colAt: "Evaluated at",
+  actSendWhatsapp: "Send WhatsApp{key}",
+  seededTitle: "Lifecycle rules (ready-made)",
+  seededDesc:
+    "The system created these rules, all switched OFF. Only the ones you enable will run. Message copy is stored on the rule's actions ({{name}}/{{store}} filled in automatically); the form keeps multi-action copy unchanged — edit actions via the automation API to change copy. Marketing messages (review / win-back / cart) go only to customers who consented; never to blocked customers.",
+  seededWelcome: "Welcome message when a new customer registers (SMS/email — whichever is reachable, exactly one sends).",
+  seededReview: "Review request 3 days after delivery. Never sent without consent.",
+  seededWinBack: "Win-back message for customers with no order in 60 days (at most once per 30 days). Time-based — runs in the daily sweep.",
+  seededBirthday: "Birthday coupon + message (run by the birthday job; coupon code and discount are inserted there — editing this rule's text does not change the birthday message). Time-based — runs in the daily sweep.",
+  seededAbandoned: "WhatsApp/SMS reminder 1 hour after a cart is abandoned. Not sent without a consent record.",
+  seededLastRun: "Last run: {at}",
+  seededNeverRun: "Not run yet",
+  seededTimeBased: "Time-based (daily)",
+  seededEventBased: "Event-based",
+  seededDeleted: "Deleted — it will not be recreated.",
+  runNow: "Run now (sweep)",
+  runNowBusy: "Running…",
+  runNowDone: "Sweep finished: {summary}",
+  runNowFailed: "Sweep failed: {message}",
+  infraTitle: "How this runs (honest status)",
+  infraNoRedis:
+    "⚠ Redis is not configured — event rules (order/registration/cart) will not fire instantly. The daily cron sweep runs the time-based rules and catches welcome messages on the next sweep (within 48 hours).",
+  infraRedis:
+    "Redis is configured — event rules will enqueue. Whether a worker process is actually draining the queue cannot be verified from this page; if the worker is down, event rules will not run, and the daily sweep still covers the time-based work.",
+  infraCronOk: "Daily cron is armed (09:00 Asia/Dhaka) — CRON_SECRET is set. On Vercel Hobby, cron runs at most once per day and may fire anywhere within the scheduled hour.",
+  infraCronMissing:
+    "⚠ CRON_SECRET is not set — the daily cron endpoint will refuse to run. Set CRON_SECRET in the deployment environment, or sweeps will only run from the Run now button above.",
+  infraCoreNote:
+    "Due campaigns and the birthday job are marketing core: the cron runs them even when the automation module is off (birthday stays gated by its own marketing_mechanics flag). While the module is on, disabling the birthday rule stops the birthday sweep.",
+  colCustomerId: "Customer",
   statusScheduled: "◷ Scheduled",
   statusMatched: "✓ Matched",
   statusNotMatched: "Not matched",
@@ -347,6 +405,7 @@ const actionTypeBn: Record<AutomationAction["type"], string> = {
   confirm_order: "অর্ডার নিশ্চিত করুন",
   assign_courier: "কুরিয়ার নির্ধারণ",
   send_sms: "SMS পাঠান",
+  send_whatsapp: "WhatsApp পাঠান",
   send_email: "ইমেইল পাঠান",
   add_tag: "ট্যাগ যোগ",
   remove_tag: "ট্যাগ সরান",
@@ -356,6 +415,7 @@ const actionTypeEn: Record<AutomationAction["type"], string> = {
   confirm_order: "Confirm the order",
   assign_courier: "Assign courier",
   send_sms: "Send SMS",
+  send_whatsapp: "Send WhatsApp",
   send_email: "Send email",
   add_tag: "Add tag",
   remove_tag: "Remove tag",
@@ -369,6 +429,7 @@ export const ACTION_TYPE_TEXT: Record<Locale, Record<AutomationAction["type"], s
 const actionParamBn: Partial<Record<AutomationAction["type"], string>> = {
   assign_courier: "কুরিয়ারের নাম",
   send_sms: "টেমপ্লেট কী",
+  send_whatsapp: "WhatsApp টেমপ্লেট (name@language, খালি = ফ্রি-টেক্সট)",
   send_email: "টেমপ্লেট কী",
   add_tag: "ট্যাগ",
   remove_tag: "ট্যাগ",
@@ -377,6 +438,7 @@ const actionParamBn: Partial<Record<AutomationAction["type"], string>> = {
 const actionParamEn: Partial<Record<AutomationAction["type"], string>> = {
   assign_courier: "Courier name",
   send_sms: "Template key",
+  send_whatsapp: "WhatsApp template (name@language, blank = free-form)",
   send_email: "Template key",
   add_tag: "Tag",
   remove_tag: "Tag",

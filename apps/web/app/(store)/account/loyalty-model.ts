@@ -42,6 +42,7 @@ import {
   remainingPointsLots,
 } from "@/loyalty/points";
 import { customerTierProgress } from "@/loyalty/tier";
+import { loadCustomerTierLadder } from "@/loyalty/tier-server";
 import type { PointsLedgerEntry } from "@/loyalty/types";
 import { buildReferralLink, validateReferralSignup } from "@/loyalty/referral";
 import { ensureCustomerReferralCode } from "@/loyalty/referral-code";
@@ -181,15 +182,18 @@ function soonestExpiringLot(
 
 export async function getAccountLoyalty(customerId: string): Promise<AccountLoyalty> {
   const nowIso = new Date().toISOString();
-  const [enabled, config, entries] = await Promise.all([
+  const [enabled, config, entries, tierLadder] = await Promise.all([
     isLoyaltyEnabled(),
     loadProgrammeConfig(),
     loyaltyStore.listEntries(customerId),
+    // CRM W7: admin-editable thresholds — same loaded ladder the
+    // segment engine + admin wallet read.
+    loadCustomerTierLadder(),
   ]);
   const available = availableBalance(entries, nowIso);
   const held = heldBalance(entries, nowIso);
   // THE one customer tier (src/loyalty/tier.ts canonical surface).
-  const progress = customerTierProgress(lifetimeEarnedPoints(entries));
+  const progress = customerTierProgress(lifetimeEarnedPoints(entries), tierLadder);
   const lifetime = progress.lifetimePoints;
   const tier = progress.tier;
   const nextTier = progress.nextTier;

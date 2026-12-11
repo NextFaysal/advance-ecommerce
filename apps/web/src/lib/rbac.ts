@@ -10,14 +10,19 @@
  * here, add it to the seed catalogue too.
  *
  * Wave C (permission alignment, 2026-12-10): dead keys removed from the
- * catalogue — orders.delete, customers.export, payments.export,
- * roles.manage, settings.branding, content.blog, content.media,
- * marketing.banner. No route or surface ever checked them; some survive
- * ONLY as audit-action name strings in src/lib/audit.ts SENSITIVE_ACTIONS
- * (audit action names are plain strings and keep working). Stale
- * RolePermission rows for a removed key are inert: session loading maps
- * whatever rows exist, and nothing checks a key that is not in this
- * catalogue. Do not re-add a key without a surface that checks it.
+ * catalogue — orders.delete, payments.export, roles.manage,
+ * settings.branding, content.blog, content.media, marketing.banner.
+ * (customers.export was in that list; the CRM programme W2
+ * 2026-12-11 re-added it WITH a real export surface, plus
+ * customers.import / customers.merge / marketing.bulk_send — grants
+ * for Owner/Developer/Manager ride migration
+ * 20261211160000_crm_programme_foundation.) No route or surface ever
+ * checked the still-removed keys; some survive ONLY as audit-action
+ * name strings in src/lib/audit.ts SENSITIVE_ACTIONS (audit action
+ * names are plain strings and keep working). Stale RolePermission
+ * rows for a removed key are inert: session loading maps whatever
+ * rows exist, and nothing checks a key that is not in this catalogue.
+ * Do not re-add a key without a surface that checks it.
  */
 import { maskPhone } from "@advance-ecommerce/validators";
 
@@ -53,6 +58,14 @@ export const PERMISSIONS = [
   "customers.edit",
   "customers.view_full_phone",
   "customers.block",
+  // CRM programme W2/W5 (2026-12-11): PII export, bulk import,
+  // duplicate merge, and bulk marketing sends each get their own
+  // key — none of them ride on customers.edit/marketing.campaign.
+  // Owner/Developer get them via the catalogue rules; Manager is
+  // granted explicitly below (mirrors the foundation migration).
+  "customers.export",
+  "customers.import",
+  "customers.merge",
   // Inventory
   "inventory.view",
   "inventory.adjust",
@@ -69,6 +82,7 @@ export const PERMISSIONS = [
   // Marketing
   "marketing.coupon",
   "marketing.campaign",
+  "marketing.bulk_send",
   // Loyalty/referral/affiliate programme (2026-12-10): dedicated pair —
   // money actions no longer ride on marketing.coupon.
   "loyalty.view",
@@ -169,10 +183,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionKey[]> 
     "products.view", "products.create", "products.edit", "products.import", "products.export",
     "media.view", "media.manage",
     "customers.view", "customers.edit", "customers.view_full_phone",
+    "customers.export", "customers.import", "customers.merge",
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign", "loyalty.view", "loyalty.manage",
+    "marketing.coupon", "marketing.campaign", "marketing.bulk_send", "loyalty.view", "loyalty.manage",
     "content.page",
     "reports.view", "reports.export", "reports.manage",
     "staff.view", "audit.view", "audit.manage",

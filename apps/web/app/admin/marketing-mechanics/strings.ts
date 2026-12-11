@@ -113,9 +113,9 @@ const bn = {
   // WhatsApp broadcast
   bcTitle: "WhatsApp ব্রডকাস্ট",
   bcIntroBefore:
-    "অডিয়েন্স: নিউজলেটারে সাবস্ক্রাইব করা ইমেইলের সঙ্গে মিলে যাওয়া, ফোন-সহ অ্যাক্টিভ কাস্টমাররাই শুধু — আলাদা WhatsApp সম্মতির কোনো ফিল্ড সিস্টেমে নেই, তাই এর বাইরে কাউকে পাঠানো হয় না। বর্তমান অডিয়েন্স: ",
+    "অডিয়েন্স: যারা WhatsApp-এ সম্মতি দিয়েছেন (marketingConsentWhatsapp) তারাই — সবাই, সেগমেন্ট, অথবা নিউজলেটার-ম্যাচ করা অপশন থেকে বেছে নিন। সম্মতিপ্রাপ্ত অডিয়েন্স এখন: ",
   bcIntroAfter:
-    " জন। একবারে সর্বোচ্চ ৫০ জনকে পাঠানো হয় (ব্যাচ সীমা)। Meta-র নিয়মে ২৪ ঘণ্টার উইন্ডোর বাইরে ফ্রি-ফর্ম টেক্সট বাতিল হতে পারে — অনুমোদিত টেমপ্লেট ব্যবহারই নিরাপদ।",
+    " জন। পাঠানো ব্যাচে ব্যাচে হয় ও বাকিটা পরে চালিয়ে যাওয়া যায় (৫০ জনের সীমা নেই)। অনুমোদিত টেমপ্লেট ২৪ ঘণ্টার উইন্ডোর বাইরেও যায়; ফ্রি-ফর্ম লেখা শুধু উইন্ডোর ভেতরে।",
   bcNotConfiguredBefore: "WhatsApp চ্যানেল কনফিগার করা নেই — অনুপস্থিত Settings: ",
   bcNotConfiguredAfter: "। ক্যাম্পেইন পাঠালে NOT_SENT হিসেবে রেকর্ড হবে, পাঠানো হয়েছে বলে দেখানো হবে না।",
   bcDraftSaved: "ক্যাম্পেইন ড্রাফট হিসেবে সংরক্ষিত হয়েছে।",
@@ -129,6 +129,13 @@ const bn = {
   bcSend: "পাঠান",
   bcSendRest: "বাকিদের পাঠান",
   bcNone: "কোনো ক্যাম্পেইন নেই।",
+  bcAudienceLabel: "অডিয়েন্স",
+  bcAudienceAll: "সব WhatsApp-সম্মতিপ্রাপ্ত",
+  bcAudienceNewsletter: "নিউজলেটার-ম্যাচ করা (সম্মতি প্রযোজ্য)",
+  bcTemplateLabel: "অনুমোদিত টেমপ্লেট (ঐচ্ছিক — না দিলে ফ্রি-ফর্ম, ২৪ ঘণ্টার উইন্ডো)",
+  bcTemplateNone: "ফ্রি-ফর্ম লেখা",
+  bcCountsLine: "পাঠানো {sent} · ব্যর্থ {failed} · বাদ {skipped} · কিউতে {queued}",
+  bcLegacy: "পুরনো (read-only)",
 
   // EMI
   emiTitle: "EMI ডিসপ্লে",
@@ -266,9 +273,9 @@ const en: MechanicsStrings = {
 
   bcTitle: "WhatsApp Broadcast",
   bcIntroBefore:
-    "Audience: only active customers with a phone whose email matches a newsletter subscription — the system has no separate WhatsApp consent field, so nobody outside this set is sent to. Current audience: ",
+    "Audience: customers who consented on WhatsApp (marketingConsentWhatsapp) — all of them, a segment, or the newsletter-matched option. Consented audience now: ",
   bcIntroAfter:
-    " people. At most 50 are sent per batch (batch limit). Under Meta's rules, free-form text outside the 24-hour window may be rejected — using an approved template is safer.",
+    " people. Sending runs in resumable batches (no 50-per-click cap). Approved templates work outside the 24-hour window; free-form text only inside it.",
   bcNotConfiguredBefore: "The WhatsApp channel is not configured — missing Settings: ",
   bcNotConfiguredAfter: ". Sending a campaign will record it as NOT_SENT; it will not be shown as sent.",
   bcDraftSaved: "Campaign saved as a draft.",
@@ -282,6 +289,13 @@ const en: MechanicsStrings = {
   bcSend: "Send",
   bcSendRest: "Send to the rest",
   bcNone: "No campaigns.",
+  bcAudienceLabel: "Audience",
+  bcAudienceAll: "All WhatsApp-consented",
+  bcAudienceNewsletter: "Newsletter-matched (consent still applies)",
+  bcTemplateLabel: "Approved template (optional — otherwise free-form, 24h window)",
+  bcTemplateNone: "Free-form text",
+  bcCountsLine: "Sent {sent} · failed {failed} · skipped {skipped} · queued {queued}",
+  bcLegacy: "Legacy (read-only)",
 
   emiTitle: "EMI Display",
   emiBefore: "EMI is display-only — there is no gateway and the charge amount does not change. Configuration: Admin → Settings → Payment — keys: ",

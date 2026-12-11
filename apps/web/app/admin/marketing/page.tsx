@@ -3,7 +3,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card } from "@/components/ui/card";
 import { isFlashSaleLive, type FlashSaleWithItems } from "@/marketing/flash-sale";
-import { listCampaignsDb, listCouponsDb, listFlashSalesDb } from "@/marketing/repository";
+import { listCouponsDb, listFlashSalesDb } from "@/marketing/repository";
+import { listCampaignsDb } from "@/marketing/bulk-send";
 import type { CouponRecord } from "@/marketing/service";
 import type { Campaign } from "@/marketing/campaign";
 import { listAllProducts } from "@/catalog/server-read";
@@ -14,16 +15,17 @@ import CouponForm from "./coupon-form";
 import CouponManager from "./coupon-manager";
 import CampaignEstimate from "./campaign-estimate";
 import CampaignManager from "./campaign-manager";
+import BirthdayCard from "./birthday-card";
 import FlashSaleManager, { type FlashSalePickerProduct } from "./flash-sale-manager";
 
 // Marketing admin — flash-sale data pipe added 2026-10-25; coupons,
 // campaigns and the abandoned section made honest the same day.
 // COUPONS ARE REAL: list + toggle read/write the Coupon table through
 // src/marketing/repository + /api/v1/admin/coupons (create form posts
-// to the same API). CAMPAIGNS ARE REAL RECORDS: list + create persist
-// Campaign rows with a computed cost estimate — but NOTHING IS SENT:
-// dispatch needs a BullMQ worker and a configured SMS/email gateway,
-// neither of which exists yet, and the UI says so. FLASH SALES ARE
+// to the same API). CAMPAIGNS REALLY SEND (CRM W5): the bulk-send
+// engine dispatches SMS/email/WhatsApp/push to consented customers
+// with per-recipient status; provider-not-configured reads as
+// failed, never fake-sent. FLASH SALES ARE
 // REAL: listFlashSalesDb + /api/v1/admin/flash-sales, and a live sale
 // surfaces on the storefront via getLiveFlashSale().
 // ABANDONED CART (updated wave 22, doc 17 O4): checkout now CAPTURES
@@ -106,7 +108,7 @@ export default async function AdminMarketingPage() {
     <main>
       <PageHeader
         title="মার্কেটিং"
-        description="কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল আসল ডাটাবেস থেকে পরিচালিত হয়। ক্যাম্পেইন শুধু রেকর্ড ও খরচের হিসাব — কোনো মেসেজ পাঠানো হয় না (ওয়ার্কার ও গেটওয়ে এখনো নেই)। পরিত্যক্ত চেকআউট এখন ধরা পড়ে — ফলো-আপের কাজ হয় /admin/abandoned পেজে। (Marketing)"
+        description="কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল আসল ডাটাবেস থেকে পরিচালিত হয়। ক্যাম্পেইন সম্মতিপ্রাপ্ত কাস্টমারদের কাছে SMS/ইমেইল/WhatsApp/Push-এ আসলেই পাঠানো হয়। পরিত্যক্ত চেকআউটের ফলো-আপ হয় /admin/abandoned পেজে। (Marketing)"
         breadcrumb="Admin / Marketing"
       />
 
@@ -143,6 +145,8 @@ export default async function AdminMarketingPage() {
       <div className="mt-6">
         <CampaignEstimate />
       </div>
+
+      <BirthdayCard />
 
       <h2 className="mb-3 mt-8 text-lg font-semibold text-text-main">পরিত্যক্ত কার্ট ফলো-আপ</h2>
       <Card>

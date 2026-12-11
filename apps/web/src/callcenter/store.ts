@@ -345,9 +345,16 @@ export async function createManualTask(input: {
   // input cannot be normalized, the raw value is stored as given —
   // views still only ever expose it through the permission gate.
   const normalized = normalizeBdPhone(input.phone) ?? input.phone;
+  // CRM W3: link the customer at creation when the phone resolves to
+  // one — the 360° profile call history reads customerId first and
+  // only falls back to labelled phone-matching for older tasks.
+  const linkedCustomer = await prisma.customer
+    .findFirst({ where: { phone: normalized, deletedAt: null }, select: { id: true } })
+    .catch(() => null);
   const row = await prisma.callTask.create({
     data: {
       kind: "MANUAL",
+      customerId: linkedCustomer?.id ?? null,
       priority: priorityForSource("MANUAL"),
       status: "QUEUED",
       customerPhoneMasked: maskPhone(normalized),

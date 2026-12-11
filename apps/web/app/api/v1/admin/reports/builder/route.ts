@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { buildReport, validateReportDefinition } from "@/reports/builder";
 import { countOrdersInRange, fetchSalesRows } from "@/reports/db-rows";
+import { hasPermission } from "@/lib/rbac";
 
 // POST /api/v1/admin/reports/builder — custom report PREVIEW (ADV-8).
 // Body: a report definition { dataset, columns, filters, range }.
@@ -31,7 +32,11 @@ export async function POST(req: Request) {
   ]);
   // L6/F11: column labels follow the signed-in staff user's own
   // locale (guard.locale), not the storefront request locale.
-  const built = buildReport(validated.definition, rows, guard.locale);
+  // W1: same masking as the export — preview must not leak what the
+  // CSV would mask.
+  const built = buildReport(validated.definition, rows, guard.locale, {
+    canViewFullPhone: hasPermission(guard.permissions, "customers.view_full_phone"),
+  });
   return NextResponse.json({
     data: {
       columns: built.columns,

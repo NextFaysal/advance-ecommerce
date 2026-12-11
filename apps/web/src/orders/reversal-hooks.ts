@@ -74,6 +74,7 @@ import {
   restoreRedeemedPointsForReturn,
 } from "../loyalty/money-db";
 import { qtyToMilli } from "../lib/quantity";
+import { restoreStoreCreditForOrder } from "../customers/store-credit";
 import {
   allocateCollectedToSubOrders,
   loadOrderMoneyContext,
@@ -282,6 +283,36 @@ async function restoreCouponUsage(orderId: string): Promise<void> {
 async function restoreGiftCard(orderId: string): Promise<void> {
   const giftCards = await import("../marketing/gift-cards");
   await giftCards.restoreGiftCardForCancelledOrder(orderId);
+}
+
+/**
+ * Store-credit restore (CRM W7): proportional to the cumulative
+ * returned base, in full on a full cancel/refund/return — the
+ * redeemed-points discipline. Runs on BOTH entry points via
+ * runProgrammeReversalHooks (cancel funnels through it too), so a
+ * pre-delivery cancel returns the credit in full and a partial
+ * refund returns its share. Exactly-once via the cumulative
+ * target in restoreStoreCreditForOrder. No flag: existing money
+ * is always restorable.
+ */
+async function restoreStoreCredit(
+  ctx: OrderMoneyContext,
+  cum: CumulativeReturn,
+): Promise<void> {
+  const order = await prisma.order.findUnique({
+    where: { id: ctx.order.id },
+    select: { storeCreditAppliedPoisha: true },
+  });
+  const applied = order?.storeCreditAppliedPoisha ?? 0;
+  if (applied <= 0) return;
+  await restoreStoreCreditForOrder({
+    orderId: ctx.order.id,
+    customerId: ctx.order.customerId,
+    appliedPoisha: applied,
+    full: cum.full,
+    cumulativeReturnedPoisha: cum.cumulativeReturnedPoisha,
+    earnBasePoisha: ctx.earnBasePoisha,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -639,6 +670,7 @@ export async function runProgrammeReversalHooks(
     const cum = await computeCumulativeReturn(ctx);
     const sections: Array<[string, () => Promise<void>]> = [
       ["loyalty-family", () => reverseLoyaltyFamily(ctx, cum)],
+      ["store-credit", () => restoreStoreCredit(ctx, cum)],
       ["reseller", () => reverseReseller(ctx, cum)],
       ["vendors", () => reverseVendors(ctx, cum)],
       ["sub-order-sync", () => syncSubOrdersOnReversal(ctx, cum)],

@@ -3,6 +3,7 @@ import { demoFeatureFlags } from "@/automation/flags";
 import { featureGuardError, requireFeatureAdmin } from "@/automation/guard";
 import { automationStore } from "@/automation/store";
 import { createRuleSchema, type AutomationRule } from "@/automation/types";
+import { ensureSeededRules, lifecycleInfra } from "@/automation/lifecycle";
 
 // Automation rules — Agent 13, Step 43 (A1).
 // Module is a paid add-on: every route first checks the module.automation
@@ -15,10 +16,15 @@ import { createRuleSchema, type AutomationRule } from "@/automation/types";
 export async function GET() {
   const guard = await requireFeatureAdmin("module.automation", "automation.view");
   if (!guard.ok) return NextResponse.json(featureGuardError(guard), { status: guard.status });
+  // CRM W6: first admin load on an existing install creates the
+  // seeded lifecycle rules (OFF, exactly once — see lifecycle.ts).
+  const [seededRules, infra] = await Promise.all([ensureSeededRules(), lifecycleInfra()]);
   return NextResponse.json({
     data: {
       flags: demoFeatureFlags.list(),
       rules: await automationStore.listRules(),
+      seededRules,
+      infra,
     },
     meta: { persistence: "database", execution: "automation-run-worker" },
   });

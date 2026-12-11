@@ -25,6 +25,10 @@ import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { writeAudit } from "./audit";
 import { TRACKING_SETTING_KEYS } from "../tracking/settings";
+import {
+  TIER_THRESHOLDS_SETTING_KEY,
+  validateTierThresholds,
+} from "../loyalty/tier-config";
 
 export type SettingCategory =
   | "general"
@@ -363,6 +367,17 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // reseller and an affiliate pays the reseller only. All non-public:
   // storefront surfaces read resolved values through programme APIs,
   // never the raw settings map.
+  // Customer tier thresholds (CRM W7, src/loyalty/tier-config.ts):
+  // lifetime earned points needed for Silver/Gold/Platinum (Bronze
+  // is pinned at 0; ids/labels fixed). Edited on Admin > Settings >
+  // Programme. Invalid/non-ascending documents fall back to these
+  // defaults as a whole. NOT the pricing-group ladder above
+  // (loyalty.tiers.config, spend-based checkout discounts).
+  "loyalty.tier_thresholds": {
+    category: "general",
+    value: "{\"SILVER\":500,\"GOLD\":2000,\"PLATINUM\":5000}",
+    isPublic: false,
+  },
   "loyalty.earn_bps": { category: "general", value: "100", isPublic: false },
   "loyalty.redeem_poisha_per_point": { category: "general", value: "50", isPublic: false },
   "loyalty.max_redeem_bps": { category: "general", value: "2000", isPublic: false },
@@ -752,6 +767,23 @@ export async function setSetting(input: {
   isPublic?: boolean;
 }): Promise<void> {
   if (!isKnownSettingKey(input.key)) throw new Error(`Unknown setting key: ${input.key}`);
+  // CRM W7: the customer-tier threshold document is validated at
+  // the write seam (every caller — settings API, pilot, future
+  // surfaces) so a non-ascending ladder can never be stored; the
+  // reader's whole-document fallback then only covers hand-edited
+  // DB rows.
+  if (input.key === TIER_THRESHOLDS_SETTING_KEY) {
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(input.value);
+    } catch {
+      parsed = null;
+    }
+    const validated = validateTierThresholds(parsed);
+    if (!validated.ok) {
+      throw new Error(`Invalid tier thresholds: ${validated.errors.join("; ")}`);
+    }
+  }
   const secret = isSecretSettingKey(input.key);
   const storedValue = secret ? encryptValue(input.value) : input.value;
   const previous = await prisma.setting.findUnique({ where: { key: input.key } });

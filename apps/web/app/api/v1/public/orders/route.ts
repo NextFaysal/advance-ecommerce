@@ -215,6 +215,7 @@ import {
   type EnrichedOrder,
 } from "@/checkout/order-enrichment";
 import { scoreFraud } from "@/fraud/scoring";
+import { fraudReasonsSnapshot } from "@/fraud/reasons";
 import {
   ADVANCE_REASON_LABELS,
   issueAdvancePaymentLink,
@@ -234,9 +235,12 @@ import { sizeLoyaltyRedemption } from "@/checkout/programme-allocation";
 import { getProgrammeConfig } from "@/lib/programme-config";
 import { requireCustomer } from "@/customer-auth/http";
 import { getPointsBalance } from "@/loyalty/money-db";
+import { sizeStoreCreditApplication } from "@/customers/store-credit-math";
+import { getStoreCreditView } from "@/customers/store-credit";
 import {
   CouponLimitError,
   LoyaltyRedemptionError,
+  StoreCreditError,
   RentalCapacityError,
   ServiceBookingCapacityError,
   createOrderRecord,
@@ -305,6 +309,7 @@ import {
 import { landingCatalogQueriesPublic } from "@/landing/catalog";
 import type { BumpOffer, Funnel } from "@/funnels/types";
 import { lineTotalPoisha, qtyToMilli, roundHalfUpDiv, QTY_MILLI } from "@/lib/quantity";
+import { applyCheckoutConsentByPhone } from "@/customers/consent";
 
 function errorResponse(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -338,6 +343,10 @@ const storefrontBodyExtensions = {
   // it. Optional: an older client that sends nothing falls back to
   // getRequestLocale() (visitor cookie → store default) at the call.
   locale: z.enum(["bn", "en"]).optional(),
+  // CRM W4 marketing opt-in: present ONLY when the checkout checkbox
+  // was ticked. Grants SMS + WhatsApp consent (source "checkout")
+  // after the order persists; absent/false NEVER unsets consent.
+  marketingConsent: z.literal(true).optional(),
 };
 const createOrderBodySchema = checkoutFormSchema.extend(storefrontBodyExtensions);
 
@@ -1329,6 +1338,67 @@ async function processCreate(
     }
   }
 
+  // CRM W7 store credit: a REQUESTED poisha amount, sized
+  // server-side at the tender stage (after gift card, before the
+  // rental-deposit/print-fee lines the pipeline adds back). Only an
+  // authenticated customer whose account phone matches the checkout
+  // phone may spend credit — guest checkout cannot prove ownership
+  // (loyalty precedent). No feature flag. The authoritative debit
+  // (conditional update + ledger) happens inside createOrderRecord;
+  // this read only prices the order. A request that cannot apply
+  // never fails the order; meta.storeCredit reports the outcome.
+  let storeCreditRedemption: { customerId: string; amountPoisha: number } | null = null;
+  let storeCreditMeta: {
+    requestedPoisha: number;
+    appliedPoisha: number;
+    balanceAfterPoisha: number | null;
+    reason: string | null;
+  } | null = null;
+  if (form.storeCreditPoisha !== undefined && form.storeCreditPoisha > 0) {
+    storeCreditMeta = {
+      requestedPoisha: form.storeCreditPoisha,
+      appliedPoisha: 0,
+      balanceAfterPoisha: null,
+      reason: null,
+    };
+    const sessionCustomer = await requireCustomer().catch(() => null);
+    if (!sessionCustomer) {
+      storeCreditMeta.reason = "LOGIN_REQUIRED";
+    } else if (sessionCustomer.phone !== form.phone) {
+      storeCreditMeta.reason = "PHONE_MISMATCH";
+    } else {
+      const view = await getStoreCreditView(sessionCustomer.id, 1).catch(() => null);
+      const balancePoisha = view?.balancePoisha ?? 0;
+      const dueBeforeCreditPoisha = Math.max(
+        0,
+        pricing.grandTotalPoisha - pricing.rentalDepositPoisha - pricing.printFeePoisha,
+      );
+      const sized = sizeStoreCreditApplication({
+        requestedPoisha: form.storeCreditPoisha,
+        balancePoisha,
+        orderTotalPoisha: dueBeforeCreditPoisha,
+      });
+      if (sized.appliedPoisha > 0) {
+        storeCreditRedemption = {
+          customerId: sessionCustomer.id,
+          amountPoisha: sized.appliedPoisha,
+        };
+        storeCreditMeta.appliedPoisha = sized.appliedPoisha;
+        storeCreditMeta.reason = sized.cappedBy;
+        pricing = computePricing({
+          ...pricingInput,
+          ...(pricing.giftCardAppliedPoisha > 0
+            ? { giftCardAppliedPoisha: pricing.giftCardAppliedPoisha }
+            : {}),
+          storeCreditAppliedPoisha: sized.appliedPoisha,
+        });
+      } else {
+        storeCreditMeta.reason =
+          balancePoisha <= 0 ? "NO_BALANCE" : (sized.cappedBy ?? "NOTHING_DUE");
+      }
+    }
+  }
+
   // Fraud: scored with the REAL scoreFraud() over facts available at
   // create time (see assembleFraudInput). Enforcement:
   //   block           -> 422, no order is created
@@ -1557,9 +1627,16 @@ async function processCreate(
   // back as a replay of the winning row. Wave 15 product-type failures
   // (bundle component stock, preorder cap) roll the create back and are
   // mapped to honest client errors here instead of a 500.
+  // CRM W2: only a logged-in customer ordering with their OWN
+  // account phone may refresh the stored profile name/email; guest
+  // orders never rename an existing record (see createOrderRecord).
+  const sessionCustomerForProfile = await requireCustomer().catch(() => null);
   let created: Awaited<ReturnType<typeof createOrderRecord>>;
   try {
     created = await createOrderRecord({
+      ...(sessionCustomerForProfile && sessionCustomerForProfile.phone === form.phone
+        ? { authenticatedCustomerId: sessionCustomerForProfile.id }
+        : {}),
       incompleteSessionKey: form.checkoutSessionKey,
       idempotencyKey: form.idempotencyKey,
     // Language wave L1: the client-sent active locale, else this
@@ -1587,6 +1664,7 @@ async function processCreate(
     },
     paymentMethod: form.paymentMethod,
     riskScore: assessment.score, // real scoreFraud() score, 0-100
+    fraudReasons: fraudReasonsSnapshot(assessment), // CRM W3: persisted explanation
     // Wave 21: the persisted advance requirement + OTP flag — the
     // CONFIRMED gate and markOrderPayment read these columns.
     advanceRequiredPoisha: advanceRequirement.advanceRequiredPoisha,
@@ -1608,6 +1686,7 @@ async function processCreate(
         ? form.affiliateClickId
         : undefined,
     loyaltyRedemption,
+    storeCreditRedemption,
     // Phase 5: the actual per-parcel quote, frozen on the sub-order
     // slices when it sums to the charged shipping (a waiver below
     // the quote makes the repository allocate instead).
@@ -1706,6 +1785,12 @@ async function processCreate(
     if (err instanceof LoyaltyRedemptionError) {
       return errorResponse("LOYALTY_REDEMPTION_REJECTED", err.message, 422);
     }
+    // CRM W7: store credit passed the pricing read but the
+    // in-transaction conditional debit found the balance raced
+    // down. Rolled back in full — retry without credit succeeds.
+    if (err instanceof StoreCreditError) {
+      return errorResponse("STORE_CREDIT_REJECTED", err.message, 422);
+    }
     throw err;
   }
   if (created.replayed) {
@@ -1721,6 +1806,15 @@ async function processCreate(
       },
       { status: 200 },
     );
+  }
+
+  // CRM W4: ticked marketing opt-in grants SMS + WhatsApp consent.
+  // Best-effort after the order persisted — a consent write failure
+  // must never fail a placed order; unticked/absent changes nothing.
+  if (form.marketingConsent === true) {
+    await applyCheckoutConsentByPhone(form.phone).catch((error) => {
+      console.error("checkout marketing consent write failed:", error);
+    });
   }
 
   const order: EnrichedOrder = {
@@ -2017,6 +2111,14 @@ async function processCreate(
           ? { affiliateAttributionSource: affiliateDecision.source }
           : {}),
         ...(loyaltyMeta ? { loyalty: loyaltyMeta } : {}),
+        ...(storeCreditMeta
+          ? {
+              storeCredit: {
+                ...storeCreditMeta,
+                balanceAfterPoisha: created.storeCreditBalanceAfterPoisha,
+              },
+            }
+          : {}),
         fraudScored: true,
         advanceRequired: order.advanceRequired,
         // Wave 20 compat: advancePoisha now reports the PERSISTED

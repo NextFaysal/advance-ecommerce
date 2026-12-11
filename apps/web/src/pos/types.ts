@@ -67,6 +67,11 @@ export interface PosSale {
   /** Cash tendered for CASH sales; change is derived, never stored as float. */
   tenderedPoisha?: number;
   status: PosSaleStatus;
+  /** CRM W3: linked customer when a phone was captured at the till;
+   *  absent = honest walk-in (no customer row is fabricated). */
+  customerId?: string;
+  customerPhone?: string;
+  customerName?: string;
   createdAt: string;
   /** True until the sale has been pushed to the server orders API. */
   offline: boolean;
@@ -122,6 +127,11 @@ export const createPosSaleSchema = z.object({
   discountPoisha: z.number().int().nonnegative().default(0),
   paymentMethod: z.enum(["CASH", "BKASH", "NAGAD", "CARD"]),
   tenderedPoisha: z.number().int().nonnegative().optional(),
+  /** CRM W3: optional till-captured customer identity. Phone is
+   *  normalized server-side; an unparseable phone is rejected, never
+   *  silently dropped. Empty/absent = walk-in sale. */
+  customerPhone: z.string().trim().max(20).optional(),
+  customerName: z.string().trim().max(120).optional(),
   offline: z.boolean().default(true),
 });
 

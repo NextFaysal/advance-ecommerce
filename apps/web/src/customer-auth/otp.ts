@@ -71,6 +71,10 @@ import {
 import { fireCustomerRegistered, toPublicCustomer, type PublicCustomer } from "./auth";
 
 export const AUTH_OTP_PURPOSE = "customer_login";
+/** CRM W2: phone change/attach proves the NEW number with its own
+ *  purpose, so a login code can never be replayed as a phone-change
+ *  proof (and vice versa). Same TTL/attempt/cooldown rules. */
+export const PHONE_CHANGE_OTP_PURPOSE = "customer_phone_change";
 const AUTH_OTP_RESEND_PER_HOUR = 5;
 
 export { OTP_TTL_MS as AUTH_OTP_TTL_MS, OTP_MAX_ATTEMPTS as AUTH_OTP_MAX_ATTEMPTS };
@@ -81,12 +85,13 @@ export { OTP_TTL_MS as AUTH_OTP_TTL_MS, OTP_MAX_ATTEMPTS as AUTH_OTP_MAX_ATTEMPT
 
 export async function issueAuthOtp(
   normalizedPhone: string,
+  purpose: string = AUTH_OTP_PURPOSE,
 ): Promise<{ otpId: string; code: string }> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const row = await prisma.otpCode.create({
     data: {
       phone: normalizedPhone,
-      purpose: AUTH_OTP_PURPOSE,
+      purpose,
       codeHash: hashSessionToken(code),
       expiresAt: new Date(Date.now() + OTP_TTL_MS),
       attempts: 0,
@@ -117,9 +122,9 @@ function hashesEqual(aHex: string, bHex: string): boolean {
 
 /** The current code row for a phone: the LATEST one issued. Older
  *  rows are superseded by construction — verify never reads them. */
-async function latestAuthOtp(normalizedPhone: string) {
+async function latestAuthOtp(normalizedPhone: string, purpose: string = AUTH_OTP_PURPOSE) {
   return prisma.otpCode.findFirst({
-    where: { phone: normalizedPhone, purpose: AUTH_OTP_PURPOSE },
+    where: { phone: normalizedPhone, purpose },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -127,8 +132,9 @@ async function latestAuthOtp(normalizedPhone: string) {
 export async function verifyAuthOtp(
   normalizedPhone: string,
   code: string,
+  purpose: string = AUTH_OTP_PURPOSE,
 ): Promise<VerifyAuthOtpResult> {
-  const row = await latestAuthOtp(normalizedPhone);
+  const row = await latestAuthOtp(normalizedPhone, purpose);
   if (row === null || row.consumedAt !== null) return { ok: false, error: "NO_ACTIVE_CODE" };
   if (row.attempts >= OTP_MAX_ATTEMPTS) return { ok: false, error: "TOO_MANY_ATTEMPTS" };
   if (Date.now() > row.expiresAt.getTime()) return { ok: false, error: "EXPIRED" };
@@ -184,13 +190,14 @@ export type ResendAuthOtpCheck =
 export async function checkAuthOtpResend(
   normalizedPhone: string,
   now: Date = new Date(),
+  purpose: string = AUTH_OTP_PURPOSE,
 ): Promise<ResendAuthOtpCheck> {
   const [latest, issuedLastHour] = await Promise.all([
-    latestAuthOtp(normalizedPhone),
+    latestAuthOtp(normalizedPhone, purpose),
     prisma.otpCode.count({
       where: {
         phone: normalizedPhone,
-        purpose: AUTH_OTP_PURPOSE,
+        purpose,
         createdAt: { gt: new Date(now.getTime() - 60 * 60 * 1000) },
       },
     }),
@@ -441,14 +448,17 @@ export async function processAuthOtpSmsJob(
 
   const row = await prisma.otpCode.findUnique({ where: { id: otpId } });
   if (row === null) return { status: "skipped", ref, detail: "OTP row not found at send time" };
-  if (row.purpose !== AUTH_OTP_PURPOSE || row.phone === null) {
+  if (
+    (row.purpose !== AUTH_OTP_PURPOSE && row.purpose !== PHONE_CHANGE_OTP_PURPOSE) ||
+    row.phone === null
+  ) {
     return { status: "skipped", ref, detail: "not a customer-login OTP row" };
   }
   if (row.consumedAt !== null) return { status: "skipped", ref, detail: "code already consumed" };
   if (!hashesEqual(hashSessionToken(code), row.codeHash)) {
     return { status: "skipped", ref, detail: "code does not match the stored hash" };
   }
-  const latest = await latestAuthOtp(row.phone);
+  const latest = await latestAuthOtp(row.phone, row.purpose ?? AUTH_OTP_PURPOSE);
   if (latest === null || latest.id !== row.id) {
     return { status: "skipped", ref, detail: "superseded by a newer login code" };
   }

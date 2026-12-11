@@ -13,11 +13,13 @@ export function riskLevel(score: number): RiskLevel {
   return "Low";
 }
 
-/** Delivery success rate over delivered+cancelled+returned orders, 0-100. */
-export function customerSuccessRate(customer: Customer): number {
+/** Delivery success rate over delivered+cancelled+returned orders,
+ *  0-100 — or null when there is no completed history yet (W1: a
+ *  brand-new customer must not read 100%; consumers show "নতুন/New"). */
+export function customerSuccessRate(customer: Customer): number | null {
   const total =
     customer.deliveredOrders + customer.cancelledOrders + customer.returnedOrders;
-  if (total === 0) return 100;
+  if (total === 0) return null;
   return Math.round((customer.deliveredOrders / total) * 100);
 }
 

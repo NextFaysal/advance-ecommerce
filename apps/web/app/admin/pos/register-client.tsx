@@ -124,6 +124,8 @@ export default function PosRegisterClient({
   const [discountTaka, setDiscountTaka] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>("CASH");
   const [tenderedTaka, setTenderedTaka] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState("");
   const [floatTaka, setFloatTaka] = useState("1000");
   const [countedTaka, setCountedTaka] = useState("");
   const [closeNote, setCloseNote] = useState("");
@@ -287,6 +289,8 @@ export default function PosRegisterClient({
       discountPoisha,
       paymentMethod,
       tenderedPoisha: paymentMethod === "CASH" ? (tenderedPoisha ?? undefined) : undefined,
+      customerPhone: customerPhone.trim() || undefined,
+      customerName: customerName.trim() || undefined,
       offline: true,
     };
     const result = createSale(input, {
@@ -309,6 +313,8 @@ export default function PosRegisterClient({
     setLines([]);
     setDiscountTaka("");
     setTenderedTaka("");
+    setCustomerPhone("");
+    setCustomerName("");
     setError(null);
     await flushQueue();
     const stillQueued = loadQueuedPosSales().some((q) => q.input.idempotencyKey === input.idempotencyKey);
@@ -489,6 +495,13 @@ export default function PosRegisterClient({
               ))}
             </div>
           )}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Input label={s.customerPhoneLabel} placeholder={s.customerPhonePlaceholder} value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)} inputMode="tel" />
+            <Input label={s.customerNameLabel} value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)} />
+          </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Input label={s.discountLabel} placeholder="0" value={discountTaka} onChange={(e) => setDiscountTaka(e.target.value)} />

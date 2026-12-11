@@ -31,6 +31,7 @@
 import { prisma } from "@advance-ecommerce/db";
 import { phoneForViewer } from "../lib/rbac";
 import { createCustomerWithReferralCode } from "../loyalty/referral-code";
+import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import type { PreOrder, PreOrderStatus } from "./types";
 import type { StockTransfer, TransferLine, TransferStatus } from "./inventory-advanced";
 import type { AdvancedOrderStore } from "./store";
@@ -77,7 +78,11 @@ function rowToTransfer(row: StockTransferRow): StockTransfer {
 
 export class PrismaAdvancedOrderStore implements AdvancedOrderStore {
   /** Resolve a phone to a Customer id, creating the minimal row if new. */
-  private async resolveCustomerId(phone: string): Promise<string> {
+  private async resolveCustomerId(rawPhone: string): Promise<string> {
+    // CRM W2 defence in depth: normalize here too, so a caller that
+    // bypasses preOrderSchema can never mint a raw-phone duplicate.
+    const phone = normalizeBdPhone(rawPhone);
+    if (phone === null) throw new Error("Invalid BD phone number for pre-order customer.");
     const existing = await prisma.customer.findFirst({
       where: { phone, deletedAt: null },
       select: { id: true },

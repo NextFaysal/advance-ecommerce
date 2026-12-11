@@ -233,6 +233,15 @@ function describeAction(
             ? `Send SMS (template ${action.templateKey}) to ${masked ?? "customer"} via the configured SMS provider — dispatched to the automation worker, which records the provider outcome on this effect.`
             : `Would send SMS (template ${action.templateKey}) to ${masked ?? "customer"} — planned only; nothing is sent by a planned run.`,
       };
+    case "send_whatsapp":
+      return {
+        action,
+        status: mode,
+        description:
+          mode === "applied"
+            ? `Send WhatsApp${action.templateKey ? ` (template ${action.templateKey})` : " (free-form text, 24h window only)"} to ${masked ?? "customer"} — dispatched to the automation worker, which records the provider outcome on this effect.`
+            : `Would send WhatsApp to ${masked ?? "customer"} — planned only; nothing is sent by a planned run.`,
+      };
     case "send_email":
       return {
         action,
@@ -281,6 +290,7 @@ export function runRule(rule: AutomationRule, event: AutomationEvent, opts: RunO
   };
   if (event.id !== undefined) base.eventId = event.id;
   if (ctx.orderId !== undefined) base.orderId = ctx.orderId;
+  if (event.customer !== undefined) base.customerId = event.customer.id;
   if (ctx.customerPhone !== undefined) base.customerPhoneMasked = maskPhone(ctx.customerPhone);
 
   // F3a loop breaker: an event that has already hopped through

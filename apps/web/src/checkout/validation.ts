@@ -153,6 +153,15 @@ export const checkoutFormSchema = z.object({
    */
   loyaltyPoints: z.number().int().min(0).max(1_000_000).optional(),
   /**
+   * Optional store credit to apply, in poisha (CRM W7): a REQUEST,
+   * never a trusted amount — the server sizes it against the
+   * signed-in customer's balance and the amount due, and only an
+   * authenticated customer whose account phone matches the checkout
+   * phone may spend credit (guest checkout cannot). No feature
+   * flag. The applied outcome rides in response meta.storeCredit.
+   */
+  storeCreditPoisha: z.number().int().min(0).max(100_000_000).optional(),
+  /**
    * Optional loyalty referral code (wave 4B): captured client-side
    * from a ?referral=CODE link into localStorage (the referral
    * programme's own param — ?ref= is reseller, ?aff= is affiliate;

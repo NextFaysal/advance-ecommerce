@@ -8,9 +8,10 @@
  * - No password hash, session token, OTP or other credential
  *   material is EVER included. The profile reports credential
  *   PRESENCE (hasPassword / googleLinked) only.
- * - The wishlist has NO server-side store in this codebase — it
- *   lives in the customer's own browser (localStorage). The section
- *   says exactly that instead of fabricating items.
+ * - CRM W7: wishlist (WishlistItem), marketing consent state and
+ *   store credit (balance + ledger) are real server sections. (The
+ *   old "wishlist lives only in localStorage" note predated the
+ *   WishlistItem table and was stale.)
  * - Reseller / B2B profiles are separate business records keyed by
  *   phone (Reseller / B2bCustomer have no FK to Customer); they are
  *   included as summaries when a row matches this customer's phone.
@@ -66,6 +67,8 @@ export async function buildCustomerDataExport(
     newsletter,
     reseller,
     b2b,
+    wishlistItems,
+    storeCreditEntries,
   ] = await Promise.all([
     prisma.address.findMany({
       where: { customerId },
@@ -114,6 +117,17 @@ export async function buildCustomerDataExport(
       : Promise.resolve(null),
     prisma.reseller.findUnique({ where: { phone: customer.phone } }),
     prisma.b2bCustomer.findUnique({ where: { phone: customer.phone } }),
+    prisma.wishlistItem.findMany({
+      where: { customerId },
+      orderBy: { createdAt: "desc" },
+      take: LIST_CAP,
+      include: { product: { select: { slug: true, titleBn: true, titleEn: true } } },
+    }),
+    prisma.storeCreditLedgerEntry.findMany({
+      where: { customerId },
+      orderBy: { createdAt: "asc" },
+      take: LIST_CAP,
+    }),
   ]);
 
   const resellerWallet = reseller
@@ -142,6 +156,7 @@ export async function buildCustomerDataExport(
         tags: customer.tags,
         hasPassword: customer.passwordHash !== null,
         googleLinked: customer.googleId !== null,
+        facebookLinked: customer.facebookId !== null,
         lastLoginAt: iso(customer.lastLoginAt),
         createdAt: customer.createdAt.toISOString(),
       },
@@ -319,10 +334,43 @@ export async function buildCustomerDataExport(
           }
         : null,
     },
+    marketingConsent: {
+      source: "Customer (consent columns)",
+      data: {
+        sms: customer.marketingConsentSms,
+        email: customer.marketingConsentEmail,
+        whatsapp: customer.marketingConsentWhatsapp,
+        push: customer.marketingConsentPush,
+        consentSource: customer.consentSource,
+        consentUpdatedAt: iso(customer.consentUpdatedAt),
+      },
+    },
+    storeCredit: {
+      source: "Customer.storeCreditBalancePoisha + StoreCreditLedgerEntry",
+      count: storeCreditEntries.length,
+      data: {
+        balancePoisha: customer.storeCreditBalancePoisha,
+        entries: storeCreditEntries.map((e) => ({
+          deltaPoisha: e.deltaPoisha,
+          balanceAfterPoisha: e.balanceAfterPoisha,
+          reason: e.reason,
+          refType: e.refType,
+          refId: e.refId,
+          createdAt: e.createdAt.toISOString(),
+        })),
+      },
+    },
     wishlist: {
-      source: "browser localStorage (no server-side wishlist store exists)",
-      note: "Your wishlist is stored only in your own browser on this device — the server holds no copy, so there is nothing server-side to export.",
-      data: [],
+      source: "WishlistItem + Product",
+      count: wishlistItems.length,
+      data: wishlistItems.map((w) => ({
+        productId: w.productId,
+        variantId: w.variantId,
+        productSlug: w.product.slug,
+        productTitleBn: w.product.titleBn,
+        productTitleEn: w.product.titleEn,
+        createdAt: w.createdAt.toISOString(),
+      })),
     },
   };
 

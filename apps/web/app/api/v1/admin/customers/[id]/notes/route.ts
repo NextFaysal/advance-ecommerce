@@ -1,55 +1,74 @@
 /**
- * Admin customer CRM notes — POST /api/v1/admin/customers/[id]/notes
- * Wave 2A: appends a staff note. There is no CustomerNote table (no
- * schema change this wave), so notes persist as a per-customer JSON
- * document in the Setting table via src/customers/crm — the
- * established doc-store pattern (orders.workflow_stages etc.).
- * Gate: customers.edit (a write must not ride on a view permission).
- * Every add is audit-logged.
+ * Admin customer CRM notes — /api/v1/admin/customers/[id]/notes
+ * CRM W3: notes live in the CustomerNote TABLE (pinned first,
+ * edit/delete/pin, author snapshot). Legacy Setting-JSON notes are
+ * lazily imported on first read via src/customers/crm.
+ * Gates: GET customers.view; POST/PATCH/DELETE customers.edit.
+ * Every write is audit-logged.
  */
-import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
-import { validateSessionToken } from "@/lib/auth";
-import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
-import { appendCustomerNote, loadCustomerNotes } from "@/customers/crm";
+import { adminErr, requireCustomerAdmin } from "@/customers/admin-guard";
+import {
+  appendCustomerNote,
+  deleteCustomerNote,
+  loadCustomerNotes,
+  updateCustomerNote,
+} from "@/customers/crm";
 
-function err(code: string, message: string, status: number, details?: unknown) {
-  return NextResponse.json({ error: { code, message, details } }, { status });
-}
-
-async function requireAdmin(permission: PermissionKey) {
-  const token = cookies().get("admin_session")?.value;
-  if (!token) return { error: err("UNAUTHENTICATED", "Admin login required.", 401) };
-  try {
-    const session = await validateSessionToken(token);
-    if (!session) return { error: err("UNAUTHENTICATED", "Session expired or revoked.", 401) };
-    requirePermission(session.user.permissions, permission);
-    return { session };
-  } catch (e) {
-    if (e instanceof RbacError) return { error: err("FORBIDDEN", e.message, 403) };
-    return { error: err("DB_NOT_READY", "Session check needs a working database.", 503) };
-  }
-}
-
-const bodySchema = z.object({ text: z.string().trim().min(1).max(2000) });
-
-export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const auth = await requireAdmin("customers.edit");
-  if ("error" in auth) return auth.error;
-
-  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return err("VALIDATION_ERROR", "Note text is required (max 2000 chars).", 400);
-  }
+async function customerExists(id: string): Promise<boolean> {
   const customer = await prisma.customer.findFirst({
-    where: { id: params.id, deletedAt: null },
+    where: { id, deletedAt: null },
     select: { id: true },
   });
-  if (!customer) return err("NOT_FOUND", "Customer not found.", 404);
+  return customer !== null;
+}
 
+function auditNote(
+  req: Request,
+  actorId: string,
+  action: string,
+  customerId: string,
+  noteId: string,
+) {
+  return writeAudit({
+    actorId,
+    action,
+    entityType: "Customer",
+    entityId: customerId,
+    afterJson: { noteId },
+    ip: req.headers.get("x-forwarded-for") ?? undefined,
+    userAgent: req.headers.get("user-agent") ?? undefined,
+  }).catch(() => null);
+}
+
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  const auth = await requireCustomerAdmin("customers.view");
+  if ("error" in auth) return auth.error;
+  if (!(await customerExists(params.id))) {
+    return adminErr("NOT_FOUND", "Customer not found.", 404);
+  }
+  try {
+    const notes = await loadCustomerNotes(params.id);
+    return Response.json({ data: { notes }, meta: { db: "PRISMA", source: "DATABASE" } });
+  } catch {
+    return adminErr("DB_NOT_READY", "Notes need a working database.", 503);
+  }
+}
+
+const createSchema = z.object({ text: z.string().trim().min(1).max(2000) });
+
+export async function POST(req: Request, { params }: { params: { id: string } }) {
+  const auth = await requireCustomerAdmin("customers.edit");
+  if ("error" in auth) return auth.error;
+  const parsed = createSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return adminErr("VALIDATION_ERROR", "Note text is required (max 2000 chars).", 400);
+  }
+  if (!(await customerExists(params.id))) {
+    return adminErr("NOT_FOUND", "Customer not found.", 404);
+  }
   try {
     const note = await appendCustomerNote({
       customerId: params.id,
@@ -57,18 +76,71 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       authorName: auth.session.user.name ?? "",
       text: parsed.data.text,
     });
-    await writeAudit({
-      actorId: auth.session.user.id,
-      action: "customer.note_add",
-      entityType: "Customer",
-      entityId: params.id,
-      afterJson: { noteId: note.id },
-      ip: req.headers.get("x-forwarded-for") ?? undefined,
-      userAgent: req.headers.get("user-agent") ?? undefined,
-    }).catch(() => null);
+    await auditNote(req, auth.session.user.id, "customer.note_add", params.id, note.id);
     const notes = await loadCustomerNotes(params.id);
-    return NextResponse.json({ data: { note, notes: [...notes].reverse() } }, { status: 201 });
+    return Response.json({ data: { note, notes } }, { status: 201 });
   } catch {
-    return err("DB_NOT_READY", "Note could not be saved — database unavailable.", 503);
+    return adminErr("DB_NOT_READY", "Note could not be saved — database unavailable.", 503);
+  }
+}
+
+const patchSchema = z.object({
+  noteId: z.string().min(1),
+  text: z.string().trim().min(1).max(2000).optional(),
+  pinned: z.boolean().optional(),
+});
+
+export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  const auth = await requireCustomerAdmin("customers.edit");
+  if ("error" in auth) return auth.error;
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success || (parsed.data.text === undefined && parsed.data.pinned === undefined)) {
+    return adminErr("VALIDATION_ERROR", "noteId plus text and/or pinned is required.", 400);
+  }
+  if (!(await customerExists(params.id))) {
+    return adminErr("NOT_FOUND", "Customer not found.", 404);
+  }
+  try {
+    const note = await updateCustomerNote({
+      customerId: params.id,
+      noteId: parsed.data.noteId,
+      text: parsed.data.text,
+      pinned: parsed.data.pinned,
+    });
+    if (!note) return adminErr("NOT_FOUND", "Note not found.", 404);
+    await auditNote(
+      req,
+      auth.session.user.id,
+      parsed.data.pinned !== undefined && parsed.data.text === undefined
+        ? note.pinned
+          ? "customer.note_pin"
+          : "customer.note_unpin"
+        : "customer.note_edit",
+      params.id,
+      note.id,
+    );
+    const notes = await loadCustomerNotes(params.id);
+    return Response.json({ data: { note, notes } });
+  } catch {
+    return adminErr("DB_NOT_READY", "Note could not be updated — database unavailable.", 503);
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const auth = await requireCustomerAdmin("customers.edit");
+  if ("error" in auth) return auth.error;
+  const noteId = new URL(req.url).searchParams.get("noteId") ?? "";
+  if (!noteId) return adminErr("VALIDATION_ERROR", "noteId query parameter is required.", 400);
+  if (!(await customerExists(params.id))) {
+    return adminErr("NOT_FOUND", "Customer not found.", 404);
+  }
+  try {
+    const deleted = await deleteCustomerNote({ customerId: params.id, noteId });
+    if (!deleted) return adminErr("NOT_FOUND", "Note not found.", 404);
+    await auditNote(req, auth.session.user.id, "customer.note_delete", params.id, noteId);
+    const notes = await loadCustomerNotes(params.id);
+    return Response.json({ data: { notes } });
+  } catch {
+    return adminErr("DB_NOT_READY", "Note could not be deleted — database unavailable.", 503);
   }
 }

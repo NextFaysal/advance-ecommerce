@@ -3,8 +3,15 @@
  *
  * There is exactly ONE customer tier definition in the platform:
  * derived from LIFETIME EARNED POINTS (EARN + positive ADJUST over
- * the points ledger), ladder in LOYALTY_TIERS (src/loyalty/types.ts),
- * derivation in tierForLifetimePoints (src/loyalty/points.ts). This
+ * the points ledger). CRM W7: the ladder THRESHOLDS are
+ * admin-editable (Settings `loyalty.tier_thresholds`, edited on
+ * Admin > Settings > Programme; pure config in
+ * src/loyalty/tier-config.ts, server loader loadCustomerTierLadder
+ * in src/loyalty/tier-server.ts). Tier ids/labels stay fixed;
+ * LOYALTY_TIERS (src/loyalty/types.ts) is now the shipped DEFAULT
+ * ladder. Server consumers MUST pass the loaded ladder — the
+ * no-ladder defaults below exist for pure/test callers and equal
+ * the defaults an unconfigured install runs. This
  * module is the canonical import surface + display helpers; every
  * customer-facing "tier" label (account, admin customer profile,
  * admin loyalty) reads from here.
@@ -20,27 +27,35 @@
  * resellers and are untouched.
  */
 import type { Locale } from "../i18n/locale";
-import { lifetimeEarnedPoints, tierForLifetimePoints } from "./points";
+import { lifetimeEarnedPoints } from "./points";
+import { tierForLifetimePointsInLadder } from "./tier-config";
 import { LOYALTY_TIERS, type LoyaltyTier, type LoyaltyTierId } from "./types";
 import type { PointsLedgerEntry } from "./types";
 
 export type CustomerTier = LoyaltyTier;
 export type CustomerTierId = LoyaltyTierId;
 
-/** The one customer-tier ladder, ascending by lifetime points. */
+/** The DEFAULT customer-tier ladder (shipped thresholds). The
+ *  effective ladder on a configured install comes from
+ *  loadCustomerTierLadder() — see header. */
 export const CUSTOMER_TIERS: readonly CustomerTier[] = LOYALTY_TIERS;
 
-/** Customer tier for a lifetime-earned-points total. */
-export function customerTierForLifetimePoints(lifetimePoints: number): CustomerTier {
-  return tierForLifetimePoints(lifetimePoints);
+/** Customer tier for a lifetime-earned-points total. Pass the
+ *  loaded ladder on server surfaces; omitted = shipped defaults. */
+export function customerTierForLifetimePoints(
+  lifetimePoints: number,
+  ladder: readonly CustomerTier[] = CUSTOMER_TIERS,
+): CustomerTier {
+  return tierForLifetimePointsInLadder(lifetimePoints, ladder);
 }
 
 /** Customer tier straight from ledger entries. */
 export function customerTierForEntries(
   entries: readonly PointsLedgerEntry[],
+  ladder: readonly CustomerTier[] = CUSTOMER_TIERS,
 ): { tier: CustomerTier; lifetimePoints: number } {
   const lifetimePoints = lifetimeEarnedPoints(entries);
-  return { tier: tierForLifetimePoints(lifetimePoints), lifetimePoints };
+  return { tier: tierForLifetimePointsInLadder(lifetimePoints, ladder), lifetimePoints };
 }
 
 /** Display label in the viewer's locale. */
@@ -60,14 +75,17 @@ export interface CustomerTierProgress {
 }
 
 /** Tier + progress-to-next for account/admin display. Pure. */
-export function customerTierProgress(lifetimePoints: number): CustomerTierProgress {
+export function customerTierProgress(
+  lifetimePoints: number,
+  ladder: readonly CustomerTier[] = CUSTOMER_TIERS,
+): CustomerTierProgress {
   const lifetime = Math.max(0, Math.floor(lifetimePoints));
   let idx = 0;
-  for (let i = 0; i < CUSTOMER_TIERS.length; i++) {
-    if (lifetime >= (CUSTOMER_TIERS[i] as CustomerTier).minLifetimePoints) idx = i;
+  for (let i = 0; i < ladder.length; i++) {
+    if (lifetime >= (ladder[i] as CustomerTier).minLifetimePoints) idx = i;
   }
-  const tier = CUSTOMER_TIERS[idx] as CustomerTier;
-  const nextTier = CUSTOMER_TIERS[idx + 1] ?? null;
+  const tier = ladder[idx] as CustomerTier;
+  const nextTier = ladder[idx + 1] ?? null;
   if (!nextTier) {
     return { tier, lifetimePoints: lifetime, nextTier: null, pointsToNextTier: 0, progressBps: 10_000 };
   }

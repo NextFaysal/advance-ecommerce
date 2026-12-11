@@ -38,8 +38,10 @@ import { CUSTOMER_STRINGS } from "./strings";
 
 type LoadState = "loading" | "error" | "ready";
 
-/* Wave 2A profile-tab payloads (mirror src/customers/crm.ts views). */
-type ProfileTabKey = "orders" | "addresses" | "wallet" | "notes" | "activity";
+/* CRM W3 360° profile payloads (mirror src/customers/crm.ts views). */
+type ProfileTabKey =
+  | "orders" | "risk" | "inbox" | "calls" | "support"
+  | "addresses" | "wallet" | "referral" | "consent" | "notes" | "activity";
 interface ProfileAddress {
   id: string;
   label: string | null;
@@ -52,25 +54,76 @@ interface ProfileAddress {
 }
 interface ProfileNote {
   id: string;
-  authorId: string;
+  authorId: string | null;
   authorName: string;
   text: string;
+  pinned: boolean;
   createdAt: string;
+  updatedAt: string;
 }
 type ProfileActivity =
   | { kind: "audit"; at: string; action: string; reason: string | null }
   | { kind: "order_status"; at: string; orderNo: string; orderId: string; from: string | null; to: string; reason: string | null };
+interface FraudSnapshot {
+  score: number;
+  level: string;
+  action: string;
+  assessedAt: string;
+  reasons: { signal: string; labelBn: string; labelEn: string; points: number; detail: string }[];
+}
 interface ProfileExtras {
   addresses: ProfileAddress[];
   wallet: {
+    loyaltyEnabled: boolean;
     availablePoints: number;
     lifetimeEarnedPoints: number;
     tierNameBn: string;
     tierNameEn: string;
     recentEntries: { id: string; type: string; points: number; reason: string | null; orderId: string | null; createdAt: string }[];
+    storeCreditBalancePoisha: number;
+    storeCreditEntries: { id: string; deltaPoisha: number; balanceAfterPoisha: number; reason: string; refType: string | null; refId: string | null; createdAt: string }[];
+    canAdjustStoreCredit: boolean;
+    canAdjustPoints: boolean;
   };
   notes: ProfileNote[];
   activity: ProfileActivity[];
+  risk: {
+    level: "Low" | "Medium" | "High" | "Unknown";
+    levelSource: string;
+    blocked: boolean;
+    blacklistReason: string | null;
+    fraudListEntries: { id: string; listType: string; entryType: string; source: string | null; reason: string | null; createdAt: string }[];
+    successRatePercent: number | null;
+    deliveredOrders: number;
+    cancelledOrders: number;
+    returnedOrders: number;
+    totalOrders: number;
+    codReturnRatePercent: number | null;
+    codCompletedOrders: number;
+    codReturnedOrders: number;
+    latestAssessment: (FraudSnapshot & { orderNo: string; orderId: string }) | null;
+    flaggedOrders: { id: string; orderNo: string; status: string; totalPoisha: number; riskScore: number; createdAt: string; fraud: FraudSnapshot | null }[];
+    duplicateSignals: { count: number; lastAt: string | null; assessedOrders: number };
+  };
+  inbox: { id: string; channel: string; status: string; customerName: string | null; lastMessageAt: string; matchedBy: "customer" | "phone" }[];
+  callTasks: { id: string; kind: string; status: string; attempts: number; orderId: string | null; note: string | null; callbackAt: string | null; createdAt: string; matchedBy: "customer" | "phone" }[];
+  tickets: { id: string; subject: string; status: string; orderId: string | null; createdAt: string; updatedAt: string }[];
+  reviews: { id: string; productId: string; productNameBn: string | null; productNameEn: string | null; rating: number; title: string | null; status: string; createdAt: string }[];
+  crossLinks: { kind: "b2b" | "reseller" | "vendor" | "affiliate"; id: string; name: string; status: string; matchedBy: "phone" | "email"; href: string }[];
+  referral: {
+    referralCode: string | null;
+    referred: { customerId: string; name: string; phoneMasked: string; status: string; referrerRewardPoints: number; createdAt: string; qualifiedAt: string | null }[];
+    earnedRewardPoints: number;
+    pendingCount: number;
+  };
+  consent: { sms: boolean; email: boolean; whatsapp: boolean; push: boolean; source: string | null; updatedAt: string | null };
+  pos: {
+    saleCount: number;
+    totalPoisha: number;
+    lastSaleAt: string | null;
+    recent: { id: string; receiptNo: string; totalPoisha: number; createdAt: string }[];
+  };
+  canEditNotes: boolean;
 }
 
 /* Table v2 remainder: client-side sort (name / orders / success rate /
@@ -79,9 +132,29 @@ interface ProfileExtras {
  * Every desktop-table column except the customer name can be hidden. */
 type CustomerSortKey = "name" | "orders" | "success" | "ltv";
 type CustomerSort = { key: CustomerSortKey; dir: "asc" | "desc" };
+interface CustomerFiltersState {
+  tag: string;
+  blocked: string; // "" | "true" | "false"
+  hasOrders: string;
+  district: string;
+  minSpendBdt: string;
+  createdFrom: string;
+  createdTo: string;
+}
+const EMPTY_FILTERS: CustomerFiltersState = {
+  tag: "",
+  blocked: "",
+  hasOrders: "",
+  district: "",
+  minSpendBdt: "",
+  createdFrom: "",
+  createdTo: "",
+};
 interface CustomerViewState {
   search: string;
   sort: CustomerSort | null;
+  filters?: CustomerFiltersState;
+  pageSize?: number;
 }
 const CUSTOMER_HIDEABLE_KEYS = ["phone", "orders", "success", "ltv", "aov", "tags"] as const;
 
@@ -134,8 +207,14 @@ export default function AdminCustomersPage() {
   const s = pick(locale, CUSTOMER_STRINGS);
   const profileTabs: { key: ProfileTabKey; label: string }[] = [
     { key: "orders", label: s.tabOrders },
+    { key: "risk", label: s.tabRisk },
+    { key: "inbox", label: s.tabInbox },
+    { key: "calls", label: s.tabCalls },
+    { key: "support", label: s.tabSupport },
     { key: "addresses", label: s.tabAddresses },
     { key: "wallet", label: s.tabWallet },
+    { key: "referral", label: s.tabReferral },
+    { key: "consent", label: s.tabConsent },
     { key: "notes", label: s.tabNotes },
     { key: "activity", label: s.tabActivity },
   ];
@@ -152,7 +231,30 @@ export default function AdminCustomersPage() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [sort, setSort] = useState<CustomerSort | null>(null);
+  /* CRM W2: server pagination + filters + dialogs. */
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [draftFilters, setDraftFilters] = useState<CustomerFiltersState>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<CustomerFiltersState>(EMPTY_FILTERS);
+  const [notice, setNotice] = useState("");
+  const [dialog, setDialog] = useState<null | "create" | "edit" | "merge" | "anonymize" | "import">(null);
+  const [form, setForm] = useState({ name: "", phone: "", email: "", tags: "", birthDate: "" });
+  const [formBusy, setFormBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [formWarning, setFormWarning] = useState("");
+  const [anonymizeReason, setAnonymizeReason] = useState("");
+  const [mergeSearch, setMergeSearch] = useState("");
+  const [mergeCandidates, setMergeCandidates] = useState<Customer[]>([]);
+  const [mergeTargetId, setMergeTargetId] = useState("");
+  const [importCsv, setImportCsv] = useState("");
+  const [importFileName, setImportFileName] = useState("");
+  const [importPreview, setImportPreview] = useState<null | {
+    totalRows: number; willCreate: number; willUpdate: number;
+    duplicatesInFile: number; invalid: number;
+    rows: { row: number; phone: string | null; name: string; action: string; reasons: string[] }[];
+  }>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const customerViews = useSavedViews<CustomerViewState>("customers");
   const customerCols = useHiddenColumns("customers", CUSTOMER_HIDEABLE_KEYS);
@@ -175,6 +277,18 @@ export default function AdminCustomersPage() {
   const [blockBusy, setBlockBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const noteInputRef = useRef<HTMLTextAreaElement>(null);
+  /* CRM W3: note edit + inline points adjust state. */
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState("");
+  const [adjustPoints, setAdjustPoints] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [adjustBusy, setAdjustBusy] = useState(false);
+  const [adjustFeedback, setAdjustFeedback] = useState("");
+  /* CRM W7: store-credit adjust state (taka input, poisha on wire). */
+  const [creditAmount, setCreditAmount] = useState("");
+  const [creditReason, setCreditReason] = useState("");
+  const [creditBusy, setCreditBusy] = useState(false);
+  const [creditFeedback, setCreditFeedback] = useState("");
 
   function toggleSort(key: CustomerSortKey) {
     setSort((prev) => {
@@ -186,6 +300,12 @@ export default function AdminCustomersPage() {
   function applyCustomerView(view: SavedView<CustomerViewState>) {
     const s = view.state;
     setSearch(typeof s?.search === "string" ? s.search : "");
+    if (s?.filters) {
+      setDraftFilters({ ...EMPTY_FILTERS, ...s.filters });
+      setFilters({ ...EMPTY_FILTERS, ...s.filters });
+    }
+    if (s?.pageSize) setPageSize(s.pageSize);
+    setPage(1);
     const savedSort = s?.sort;
     setSort(
       savedSort && (["name", "orders", "success", "ltv"] as string[]).includes(savedSort.key)
@@ -194,19 +314,42 @@ export default function AdminCustomersPage() {
     );
   }
 
-  const load = useCallback(async (initialSearch: string) => {
+  const buildQuery = useCallback(
+    (forExport = false) => {
+      const qs = new URLSearchParams();
+      if (!forExport) {
+        qs.set("page", String(page));
+        qs.set("pageSize", String(pageSize));
+      }
+      if (debouncedSearch.trim()) qs.set("search", debouncedSearch.trim());
+      if (filters.tag.trim()) qs.set("tag", filters.tag.trim());
+      if (filters.blocked) qs.set("blocked", filters.blocked);
+      if (filters.hasOrders) qs.set("hasOrders", filters.hasOrders);
+      if (filters.district.trim()) qs.set("district", filters.district.trim());
+      const minSpend = Number(filters.minSpendBdt);
+      if (filters.minSpendBdt.trim() && Number.isFinite(minSpend) && minSpend > 0) {
+        qs.set("minSpendPoisha", String(Math.round(minSpend * 100)));
+      }
+      if (filters.createdFrom) qs.set("createdFrom", filters.createdFrom);
+      if (filters.createdTo) qs.set("createdTo", filters.createdTo);
+      return qs;
+    },
+    [page, pageSize, debouncedSearch, filters],
+  );
+
+  const load = useCallback(async () => {
     setLoadState("loading");
     try {
-      const qs = new URLSearchParams({ pageSize: "100" });
-      if (initialSearch) qs.set("search", initialSearch);
-      const res = await fetch(`/api/v1/admin/customers?${qs.toString()}`);
+      const res = await fetch(`/api/v1/admin/customers?${buildQuery().toString()}`);
       const body = (await res.json().catch(() => null)) as
         | { data?: Customer[]; meta?: { total?: number }; error?: { code: string; message: string } }
         | null;
       if (res.ok && body && "data" in body && body.data) {
         setCustomers(body.data);
         setTotal(body.meta?.total ?? body.data.length);
-        setSelectedId((prev) => prev ?? body.data![0]?.id ?? null);
+        setSelectedId((prev) =>
+          prev && body.data!.some((c) => c.id === prev) ? prev : body.data![0]?.id ?? null,
+        );
         setLoadState("ready");
       } else {
         setLoadError(
@@ -218,31 +361,45 @@ export default function AdminCustomersPage() {
       setLoadError(s.networkError);
       setLoadState("error");
     }
-  }, [s, locale]);
+  }, [buildQuery, s, locale]);
 
   useEffect(() => {
     // ?search= lands here from the command palette's customer links.
     const initial = new URLSearchParams(window.location.search).get("search") ?? "";
-    setSearch(initial);
-    void load(initial);
+    if (initial) {
+      setSearch(initial);
+      setDebouncedSearch(initial);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Server search: typing debounces into the API query (the old
+   * client-only filter over the first 100 rows is gone). */
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch((prev) => {
+        if (prev !== search) setPage(1);
+        return search;
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    void load();
   }, [load]);
 
   const visible = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const filtered = !needle
-      ? customers
-      : customers.filter(
-          (c) => c.name.toLowerCase().includes(needle) || c.tags.some((t) => t.toLowerCase().includes(needle)),
-        );
+    const filtered = customers;
     if (!sort) return filtered;
     const mul = sort.dir === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
       if (sort.key === "name") return a.name.localeCompare(b.name) * mul;
       if (sort.key === "orders") return (a.totalOrders - b.totalOrders) * mul;
-      if (sort.key === "success") return (customerSuccessRate(a) - customerSuccessRate(b)) * mul;
+      if (sort.key === "success") return ((customerSuccessRate(a) ?? -1) - (customerSuccessRate(b) ?? -1)) * mul;
       return (a.lifetimeValuePoisha - b.lifetimeValuePoisha) * mul;
     });
-  }, [customers, search, sort]);
+  }, [customers, sort]);
 
   const selected = visible.find((c) => c.id === selectedId) ?? visible[0];
   const selectedIdForFetch = selected?.id ?? null;
@@ -264,6 +421,10 @@ export default function AdminCustomersPage() {
     setBlockOpen(false);
     setBlockReason("");
     setActionError("");
+    setEditingNoteId(null);
+    setAdjustPoints("");
+    setAdjustReason("");
+    setAdjustFeedback("");
     setActiveTab("orders");
     void (async () => {
       try {
@@ -323,6 +484,129 @@ export default function AdminCustomersPage() {
       // next time the customer is re-selected.
     } else {
       setActionError(apiErrorText(res.body?.error, locale, s.actionFailed));
+    }
+  }
+
+/* CRM W3: note edit/pin/delete (customers.edit server-side; the
+   * buttons render only when profile.canEditNotes). */
+  async function handleNotePatch(noteId: string, patch: { text?: string; pinned?: boolean }) {
+    if (!selectedIdForFetch || noteBusy) return;
+    setNoteBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/v1/admin/customers/${selectedIdForFetch}/notes`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ noteId, ...patch }),
+      });
+      const parsed = (await res.json().catch(() => null)) as { data?: { notes?: ProfileNote[] }; error?: { message: string } } | null;
+      if (res.ok && parsed?.data?.notes) {
+        const notes = parsed.data.notes;
+        setProfile((prev) => (prev ? { ...prev, notes } : prev));
+        setEditingNoteId(null);
+      } else {
+        setActionError(apiErrorText(parsed?.error, locale, s.actionFailed));
+      }
+    } catch {
+      setActionError(s.actionFailed);
+    }
+    setNoteBusy(false);
+  }
+
+  async function handleNoteDelete(noteId: string) {
+    if (!selectedIdForFetch || noteBusy) return;
+    if (!window.confirm(s.noteDeleteConfirm)) return;
+    setNoteBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(
+        `/api/v1/admin/customers/${selectedIdForFetch}/notes?noteId=${encodeURIComponent(noteId)}`,
+        { method: "DELETE" },
+      );
+      const parsed = (await res.json().catch(() => null)) as { data?: { notes?: ProfileNote[] }; error?: { message: string } } | null;
+      if (res.ok && parsed?.data?.notes) {
+        const notes = parsed.data.notes;
+        setProfile((prev) => (prev ? { ...prev, notes } : prev));
+      } else {
+        setActionError(apiErrorText(parsed?.error, locale, s.actionFailed));
+      }
+    } catch {
+      setActionError(s.actionFailed);
+    }
+    setNoteBusy(false);
+  }
+
+  /* CRM W3: inline points adjust reuses the loyalty.manage-gated
+   * loyalty API (reason + idempotency + audit live there). */
+  async function handleAdjustPoints() {
+    if (!selectedIdForFetch || adjustBusy) return;
+    const points = Number(adjustPoints);
+    if (!Number.isInteger(points) || points === 0 || adjustReason.trim().length < 3) {
+      setAdjustFeedback(s.pointsAdjustFailed);
+      return;
+    }
+    setAdjustBusy(true);
+    setAdjustFeedback("");
+    const res = await postAction(`/api/v1/admin/loyalty`, {
+      customerId: selectedIdForFetch,
+      points,
+      reason: adjustReason.trim(),
+      idempotencyKey: `crm-profile-${selectedIdForFetch}-${Date.now()}`,
+    });
+    setAdjustBusy(false);
+    if (res.ok) {
+      setAdjustFeedback(s.pointsAdjustDone);
+      setAdjustPoints("");
+      setAdjustReason("");
+      // Refresh the wallet fold from the profile API.
+      try {
+        const profileRes = await fetch(`/api/v1/admin/customers/${selectedIdForFetch}/profile`);
+        const profileBody = (await profileRes.json().catch(() => null)) as { data?: ProfileExtras } | null;
+        if (profileRes.ok && profileBody?.data) setProfile(profileBody.data);
+      } catch {
+        /* balance refresh is best-effort; the adjust itself landed */
+      }
+    } else {
+      setAdjustFeedback(apiErrorText(res.body?.error, locale, s.pointsAdjustFailed));
+    }
+  }
+
+  /* CRM W7: store-credit grant/deduct via customers.edit route.
+   * Taka input -> integer poisha by exact decimal-string math. */
+  async function handleAdjustStoreCredit() {
+    if (!selectedIdForFetch || creditBusy) return;
+    const match = /^([+-]?)(\d+)(?:\.(\d{1,2}))?$/.exec(creditAmount.trim());
+    if (!match || creditReason.trim().length < 3) {
+      setCreditFeedback(s.storeCreditAdjustFailed);
+      return;
+    }
+    const poisha =
+      (Number(match[2]) * 100 + (match[3] ? Number(match[3].padEnd(2, "0")) : 0)) *
+      (match[1] === "-" ? -1 : 1);
+    if (poisha === 0) {
+      setCreditFeedback(s.storeCreditAdjustFailed);
+      return;
+    }
+    setCreditBusy(true);
+    setCreditFeedback("");
+    const res = await postAction(
+      `/api/v1/admin/customers/${selectedIdForFetch}/store-credit`,
+      { deltaPoisha: poisha, reason: creditReason.trim() },
+    );
+    setCreditBusy(false);
+    if (res.ok) {
+      setCreditFeedback(s.storeCreditAdjustDone);
+      setCreditAmount("");
+      setCreditReason("");
+      try {
+        const profileRes = await fetch(`/api/v1/admin/customers/${selectedIdForFetch}/profile`);
+        const profileBody = (await profileRes.json().catch(() => null)) as { data?: ProfileExtras } | null;
+        if (profileRes.ok && profileBody?.data) setProfile(profileBody.data);
+      } catch {
+        /* balance refresh is best-effort; the adjust itself landed */
+      }
+    } else {
+      setCreditFeedback(apiErrorText(res.body?.error, locale, s.storeCreditAdjustFailed));
     }
   }
 
@@ -397,17 +681,252 @@ export default function AdminCustomersPage() {
     }
   }
 
+  /* ---- CRM W2 handlers: create/edit/export/import/merge/anonymize ---- */
+  function openCreate() {
+    setForm({ name: "", phone: "", email: "", tags: "", birthDate: "" });
+    setFormError(""); setFormWarning("");
+    setDialog("create");
+  }
+
+  async function openEdit() {
+    if (!selected) return;
+    setForm({
+      name: selected.name,
+      phone: selected.phone.includes("*") ? "" : selected.phone,
+      email: selected.email ?? "",
+      tags: selected.tags.join(", "),
+      birthDate: "",
+    });
+    setFormError(""); setFormWarning("");
+    setDialog("edit");
+    try {
+      const res = await fetch(`/api/v1/admin/customers/${selected.id}`);
+      const body = (await res.json().catch(() => null)) as {
+        data?: { customer?: { birthDate?: string | null } };
+      } | null;
+      if (res.ok && body?.data?.customer?.birthDate) {
+        setForm((prev) => ({ ...prev, birthDate: body.data!.customer!.birthDate ?? "" }));
+      }
+    } catch {
+      // birthDate stays blank; saving without touching it keeps it
+      // only when the field is sent — we omit empty birthDate below
+      // unless it was loaded, so a failed load cannot erase it.
+    }
+  }
+
+  async function handleCreateEdit() {
+    if (formBusy) return;
+    setFormBusy(true);
+    setFormError(""); setFormWarning("");
+    const tags = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+    try {
+      if (dialog === "create") {
+        const res = await postAction("/api/v1/admin/customers", {
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          ...(form.email.trim() ? { email: form.email.trim() } : {}),
+          tags,
+          ...(form.birthDate ? { birthDate: form.birthDate } : {}),
+        });
+        if (res.ok) {
+          setDialog(null);
+          setPage(1);
+          await load();
+        } else {
+          setFormError(apiErrorText(res.body?.error, locale, s.actionFailed));
+        }
+      } else if (dialog === "edit" && selected) {
+        const res = await fetch(`/api/v1/admin/customers/${selected.id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: form.name.trim(),
+            email: form.email.trim() === "" ? null : form.email.trim(),
+            tags,
+            ...(form.birthDate ? { birthDate: form.birthDate } : {}),
+            ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+          }),
+        });
+        const body = (await res.json().catch(() => null)) as {
+          data?: Record<string, unknown>;
+          warning?: string;
+          error?: { message: string };
+        } | null;
+        if (res.ok) {
+          if (body?.warning) setNotice(body.warning);
+          setDialog(null);
+          await load();
+        } else {
+          setFormError(apiErrorText(body?.error, locale, s.actionFailed));
+        }
+      }
+    } catch {
+      setFormError(s.actionFailed);
+    }
+    setFormBusy(false);
+  }
+
+  async function handleExport() {
+    setNotice("");
+    try {
+      const res = await fetch(`/api/v1/admin/customers/export?${buildQuery(true).toString()}`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
+        setNotice(apiErrorText(body?.error, locale, s.actionFailed));
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "customers-export.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      const rows = res.headers.get("x-export-rows") ?? "";
+      const truncated = res.headers.get("x-export-truncated") === "true";
+      setNotice(
+        interpolate(s.exportDone, { rows }) + (truncated ? ` ${s.exportTruncated}` : ""),
+      );
+    } catch {
+      setNotice(s.networkError);
+    }
+  }
+
+  async function handleImportPreview() {
+    if (!importCsv || formBusy) return;
+    setFormBusy(true);
+    setFormError("");
+    const res = await postAction("/api/v1/admin/customers/import", {
+      csv: importCsv,
+      mode: "dry-run",
+      fileName: importFileName || undefined,
+    });
+    setFormBusy(false);
+    if (res.ok && res.body?.data) {
+      setImportPreview(res.body.data as never);
+    } else {
+      setFormError(apiErrorText(res.body?.error, locale, s.actionFailed));
+    }
+  }
+
+  async function handleImportCommit() {
+    if (!importCsv || formBusy) return;
+    setFormBusy(true);
+    setFormError("");
+    const res = await postAction("/api/v1/admin/customers/import", {
+      csv: importCsv,
+      mode: "commit",
+      fileName: importFileName || undefined,
+    });
+    setFormBusy(false);
+    if (res.ok && res.body?.data) {
+      const d = res.body.data as { created?: number; updated?: number };
+      setNotice(interpolate(s.importDone, { created: d.created ?? 0, updated: d.updated ?? 0 }));
+      setDialog(null);
+      setImportPreview(null);
+      setImportCsv("");
+      setPage(1);
+      await load();
+    } else {
+      setFormError(apiErrorText(res.body?.error, locale, s.actionFailed));
+    }
+  }
+
+  async function searchMergeCandidates(q: string) {
+    setMergeSearch(q);
+    if (q.trim().length < 2) {
+      setMergeCandidates([]);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/v1/admin/customers?search=${encodeURIComponent(q.trim())}&pageSize=10`,
+      );
+      const body = (await res.json().catch(() => null)) as { data?: Customer[] } | null;
+      if (res.ok && body?.data) {
+        setMergeCandidates(body.data.filter((c) => c.id !== selectedIdForFetch));
+      }
+    } catch {
+      setMergeCandidates([]);
+    }
+  }
+
+  async function handleMerge() {
+    if (!selectedIdForFetch || !mergeTargetId || formBusy) return;
+    setFormBusy(true);
+    setFormError("");
+    const res = await postAction("/api/v1/admin/customers/merge", {
+      sourceId: selectedIdForFetch,
+      targetId: mergeTargetId,
+    });
+    setFormBusy(false);
+    if (res.ok) {
+      setNotice(s.mergeDone);
+      setDialog(null);
+      setSelectedId(mergeTargetId);
+      setMergeTargetId("");
+      setMergeSearch("");
+      setMergeCandidates([]);
+      await load();
+    } else {
+      setFormError(apiErrorText(res.body?.error, locale, s.actionFailed));
+    }
+  }
+
+  async function handleAnonymize() {
+    if (!selectedIdForFetch || anonymizeReason.trim() === "" || formBusy) return;
+    setFormBusy(true);
+    setFormError("");
+    const res = await postAction(`/api/v1/admin/customers/${selectedIdForFetch}/anonymize`, {
+      confirm: "ANONYMIZE",
+      reason: anonymizeReason.trim(),
+    });
+    setFormBusy(false);
+    if (res.ok) {
+      setDialog(null);
+      setAnonymizeReason("");
+      setSelectedId(null);
+      await load();
+    } else {
+      setFormError(apiErrorText(res.body?.error, locale, s.actionFailed));
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
   return (
     <main>
       <PageHeader
         title={s.title}
         subtitle={interpolate(s.description, { total })}
         actions={
-          <Button variant="outline" onClick={() => void load(search)}>
-            {s.refresh}
-          </Button>
+          <span className="flex flex-wrap gap-2">
+            <Button onClick={openCreate}>{s.addCustomer}</Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFormError("");
+                setImportPreview(null);
+                setDialog("import");
+              }}
+            >
+              {s.importCustomers}
+            </Button>
+            <Button variant="outline" onClick={() => void handleExport()}>
+              {s.exportCsv}
+            </Button>
+            <Button variant="outline" onClick={() => void load()}>
+              {s.refresh}
+            </Button>
+          </span>
         }
       />
+
+      {notice && (
+        <p role="status" className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-small">
+          {notice}
+        </p>
+      )}
 
       <Card className="mb-4">
         <div className="relative max-w-md">
@@ -417,16 +936,109 @@ export default function AdminCustomersPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={s.searchPlaceholder}
+            placeholder={s.searchPlaceholder2}
             aria-label={s.searchAria}
             className="h-11 w-full rounded-xl border border-border/60 bg-card pl-9 pr-3 text-sm shadow-xs outline-none transition duration-fast ease-smooth focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />
+        </div>
+        {/* CRM W2 server filters */}
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border/60 pt-3 md:grid-cols-4 xl:grid-cols-7">
+          <label className="block text-caption text-text-muted">
+            {s.filterTag}
+            <input
+              value={draftFilters.tag}
+              onChange={(e) => setDraftFilters({ ...draftFilters, tag: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            />
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterBlocked}
+            <select
+              value={draftFilters.blocked}
+              onChange={(e) => setDraftFilters({ ...draftFilters, blocked: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            >
+              <option value="">{s.filterAll}</option>
+              <option value="true">{s.filterBlockedOnly}</option>
+              <option value="false">{s.filterActiveOnly}</option>
+            </select>
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterHasOrders}
+            <select
+              value={draftFilters.hasOrders}
+              onChange={(e) => setDraftFilters({ ...draftFilters, hasOrders: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            >
+              <option value="">{s.filterAll}</option>
+              <option value="true">{s.filterHasOrdersYes}</option>
+              <option value="false">{s.filterHasOrdersNo}</option>
+            </select>
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterDistrict}
+            <input
+              value={draftFilters.district}
+              onChange={(e) => setDraftFilters({ ...draftFilters, district: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            />
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterMinSpend}
+            <input
+              value={draftFilters.minSpendBdt}
+              onChange={(e) => setDraftFilters({ ...draftFilters, minSpendBdt: e.target.value.replace(/[^0-9.]/g, "") })}
+              inputMode="decimal"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            />
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterCreatedFrom}
+            <input
+              type="date"
+              value={draftFilters.createdFrom}
+              onChange={(e) => setDraftFilters({ ...draftFilters, createdFrom: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            />
+          </label>
+          <label className="block text-caption text-text-muted">
+            {s.filterCreatedTo}
+            <input
+              type="date"
+              value={draftFilters.createdTo}
+              onChange={(e) => setDraftFilters({ ...draftFilters, createdTo: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+            />
+          </label>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              setFilters(draftFilters);
+              setPage(1);
+            }}
+          >
+            {s.applyFilters}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setDraftFilters(EMPTY_FILTERS);
+              setFilters(EMPTY_FILTERS);
+              setSearch("");
+              setPage(1);
+            }}
+          >
+            {s.clearFilters}
+          </Button>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-3">
           <SavedViewsBar<CustomerViewState>
             views={customerViews.views}
             ready={customerViews.ready}
-            currentState={{ search, sort }}
+            currentState={{ search, sort, filters, pageSize }}
             onApply={applyCustomerView}
             onSave={customerViews.saveView}
             onDelete={customerViews.deleteView}
@@ -454,7 +1066,7 @@ export default function AdminCustomersPage() {
         <div role="alert" className="rounded-2xl border border-danger/30 bg-danger-soft p-5 shadow-xs">
           <p className="font-display font-semibold text-danger">{s.loadFailedTitle}</p>
           <p className="mt-1 text-small text-danger">{loadError}</p>
-          <Button variant="outline" className="mt-4 bg-card" onClick={() => void load(search)}>
+          <Button variant="outline" className="mt-4 bg-card" onClick={() => void load()}>
             {s.tryAgain}
           </Button>
         </div>
@@ -522,7 +1134,7 @@ export default function AdminCustomersPage() {
                       <td className="px-4 py-3 font-mono tabular-nums">{c.totalOrders}</td>
                     ) : null}
                     {customerCols.isVisible("success") ? (
-                      <td className="px-4 py-3 font-mono tabular-nums">{customerSuccessRate(c)}%</td>
+                      <td className="px-4 py-3 font-mono tabular-nums">{customerSuccessRate(c) === null ? s.successNew : `${customerSuccessRate(c)}%`}</td>
                     ) : null}
                     {customerCols.isVisible("ltv") ? (
                       <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatBdt(c.lifetimeValuePoisha)}</td>
@@ -557,7 +1169,7 @@ export default function AdminCustomersPage() {
               <article
                 key={c.id}
                 onClick={() => setSelectedId(c.id)}
-                aria-selected={isSelected}
+                aria-current={isSelected || undefined}
                 className={`cursor-pointer rounded-2xl border border-border/60 bg-card p-4 shadow-xs transition duration-fast ease-smooth ${isSelected ? "bg-brand-soft ring-1 ring-brand-300" : ""}`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -577,7 +1189,7 @@ export default function AdminCustomersPage() {
                   </span>
                   <span>
                     <span className="block text-caption text-text-subtle">{s.colSuccessRate}</span>
-                    <span className="font-mono font-semibold tabular-nums">{customerSuccessRate(c)}%</span>
+                    <span className="font-mono font-semibold tabular-nums">{customerSuccessRate(c) === null ? s.successNew : `${customerSuccessRate(c)}%`}</span>
                   </span>
                   <span>
                     <span className="block text-caption text-text-subtle">{s.colTotalPurchases}</span>
@@ -594,6 +1206,37 @@ export default function AdminCustomersPage() {
           })}
         </div>
         </>
+      )}
+
+      {loadState === "ready" && total > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            {s.prevPage}
+          </Button>
+          <span className="text-small text-text-muted">
+            {interpolate(s.pageInfo, { page, pages: totalPages, total })}
+          </span>
+          <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+            {s.nextPage}
+          </Button>
+          <label className="ml-auto flex items-center gap-2 text-small text-text-muted">
+            {s.perPage}
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-10 rounded-lg border border-border/60 bg-card px-2 text-sm outline-none focus:border-brand-500"
+            >
+              {[10, 20, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       )}
 
       {loadState === "ready" && selected && (
@@ -665,6 +1308,33 @@ export default function AdminCustomersPage() {
                 }}
               >
                 {s.quickNote}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void openEdit()}>
+                {s.quickEdit}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setFormError("");
+                  setMergeTargetId("");
+                  setMergeSearch("");
+                  setMergeCandidates([]);
+                  setDialog("merge");
+                }}
+              >
+                {s.quickMerge}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setFormError("");
+                  setAnonymizeReason("");
+                  setDialog("anonymize");
+                }}
+              >
+                {s.quickAnonymize}
               </Button>
             </p>
             {selected.phone.includes("*") && (
@@ -752,7 +1422,7 @@ export default function AdminCustomersPage() {
                   role="tab"
                   aria-selected={activeTab === tab.key}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`rounded-full px-3 py-1.5 text-caption font-medium transition ${
+                  className={`min-h-[44px] rounded-full px-3 py-1.5 text-caption font-medium transition ${
                     activeTab === tab.key
                       ? "bg-brand-600 text-white"
                       : "border border-border/60 text-text-muted hover:bg-surface-2"
@@ -812,39 +1482,128 @@ export default function AdminCustomersPage() {
               </div>
             )}
 
+            {/* CRM W3 wallet: points gated on module.loyalty, store
+                credit always visible, adjust only with loyalty.manage. */}
             {activeTab === "wallet" && profileState === "ready" && profile && (
               <div className="mt-4">
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
-                    <p className="text-caption font-medium text-text-muted">{s.walletAvailable}</p>
-                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.availablePoints}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
-                    <p className="text-caption font-medium text-text-muted">{s.walletLifetime}</p>
-                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.lifetimeEarnedPoints}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
-                    <p className="text-caption font-medium text-text-muted">{s.walletTier}</p>
-                    <p className="mt-0.5 font-display text-h3 font-bold">{locale === "bn" ? profile.wallet.tierNameBn : profile.wallet.tierNameEn}</p>
-                  </div>
+                <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                  <p className="text-caption font-medium text-text-muted">{s.storeCreditLabel}</p>
+                  <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{formatBdt(profile.wallet.storeCreditBalancePoisha)}</p>
+                  <p className="mt-0.5 text-caption text-text-subtle">{s.storeCreditNote}</p>
                 </div>
-                {profile.wallet.recentEntries.length === 0 ? (
-                  <p className="mt-3 text-small text-text-muted">{s.walletEmpty}</p>
+                {profile.wallet.canAdjustStoreCredit && (
+                  <div className="mt-3 rounded-xl bg-surface-2 p-3.5">
+                    <p className="text-small font-medium">{s.storeCreditAdjustTitle}</p>
+                    <div className="mt-2 flex flex-wrap items-end gap-2">
+                      <label className="block text-caption text-text-muted">
+                        {s.storeCreditAdjustAmount}
+                        <input
+                          value={creditAmount}
+                          onChange={(e) => setCreditAmount(e.target.value)}
+                          inputMode="decimal"
+                          placeholder="+100 / -50"
+                          className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                        />
+                      </label>
+                      <label className="block min-w-48 flex-1 text-caption text-text-muted">
+                        {s.storeCreditAdjustReason}
+                        <input
+                          value={creditReason}
+                          onChange={(e) => setCreditReason(e.target.value)}
+                          maxLength={500}
+                          className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                        />
+                      </label>
+                      <Button size="sm" onClick={() => void handleAdjustStoreCredit()} disabled={creditBusy || creditAmount.trim() === "" || creditReason.trim().length < 3}>
+                        {creditBusy ? s.working : s.storeCreditAdjustSubmit}
+                      </Button>
+                    </div>
+                    {creditFeedback && <p className="mt-2 text-caption text-text-muted">{creditFeedback}</p>}
+                  </div>
+                )}
+                <p className="mt-3 text-small font-medium">{s.storeCreditHistory}</p>
+                {profile.wallet.storeCreditEntries.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.storeCreditHistoryEmpty}</p>
                 ) : (
-                  <ul className="mt-3 divide-y divide-border/60">
-                    {profile.wallet.recentEntries.map((e) => (
+                  <ul className="mt-1 divide-y divide-border/60">
+                    {profile.wallet.storeCreditEntries.map((e) => (
                       <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                        <Badge tone="neutral">{e.type}</Badge>
-                        <span className="font-mono tabular-nums">{e.points > 0 ? `+${e.points}` : e.points} {s.pointsUnit}</span>
-                        {e.reason && <span className="text-text-muted">{e.reason}</span>}
+                        <span className="font-mono tabular-nums">{e.deltaPoisha > 0 ? "+" : ""}{formatBdt(e.deltaPoisha)}</span>
+                        <span className="text-text-muted">{e.reason}</span>
                         <span className="text-text-subtle">{e.createdAt.slice(0, 10)}</span>
+                        <span className="ml-auto font-mono tabular-nums text-text-muted">{formatBdt(e.balanceAfterPoisha)}</span>
                       </li>
                     ))}
                   </ul>
                 )}
+                {!profile.wallet.loyaltyEnabled ? (
+                  <p className="mt-3 text-small text-text-muted">{s.walletLoyaltyOff}</p>
+                ) : (
+                  <>
+                    <div className="mt-3 grid grid-cols-3 gap-3">
+                      <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                        <p className="text-caption font-medium text-text-muted">{s.walletAvailable}</p>
+                        <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.availablePoints}</p>
+                      </div>
+                      <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                        <p className="text-caption font-medium text-text-muted">{s.walletLifetime}</p>
+                        <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.wallet.lifetimeEarnedPoints}</p>
+                      </div>
+                      <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                        <p className="text-caption font-medium text-text-muted">{s.walletTier}</p>
+                        <p className="mt-0.5 font-display text-h3 font-bold">{locale === "bn" ? profile.wallet.tierNameBn : profile.wallet.tierNameEn}</p>
+                      </div>
+                    </div>
+                    {profile.wallet.canAdjustPoints && (
+                      <div className="mt-3 rounded-xl bg-surface-2 p-3.5">
+                        <p className="text-small font-medium">{s.pointsAdjustTitle}</p>
+                        <div className="mt-2 flex flex-wrap items-end gap-2">
+                          <label className="block text-caption text-text-muted">
+                            {s.pointsAdjustAmount}
+                            <input
+                              value={adjustPoints}
+                              onChange={(e) => setAdjustPoints(e.target.value)}
+                              inputMode="numeric"
+                              placeholder="+100 / -50"
+                              className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                            />
+                          </label>
+                          <label className="block min-w-48 flex-1 text-caption text-text-muted">
+                            {s.pointsAdjustReason}
+                            <input
+                              value={adjustReason}
+                              onChange={(e) => setAdjustReason(e.target.value)}
+                              maxLength={500}
+                              className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                            />
+                          </label>
+                          <Button size="sm" onClick={() => void handleAdjustPoints()} disabled={adjustBusy || adjustPoints.trim() === "" || adjustReason.trim().length < 3}>
+                            {adjustBusy ? s.working : s.pointsAdjustSubmit}
+                          </Button>
+                        </div>
+                        {adjustFeedback && <p className="mt-2 text-caption text-text-muted">{adjustFeedback}</p>}
+                      </div>
+                    )}
+                    {profile.wallet.recentEntries.length === 0 ? (
+                      <p className="mt-3 text-small text-text-muted">{s.walletEmpty}</p>
+                    ) : (
+                      <ul className="mt-3 divide-y divide-border/60">
+                        {profile.wallet.recentEntries.map((e) => (
+                          <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                            <Badge tone="neutral">{e.type}</Badge>
+                            <span className="font-mono tabular-nums">{e.points > 0 ? `+${e.points}` : e.points} {s.pointsUnit}</span>
+                            {e.reason && <span className="text-text-muted">{e.reason}</span>}
+                            <span className="text-text-subtle">{e.createdAt.slice(0, 10)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
               </div>
             )}
 
+            {/* CRM W3 notes: CustomerNote table, pinned first. */}
             {activeTab === "notes" && profileState === "ready" && profile && (
               <div className="mt-4">
                 <textarea
@@ -865,11 +1624,334 @@ export default function AdminCustomersPage() {
                   <ul className="mt-3 space-y-2">
                     {profile.notes.map((n) => (
                       <li key={n.id} className="rounded-xl bg-surface-2 px-3.5 py-3 text-small">
-                        <p>{n.text}</p>
-                        <p className="mt-1 text-caption text-text-subtle">{n.authorName} — {n.createdAt.slice(0, 16).replace("T", " ")}</p>
+                        {editingNoteId === n.id ? (
+                          <>
+                            <textarea
+                              value={editingNoteText}
+                              onChange={(e) => setEditingNoteText(e.target.value)}
+                              rows={3}
+                              maxLength={2000}
+                              className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                            />
+                            <span className="mt-2 flex gap-2">
+                              <Button size="sm" onClick={() => void handleNotePatch(n.id, { text: editingNoteText.trim() })} disabled={noteBusy || editingNoteText.trim() === ""}>{s.noteSave}</Button>
+                              <Button size="sm" variant="outline" onClick={() => setEditingNoteId(null)}>{s.cancel}</Button>
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <p className="flex flex-wrap items-start gap-2">
+                              <span className="min-w-0 flex-1">{n.text}</span>
+                              {n.pinned && <Badge tone="brand">{s.notePinnedBadge}</Badge>}
+                            </p>
+                            <p className="mt-1 text-caption text-text-subtle">{n.authorName} — {n.createdAt.slice(0, 16).replace("T", " ")}</p>
+                            {profile.canEditNotes && (
+                              <span className="mt-1.5 flex flex-wrap gap-1.5">
+                                <Button size="sm" variant="outline" disabled={noteBusy} onClick={() => void handleNotePatch(n.id, { pinned: !n.pinned })}>
+                                  {n.pinned ? s.noteUnpin : s.notePin}
+                                </Button>
+                                <Button size="sm" variant="outline" disabled={noteBusy} onClick={() => { setEditingNoteId(n.id); setEditingNoteText(n.text); }}>
+                                  {s.noteEdit}
+                                </Button>
+                                <Button size="sm" variant="outline" disabled={noteBusy} onClick={() => void handleNoteDelete(n.id)}>
+                                  {s.noteDelete}
+                                </Button>
+                              </span>
+                            )}
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 risk tab — stored assessment + real counts only. */}
+            {activeTab === "risk" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-small font-medium text-text-muted">{s.riskLevelLabel}:</span>
+                  <Badge tone={profile.risk.level === "High" ? "danger" : profile.risk.level === "Medium" ? "warning" : profile.risk.level === "Low" ? "success" : "neutral"}>
+                    {profile.risk.level === "High" ? s.riskHigh : profile.risk.level === "Medium" ? s.riskMedium : profile.risk.level === "Low" ? s.riskLow : s.riskUnknown}
+                  </Badge>
+                  <span className="text-caption text-text-subtle">
+                    {profile.risk.levelSource === "customer_blocked" ? s.riskSourceBlocked
+                      : profile.risk.levelSource === "blacklist" ? s.riskSourceBlacklist
+                      : profile.risk.levelSource === "latest_assessment" ? s.riskSourceAssessment
+                      : profile.risk.levelSource === "order_history" ? s.riskSourceHistory
+                      : s.riskSourceNone}
+                  </span>
+                </div>
+                {profile.risk.blocked && profile.risk.blacklistReason && (
+                  <p className="mt-2 text-small text-danger">{interpolate(s.riskBlockedReason, { reason: profile.risk.blacklistReason })}</p>
+                )}
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.riskSuccessRate}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">
+                      {profile.risk.successRatePercent === null ? s.successNew : `${profile.risk.successRatePercent}%`}
+                    </p>
+                    <p className="mt-0.5 text-caption text-text-subtle">
+                      {interpolate(s.riskOrdersSummary, { total: profile.risk.totalOrders, delivered: profile.risk.deliveredOrders, cancelled: profile.risk.cancelledOrders, returned: profile.risk.returnedOrders })}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.riskCodReturn}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">
+                      {profile.risk.codReturnRatePercent === null ? s.riskNoHistory : `${profile.risk.codReturnRatePercent}%`}
+                    </p>
+                    <p className="mt-0.5 text-caption text-text-subtle">
+                      {interpolate(s.riskCodSummary, { completed: profile.risk.codCompletedOrders, returned: profile.risk.codReturnedOrders })}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-small text-text-muted">
+                  {profile.risk.latestAssessment
+                    ? interpolate(s.riskLatestAssessment, { orderNo: profile.risk.latestAssessment.orderNo, score: profile.risk.latestAssessment.score, action: profile.risk.latestAssessment.action })
+                    : s.riskNoAssessment}
+                </p>
+                {profile.risk.latestAssessment && profile.risk.latestAssessment.reasons.length > 0 && (
+                  <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                    {profile.risk.latestAssessment.reasons.map((r) => (
+                      <li key={r.signal}><Badge tone={r.points > 0 ? "warning" : "success"}>{locale === "bn" ? r.labelBn : r.labelEn} ({r.points > 0 ? `+${r.points}` : r.points})</Badge></li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-caption text-text-subtle">
+                  {interpolate(s.riskDuplicateSignals, { count: profile.risk.duplicateSignals.count, assessed: profile.risk.duplicateSignals.assessedOrders })}
+                </p>
+                <p className="mt-4 text-small font-medium">{s.riskFraudListTitle}</p>
+                {profile.risk.fraudListEntries.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.riskFraudListEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 space-y-1.5">
+                    {profile.risk.fraudListEntries.map((e) => (
+                      <li key={e.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small">
+                        <Badge tone={e.listType === "blacklist" ? "danger" : "success"}>{e.listType}</Badge>
+                        <span className="text-text-muted">
+                          {e.source === "customer_block" ? s.riskEntrySourceCustomerBlock : e.source === "automation" ? s.riskEntrySourceAutomation : s.riskEntrySourceManual}
+                        </span>
+                        {e.reason && <span>{e.reason}</span>}
+                        <span className="text-text-subtle">{e.createdAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-4 text-small font-medium">{s.riskFlaggedTitle}</p>
+                {profile.risk.flaggedOrders.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.riskFlaggedEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 divide-y divide-border/60">
+                    {profile.risk.flaggedOrders.map((o) => (
+                      <li key={o.id} className="py-2 text-small">
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 dark:text-brand-300 hover:underline">{o.orderNo}</Link>
+                          <Badge tone="neutral">{o.status}</Badge>
+                          <span className="font-mono tabular-nums">{interpolate(s.riskScoreLabel, { score: o.riskScore })}</span>
+                          <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
+                          <span className="text-text-subtle">{o.createdAt.slice(0, 10)}</span>
+                        </span>
+                        {o.fraud ? (
+                          o.fraud.reasons.length > 0 ? (
+                            <span className="mt-1 flex flex-wrap gap-1.5">
+                              {o.fraud.reasons.map((r) => (
+                                <Badge key={r.signal} tone={r.points > 0 ? "warning" : "success"}>{locale === "bn" ? r.labelBn : r.labelEn} ({r.points > 0 ? `+${r.points}` : r.points})</Badge>
+                              ))}
+                            </span>
+                          ) : null
+                        ) : (
+                          <span className="mt-1 block text-caption text-text-subtle">{s.riskReasonsNotStored}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 inbox tab. */}
+            {activeTab === "inbox" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <Link href="/admin/inbox" className="text-small font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.inboxOpen}</Link>
+                {profile.inbox.length === 0 ? (
+                  <p className="mt-2 text-small text-text-muted">{s.inboxEmpty}</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border/60">
+                    {profile.inbox.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <Badge tone="info">{c.channel}</Badge>
+                        <span>{c.customerName ?? "—"}</span>
+                        <Badge tone="neutral">{c.status}</Badge>
+                        {c.matchedBy === "phone" && <Badge tone="warning">{s.matchedByPhone}</Badge>}
+                        <span className="text-text-subtle">{c.lastMessageAt.slice(0, 16).replace("T", " ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 call-history tab. */}
+            {activeTab === "calls" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <Link href="/admin/call-center" className="text-small font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.callsOpen}</Link>
+                {profile.callTasks.length === 0 ? (
+                  <p className="mt-2 text-small text-text-muted">{s.callsEmpty}</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border/60">
+                    {profile.callTasks.map((t) => (
+                      <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <Badge tone="neutral">{t.kind}</Badge>
+                        <Badge tone="info">{t.status}</Badge>
+                        <span className="text-text-muted">{interpolate(s.callAttempts, { count: t.attempts })}</span>
+                        {t.matchedBy === "phone" && <Badge tone="warning">{s.matchedByPhone}</Badge>}
+                        {t.note && <span className="text-text-muted">{t.note}</span>}
+                        <span className="text-text-subtle">{t.createdAt.slice(0, 16).replace("T", " ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 tickets + reviews + cross-links tab. */}
+            {activeTab === "support" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <p className="flex flex-wrap items-center gap-3 text-small font-medium">
+                  {s.ticketsTitle}
+                  <Link href="/admin/tickets" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.ticketsOpen}</Link>
+                </p>
+                {profile.tickets.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.ticketsEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 divide-y divide-border/60">
+                    {profile.tickets.map((t) => (
+                      <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <span>{t.subject}</span>
+                        <Badge tone="neutral">{t.status}</Badge>
+                        <span className="text-text-subtle">{t.updatedAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-4 flex flex-wrap items-center gap-3 text-small font-medium">
+                  {s.reviewsTitle}
+                  <Link href="/admin/reviews" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.reviewsOpen}</Link>
+                </p>
+                {profile.reviews.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.reviewsEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 divide-y divide-border/60">
+                    {profile.reviews.map((r) => (
+                      <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <span className="font-mono tabular-nums">{r.rating}/5</span>
+                        <span>{(locale === "bn" ? r.productNameBn : r.productNameEn) ?? r.title ?? "—"}</span>
+                        <Badge tone="neutral">{r.status}</Badge>
+                        <span className="text-text-subtle">{r.createdAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-4 text-small font-medium">{s.crossLinksTitle}</p>
+                {profile.crossLinks.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.crossLinksEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {profile.crossLinks.map((c) => (
+                      <li key={`${c.kind}-${c.id}`}>
+                        <Link href={c.href} className="inline-flex min-h-[44px] flex-wrap items-center gap-1.5 rounded-xl border border-border/60 px-3 py-1.5 text-small hover:bg-surface-2">
+                          <Badge tone="brand">{c.kind === "b2b" ? s.crossB2b : c.kind === "reseller" ? s.crossReseller : c.kind === "vendor" ? s.crossVendor : s.crossAffiliate}</Badge>
+                          <span>{c.name}</span>
+                          <Badge tone="neutral">{c.status}</Badge>
+                          <span className="text-caption text-text-subtle">{c.matchedBy === "phone" ? s.matchedByPhone : s.matchedByEmail}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 referral tab. */}
+            {activeTab === "referral" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.referralCodeLabel}</p>
+                    <p className="mt-0.5 break-all font-mono text-small font-bold">{profile.referral.referralCode ?? s.referralCodeNone}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.referralEarned}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.referral.earnedRewardPoints}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <p className="text-caption font-medium text-text-muted">{s.referralPending}</p>
+                    <p className="mt-0.5 font-mono text-h3 font-bold tabular-nums">{profile.referral.pendingCount}</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-small font-medium">{s.referralListTitle}</p>
+                {profile.referral.referred.length === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.referralEmpty}</p>
+                ) : (
+                  <ul className="mt-1.5 divide-y divide-border/60">
+                    {profile.referral.referred.map((r) => (
+                      <li key={r.customerId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                        <span>{r.name}</span>
+                        <span className="font-mono tabular-nums text-text-muted">{r.phoneMasked}</span>
+                        <Badge tone="neutral">{r.status}</Badge>
+                        <span className="text-text-muted">{interpolate(s.referralReward, { points: r.referrerRewardPoints })}</span>
+                        <span className="text-text-subtle">{r.createdAt.slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* CRM W3 consent + POS tab. */}
+            {activeTab === "consent" && profileState === "ready" && profile && (
+              <div className="mt-4">
+                <p className="flex flex-wrap items-center gap-3 text-small font-medium">
+                  {s.consentTitle}
+                  <Link href="/admin/customers/segments" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.consentSegmentsLink}</Link>
+                </p>
+                <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {([
+                    [s.consentSms, profile.consent.sms],
+                    [s.consentEmail, profile.consent.email],
+                    [s.consentWhatsapp, profile.consent.whatsapp],
+                    [s.consentPush, profile.consent.push],
+                  ] as const).map(([label, on]) => (
+                    <li key={label} className="rounded-xl bg-surface-2 px-3.5 py-3">
+                      <p className="text-caption font-medium text-text-muted">{label}</p>
+                      <p className="mt-1"><Badge tone={on ? "success" : "neutral"}>{on ? s.consentOn : s.consentOff}</Badge></p>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-caption text-text-subtle">
+                  {profile.consent.updatedAt
+                    ? interpolate(s.consentMeta, { source: profile.consent.source ?? "—", at: profile.consent.updatedAt.slice(0, 16).replace("T", " ") })
+                    : s.consentMetaNone}
+                </p>
+                <p className="mt-4 text-small font-medium">{s.posTitle}</p>
+                {profile.pos.saleCount === 0 ? (
+                  <p className="mt-1 text-small text-text-muted">{s.posEmpty}</p>
+                ) : (
+                  <>
+                    <p className="mt-1 text-small text-text-muted">
+                      {interpolate(s.posSummary, { count: profile.pos.saleCount, total: formatBdt(profile.pos.totalPoisha), last: profile.pos.lastSaleAt?.slice(0, 10) ?? "—" })}
+                    </p>
+                    <ul className="mt-1.5 divide-y divide-border/60">
+                      {profile.pos.recent.map((p) => (
+                        <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                          <span className="font-mono">{p.receiptNo}</span>
+                          <span className="font-mono tabular-nums">{formatBdt(p.totalPoisha)}</span>
+                          <span className="text-text-subtle">{p.createdAt.slice(0, 10)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </div>
             )}
@@ -910,6 +1992,257 @@ export default function AdminCustomersPage() {
           <CustomFieldsPanel entity="customer" entityId={selected.id} />
         </div>
       )}
+      {/* CRM W2 dialogs */}
+      {dialog && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-card p-5 shadow-xl">
+            {(dialog === "create" || dialog === "edit") && (
+              <>
+                <h2 className="font-display text-h3 font-semibold">
+                  {dialog === "create" ? s.createTitle : s.editTitle}
+                </h2>
+                <div className="mt-4 space-y-3">
+                  <label className="block text-small">
+                    {s.fieldName}
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      maxLength={120}
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                    />
+                  </label>
+                  <label className="block text-small">
+                    {s.fieldPhone}
+                    <input
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder={dialog === "edit" && selected ? displayPhone(selected.phone, false) : "01XXXXXXXXX"}
+                      inputMode="tel"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                    />
+                  </label>
+                  {dialog === "edit" && form.phone.trim() !== "" && (
+                    <p className="text-caption text-text-muted">{s.phoneChangeWarning}</p>
+                  )}
+                  <label className="block text-small">
+                    {s.fieldEmail}
+                    <input
+                      value={form.email}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      type="email"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                    />
+                  </label>
+                  <label className="block text-small">
+                    {s.fieldTags}
+                    <input
+                      value={form.tags}
+                      onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                    />
+                  </label>
+                  <label className="block text-small">
+                    {s.fieldBirthDate}
+                    <input
+                      type="date"
+                      value={form.birthDate}
+                      onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                    />
+                  </label>
+                </div>
+                {formWarning && <p className="mt-3 text-small text-text-muted">{formWarning}</p>}
+                {formError && (
+                  <p role="alert" className="mt-3 text-small text-danger">
+                    {formError}
+                  </p>
+                )}
+                <div className="mt-5 flex gap-2">
+                  <Button
+                    onClick={() => void handleCreateEdit()}
+                    disabled={formBusy || form.name.trim() === "" || (dialog === "create" && form.phone.trim() === "")}
+                  >
+                    {formBusy ? s.saving : dialog === "create" ? s.createSave : s.editSave}
+                  </Button>
+                  <Button variant="outline" onClick={() => setDialog(null)}>
+                    {s.cancel}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {dialog === "merge" && selected && (
+              <>
+                <h2 className="font-display text-h3 font-semibold">{s.mergeTitle}</h2>
+                <p className="mt-2 text-small text-text-muted">
+                  {selected.name} — {s.mergeIntro}
+                </p>
+                <input
+                  value={mergeSearch}
+                  onChange={(e) => void searchMergeCandidates(e.target.value)}
+                  placeholder={s.mergeSearchPlaceholder}
+                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                />
+                <ul className="mt-2 divide-y divide-border/60">
+                  {mergeCandidates.map((c) => (
+                    <li key={c.id}>
+                      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-2 text-small">
+                        <input
+                          type="radio"
+                          name="merge-target"
+                          checked={mergeTargetId === c.id}
+                          onChange={() => setMergeTargetId(c.id)}
+                        />
+                        <span className="font-medium">{c.name}</span>
+                        <span className="font-mono text-text-muted">{displayPhone(c.phone, false)}</span>
+                        <span className="text-text-subtle">
+                          {c.totalOrders} {s.colOrders}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {formError && (
+                  <p role="alert" className="mt-3 text-small text-danger">
+                    {formError}
+                  </p>
+                )}
+                <div className="mt-5 flex gap-2">
+                  <Button variant="destructive" onClick={() => void handleMerge()} disabled={formBusy || !mergeTargetId}>
+                    {formBusy ? s.working : s.mergeConfirm}
+                  </Button>
+                  <Button variant="outline" onClick={() => setDialog(null)}>
+                    {s.cancel}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {dialog === "anonymize" && selected && (
+              <>
+                <h2 className="font-display text-h3 font-semibold">{s.anonymizeTitle}</h2>
+                <p className="mt-2 text-small text-text-muted">
+                  {selected.name} — {s.anonymizeIntro}
+                </p>
+                <input
+                  value={anonymizeReason}
+                  onChange={(e) => setAnonymizeReason(e.target.value)}
+                  placeholder={s.anonymizeReason}
+                  maxLength={500}
+                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                />
+                {formError && (
+                  <p role="alert" className="mt-3 text-small text-danger">
+                    {formError}
+                  </p>
+                )}
+                <div className="mt-5 flex gap-2">
+                  <Button
+                    variant="destructive"
+                    onClick={() => void handleAnonymize()}
+                    disabled={formBusy || anonymizeReason.trim() === ""}
+                  >
+                    {formBusy ? s.working : s.anonymizeConfirm}
+                  </Button>
+                  <Button variant="outline" onClick={() => setDialog(null)}>
+                    {s.cancel}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {dialog === "import" && (
+              <>
+                <h2 className="font-display text-h3 font-semibold">{s.importTitle}</h2>
+                <p className="mt-2 text-small text-text-muted">{s.importIntro}</p>
+                <label className="mt-3 block text-small">
+                  {s.importPickFile}
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="mt-1 block w-full text-sm"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setImportFileName(file.name);
+                      setImportPreview(null);
+                      void file.text().then(setImportCsv);
+                    }}
+                  />
+                </label>
+                {importFileName && <p className="mt-1 text-caption text-text-muted">{importFileName}</p>}
+                {importPreview && (
+                  <div className="mt-3">
+                    <p className="text-small font-medium">
+                      {interpolate(s.importSummary, {
+                        total: importPreview.totalRows,
+                        create: importPreview.willCreate,
+                        update: importPreview.willUpdate,
+                        dup: importPreview.duplicatesInFile,
+                        invalid: importPreview.invalid,
+                      })}
+                    </p>
+                    <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-border/60">
+                      <table className="w-full text-left text-caption">
+                        <thead>
+                          <tr className="bg-surface-2">
+                            <th className="px-2 py-1.5">{s.importRow}</th>
+                            <th className="px-2 py-1.5">{s.fieldName}</th>
+                            <th className="px-2 py-1.5">{s.importAction}</th>
+                            <th className="px-2 py-1.5">{s.importReasons}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {importPreview.rows.map((r) => (
+                            <tr key={r.row} className="border-t border-border/60">
+                              <td className="px-2 py-1.5">{r.row}</td>
+                              <td className="px-2 py-1.5">{r.name}</td>
+                              <td className="px-2 py-1.5">
+                                {r.action === "create"
+                                  ? s.actionCreate
+                                  : r.action === "update"
+                                    ? s.actionUpdate
+                                    : r.action === "duplicate"
+                                      ? s.actionDuplicate
+                                      : s.actionInvalid}
+                              </td>
+                              <td className="px-2 py-1.5">{r.reasons.join("; ")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+                {formError && (
+                  <p role="alert" className="mt-3 text-small text-danger">
+                    {formError}
+                  </p>
+                )}
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {!importPreview ? (
+                    <Button onClick={() => void handleImportPreview()} disabled={formBusy || !importCsv}>
+                      {formBusy ? s.importPreviewing : s.importPreview}
+                    </Button>
+                  ) : (
+                    <Button onClick={() => void handleImportCommit()} disabled={formBusy}>
+                      {formBusy ? s.importCommitting : s.importCommit}
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={() => setDialog(null)}>
+                    {s.cancel}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
     </main>
   );
 }

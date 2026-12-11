@@ -90,6 +90,10 @@ function describeAction(action: AutomationAction, t: AutomationStrings): string 
       return interpolate(t.actSendSms, { key: action.templateKey });
     case "send_email":
       return interpolate(t.actSendEmail, { key: action.templateKey });
+    case "send_whatsapp":
+      return interpolate(t.actSendWhatsapp, {
+        key: action.templateKey ? ` (${action.templateKey})` : "",
+      });
     case "add_tag":
       return interpolate(t.actAddTag, { tag: action.tag });
     case "remove_tag":
@@ -106,6 +110,8 @@ function actionParam(action: AutomationAction): string {
     case "send_sms":
     case "send_email":
       return action.templateKey;
+    case "send_whatsapp":
+      return action.templateKey ?? "";
     case "add_tag":
     case "remove_tag":
       return action.tag;
@@ -127,6 +133,8 @@ function buildAction(
     case "assign_courier":
       return { type, courier: param };
     case "send_sms":
+      return { type, templateKey: param };
+    case "send_whatsapp":
       return { type, templateKey: param };
     case "send_email":
       // automation_notice carries the merchant's own subject + message
@@ -189,6 +197,21 @@ const SAMPLE_EVENTS: AutomationEvent[] = [
 ];
 
 type ApiError = { code?: string; message?: string };
+
+interface SeededRuleView {
+  id: string;
+  seededKey: string;
+  name: string;
+  enabled: boolean;
+  deleted: boolean;
+  timeBased: boolean;
+  lastRunAt: string | null;
+}
+interface LifecycleInfra {
+  automationFlagOn: boolean;
+  redisConfigured: boolean;
+  cronSecretConfigured: boolean;
+}
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data?: T; error?: ApiError }> {
   const res = await fetch(url, init);
@@ -253,6 +276,10 @@ export function AutomationClient() {
   const [errorMessage, setErrorMessage] = useState("");
   const [rules, setRules] = useState<AutomationRule[]>([]);
   const [runs, setRuns] = useState<AutomationRunLog[]>([]);
+  const [seededRules, setSeededRules] = useState<SeededRuleView[]>([]);
+  const [infra, setInfra] = useState<LifecycleInfra | null>(null);
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [sweepStatus, setSweepStatus] = useState<string | null>(null);
 
   const [form, setForm] = useState<RuleFormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -272,7 +299,9 @@ export function AutomationClient() {
     setState("loading");
     try {
       const [rulesRes, runsRes] = await Promise.all([
-        apiJson<{ rules: AutomationRule[] }>("/api/v1/admin/automation"),
+        apiJson<{ rules: AutomationRule[]; seededRules?: SeededRuleView[]; infra?: LifecycleInfra }>(
+          "/api/v1/admin/automation",
+        ),
         apiJson<{ runs: AutomationRunLog[] }>("/api/v1/admin/automation/runs"),
       ]);
       const first = !rulesRes.ok ? rulesRes : !runsRes.ok ? runsRes : null;
@@ -283,13 +312,15 @@ export function AutomationClient() {
         return setState("error");
       }
       setRules(rulesRes.data?.rules ?? []);
+      setSeededRules(rulesRes.data?.seededRules ?? []);
+      setInfra(rulesRes.data?.infra ?? null);
       setRuns(runsRes.data?.runs ?? []);
       setState("ready");
     } catch {
       setErrorMessage(t.networkError);
       setState("error");
     }
-  }, [t]);
+  }, [t, locale]);
 
   useEffect(() => {
     void load();
@@ -309,6 +340,9 @@ export function AutomationClient() {
       });
       if (res.ok && res.data?.rule) {
         setRules((prev) => prev.map((r) => (r.id === rule.id ? res.data!.rule : r)));
+        setSeededRules((prev) =>
+          prev.map((r) => (r.id === rule.id ? { ...r, enabled: res.data!.rule.enabled } : r)),
+        );
       } else {
         setFormStatus(interpolate(t.toggleFailed, { message: apiErrorText(res.error, locale, `HTTP ${res.status}`)}));
       }
@@ -450,6 +484,55 @@ export function AutomationClient() {
     }
   }
 
+  async function runSweepsNow() {
+    setSweepBusy(true);
+    setSweepStatus(null);
+    try {
+      const res = await apiJson<{
+        summary: {
+          sweeps: Array<{
+            seededKey: string;
+            status: string;
+            candidates: number;
+            sent: number;
+            failed: number;
+            skipped: number;
+            deduped: number;
+          }>;
+          dueCampaigns: { status: string; processed?: number; attempted?: number };
+          budgetExhausted: boolean;
+        };
+      }>("/api/v1/admin/automation/lifecycle", { method: "POST" });
+      if (res.ok && res.data?.summary) {
+        const parts = res.data.summary.sweeps.map(
+          (sw) =>
+            `${sw.seededKey.replace("lifecycle.", "")}: ${sw.status}` +
+            (sw.status === "ran"
+              ? ` (sent ${sw.sent}, failed ${sw.failed}, skipped ${sw.skipped}, deduped ${sw.deduped})`
+              : ""),
+        );
+        parts.push(
+          `campaigns: ${res.data.summary.dueCampaigns.status}` +
+            (res.data.summary.dueCampaigns.processed !== undefined
+              ? ` (${res.data.summary.dueCampaigns.processed} processed)`
+              : ""),
+        );
+        setSweepStatus(interpolate(t.runNowDone, { summary: parts.join(" · ") }));
+        void load();
+      } else {
+        setSweepStatus(
+          interpolate(t.runNowFailed, {
+            message: apiErrorText(res.error, locale, `HTTP ${res.status}`),
+          }),
+        );
+      }
+    } catch {
+      setSweepStatus(interpolate(t.runNowFailed, { message: t.networkError }));
+    } finally {
+      setSweepBusy(false);
+    }
+  }
+
   async function runDryRun() {
     const sample = SAMPLE_EVENTS[dryEventIdx];
     if (!dryRuleId || !sample) return;
@@ -526,7 +609,13 @@ export function AutomationClient() {
       </Badge>
     ),
     order: run.orderId ? <span className="font-mono">{run.orderId}</span> : "—",
-    customer: run.customerPhoneMasked ? <span className="tnum font-mono tabular-nums">{run.customerPhoneMasked}</span> : "—",
+    customer: run.customerPhoneMasked ? (
+      <span className="tnum font-mono tabular-nums">{run.customerPhoneMasked}</span>
+    ) : run.customerId ? (
+      <span className="font-mono text-xs">{run.customerId}</span>
+    ) : (
+      "—"
+    ),
     effects: run.effects.length > 0 ? run.effects.map((e) => e.description).join(" · ") : "—",
     at: <span className="tnum font-mono text-xs">{run.evaluatedAt}</span>,
   }));
@@ -541,6 +630,76 @@ export function AutomationClient() {
         <StatCard label={t.statRuns} value={String(runs.length)} delta={t.statRunsDelta} icon="↻" />
         <StatCard label={t.statMatched} value={String(matchedRuns.length)} delta={interpolate(t.statMatchedDelta, { count: runs.length })} icon="▸" />
       </div>
+
+      {infra ? (
+        <section aria-label={t.infraTitle} className="space-y-2 rounded-2xl border border-border/60 bg-card p-5 shadow-xs">
+          <h2 className="font-display text-lg font-semibold text-text-main">{t.infraTitle}</h2>
+          <p className="text-sm text-text-muted">{infra.redisConfigured ? t.infraRedis : t.infraNoRedis}</p>
+          <p className="text-sm text-text-muted">{infra.cronSecretConfigured ? t.infraCronOk : t.infraCronMissing}</p>
+          <p className="text-sm text-text-muted">{t.infraCoreNote}</p>
+        </section>
+      ) : null}
+
+      {seededRules.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-semibold text-text-main">{t.seededTitle}</h2>
+            <Button type="button" size="sm" variant="secondary" loading={sweepBusy} onClick={() => void runSweepsNow()}>
+              {sweepBusy ? t.runNowBusy : t.runNow}
+            </Button>
+          </div>
+          <p className="text-sm text-text-muted">{t.seededDesc}</p>
+          {sweepStatus ? <p role="status" className="text-sm">{sweepStatus}</p> : null}
+          <div className="grid gap-3 lg:grid-cols-2">
+            {seededRules.map((seeded) => {
+              const rule = rules.find((r) => r.id === seeded.id);
+              const desc =
+                seeded.seededKey === "lifecycle.welcome" ? t.seededWelcome
+                : seeded.seededKey === "lifecycle.review_request" ? t.seededReview
+                : seeded.seededKey === "lifecycle.win_back" ? t.seededWinBack
+                : seeded.seededKey === "lifecycle.birthday" ? t.seededBirthday
+                : t.seededAbandoned;
+              return (
+                <article key={seeded.id} className="rounded-2xl border border-border/60 bg-card p-5 shadow-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold text-text-main">{seeded.name}</h3>
+                      <p className="mt-0.5 text-sm text-text-muted">{desc}</p>
+                    </div>
+                    <Badge tone={seeded.enabled ? "success" : "neutral"}>
+                      {seeded.enabled ? t.badgeActive : t.badgeOff}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 text-xs text-text-muted">
+                    {seeded.timeBased ? t.seededTimeBased : t.seededEventBased}
+                    {" · "}
+                    {seeded.lastRunAt
+                      ? interpolate(t.seededLastRun, { at: seeded.lastRunAt })
+                      : t.seededNeverRun}
+                    {seeded.deleted ? ` · ${t.seededDeleted}` : ""}
+                  </p>
+                  {rule && !seeded.deleted ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={seeded.enabled ? "outline" : "secondary"}
+                        loading={rowBusyId === rule.id}
+                        onClick={() => void toggleRule(rule)}
+                      >
+                        {seeded.enabled ? t.disable : t.enable}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => startEdit(rule)}>
+                        {t.edit}
+                      </Button>
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="font-display text-lg font-semibold text-text-main">{t.rulesTitle}</h2>

@@ -4,7 +4,8 @@ import { guardError, requireAdmin } from "@/reports/guard";
 import { runBirthdayOffers } from "@/marketing/birthday";
 import { recordDemoAudit } from "../../../audit-log/store";
 
-// Birthday offers — admin run-now (schema wave 2, ADV-18 leftover).
+// Birthday offers — admin run-now (schema wave 2; CRM W5 adds the
+// notification on issue + last-run record).
 // POST: run runBirthdayOffers() immediately (marketing.campaign).
 // This is the manual trigger for the daily job until the VPS worker
 // ticks it; the run is idempotent (deterministic coupon codes), so
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
       issuedCount: result.issued.length,
       alreadyIssued: result.alreadyIssued,
       issuedCodes: result.issued.map((i) => i.code),
+      notifications: result.notifications,
     },
     reason: "Birthday offers run manually from admin.",
     ip: req.headers.get("x-forwarded-for"),

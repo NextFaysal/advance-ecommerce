@@ -41,6 +41,7 @@
  */
 import { COUPON_REASON_BN } from "@/cart/components/resolve";
 import { loadCourierHistoryForPhone } from "@/fraud/courier-history";
+import { loadCustomerBlockedForPhone } from "@/fraud/customer-block";
 import { fraudListStore } from "@/fraud/lists";
 import type { FraudAssessment, FraudScoreInput, RecentOrderRef } from "@/fraud/types";
 import { applyCoupon, type CouponRecord } from "@/marketing/service";
@@ -309,6 +310,12 @@ export async function assembleFraudInput(args: {
     // ADV-7: the courier_success_rate signal finally has its data
     // source — this customer's real booked/delivered shipments.
     courierHistory: await loadCourierHistoryForPhone(args.phone),
+    // W1 unified blacklist: Customer.blocked is a hard fraud block on
+    // every channel that assembles input here (public checkout incl.
+    // guest + logged-in, funnel, abandoned convert, inbox/manual via
+    // createManualOrder — manual staff override is decided there from
+    // assessment.blockKind, not by omitting this signal).
+    customerBlocked: await loadCustomerBlockedForPhone(args.phone),
     lists: await fraudListStore.snapshot(),
     now: args.now,
   };
@@ -318,6 +325,10 @@ export async function assembleFraudInput(args: {
  *  stay internal; only these outcomes cross to the public response. */
 export interface FraudEnforcement {
   blocked: boolean;
+  /** Why blocked (see FraudAssessment.blockKind). Only
+   *  "customer_blocked" is staff-overridable, and only on the manual
+   *  staff channel — every other caller treats blocked as a 422. */
+  blockKind: FraudAssessment["blockKind"];
   advanceRequired: boolean;
   requiresOtp: boolean;
 }
@@ -325,6 +336,7 @@ export interface FraudEnforcement {
 export function fraudEnforcement(assessment: FraudAssessment): FraudEnforcement {
   return {
     blocked: assessment.suggestedAction === "block",
+    blockKind: assessment.blockKind,
     advanceRequired: assessment.suggestedAction === "require_advance",
     requiresOtp: assessment.requiresOtp,
   };

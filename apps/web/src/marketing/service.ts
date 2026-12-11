@@ -94,18 +94,34 @@ export const couponStoreInMemory: CouponRecord[] = [];
 // the browser bundle. Re-exported here so server callers of this
 // module (campaigns API route, SMS providers) are unchanged.
 export { estimateCampaignCost, isUnicodeMessage, smsSegments } from "./campaign-cost";
+/**
+ * Bulk campaign create (CRM W5) — the real dispatch shape consumed
+ * by POST /api/v1/admin/campaigns → src/marketing/bulk-send.ts.
+ * recipientCount is NOT an input any more: it is computed from the
+ * resolved, consent-filtered audience. `sendNow` dispatches one
+ * bounded batch immediately after create.
+ */
+export const campaignAudienceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("segment"), segmentId: z.string().min(1) }),
+  z.object({
+    kind: z.literal("customerIds"),
+    customerIds: z.array(z.string().min(1)).min(1).max(5000),
+  }),
+  z.object({ kind: z.literal("all-consented") }),
+  z.object({ kind: z.literal("newsletter") }),
+]);
 export const createCampaignSchema = z.object({
-  channel: z.enum(["sms", "email"]),
-  segmentRef: z.string().min(1),
-  templateKey: z.string().min(1),
-  messageText: z.string().min(1).max(2000),
-  recipientCount: z.number().int().min(0),
-  pricePerSegmentPoisha: z.number().int().min(0).default(0),
+  channel: z.enum(["sms", "email", "whatsapp", "push"]),
+  audience: campaignAudienceSchema,
+  messageText: z.string().max(4000).default(""),
+  /** Email subject / push title / WhatsApp template name. */
+  templateRef: z.string().max(300).nullable().default(null),
+  templateLanguage: z.string().max(10).nullable().default(null),
+  pricePerSegmentPoisha: z.number().int().min(0).nullable().default(null),
   scheduledAt: z.string().nullable().default(null),
+  sendNow: z.boolean().default(false),
 });
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
-// estimateCampaignCost is defined in ./campaign-cost and re-exported
-// above; its CampaignCostInput mirrors CreateCampaignInput's shape.
 
 // Abandoned-cart follow-up — stub state machine (no sends here).
 export type FollowUpStatus = "pending" | "sent" | "recovered" | "expired";

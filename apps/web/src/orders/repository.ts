@@ -119,8 +119,12 @@ import { ensureDbFeatureFlags } from "../lib/feature-flags-db";
 import { getProgrammeConfig, type ProgrammeConfig } from "../lib/programme-config";
 import { allocatePoisha } from "../checkout/programme-allocation";
 import { redeemPointsInTx } from "../loyalty/money-db";
+import { debitStoreCreditInTx, StoreCreditError } from "../customers/store-credit";
+
+export { StoreCreditError };
 import { normalizeLocale, type Locale } from "../i18n/locale";
 import { loadCustomerPreferences } from "../customer-auth/preferences";
+import { customerWhere, type CustomerFilters } from "../customers/admin-core";
 import type { BdAddress } from "../checkout/validation";
 import type { EnrichedOrder } from "../checkout/order-enrichment";
 
@@ -960,6 +964,12 @@ export interface CreateOrderRecordInput {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  /** CRM W2: id of the LOGGED-IN customer placing this order, when the
+   *  caller authenticated one AND their account phone matches
+   *  customerPhone. Only then may the order refresh the stored
+   *  name/email; a guest order never renames an existing record
+   *  (anyone can type someone else's number at guest checkout). */
+  authenticatedCustomerId?: string;
   address: BdAddress;
   items: Order["items"];
   pricing: {
@@ -972,6 +982,12 @@ export interface CreateOrderRecordInput {
   };
   paymentMethod: PaymentMethod;
   riskScore: number;
+  /** CRM W3: frozen fraud assessment snapshot (src/fraud/reasons.ts
+   *  fraudReasonsSnapshot) persisted on Order.fraudReasons so the
+   *  score is explainable later. Callers that ran scoreFraud pass it;
+   *  unscored paths omit it and the column stays NULL ("reasons not
+   *  stored" — never reconstructed after the fact). */
+  fraudReasons?: import("../fraud/reasons").FraudReasonsSnapshot | null;
   /** Applied coupon (code + pipeline discount), or null. A CouponUsage
    *  row is written only when this code exists as a DB Coupon row. */
   appliedCoupon: { code: string; discountPoisha: number } | null;
@@ -1079,6 +1095,17 @@ export interface CreateOrderRecordInput {
    *  an order is never born claiming gift-card coverage it did not
    *  record. pricing.totalPoisha is already net of the redemption. */
   giftCardRedemption?: { cardId: string; amountPoisha: number; codeLast4: string } | null;
+  /** Store-credit redemption (CRM W7): the caller (public checkout)
+   *  authenticated the customer (account phone = checkout phone),
+   *  sized the amount against balance + amount due, and already
+   *  folded it into pricing.totalPoisha. The debit itself is a
+   *  conditional update + ledger entry HERE in the create
+   *  transaction (src/customers/store-credit.debitStoreCreditInTx);
+   *  a raced/insufficient balance throws StoreCreditError and rolls
+   *  the whole create back. customerId must be the order's customer
+   *  (resolved by phone in the transaction). No feature flag —
+   *  store credit is a core tender. Null/omitted = none. */
+  storeCreditRedemption?: { customerId: string; amountPoisha: number } | null;
   /** Restaurant kitchen ticket (ADV-23, wave 56): the callers (the
    *  public orders route and createManualOrder) validated the
    *  submitted `restaurant` selection against the effective
@@ -1208,6 +1235,9 @@ export type CreateOrderRecordResult =
        *  derived from the ledger inside the create transaction;
        *  null when the order redeemed no gift card. */
       giftCardBalanceAfterPoisha: number | null;
+      /** Store-credit balance (poisha) after this order's debit;
+       *  null when the order applied no store credit. */
+      storeCreditBalanceAfterPoisha: number | null;
       /** Programme Phase 1 outcome frozen on the order: winning
        *  commission channel, loyalty redemption actually taken, and
        *  how many VendorSubOrder slices were minted (0 when
@@ -1493,6 +1523,7 @@ export async function createOrderRecord(
   }
   let noteId: string | null = null;
   let giftCardBalanceAfterPoisha: number | null = null;
+  let storeCreditBalanceAfterPoisha: number | null = null;
   const vendorSubOrderNotices: { vendorId: string; subOrderId: string; subOrderNo: string; amountPoisha: number; orderId: string }[] = [];
   let programmeOutcome = {
     commissionChannel: "NONE" as "RESELLER" | "AFFILIATE" | "NONE",
@@ -1521,9 +1552,42 @@ export async function createOrderRecord(
 
       const orderNo = isReusingIncomplete ? existingIncomplete.orderNo : await nextOrderNoTx(tx);
       const { componentNeeds, bundleVariantIds } = await validateProductTypeRules(tx, input.items);
+      // CRM W2 (audit §1 silent overwrite): an order must NOT rename
+      // an existing customer record. Guest checkout needs no
+      // phone-ownership proof, so the old upsert let anyone ordering
+      // with your number overwrite your name/email, unaudited. Now:
+      // name/email are only FILLED when the stored value is empty
+      // (or a system placeholder label), or refreshed when the order
+      // comes from the logged-in same customer
+      // (authenticatedCustomerId). The Order row keeps its own
+      // customerName/customerPhone snapshot either way. Locale
+      // refresh is unchanged. A real profile change is audited in
+      // this same transaction.
+      const existingCustomerRow = await tx.customer.findUnique({
+        where: { phone: input.customerPhone },
+      });
+      const PLACEHOLDER_NAMES = new Set(["", "গ্রাহক", "Customer", "Pre-order customer"]);
+      const isSelf =
+        existingCustomerRow !== null &&
+        input.authenticatedCustomerId !== undefined &&
+        input.authenticatedCustomerId === existingCustomerRow.id;
+      const nextName =
+        existingCustomerRow === null ||
+        (input.customerName.trim() !== "" &&
+          (isSelf || PLACEHOLDER_NAMES.has(existingCustomerRow.name.trim())))
+          ? input.customerName
+          : existingCustomerRow.name;
+      const nextEmail =
+        existingCustomerRow === null
+          ? input.customerEmail || null
+          : input.customerEmail && (isSelf || !existingCustomerRow.email)
+            ? input.customerEmail
+            : existingCustomerRow.email;
       // Wave 4B: every NEW customer gets their loyalty referral code
       // at creation (picked inside this transaction; the upsert's
       // update branch leaves an existing customer's code untouched).
+      // The upsert itself stays: find+create would race two
+      // simultaneous first orders for one phone into a P2002.
       const newCustomerReferralCode = await pickReferralCodeInTx(tx);
       const customer = await tx.customer.upsert({
         where: { phone: input.customerPhone },
@@ -1534,12 +1598,29 @@ export async function createOrderRecord(
           referralCode: newCustomerReferralCode,
           locale: customerLocale,
         },
-        update: {
-          name: input.customerName,
-          locale: customerLocale,
-          ...(input.customerEmail ? { email: input.customerEmail } : {}),
-        },
+        update: { name: nextName, email: nextEmail, locale: customerLocale },
       });
+      if (
+        existingCustomerRow !== null &&
+        (nextName !== existingCustomerRow.name || nextEmail !== existingCustomerRow.email)
+      ) {
+        await tx.auditLog.create({
+          data: {
+            actorId: null,
+            action: "customer.profile_updated",
+            entityType: "Customer",
+            entityId: existingCustomerRow.id,
+            beforeJson: {
+              name: existingCustomerRow.name,
+              email: existingCustomerRow.email,
+            },
+            afterJson: { name: nextName, email: nextEmail, source: "order" },
+            reason: isSelf
+              ? "Profile refreshed by the logged-in customer's own order"
+              : "Empty profile fields filled from an order",
+          },
+        });
+      }
       const addressCount = await tx.address.count({ where: { customerId: customer.id } });
       if (addressCount === 0) {
         await tx.address.create({
@@ -1663,6 +1744,21 @@ export async function createOrderRecord(
         loyaltyRedeemedPoints = redemption.points;
         loyaltyRedeemPoisha = redemption.redeemPoisha;
       }
+      // -- Store credit (CRM W7): identity/amount checks now; the
+      //    conditional debit + ledger entry happen after the order
+      //    row exists (below, beside the gift-card redemption).
+      const storeCreditAppliedPoisha = input.storeCreditRedemption?.amountPoisha ?? 0;
+      if (input.storeCreditRedemption) {
+        const valid =
+          input.storeCreditRedemption.customerId === customer.id &&
+          Number.isInteger(storeCreditAppliedPoisha) &&
+          storeCreditAppliedPoisha > 0;
+        if (!valid) {
+          throw new StoreCreditError(
+            "স্টোর ক্রেডিট ব্যবহার করা যায়নি — অর্ডারটি তৈরি হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন। / Store credit could not be applied — the order was not created, please try again.",
+          );
+        }
+      }
       // Earn base: merchandise after ALL merchandise discounts
       // (coupon/tier/loyalty/subscription — pricing.discountPoisha),
       // excluding shipping, COD fee and tax. Snapshot only while the
@@ -1719,6 +1815,9 @@ export async function createOrderRecord(
         vatRateBps: vatSplit ? vatRateBps : null,
         totalPoisha: input.pricing.totalPoisha,
         riskScore: input.riskScore,
+        fraudReasons: input.fraudReasons
+          ? (input.fraudReasons as unknown as object)
+          : undefined,
         advanceRequiredPoisha: input.advanceRequiredPoisha ?? 0,
         advanceReason: input.advanceRequiredPoisha ? (input.advanceReason ?? null) : null,
         requiresOtp: input.requiresOtp ?? false,
@@ -1733,6 +1832,7 @@ export async function createOrderRecord(
         affiliateClickId,
         loyaltyRedeemedPoints,
         loyaltyRedeemPoisha,
+        storeCreditAppliedPoisha,
         loyaltyEarnBasePoisha,
         programmeConfigSnapshot: programmeConfig
           ? (programmeConfig as unknown as object)
@@ -2060,6 +2160,35 @@ export async function createOrderRecord(
           },
         });
       }
+      // CRM W7 store credit: conditional debit + ledger entry in
+      // this same transaction (double-spend safe — see
+      // debitStoreCreditInTx). The covering note makes the tender
+      // visible on the order timeline, gift-card precedent. An
+      // existing order_spend entry (incomplete-order reuse after a
+      // debit somehow landed) is never debited twice.
+      if (input.storeCreditRedemption && storeCreditAppliedPoisha > 0) {
+        const alreadyDebited = await tx.storeCreditLedgerEntry.findFirst({
+          where: { reason: "order_spend", refType: "order", refId: order.id },
+          select: { balanceAfterPoisha: true },
+        });
+        if (alreadyDebited) {
+          storeCreditBalanceAfterPoisha = alreadyDebited.balanceAfterPoisha;
+        } else {
+          const debited = await debitStoreCreditInTx(tx, {
+            customerId: customer.id,
+            orderId: order.id,
+            amountPoisha: storeCreditAppliedPoisha,
+          });
+          storeCreditBalanceAfterPoisha = debited.balanceAfterPoisha;
+          await tx.orderNote.create({
+            data: {
+              orderId: order.id,
+              authorId: null,
+              text: `স্টোর ক্রেডিট দিয়ে ${storeCreditAppliedPoisha} পয়সা পরিশোধ হয়েছে — অবশিষ্ট ব্যালেন্স ${debited.balanceAfterPoisha} পয়সা। / Store credit covered ${storeCreditAppliedPoisha} poisha — remaining balance ${debited.balanceAfterPoisha} poisha.`,
+            },
+          });
+        }
+      }
       // ADV-23 restaurant (wave 56): the kitchen ticket joins the
       // same transaction (see CreateOrderRecordInput.kitchenTicket) —
       // validated by the caller against restaurant.config while the
@@ -2178,6 +2307,7 @@ export async function createOrderRecord(
       createdAt: created.createdAt.toISOString(),
       noteId,
       giftCardBalanceAfterPoisha,
+      storeCreditBalanceAfterPoisha,
       ...programmeOutcome,
     };
   } catch (e) {
@@ -3031,10 +3161,7 @@ function customerRowToCustomer(
   };
 }
 
-export interface CustomerListFilters {
-  search?: string;
-  tag?: string;
-  blocked?: boolean;
+export interface CustomerListFilters extends CustomerFilters {
   page: number;
   pageSize: number;
 }
@@ -3042,15 +3169,11 @@ export interface CustomerListFilters {
 export async function listCustomers(
   filters: CustomerListFilters,
 ): Promise<{ rows: Customer[]; total: number }> {
-  const where: Record<string, unknown> = { deletedAt: null };
-  if (filters.tag) where.tags = { has: filters.tag };
-  if (filters.blocked !== undefined) where.blocked = filters.blocked;
-  if (filters.search) {
-    where.OR = [
-      { name: { contains: filters.search, mode: "insensitive" } },
-      { phone: { contains: filters.search } },
-    ];
-  }
+  // CRM W2: one shared filter builder (search name/phone/email/tag,
+  // tag, blocked, hasOrders, created range, min delivered spend,
+  // district via address/order) — the export route uses the same
+  // builder, so export == the filtered list.
+  const where = await customerWhere(filters);
   const [total, rows] = await Promise.all([
     prisma.customer.count({ where: where as never }),
     prisma.customer.findMany({

@@ -86,6 +86,9 @@ interface FraudListRowShape {
   value: string;
   district: string | null;
   reason: string | null;
+  /** FraudListEntry.source (W1 schema addition; optional here so this
+   *  compiles before the generated client is refreshed). */
+  source?: string | null;
   createdAt: Date;
 }
 
@@ -96,6 +99,7 @@ function rowToEntry(row: FraudListRowShape): FraudListEntry {
     value: row.value,
     ...(row.district ? { district: row.district } : {}),
     reason: row.reason ?? "",
+    source: row.source ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -177,32 +181,20 @@ export function matchesAddressEntry(entry: FraudListEntry, district: string): bo
   return target !== "" && target === district.trim().toLowerCase();
 }
 
-/** IP match for IP entries, case-insensitive after trim. */
-export function matchesIpEntry(entry: FraudListEntry, ip?: string): boolean {
-  if (entry.kind !== "ip" || !ip || ip === "unknown") return false;
-  return entry.value.trim().toLowerCase() === ip.trim().toLowerCase();
-}
-
 export function findBlacklistHit(
   lists: FraudLists,
-  input: { phone: string; district: string; ip?: string },
+  input: { phone: string; district: string },
 ): FraudListEntry | undefined {
   return lists.blacklist.find(
-    (e) =>
-      matchesPhoneEntry(e, input.phone) ||
-      matchesAddressEntry(e, input.district) ||
-      matchesIpEntry(e, input.ip),
+    (e) => matchesPhoneEntry(e, input.phone) || matchesAddressEntry(e, input.district),
   );
 }
 
 export function isWhitelisted(
   lists: FraudLists,
-  input: { phone: string; district: string; ip?: string },
+  input: { phone: string; district: string },
 ): boolean {
   return lists.whitelist.some(
-    (e) =>
-      matchesPhoneEntry(e, input.phone) ||
-      matchesAddressEntry(e, input.district) ||
-      matchesIpEntry(e, input.ip),
+    (e) => matchesPhoneEntry(e, input.phone) || matchesAddressEntry(e, input.district),
   );
 }

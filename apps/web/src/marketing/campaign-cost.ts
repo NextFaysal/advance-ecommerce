@@ -43,3 +43,64 @@ export function estimateCampaignCost(input: CampaignCostInput): { segmentsPerMes
   const segmentsPerMessage = smsSegments(input.messageText);
   return { segmentsPerMessage, costEstimatePoisha: segmentsPerMessage * input.recipientCount * input.pricePerSegmentPoisha, isUnicode: isUnicodeMessage(input.messageText) };
 }
+
+/* ------------------------------------------------------------------ */
+/* W5 bulk estimate (pure — safe for the admin client bundle)          */
+/* ------------------------------------------------------------------ */
+
+/** Render {{name}} / {{store}} (whitespace-tolerant). Unknown
+ *  variables stay verbatim so a typo is visible, not blanked. */
+export function renderMessageVariables(
+  text: string,
+  vars: { name: string; store: string },
+): string {
+  return text
+    .replace(/\{\{\s*name\s*\}\}/gi, vars.name)
+    .replace(/\{\{\s*store\s*\}\}/gi, vars.store);
+}
+
+/** SMS opt-out footer appended at send time with the real link. */
+export function smsOptOutText(locale: string, unsubscribeUrl: string): string {
+  return locale === "en"
+    ? `Opt out: ${unsubscribeUrl}`
+    : `বন্ধ করতে: ${unsubscribeUrl}`;
+}
+
+export interface SmsCostEstimate {
+  segmentsPerMessage: number;
+  isUnicode: boolean;
+  /** segments × recipients — always known. */
+  totalSegments: number;
+  /** Poisha only when a per-segment price was supplied; else null
+   *  (no sms price setting exists — count-only, labelled as such). */
+  costEstimatePoisha: number | null;
+}
+
+/**
+ * SMS cost estimate from the RENDERED message (variables filled with
+ * representative values + the opt-out footer), because Bangla
+ * Unicode (UCS-2: 70/67) segments differently from GSM-7 (160/153).
+ */
+export function estimateSmsCost(input: {
+  messageText: string;
+  recipientCount: number;
+  pricePerSegmentPoisha?: number | null;
+  storeName?: string;
+}): SmsCostEstimate {
+  const rendered = renderMessageVariables(input.messageText, {
+    name: "ক্রেতা",
+    store: input.storeName?.trim() || "আমার দোকান",
+  });
+  const withFooter = `${rendered}\n${smsOptOutText("bn", "https://example.com/unsubscribe/0000000000000000000000000000000000000000000")}`;
+  const segments = smsSegments(withFooter);
+  const price = input.pricePerSegmentPoisha ?? null;
+  return {
+    segmentsPerMessage: segments,
+    isUnicode: isUnicodeMessage(withFooter),
+    totalSegments: segments * Math.max(0, input.recipientCount),
+    costEstimatePoisha:
+      price !== null && price > 0
+        ? segments * Math.max(0, input.recipientCount) * price
+        : null,
+  };
+}

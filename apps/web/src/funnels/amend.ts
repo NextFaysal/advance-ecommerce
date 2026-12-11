@@ -79,6 +79,7 @@ import { assembleFraudInput, fraudEnforcement } from "@/checkout/order-enrichmen
 import { loadOrderRules } from "@/checkout/order-rules";
 import { normalizeBdPhone, type BdAddress } from "@/checkout/validation";
 import { scoreFraud } from "@/fraud/scoring";
+import { fraudReasonsSnapshot } from "@/fraud/reasons";
 import {
   BundleStockError,
   PreorderCapError,
@@ -675,6 +676,7 @@ async function createFallbackOrder(
       },
       paymentMethod: "cod",
       riskScore: assessment.score,
+      fraudReasons: fraudReasonsSnapshot(assessment),
       advanceRequiredPoisha: advanceRequirement.advanceRequiredPoisha,
       advanceReason: advanceRequirement.advanceReason ?? undefined,
       requiresOtp: enforcement.requiresOtp,

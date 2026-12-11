@@ -38,6 +38,7 @@ import {
   lifetimeEarnedPoints,
 } from "@/loyalty/points";
 import { customerTierForLifetimePoints } from "@/loyalty/tier";
+import { loadCustomerTierLadder } from "@/loyalty/tier-server";
 import { dhakaMonthRange } from "@/loyalty/programme";
 import { maskPhone } from "@/checkout/validation";
 import type { PermissionKey } from "@/lib/rbac";
@@ -225,11 +226,12 @@ export async function loadLoyaltyAdminData(
     list.push(rowToPointsEntry(row));
     entriesByCustomer.set(row.customerId, list);
   }
+  const tierLadder = await loadCustomerTierLadder();
   const members: LoyaltyMemberRow[] = memberIds.map((customerId) => {
     const entries = entriesByCustomer.get(customerId) ?? [];
     const available = availableBalance(entries, nowIso);
     const lifetime = lifetimeEarnedPoints(entries);
-    const tier = customerTierForLifetimePoints(lifetime);
+    const tier = customerTierForLifetimePoints(lifetime, tierLadder);
     const customer = customerById.get(customerId);
     return {
       customerId,

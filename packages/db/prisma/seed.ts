@@ -57,6 +57,12 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "customers.edit", module: "customers", action: "edit" },
   { key: "customers.view_full_phone", module: "customers", action: "view_full_phone" },
   { key: "customers.block", module: "customers", action: "block" },
+  // CRM programme (2026-12-11): export/import/merge + bulk send.
+  // Mirrors apps/web src/lib/rbac.ts; existing installs are granted
+  // by migration 20261211160000_crm_programme_foundation.
+  { key: "customers.export", module: "customers", action: "export" },
+  { key: "customers.import", module: "customers", action: "import" },
+  { key: "customers.merge", module: "customers", action: "merge" },
   { key: "inventory.view", module: "inventory", action: "view" },
   { key: "inventory.adjust", module: "inventory", action: "adjust" },
   { key: "inventory.purchase_order", module: "inventory", action: "purchase_order" },
@@ -69,6 +75,7 @@ const PERMISSIONS: Array<{ key: string; module: string; action: string }> = [
   { key: "shipments.cancel", module: "shipments", action: "cancel" },
   { key: "marketing.coupon", module: "marketing", action: "coupon" },
   { key: "marketing.campaign", module: "marketing", action: "campaign" },
+  { key: "marketing.bulk_send", module: "marketing", action: "bulk_send" },
   { key: "loyalty.view", module: "loyalty", action: "view" },
   { key: "loyalty.manage", module: "loyalty", action: "manage" },
   { key: "content.page", module: "content", action: "page" },
@@ -114,10 +121,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "products.view", "products.create", "products.edit", "products.import", "products.export",
     "media.view", "media.manage",
     "customers.view", "customers.edit", "customers.view_full_phone",
+    "customers.export", "customers.import", "customers.merge",
     "inventory.view", "inventory.adjust", "inventory.purchase_order",
     "payments.view", "payments.verify_manual", "payments.remit",
     "shipments.view", "shipments.book", "shipments.cancel",
-    "marketing.coupon", "marketing.campaign", "loyalty.view", "loyalty.manage",
+    "marketing.coupon", "marketing.campaign", "marketing.bulk_send", "loyalty.view", "loyalty.manage",
     "content.page",
     "reports.view", "reports.export", "reports.manage",
     "staff.view", "audit.view", "audit.manage",

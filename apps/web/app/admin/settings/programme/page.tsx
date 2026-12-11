@@ -16,6 +16,8 @@ import { pick } from "@/i18n/locale";
 import { SETTINGS_STRINGS } from "../strings";
 import { PROGRAMME_STRINGS } from "./strings";
 import { ProgrammeForm, type ProgrammeFlagState } from "./programme-form";
+import { loadTierThresholds } from "@/loyalty/tier-server";
+import { DEFAULT_TIER_THRESHOLDS } from "@/loyalty/tier-config";
 
 // Admin > Settings > Programme — loyalty / referral / affiliate /
 // marketplace configuration (Phase 2). Reads the 21 Phase-1 keys
@@ -38,6 +40,7 @@ export default async function ProgrammeSettingsPage() {
   const shared = pick(locale, SETTINGS_STRINGS);
 
   let config = PROGRAMME_DEFAULTS;
+  let tierThresholds = DEFAULT_TIER_THRESHOLDS;
   let notifications = { sms: true, email: true };
   let dbReady = true;
   try {
@@ -52,6 +55,7 @@ export default async function ProgrammeSettingsPage() {
       getSetting("programme.notifications.email_enabled"),
     ]);
     notifications = { sms: sms !== "false", email: email !== "false" };
+    tierThresholds = await loadTierThresholds();
   } catch {
     dbReady = false;
   }
@@ -81,7 +85,7 @@ export default async function ProgrammeSettingsPage() {
       />
 
       <div className="mt-6">
-        <ProgrammeForm initial={config} flags={flags} dbReady={dbReady} notifications={notifications} />
+        <ProgrammeForm initial={config} flags={flags} dbReady={dbReady} notifications={notifications} tierThresholds={tierThresholds} />
       </div>
 
       <p className="mt-4 text-sm leading-relaxed text-text-muted">

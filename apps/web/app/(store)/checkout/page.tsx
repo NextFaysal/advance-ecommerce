@@ -83,6 +83,7 @@ import LoyaltyPointsPanel, {
   ReferralCodeField,
   type LoyaltySelection,
 } from "./LoyaltyPointsPanel";
+import StoreCreditPanel, { type StoreCreditSelection } from "./StoreCreditPanel";
 import { Icon } from "@/components/ui/icon";
 import OrderOtpPanel from "@/storefront-ux/order-otp-panel";
 import { EmiCheckoutNote } from "@/marketing/components/EmiCheckoutNote";
@@ -157,6 +158,14 @@ type PlacedOrder = {
     requestedPoints: number;
     redeemedPoints: number;
     redeemPoisha: number;
+    reason: string | null;
+  };
+  /** meta.storeCredit (CRM W7) — present only when credit was
+   *  requested: what actually applied + remaining balance. */
+  storeCredit?: {
+    requestedPoisha: number;
+    appliedPoisha: number;
+    balanceAfterPoisha: number | null;
     reason: string | null;
   };
   /** meta.paymentInitiation — the hosted-payment initiation result
@@ -795,6 +804,16 @@ export default function CheckoutPage() {
   const handleLoyaltySelection = useCallback((selection: LoyaltySelection) => {
     setLoyaltySelection(selection);
   }, []);
+  // Store credit (CRM W7): core tender, always rendered; the panel
+  // server-quotes balance/ownership, selection drives preview +
+  // storeCreditPoisha payload. Guest = labelled sign-in prompt.
+  const [storeCreditSelection, setStoreCreditSelection] = useState<StoreCreditSelection>({
+    requestedPoisha: 0,
+    appliedPoisha: 0,
+  });
+  const handleStoreCreditSelection = useCallback((selection: StoreCreditSelection) => {
+    setStoreCreditSelection(selection);
+  }, []);
   const [phoneMirror, setPhoneMirror] = useState("");
   const [couponMirror, setCouponMirror] = useState("");
   // Referral code chosen in the panel (manual entry wins over the
@@ -1298,6 +1317,9 @@ export default function CheckoutPage() {
         // with a coupon the preview total is conservative; the quote
         // already applied the cap after the coupon.
         loyaltyDiscountPoisha: loyaltySelection.redeemPoisha,
+        // Store credit (CRM W7): server-quoted tender joins the
+        // preview at its post-tax stage (pipeline clamps to due).
+        storeCreditAppliedPoisha: storeCreditSelection.appliedPoisha,
         // Phase 5: the live server quote (per-seller parcel sum
         // under PER_VENDOR) when fresh for this cart/district;
         // otherwise the local default-rate estimate.
@@ -1313,7 +1335,7 @@ export default function CheckoutPage() {
         // been entered (no text = no customisation = no fee).
         printFeePoisha: podFeePreview,
       }),
-    [cart, shippingPreview, liveShippingQuote, rentalLine, rentalQty, rentalDepositPreview, podFeePreview, loyaltySelection.redeemPoisha],
+    [cart, shippingPreview, liveShippingQuote, rentalLine, rentalQty, rentalDepositPreview, podFeePreview, loyaltySelection.redeemPoisha, storeCreditSelection.appliedPoisha],
   );
 
   // meta.loyalty / quote reason -> customer copy (Phase 3). Unknown
@@ -1487,6 +1509,12 @@ export default function CheckoutPage() {
         loyaltyEnabled && loyaltySelection.requestedPoints > 0
           ? loyaltySelection.requestedPoints
           : undefined,
+      // Store credit (CRM W7): requested poisha; server re-sizes
+      // against balance + amount due and debits in the create tx.
+      storeCreditPoisha:
+        storeCreditSelection.requestedPoisha > 0
+          ? storeCreditSelection.requestedPoisha
+          : undefined,
       // Loyalty referral (wave 4B): the ?referral= code the storefront
       // shell captured into localStorage, while inside its window.
       // The server binds this customer to the code's owner inside the
@@ -1633,8 +1661,22 @@ export default function CheckoutPage() {
           // in (the route's schema accepts it; customer comms
           // resolve from Order.locale).
           Object.keys(fieldAnswers).length > 0
-            ? { ...result.data, fieldAnswers, locale }
-            : { ...result.data, locale },
+            ? {
+                ...result.data,
+                fieldAnswers,
+                locale,
+                // CRM W4 opt-in: sent only when ticked; absent = no change.
+                ...(data.get("marketingConsent") === "on"
+                  ? { marketingConsent: true }
+                  : {}),
+              }
+            : {
+                ...result.data,
+                locale,
+                ...(data.get("marketingConsent") === "on"
+                  ? { marketingConsent: true }
+                  : {}),
+              },
         ),
       });
       const json = (await res.json().catch(() => null)) as {
@@ -1656,6 +1698,7 @@ export default function CheckoutPage() {
           pickupPoint?: { id: string; name: string; address: string; hours: string };
           giftCard?: PlacedOrder["giftCard"];
           loyalty?: PlacedOrder["loyalty"];
+          storeCredit?: PlacedOrder["storeCredit"];
           membershipTier?: PlacedOrder["membershipTier"];
           pharmacyRx?: PlacedOrder["pharmacyRx"];
           warrantyTerms?: PlacedOrder["warrantyTerms"];
@@ -1704,6 +1747,7 @@ export default function CheckoutPage() {
             : {}),
           ...(json?.meta?.giftCard ? { giftCard: json.meta.giftCard } : {}),
           ...(json?.meta?.loyalty ? { loyalty: json.meta.loyalty } : {}),
+          ...(json?.meta?.storeCredit ? { storeCredit: json.meta.storeCredit } : {}),
           ...(json?.meta?.membershipTier ? { membershipTier: json.meta.membershipTier } : {}),
           ...(json?.meta?.pharmacyRx ? { pharmacyRx: json.meta.pharmacyRx } : {}),
           ...(json?.meta?.warrantyTerms ? { warrantyTerms: json.meta.warrantyTerms } : {}),
@@ -2306,6 +2350,18 @@ export default function CheckoutPage() {
               })}
             </p>
           ) : null}
+          {placedOrder.storeCredit && placedOrder.storeCredit.appliedPoisha > 0 ? (
+            <p className="mt-3 text-sm font-medium text-emerald-700">
+              {interpolate(s.storeCreditApplied, {
+                amount: digits(formatBdt(placedOrder.storeCredit.appliedPoisha)),
+                balance: digits(formatBdt(placedOrder.storeCredit.balanceAfterPoisha ?? 0)),
+              })}
+            </p>
+          ) : placedOrder.storeCredit ? (
+            <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+              {s.storeCreditRefused}
+            </p>
+          ) : null}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <Link
               href="/track"
@@ -2444,6 +2500,12 @@ export default function CheckoutPage() {
                 })}
               </dt>
               <dd className="tabular-nums">-{digits(formatBdt(pricing.loyaltyDiscountPoisha))}</dd>
+            </div>
+          )}
+          {pricing.storeCreditAppliedPoisha > 0 && (
+            <div className="flex justify-between font-medium text-emerald-700 dark:text-emerald-300">
+              <dt>{s.storeCreditLine}</dt>
+              <dd className="tabular-nums">-{digits(formatBdt(pricing.storeCreditAppliedPoisha))}</dd>
             </div>
           )}
           <div className="flex justify-between">
@@ -3081,6 +3143,11 @@ export default function CheckoutPage() {
             <ReferralCodeField inputClass={INPUT_CLASS} onCodeChange={handleReferralChoice} />
           </>
         ) : null}
+        <StoreCreditPanel
+          phone={phoneMirror}
+          duePoisha={pricing.grandTotalPoisha + pricing.storeCreditAppliedPoisha}
+          onSelectionChange={handleStoreCreditSelection}
+        />
         {rxRequired ? (
           <fieldset className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/30 dark:bg-amber-500/10">
             <legend className="px-1 text-sm font-semibold text-text-main">
@@ -3123,6 +3190,18 @@ export default function CheckoutPage() {
             </label>
           </fieldset>
         ) : null}
+        {/* Marketing consent (CRM W4): optional opt-in, unchecked by
+            default. Ticking grants SMS + WhatsApp offers (source
+            "checkout"); leaving it unticked changes nothing and never
+            unsets earlier consent. */}
+        <label className="flex min-h-11 items-center gap-2.5 text-sm leading-6 text-text-main">
+          <input
+            type="checkbox"
+            name="marketingConsent"
+            className="h-5 w-5 shrink-0 accent-brand-600"
+          />
+          <span>{s.marketingConsentLabel}</span>
+        </label>
         <button
           id="checkout-submit"
           type="submit"

@@ -64,6 +64,8 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@advance-ecommerce/db";
 import { FALLBACK_LOCALE, type Locale } from "../i18n/locale";
+import { normalizeBdPhone } from "../checkout/validation";
+import { generateRandomReferralCode } from "../loyalty/referral-code";
 import { closeShift, createSale, openShiftForRegister } from "./register";
 import type {
   CreatePosSaleInput,
@@ -116,6 +118,9 @@ function rowToSale(row: SaleRow, registerId: string): PosSale {
     totalPoisha: row.totalPoisha,
     paymentMethod: row.paymentMethod as PosPaymentMethod,
     tenderedPoisha: row.tenderedPoisha ?? undefined,
+    customerId: row.customerId ?? undefined,
+    customerPhone: row.customerPhone ?? undefined,
+    customerName: row.customerName ?? undefined,
     // Persisted == delivered to the server == SYNCED (see header).
     // QUEUED_OFFLINE is a client-queue-only state and is never read
     // back from the DB; syncedOrderId (order conversion) is separate.
@@ -424,6 +429,20 @@ export async function createSaleDb(
       message: `Shift ${shiftRow.id} belongs to register ${shiftRow.registerId}, not ${input.registerId}.`,
     };
   }
+  // CRM W3: a captured phone must normalize — reject loudly rather
+  // than recording a sale against a garbage identity. No phone =
+  // walk-in, no customer row (honest).
+  const rawPhone = input.customerPhone?.trim() ?? "";
+  const customerPhone = rawPhone ? normalizeBdPhone(rawPhone) : null;
+  if (rawPhone && !customerPhone) {
+    return {
+      ok: false,
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "Customer phone is not a valid BD mobile number.",
+    };
+  }
+  const customerName = input.customerName?.trim() || null;
   const result = createSale(input, { id: randomUUID(), createdAt: new Date().toISOString() }, locale);
   if (!result.ok) {
     return { ok: false, status: 422, code: "SALE_REJECTED", message: result.error };
@@ -435,8 +454,56 @@ export async function createSaleDb(
     // that failed to move stock must not read as recorded, and stock
     // must never move for a sale that was not recorded.
     const { row, stock } = await prisma.$transaction(async (tx) => {
+      // CRM W3: find-or-create the CRM customer inside the sale
+      // transaction (referral code minted, "pos" source tag unioned).
+      // An existing record is never renamed by a till entry.
+      let customerId: string | null = null;
+      if (customerPhone) {
+        const existing = await tx.customer.findUnique({
+          where: { phone: customerPhone },
+          select: { id: true, tags: true, deletedAt: true },
+        });
+        if (existing && !existing.deletedAt) {
+          customerId = existing.id;
+          if (!existing.tags.includes("pos")) {
+            await tx.customer.update({
+              where: { id: existing.id },
+              data: { tags: [...existing.tags, "pos"] },
+            });
+          }
+        } else if (!existing) {
+          // Pick a free referral code BEFORE inserting (a P2002 inside
+          // the transaction would abort it; the unique constraint is
+          // still the backstop and a lost race rolls the sale back
+          // safely for an idempotent retry).
+          let referralCode = generateRandomReferralCode();
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const clash = await tx.customer.findUnique({
+              where: { referralCode },
+              select: { id: true },
+            });
+            if (!clash) break;
+            referralCode = generateRandomReferralCode();
+          }
+          const createdCustomer = await tx.customer.create({
+            data: {
+              name: customerName ?? "POS Customer",
+              phone: customerPhone,
+              tags: ["pos"],
+              referralCode,
+            },
+            select: { id: true },
+          });
+          customerId = createdCustomer.id;
+        }
+        // Deleted/anonymised row for this phone: sale keeps the
+        // snapshot only, never resurrects the identity.
+      }
       const created = await tx.posSale.create({
         data: {
+          customerId,
+          customerPhone,
+          customerName,
           shiftId: input.shiftId,
           receiptNo,
           itemsJson: sale.lines as unknown as object,

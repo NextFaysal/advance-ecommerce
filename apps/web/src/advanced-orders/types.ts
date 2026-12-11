@@ -1,6 +1,7 @@
 // Advanced order types — Agent 16, Step 48 (A9).
 // Money is integer poisha everywhere. Percentages are basis points, never floats.
 import { z } from "zod";
+import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import type { Order, OrderItem, OrderStatus } from "../orders/types";
 
 export type WarehouseStock = {
@@ -90,7 +91,15 @@ export type PreOrderStatus = "OPEN" | "PARTIALLY_FULFILLED" | "FULFILLED" | "CAN
 export const preOrderSchema = z.object({
   productVariantId: z.string().min(1),
   sku: z.string().min(1),
-  customerPhone: z.string().min(1),
+  // CRM W2 (audit §1): the pre-order path was the ONE customer
+  // creation path that skipped phone normalization, splitting one
+  // person into 017… and +88017… rows. Same validator as checkout.
+  customerPhone: z
+    .string()
+    .refine((v) => normalizeBdPhone(v) !== null, {
+      message: "সঠিক বাংলাদেশি মোবাইল নম্বর দিন (01XXXXXXXXX)",
+    })
+    .transform((v) => normalizeBdPhone(v) as string),
   quantity: z.number().int().positive(),
   unitPricePoisha: z.number().int().nonnegative(),
   depositPoisha: z.number().int().nonnegative(),

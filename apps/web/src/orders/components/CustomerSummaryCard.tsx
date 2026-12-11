@@ -51,7 +51,7 @@ export function CustomerSummaryCard({
           <>
             <div className="flex justify-between gap-4">
               <dt className="text-text-muted">ডেলিভারি সাফল্যের হার</dt>
-              <dd className="font-medium">{customerSuccessRate(customer)}%</dd>
+              <dd className="font-medium">{customerSuccessRate(customer) === null ? "নতুন / New" : `${customerSuccessRate(customer)}%`}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-text-muted">মোট অর্ডার</dt>

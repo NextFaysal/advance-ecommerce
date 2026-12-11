@@ -46,6 +46,18 @@
  * customers are never blocked / soft-deleted rows with a birthDate.
  * Feb-29 birthdays celebrate on Mar 1 in non-leap years (Date.UTC
  * rollover) — noted here so nobody "fixes" it into a skip.
+ *
+ * NOTIFICATION (CRM W5, audit §3 "silently issued, never notified"):
+ * every NEWLY issued coupon triggers one notification through the
+ * bulk-send single-message seam — SMS, else email, else push, first
+ * channel the customer consented to and is reachable on. No consent
+ * → recorded skipped (the coupon still exists in their account);
+ * provider not configured → recorded failed with the reason. Never
+ * a fake "notified". Already-issued coupons are NOT re-notified.
+ * The last run (time, candidates, issued, notification outcomes) is
+ * persisted to the Setting doc marketing.birthday.last_run for the
+ * admin status card; runBirthdayJob() is the cron-callable entry
+ * (W6 wires the schedule).
  */
 import { prisma } from "@advance-ecommerce/db";
 import { isFeatureEnabled } from "@/lib/feature-flags";
@@ -61,11 +73,19 @@ const DEFAULT_DISCOUNT_BPS = 1000;
 /** Days after the birthday the coupon stays redeemable. */
 const COUPON_VALID_AFTER_DAYS = 30;
 
+export interface BirthdayNotification {
+  channel: "sms" | "email" | "push" | null;
+  status: "sent" | "failed" | "skipped";
+  /** providerRef when sent; machine reason otherwise. */
+  detail: string;
+}
+
 export interface BirthdayIssuedCoupon {
   customerId: string;
   code: string;
   /** The birthday occurrence year the code is keyed to. */
   year: number;
+  notification: BirthdayNotification;
 }
 
 export type BirthdayRunResult =
@@ -79,6 +99,7 @@ export type BirthdayRunResult =
       issued: BirthdayIssuedCoupon[];
       /** Candidates whose deterministic coupon already existed. */
       alreadyIssued: number;
+      notifications: { sent: number; failed: number; skipped: number };
     };
 
 function clampInt(raw: string | null, fallback: number, min: number, max: number): number {
@@ -127,8 +148,23 @@ export async function runBirthdayOffers(
   const windowEndUtc = windowStartUtc + windowDays * 24 * 3600 * 1000;
 
   const customers = await prisma.customer.findMany({
-    where: { birthDate: { not: null }, blocked: false, deletedAt: null },
-    select: { id: true, birthDate: true, phone: true },
+    where: {
+      birthDate: { not: null },
+      blocked: false,
+      deletedAt: null,
+      mergedIntoId: null,
+    },
+    select: {
+      id: true,
+      birthDate: true,
+      phone: true,
+      name: true,
+      email: true,
+      locale: true,
+      marketingConsentSms: true,
+      marketingConsentEmail: true,
+      marketingConsentPush: true,
+    },
   });
 
   const issued: BirthdayIssuedCoupon[] = [];
@@ -185,7 +221,8 @@ export async function runBirthdayOffers(
           endsAt: new Date(occurrenceUtc + COUPON_VALID_AFTER_DAYS * 24 * 3600 * 1000),
         },
       });
-      issued.push({ customerId: customer.id, code, year: occurrenceYear });
+      const notification = await notifyBirthdayCoupon(customer, code, valuePercent);
+      issued.push({ customerId: customer.id, code, year: occurrenceYear, notification });
     } catch (error) {
       // The unique code is the dedupe: a concurrent run won the
       // race between our findUnique and create. Count it as already
@@ -203,12 +240,173 @@ export async function runBirthdayOffers(
     }
   }
 
-  return {
+  const notifications = {
+    sent: issued.filter((i) => i.notification.status === "sent").length,
+    failed: issued.filter((i) => i.notification.status === "failed").length,
+    skipped: issued.filter((i) => i.notification.status === "skipped").length,
+  };
+  const result: BirthdayRunResult = {
     status: "ok",
     windowDays,
     discountBps,
     candidates,
     issued,
     alreadyIssued,
+    notifications,
   };
+  await recordBirthdayRun(now, result).catch(() => undefined);
+  return result;
+}
+
+/* ------------------------------------------------------------------ */
+/* Notification (W5)                                                   */
+/* ------------------------------------------------------------------ */
+
+const REAL_BD_PHONE = /^\+8801[3-9]\d{8}$/;
+
+async function notifyBirthdayCoupon(
+  customer: {
+    id: string;
+    name: string;
+    phone: string;
+    email: string | null;
+    locale: string;
+    marketingConsentSms: boolean;
+    marketingConsentEmail: boolean;
+    marketingConsentPush: boolean;
+  },
+  code: string,
+  valuePercent: number,
+): Promise<BirthdayNotification> {
+  const channel: "sms" | "email" | "push" | null =
+    customer.marketingConsentSms && REAL_BD_PHONE.test(customer.phone)
+      ? "sms"
+      : customer.marketingConsentEmail && (customer.email?.trim() ?? "") !== ""
+        ? "email"
+        : customer.marketingConsentPush
+          ? "push"
+          : null;
+  if (channel === null) {
+    return { channel: null, status: "skipped", detail: "no_consent_or_unreachable" };
+  }
+  const bn = customer.locale !== "en";
+  const messageText = bn
+    ? `শুভ জন্মদিন, {{name}}! {{store}}-এর পক্ষ থেকে আপনার জন্য ${valuePercent}% ছাড়ের কুপন: ${code} (৩০ দিন পর্যন্ত চলবে)।`
+    : `Happy birthday, {{name}}! A ${valuePercent}% off coupon from {{store}}: ${code} (valid 30 days).`;
+  try {
+    const { sendSingleMessage } = await import("./bulk-send");
+    const result = await sendSingleMessage({
+      channel,
+      customer: { id: customer.id, name: customer.name, locale: customer.locale },
+      phone: customer.phone,
+      email: customer.email,
+      messageText,
+      templateRef: bn ? "জন্মদিনের উপহার 🎂" : "A birthday gift for you 🎂",
+      idempotencyKey: `birthday-${code}`,
+    });
+    return result.ok
+      ? { channel, status: "sent", detail: result.providerRef }
+      : { channel, status: result.kind, detail: result.error };
+  } catch (error) {
+    return {
+      channel,
+      status: "failed",
+      detail: error instanceof Error ? error.message.slice(0, 500) : "send failed",
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Status + cron entry (W5; W6 wires the schedule)                     */
+/* ------------------------------------------------------------------ */
+
+export const BIRTHDAY_LAST_RUN_KEY = "marketing.birthday.last_run";
+
+export interface BirthdayLastRun {
+  ranAt: string;
+  windowDays: number;
+  discountBps: number;
+  candidates: number;
+  issuedCount: number;
+  alreadyIssued: number;
+  notifications: { sent: number; failed: number; skipped: number };
+}
+
+async function recordBirthdayRun(
+  now: Date,
+  result: Extract<BirthdayRunResult, { status: "ok" }>,
+): Promise<void> {
+  const doc: BirthdayLastRun = {
+    ranAt: now.toISOString(),
+    windowDays: result.windowDays,
+    discountBps: result.discountBps,
+    candidates: result.candidates,
+    issuedCount: result.issued.length,
+    alreadyIssued: result.alreadyIssued,
+    notifications: result.notifications,
+  };
+  await prisma.setting.upsert({
+    where: { key: BIRTHDAY_LAST_RUN_KEY },
+    create: {
+      key: BIRTHDAY_LAST_RUN_KEY,
+      value: JSON.stringify(doc),
+      valueEncrypted: false,
+      isPublic: false,
+      category: "general",
+      description: "Birthday offers last run (CRM W5)",
+    },
+    update: { value: JSON.stringify(doc), valueEncrypted: false },
+  });
+}
+
+export interface BirthdayStatus {
+  /** module.marketing_mechanics — the existing gate. */
+  enabled: boolean;
+  windowDays: number;
+  discountBps: number;
+  /** Whole percent actually issued (bps floored, see header). */
+  discountPercent: number;
+  lastRun: BirthdayLastRun | null;
+  /** Total birthday coupons ever issued (BDAY-* rows). */
+  issuedTotal: number;
+  /** Next daily run is the cron's business (W6); null until wired —
+   *  stated honestly instead of inventing a schedule. */
+  nextRunAt: string | null;
+}
+
+export async function getBirthdayStatus(): Promise<BirthdayStatus> {
+  const [windowRaw, bpsRaw, lastRunRow, issuedTotal] = await Promise.all([
+    getSetting(BIRTHDAY_WINDOW_SETTING),
+    getSetting(BIRTHDAY_DISCOUNT_SETTING),
+    prisma.setting
+      .findUnique({ where: { key: BIRTHDAY_LAST_RUN_KEY }, select: { value: true } })
+      .catch(() => null),
+    prisma.coupon.count({ where: { code: { startsWith: "BDAY-" } } }).catch(() => 0),
+  ]);
+  const discountBps = clampInt(bpsRaw, DEFAULT_DISCOUNT_BPS, 100, 10_000);
+  let lastRun: BirthdayLastRun | null = null;
+  if (lastRunRow?.value) {
+    try {
+      lastRun = JSON.parse(lastRunRow.value) as BirthdayLastRun;
+    } catch {
+      lastRun = null;
+    }
+  }
+  return {
+    enabled: isFeatureEnabled(BIRTHDAY_FLAG),
+    windowDays: clampInt(windowRaw, DEFAULT_WINDOW_DAYS, 0, 30),
+    discountBps,
+    discountPercent: Math.min(100, Math.max(1, Math.floor(discountBps / 100))),
+    lastRun,
+    issuedTotal,
+    nextRunAt: null,
+  };
+}
+
+/** Cron-callable daily job (W6 wires the schedule). Idempotent —
+ *  deterministic coupon codes + notify-on-issue only. */
+export async function runBirthdayJob(
+  now: Date = new Date(),
+): Promise<BirthdayRunResult> {
+  return runBirthdayOffers(now);
 }

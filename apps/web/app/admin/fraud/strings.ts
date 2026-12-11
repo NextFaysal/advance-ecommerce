@@ -201,6 +201,7 @@ export const ACTION_LABEL: Record<Locale, Record<SuggestedAction, string>> = { b
 
 const signalBn: Record<string, string> = {
   blacklist_hit: "কালো তালিকা মিল",
+  customer_blocked: "গ্রাহক ব্লক করা",
   whitelist: "সাদা তালিকা ছাড়",
   duplicate_order: "ডুপ্লিকেট অর্ডার",
   courier_success_rate: "কুরিয়ার সাফল্যের হার",
@@ -210,6 +211,7 @@ const signalBn: Record<string, string> = {
 };
 const signalEn: Record<string, string> = {
   blacklist_hit: "Blacklist hit",
+  customer_blocked: "Customer blocked",
   whitelist: "Whitelist pass",
   duplicate_order: "Duplicate order",
   courier_success_rate: "Courier success rate",

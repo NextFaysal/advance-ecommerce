@@ -57,10 +57,16 @@ import {
   type OrderWarrantyItem,
 } from "@/business-modules/electronics-warranty";
 import PrivacySection from "./privacy-section";
+import MarketingConsentSection from "./marketing-consent-section";
 import SecuritySection from "./security-section";
 import ApiTokensSection from "./api-tokens-section";
 import { normalizeBdPhone } from "@advance-ecommerce/validators";
 import BirthDateField from "./birth-date-field";
+import ProfileEditSection from "./profile-edit-section";
+import SessionsSection from "./sessions-section";
+import { getLinkedLoginMethods, listAccountReviews } from "@/customers/account-polish";
+import { getStoreCreditView } from "@/customers/store-credit";
+import { formatBdt } from "@/checkout/pricing";
 import { Icon } from "@/components/ui/icon";
 import { Money } from "@/components/ui/money";
 import {
@@ -244,7 +250,7 @@ function OrderCard({
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: { authError?: string };
+  searchParams: { authError?: string; ordersPage?: string };
 }) {
   const locale = await getRequestLocale();
   const s = pick(locale, ACCOUNT_STRINGS);
@@ -387,10 +393,24 @@ export default async function AccountPage({
     );
   }
 
-  const [{ orders, total }, addresses] = await Promise.all([
-    listCustomerOrders(customer.id, 1, 10),
+  // CRM W7: real order-history pagination (the old page hard-capped
+  // at the 10 most recent with a "track it" shrug). Page size 10,
+  // ?ordersPage=N, clamped into range after the count is known.
+  const ORDERS_PAGE_SIZE = 10;
+  const requestedPage = Math.max(1, Math.floor(Number(searchParams.ordersPage)) || 1);
+  const [firstLoad, addresses, linkedMethods, storeCredit, myReviews] = await Promise.all([
+    listCustomerOrders(customer.id, requestedPage, ORDERS_PAGE_SIZE),
     listCustomerAddresses(customer.id),
+    getLinkedLoginMethods(customer.id).catch(() => ({ googleLinked: false, facebookLinked: false })),
+    getStoreCreditView(customer.id, 20).catch(() => null),
+    listAccountReviews(customer.id).catch(() => []),
   ]);
+  const totalPages = Math.max(1, Math.ceil(firstLoad.total / ORDERS_PAGE_SIZE));
+  const ordersPage = Math.min(requestedPage, totalPages);
+  const { orders, total } =
+    ordersPage === requestedPage
+      ? firstLoad
+      : await listCustomerOrders(customer.id, ordersPage, ORDERS_PAGE_SIZE);
 
   // ADV-22 (electronics pack): warranty cards for the listed orders —
   // recorded serials + warranty window per electronics item. The
@@ -471,6 +491,13 @@ export default async function AccountPage({
         </dl>
       </section>
 
+      {/* CRM W2: name/email edit + OTP-proved phone change/attach. */}
+      <ProfileEditSection
+        initialName={customer.name}
+        initialEmail={customer.email}
+        isPlaceholderPhone={normalizeBdPhone(customer.phone) === null}
+      />
+
       <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.loginMethods}>
         <h2 className="text-base font-bold text-text-main">{s.loginMethods}</h2>
         <ul className="mt-3 space-y-3 text-sm">
@@ -484,12 +511,23 @@ export default async function AccountPage({
               {customer.hasPassword ? s.passwordSet : s.passwordNotSet}
             </span>
           </li>
+          {/* CRM W7 honesty: linked ONLY when googleId/facebookId is
+              actually bound — an email address alone is not a
+              Google/Facebook link. */}
           <li className="flex items-baseline justify-between gap-3">
             <span className="text-text-muted">Google</span>
             <span className="font-semibold text-text-main">
-              {customer.email
-                ? interpolate(s.googleSignInWith, { email: customer.email })
-                : s.noEmailAdded}
+              {linkedMethods.googleLinked
+                ? customer.email
+                  ? interpolate(s.googleSignInWith, { email: customer.email })
+                  : s.linkedYes
+                : s.linkedNo}
+            </span>
+          </li>
+          <li className="flex items-baseline justify-between gap-3">
+            <span className="text-text-muted">Facebook</span>
+            <span className="font-semibold text-text-main">
+              {linkedMethods.facebookLinked ? s.linkedYes : s.linkedNo}
             </span>
           </li>
         </ul>
@@ -558,11 +596,26 @@ export default async function AccountPage({
             ))}
           </ul>
         )}
-        {total > orders.length ? (
-          <p className="px-5 pb-4 text-xs text-text-muted">
-            {interpolate(s.recentShownBefore, { count: orders.length })}{" "}
-            <a href="/track" className="font-semibold text-brand-700 hover:underline">{s.trackLink}</a> {s.recentShownAfter}
-          </p>
+        {totalPages > 1 ? (
+          <nav className="flex items-center justify-between gap-3 px-5 pb-4" aria-label={s.myOrders}>
+            {ordersPage > 1 ? (
+              <a href={`/account?ordersPage=${ordersPage - 1}#orders`} className="inline-flex min-h-[44px] items-center rounded-xl border border-border px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2">
+                {s.ordersPrev}
+              </a>
+            ) : (
+              <span />
+            )}
+            <span className="text-xs text-text-muted">
+              {interpolate(s.ordersPage, { page: ordersPage, pages: totalPages })}
+            </span>
+            {ordersPage < totalPages ? (
+              <a href={`/account?ordersPage=${ordersPage + 1}#orders`} className="inline-flex min-h-[44px] items-center rounded-xl border border-border px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2">
+                {s.ordersNext}
+              </a>
+            ) : (
+              <span />
+            )}
+          </nav>
         ) : null}
       </section>
 
@@ -607,12 +660,74 @@ export default async function AccountPage({
         </a>
       </section>
 
+      {/* CRM W7: store credit balance + history (core, no flag). */}
+      <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.storeCreditTitle}>
+        <h2 className="text-base font-bold text-text-main">{s.storeCreditTitle}</h2>
+        <p className="mt-3 text-sm text-text-muted">{s.storeCreditBalance}</p>
+        <p className="mt-0.5 font-mono text-2xl font-bold tabular-nums text-text-main">
+          {formatBdt(storeCredit?.balancePoisha ?? 0)}
+        </p>
+        <p className="mt-1.5 text-sm leading-6 text-text-muted">{s.storeCreditNote}</p>
+        {!storeCredit || storeCredit.entries.length === 0 ? (
+          <p className="mt-3 text-sm text-text-muted">{s.storeCreditEmpty}</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {storeCredit.entries.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-sm">
+                <span className="font-mono font-semibold tabular-nums text-text-main">
+                  {e.deltaPoisha > 0 ? "+" : ""}{formatBdt(e.deltaPoisha)}
+                </span>
+                <span className="text-text-muted">{e.reason}</span>
+                <span className="text-text-subtle">{e.createdAt.slice(0, 10)}</span>
+                <span className="ml-auto font-mono tabular-nums text-text-muted">{formatBdt(e.balanceAfterPoisha)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* CRM W7: my reviews with moderation status. */}
+      <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.myReviews}>
+        <h2 className="text-base font-bold text-text-main">{s.myReviews}</h2>
+        {myReviews.length === 0 ? (
+          <p className="mt-2 text-sm text-text-muted">{s.myReviewsEmpty}</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {myReviews.map((r) => (
+              <li key={r.id} className="py-3 text-sm">
+                <p className="font-semibold text-text-main">
+                  <a href={`/product/${r.productSlug}`} className="hover:underline">
+                    {locale === "en" ? r.productTitleEn : r.productTitleBn}
+                  </a>{" "}
+                  <span aria-label={`${r.rating}/5`}>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span>
+                </p>
+                {r.title ? <p className="mt-0.5 font-medium text-text-main">{r.title}</p> : null}
+                <p className="mt-0.5 leading-6 text-text-muted">{r.body}</p>
+                <p className="mt-1 text-xs text-text-subtle">
+                  {r.status === "APPROVED"
+                    ? s.reviewStatusApproved
+                    : r.status === "REJECTED"
+                      ? s.reviewStatusRejected
+                      : s.reviewStatusPending}
+                  {" · "}{r.createdAt.slice(0, 10)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <SessionsSection />
+
       <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card" aria-label={s.savedAddresses}>
         <h2 className="text-base font-bold text-text-main">{s.savedAddresses}</h2>
         <div className="mt-3">
           <AddressManager addresses={addresses} />
         </div>
       </section>
+
+      {/* CRM W4: marketing consent toggles (SMS/email/WhatsApp/push) */}
+      <MarketingConsentSection locale={locale} />
 
       <PrivacySection
         proofKind={

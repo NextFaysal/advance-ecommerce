@@ -11,6 +11,7 @@ import {
 } from "@/reports/builder";
 import { fetchSalesRows } from "@/reports/db-rows";
 import { writeAudit } from "@/lib/audit";
+import { hasPermission } from "@/lib/rbac";
 
 // POST /api/v1/admin/reports/builder/export — watermarked CSV export
 // of a custom report (ADV-8). SAME contract as the sales export
@@ -37,12 +38,20 @@ export async function POST(req: Request) {
   const definition = validated.definition;
   const rows = await fetchSalesRows(definition.range);
   // L6/F11: column labels follow the signed-in staff user's locale.
-  const built = buildReport(definition, rows, guard.locale);
+  // W1: full phone in the CSV only with customers.view_full_phone;
+  // reports.export alone gets masked numbers (audit records which).
+  const canViewFullPhone = hasPermission(guard.permissions, "customers.view_full_phone");
+  const built = buildReport(definition, rows, guard.locale, { canViewFullPhone });
   await writeAudit({
     actorId: guard.userId,
     action: "reports.builder.export",
     entityType: "report",
-    afterJson: { dataset: definition.dataset, rows: built.rows.length, range: definition.range },
+    afterJson: {
+      dataset: definition.dataset,
+      rows: built.rows.length,
+      range: definition.range,
+      phones: canViewFullPhone ? "full" : "masked",
+    },
     reason,
     ip: req.headers.get("x-forwarded-for") ?? undefined,
     userAgent: req.headers.get("user-agent") ?? undefined,

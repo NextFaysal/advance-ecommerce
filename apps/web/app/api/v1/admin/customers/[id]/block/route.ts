@@ -5,6 +5,18 @@
  * already exists in the RBAC catalogue for exactly this action).
  * The reason is mandatory when blocking; both directions are
  * audit-logged with before/after state.
+ *
+ * W1 unified blacklist semantics:
+ *  - Blocking ALSO mirrors a FraudListEntry (blacklist/phone,
+ *    source "customer_block", reason = block reason) so every fraud
+ *    consumer sees one blacklist. Order scoring additionally reads
+ *    Customer.blocked directly, so pre-mirror blocks are enforced too.
+ *  - If a MANUALLY added entry already exists for the phone it is left
+ *    untouched (never re-sourced): it is an independent hard block.
+ *  - Unblocking deletes ONLY source="customer_block" mirror rows;
+ *    manual entries survive unblock. Conversely, adding a manual
+ *    FraudListEntry does not flip Customer.blocked (login/marketing
+ *    stay governed by the flag; ordering is blocked either way).
  */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -13,6 +25,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
+import { normalizeBdPhone } from "@/checkout/validation";
 
 function err(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -50,14 +63,62 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const current = await prisma.customer.findFirst({
     where: { id: params.id, deletedAt: null },
-    select: { blocked: true, blacklistReason: true },
+    select: { blocked: true, blacklistReason: true, phone: true },
   });
   if (!current) return err("NOT_FOUND", "Customer not found.", 404);
 
-  const updated = await prisma.customer.update({
-    where: { id: params.id },
-    data: { blocked, blacklistReason: blocked ? reason ?? null : null },
-    select: { blocked: true, blacklistReason: true },
+  // Mirror sync (W1) in the same transaction as the flag flip, so the
+  // two blacklists can never disagree after this action. Social-only
+  // placeholder phones (g:<sub> / fb:<id>) have no dialable number to
+  // mirror — the flag alone governs them until a real phone is linked.
+  const mirrorPhone = normalizeBdPhone(current.phone);
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.customer.update({
+      where: { id: params.id },
+      data: { blocked, blacklistReason: blocked ? reason ?? null : null },
+      select: { blocked: true, blacklistReason: true },
+    });
+    if (mirrorPhone) {
+      if (blocked) {
+        const existing = await tx.fraudListEntry.findUnique({
+          where: {
+            listType_entryType_value: {
+              listType: "blacklist",
+              entryType: "phone",
+              value: mirrorPhone,
+            },
+          },
+          select: { id: true, source: true },
+        });
+        if (!existing) {
+          await tx.fraudListEntry.create({
+            data: {
+              listType: "blacklist",
+              entryType: "phone",
+              value: mirrorPhone,
+              reason: reason ?? null,
+              source: "customer_block",
+            },
+          });
+        } else if (existing.source === "customer_block") {
+          await tx.fraudListEntry.update({
+            where: { id: existing.id },
+            data: { reason: reason ?? null },
+          });
+        }
+        // Manual entry already present: leave it (and its source) alone.
+      } else {
+        await tx.fraudListEntry.deleteMany({
+          where: {
+            listType: "blacklist",
+            entryType: "phone",
+            value: mirrorPhone,
+            source: "customer_block",
+          },
+        });
+      }
+    }
+    return row;
   });
   await writeAudit({
     actorId: auth.session.user.id,

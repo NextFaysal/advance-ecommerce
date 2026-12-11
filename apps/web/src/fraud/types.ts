@@ -14,7 +14,7 @@ export type { RiskLevel };
 /* Blacklist / whitelist                                               */
 /* ------------------------------------------------------------------ */
 
-export type FraudListKind = "phone" | "address" | "ip";
+export type FraudListKind = "phone" | "address";
 
 export interface FraudListEntry {
   id: string;
@@ -24,6 +24,12 @@ export interface FraudListEntry {
   /** District for address entries; kept structured so matching is not free-text guessing. */
   district?: string;
   reason: string;
+  /** Origin marker (FraudListEntry.source). "customer_block" = mirror
+   *  row written when an admin blocks the Customer record (W1 unified
+   *  blacklist); null/absent = manually added fraud-list entry. The
+   *  distinction matters: a manual staff order may override a
+   *  customer_block (with warning + audit) but never a manual entry. */
+  source?: string | null;
   createdBy?: string;
   createdAt: string;
 }
@@ -83,9 +89,13 @@ export interface FraudScoreInput {
   /** Courier delivery history for this phone, when known. */
   courierHistory?: CourierHistory;
   returnHistory?: ReturnHistory;
+  /** W1 unified blacklist: the Customer record for this phone is
+   *  admin-blocked (Customer.blocked). Assembled server-side from the
+   *  DB by assembleFraudInput — never trusted from a client payload
+   *  (the score-simulator schema deliberately omits it). Absent =
+   *  no blocked customer record for the phone. */
+  customerBlocked?: { reason?: string | null };
   lists: FraudLists;
-  /** Client IP address, when available. */
-  ip?: string;
   /** ISO timestamp injected by the caller (deterministic tests). */
   now: string;
 }
@@ -96,6 +106,7 @@ export interface FraudScoreInput {
 
 export type FraudSignalKey =
   | "blacklist_hit"
+  | "customer_blocked"
   | "whitelist"
   | "duplicate_order"
   | "courier_success_rate"
@@ -126,6 +137,14 @@ export interface FraudAssessment {
   /** High-risk orders must complete an OTP challenge before confirm. */
   requiresOtp: boolean;
   signals: SignalResult[];
+  /** W1: why suggestedAction is "block", when it is. "blacklist" = a
+   *  manually-added FraudListEntry hit (hard block everywhere,
+   *  including staff manual orders). "customer_blocked" = only the
+   *  Customer.blocked flag (and/or its customer_block mirror entry)
+   *  blocks: hard block on public/funnel/inbox channels, staff manual
+   *  orders may override with a warning + audit. "score" = score >= 90
+   *  on other signals. null = not blocked. */
+  blockKind: "blacklist" | "customer_blocked" | "score" | null;
   phoneMasked: string;
   assessedAt: string;
 }
@@ -142,10 +161,11 @@ const addressRefSchema = z.object({
 
 const fraudListEntrySchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(["phone", "address", "ip"]),
+  kind: z.enum(["phone", "address"]),
   value: z.string().min(1),
   district: z.string().optional(),
   reason: z.string().min(1),
+  source: z.string().nullable().optional(),
   createdBy: z.string().optional(),
   createdAt: z.string().datetime(),
 });
