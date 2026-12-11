@@ -330,6 +330,14 @@ export interface AudiencePreview {
   /** Skipped, by machine reason. */
   skippedByReason: Record<string, number>;
   label: string;
+  /** Name of the first consented+reachable customer — the message
+   *  preview renders {{name}} with it. Null when nobody is reachable
+   *  (UI falls back to a clearly-labelled sample name). Name only,
+   *  never a destination. */
+  sampleName: string | null;
+  /** Dynamic store name {{store}} renders with (same resolution as
+   *  dispatch). */
+  storeName: string;
 }
 
 /** Reach preview for the create form — same classification as create. */
@@ -339,11 +347,14 @@ export async function previewAudience(
 ): Promise<AudiencePreview> {
   const { ids, label } = await baseAudienceIds(audience);
   const classified = await classifyAudience(channel, ids);
+  const sample = classified.queued.find((c) => c.name?.trim());
   return {
     audienceCount: ids.length,
     reachableCount: classified.queued.length,
     skippedByReason: classified.skippedByReason,
     label,
+    sampleName: sample?.name?.trim() || null,
+    storeName: await resolveStoreName("bn"),
   };
 }
 
@@ -652,6 +663,9 @@ export async function createBulkCampaign(
       reachableCount: classified.queued.length,
       skippedByReason: classified.skippedByReason,
       label,
+      sampleName:
+        classified.queued.find((c) => c.name?.trim())?.name?.trim() || null,
+      storeName: await resolveStoreName("bn"),
     },
   };
 }

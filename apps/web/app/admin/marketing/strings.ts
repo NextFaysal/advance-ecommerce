@@ -159,6 +159,16 @@ const bn = {
   campaignQueuedWord: "কিউতে {count}",
   campaignProviderReady: "প্রোভাইডার প্রস্তুত",
   campaignProviderNotReady: "প্রোভাইডার কনফিগার করা নেই",
+  campaignPreviewTitle: "মেসেজ প্রিভিউ (লাইভ)",
+  campaignPreviewWithCustomer: "প্রথম সম্মতিপ্রাপ্ত কাস্টমার {name}-এর নাম দিয়ে দেখানো হচ্ছে — প্রত্যেকে নিজের নাম পাবেন।",
+  campaignPreviewWithSample: "অডিয়েন্সে এখনো পৌঁছানো যায় এমন কাস্টমার নেই — নমুনা নাম দিয়ে দেখানো হচ্ছে।",
+  campaignPreviewSampleName: "নমুনা কাস্টমার",
+  campaignPreviewEmpty: "মেসেজ লিখলেই এখানে প্রিভিউ দেখা যাবে।",
+  campaignPreviewNoTemplate: "টেমপ্লেট বেছে নিলেই প্রিভিউ দেখা যাবে।",
+  campaignPreviewUnsubscribeLink: "<আনসাবস্ক্রাইব লিংক>",
+  campaignPreviewWaTemplateNote: "WhatsApp-এ অনুমোদিত টেমপ্লেটটাই যাবে — {{1}} = কাস্টমারের নাম, {{2}} থেকে দোকানের নাম।",
+  campaignPreviewWaFreeNote: "ফ্রি-ফর্ম লেখা শুধু কাস্টমারের 24 ঘণ্টার উইন্ডোর ভিতরে পৌঁছায়।",
+  campaignPreviewEmailFooter: "আপনি মার্কেটিং বার্তা পেতে সম্মতি দিয়েছেন বলে এই ইমেইল পেয়েছেন। বন্ধ করতে: {link}",
 
   // Birthday offers (CRM W5)
   birthdayTitle: "জন্মদিনের অফার",
@@ -392,6 +402,16 @@ const en: MarketingStrings = {
   campaignQueuedWord: "{count} queued",
   campaignProviderReady: "Provider ready",
   campaignProviderNotReady: "Provider not configured",
+  campaignPreviewTitle: "Message preview (live)",
+  campaignPreviewWithCustomer: "Rendered with {name}, the first consented customer — everyone gets their own name.",
+  campaignPreviewWithSample: "No reachable customer in this audience yet — rendered with a sample name.",
+  campaignPreviewSampleName: "Sample Customer",
+  campaignPreviewEmpty: "Start typing and the preview will appear here.",
+  campaignPreviewNoTemplate: "Pick a template and the preview will appear here.",
+  campaignPreviewUnsubscribeLink: "<unsubscribe link>",
+  campaignPreviewWaTemplateNote: "WhatsApp sends the approved template itself — {{1}} = customer name, {{2}} onwards = store name.",
+  campaignPreviewWaFreeNote: "Free-form text only delivers inside the customer's 24-hour window.",
+  campaignPreviewEmailFooter: "You received this because you opted in to marketing messages. Unsubscribe: {link}",
 
   birthdayTitle: "Birthday offers",
   birthdayIntro:

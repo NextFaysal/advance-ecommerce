@@ -21,7 +21,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Money } from "@/components/ui/money";
 import type { Campaign } from "@/marketing/campaign";
-import { estimateSmsCost } from "@/marketing/campaign-cost";
+import {
+  estimateSmsCost,
+  renderMessageVariables,
+  smsOptOutText,
+} from "@/marketing/campaign-cost";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { MARKETING_STRINGS, type MarketingStrings } from "./strings";
@@ -145,7 +149,12 @@ export default function CampaignManager({
   const [messageText, setMessageText] = useState("");
   const [pricePerSegment, setPricePerSegment] = useState("");
   const [scheduledLocal, setScheduledLocal] = useState("");
-  const [reach, setReach] = useState<{ audience: number; reachable: number } | null>(null);
+  const [reach, setReach] = useState<{
+    audience: number;
+    reachable: number;
+    sampleName: string | null;
+    storeName: string;
+  } | null>(null);
   const [reachLoading, setReachLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -192,7 +201,12 @@ export default function CampaignManager({
     const seq = ++reachSeq.current;
     setReachLoading(true);
     const timer = setTimeout(() => {
-      void apiJson<{ audienceCount: number; reachableCount: number }>(
+      void apiJson<{
+        audienceCount: number;
+        reachableCount: number;
+        sampleName: string | null;
+        storeName: string;
+      }>(
         "/api/v1/admin/campaigns/preview",
         { method: "POST", body: JSON.stringify({ channel, audience }) },
       ).then((res) => {
@@ -200,7 +214,12 @@ export default function CampaignManager({
         setReachLoading(false);
         setReach(
           res.ok && res.data
-            ? { audience: res.data.audienceCount, reachable: res.data.reachableCount }
+            ? {
+                audience: res.data.audienceCount,
+                reachable: res.data.reachableCount,
+                sampleName: res.data.sampleName,
+                storeName: res.data.storeName,
+              }
             : null,
         );
       });
@@ -223,6 +242,26 @@ export default function CampaignManager({
   const selectedTemplate = approvedTemplates.find(
     (t) => `${t.name}@${t.language}` === waTemplate,
   );
+
+  // Live message preview — mirrors dispatch rendering exactly
+  // (bulk-send): {{name}}/{{store}} per recipient, subject/title
+  // fall back to the store name, SMS/email get an unsubscribe
+  // footer, WhatsApp template {{1}}=name / {{2+}}=store.
+  const previewName = reach?.sampleName ?? s.campaignPreviewSampleName;
+  const previewStore =
+    reach?.storeName || (locale === "en" ? "My Store" : "আমার দোকান");
+  const previewVars = { name: previewName, store: previewStore };
+  const isWaTemplate = channel === "whatsapp" && waMode === "template";
+  const previewBody = isWaTemplate
+    ? (selectedTemplate?.bodyText ?? "").replace(
+        /\{\{\s*(\d+)\s*\}\}/g,
+        (_m, n: string) => (n === "1" ? previewName : previewStore),
+      )
+    : renderMessageVariables(messageText, previewVars);
+  const previewHeading =
+    channel === "email" || channel === "push"
+      ? renderMessageVariables(subject, previewVars).trim() || previewStore
+      : null;
 
   function channelLabel(c: Channel): string {
     return c === "sms"
@@ -635,6 +674,64 @@ export default function CampaignManager({
               </span>
             </label>
           ) : null}
+
+          <div
+            className="rounded-2xl border border-border/60 bg-surface-2/50 p-4 sm:col-span-2"
+            aria-live="polite"
+          >
+            <p className="text-sm font-semibold text-text-main">
+              {s.campaignPreviewTitle}
+              <span className="ml-2 font-normal text-text-muted">
+                {channelLabel(channel)}
+              </span>
+            </p>
+            <p className="mt-0.5 text-xs text-text-muted">
+              {reach?.sampleName
+                ? interpolate(s.campaignPreviewWithCustomer, {
+                    name: reach.sampleName,
+                  })
+                : s.campaignPreviewWithSample}
+            </p>
+            <div className="mt-3 max-w-md rounded-2xl rounded-tl-md border border-border/60 bg-card px-4 py-3 shadow-xs">
+              {previewHeading !== null ? (
+                <p className="mb-1 break-words font-semibold text-text-main">
+                  {previewHeading}
+                </p>
+              ) : null}
+              {previewBody.trim() ? (
+                <p className="whitespace-pre-wrap break-words text-sm text-text-main">
+                  {previewBody}
+                  {channel === "sms" ? (
+                    <>
+                      {"\n"}
+                      {smsOptOutText(locale, s.campaignPreviewUnsubscribeLink)}
+                    </>
+                  ) : null}
+                  {channel === "email" ? (
+                    <span className="text-text-muted">
+                      {"\n\n—\n"}
+                      {interpolate(s.campaignPreviewEmailFooter, {
+                        link: s.campaignPreviewUnsubscribeLink,
+                      })}
+                    </span>
+                  ) : null}
+                </p>
+              ) : (
+                <p className="text-sm text-text-muted">
+                  {isWaTemplate
+                    ? s.campaignPreviewNoTemplate
+                    : s.campaignPreviewEmpty}
+                </p>
+              )}
+            </div>
+            {channel === "whatsapp" ? (
+              <p className="mt-2 text-xs text-text-muted">
+                {isWaTemplate
+                  ? s.campaignPreviewWaTemplateNote
+                  : s.campaignPreviewWaFreeNote}
+              </p>
+            ) : null}
+          </div>
 
           {channel === "sms" ? (
             <>
