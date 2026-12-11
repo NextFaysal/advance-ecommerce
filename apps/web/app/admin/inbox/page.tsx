@@ -11,9 +11,7 @@ import { demoInboxFlags, isInboxEnabled } from "@/inbox/flags";
 import { toConversationView } from "@/inbox/service";
 import { getConversationDb, loadInbox } from "@/inbox/store";
 import { getMetaChannelLiveStatus } from "@/inbox/send";
-import { getInboxChannelsLiveMeta } from "@/inbox/meta-channels";
-import { getSetting } from "@/lib/settings";
-import type { InboxChannel, InboxMessage } from "@/inbox/types";
+import type { InboxMessage } from "@/inbox/types";
 import InboxClient from "./inbox-client";
 
 // F-commerce unified inbox — Agent 40 (page) on Agent 14's src/inbox
@@ -74,18 +72,8 @@ export default async function AdminInboxPage() {
   // them — pre-existing duplication, now overlapped rather than
   // stacked; the per-conversation thread load below still waits for
   // loadInbox because it needs conversations[0].)
-  const [{ conversations, latestMessageByConversation }, channelLive, channelsMeta] =
-    await Promise.all([
-      loadInbox(),
-      getMetaChannelLiveStatus(),
-      getInboxChannelsLiveMeta({ getSetting }),
-    ]);
-  const channelLabels: Record<InboxChannel, string> = {
-    MESSENGER: "Messenger",
-    INSTAGRAM: "Instagram",
-    WHATSAPP: "WhatsApp",
-    FACEBOOK_COMMENT: s.channelFacebookComment,
-  };
+  const [{ conversations, latestMessageByConversation }, channelLive] =
+    await Promise.all([loadInbox(), getMetaChannelLiveStatus()]);
   // Speed wave S1: the page no longer ships every thread. Each
   // conversation's entry carries just its latest message (all the
   // list preview renders), EXCEPT the initially selected one — the
@@ -111,22 +99,13 @@ export default async function AdminInboxPage() {
 
   return (
     <main>
-      <PageHeader
-        title={s.pageTitle}
-        description={s.pageDesc}
-        breadcrumb={s.pageBreadcrumb}
-      />
-      <p role="status" className="mb-6 rounded-2xl border border-border/60 bg-card px-5 py-4 text-sm leading-relaxed text-text-muted shadow-xs">
-        {s.channelStatusLabel}{" "}
-        {(Object.keys(channelLabels) as InboxChannel[]).map((channel, i) => (
-          <span key={channel}>
-            {i > 0 ? " · " : ""}
-            {channelLabels[channel]}:{" "}
-            {channelsMeta.channels[channel] ? s.channelLiveLabel : s.channelNotSetup}
-          </span>
-        ))}
-        {" — "}{s.channelSetupSuffix}
-      </p>
+      {/* Title only (redesign 2026-12-11): breadcrumb already rides
+          the topbar and the honest channel note lives in the strip,
+          so the three-pane shell starts above the fold. */}
+      <PageHeader title={s.pageTitle} className="mb-3" />
+      {/* Channel status lives in the client's compact health strip
+          (redesign 2026-12-11) — the old full-width status paragraph
+          pushed the inbox below the fold. */}
       <InboxClient
         conversations={conversations.map(toConversationView)}
         threads={threads}

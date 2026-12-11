@@ -13,7 +13,7 @@ const bn = {
     "🔒 এই মডিউলটি এই ইনস্টলে লক করা আছে। F-commerce ইনবক্স একটি পেইড অ্যাড-অন — আনলক করতে Admin > Settings > Feature Flags থেকে ",
   lockedTextB: " চালু করুন।",
   pageDesc:
-    "ডেটা ডাটাবেস থেকে (src/inbox/store.ts)। সেটআপ করা চ্যানেলে আসল মেসেজ webhook হয়ে এখানে আসে এবং উত্তরও সত্যিকারে পাঠানো হয়; সেটআপ না-করা চ্যানেলে উত্তর কিউ-ইনটেন্ট (ডেমো) হিসেবে থাকে। কথোপকথন থেকে তৈরি ড্রাফট কোনো অর্ডার নয়।",
+    "Messenger, WhatsApp, Instagram ও Facebook কমেন্ট — সব কথোপকথন এক জায়গায়। সেটআপ করা চ্যানেলে উত্তর সত্যিকারে যায়; সেটআপ না-করা চ্যানেলে উত্তর কিউ করা থাকে, পাঠানো হয় না।",
   pageBreadcrumb: "Admin / Sales",
   channelStatusLabel: "চ্যানেল অবস্থা:",
   channelLiveLabel: "লাইভ (মেসেজ আসছে)",
@@ -411,6 +411,27 @@ const bn = {
   botItemsNeedReview: "⚠ নাম মিলিয়ে পণ্য অনুমান করা হয়েছে — অর্ডারের আগে পণ্য যাচাই করুন। এক-ক্লিক নিশ্চিতকরণ বন্ধ আছে।",
   botItemNameMatch: "নাম-মিল (আস্থা {pct}%)",
   botItemCard: "কার্ড থেকে",
+
+  // redesign 2026-12-11: three-pane shell
+  viewInbox: "ইনবক্স",
+  contextTitle: "গ্রাহকের তথ্য",
+  contextOpen: "তথ্য",
+  contextClose: "বন্ধ করুন",
+  backToThread: "← কথোপকথনে ফিরুন",
+  filtersToggle: "ফিল্টার",
+  setupCta: "চ্যানেল সেটআপ করুন",
+  emptySetupDesc:
+    "কোনো চ্যানেল এখনো সংযুক্ত নেই। Messenger, WhatsApp বা Instagram সেটআপ করলেই গ্রাহকের বার্তা এখানে আসতে শুরু করবে।",
+  statsSummary: "{total}টি কথোপকথন · {unread} অপঠিত",
+  todayLabel: "আজ",
+  yesterdayLabel: "গতকাল",
+  profileSection: "প্রোফাইল",
+  orderSection: "অর্ডার",
+  channelLabel: "চ্যানেল",
+  threadLoading: "কথোপকথন লোড হচ্ছে…",
+  windowOpenShort: "২৪ ঘণ্টার window খোলা · {when} পর্যন্ত",
+  windowClosedShort: "২৪ ঘণ্টার window বন্ধ",
+  windowUnknownShort: "২৪ ঘণ্টার window শুরু হয়নি",
 };
 
 export type InboxStrings = { [K in keyof typeof bn]: string };
@@ -422,7 +443,7 @@ const en: InboxStrings = {
     "🔒 This module is locked on this install. The F-commerce inbox is a paid add-on — to unlock it, enable ",
   lockedTextB: " from Admin > Settings > Feature Flags.",
   pageDesc:
-    "Data comes from the database (src/inbox/store.ts). On configured channels, real messages arrive here via webhook and replies are really sent; on unconfigured channels replies stay as queue intents (demo). A draft built from a conversation is not an order.",
+    "Messenger, WhatsApp, Instagram and Facebook comments — every conversation in one place. Replies really send on configured channels; on unconfigured channels they stay queued, never sent.",
   pageBreadcrumb: "Admin / Sales",
   channelStatusLabel: "Channel status:",
   channelLiveLabel: "Live (messages arriving)",
@@ -812,6 +833,27 @@ const en: InboxStrings = {
   botItemsNeedReview: "⚠ Products were guessed by name matching — verify the product before ordering. One-click confirm is blocked.",
   botItemNameMatch: "Name match (confidence {pct}%)",
   botItemCard: "From card",
+
+  // redesign 2026-12-11: three-pane shell
+  viewInbox: "Inbox",
+  contextTitle: "Customer",
+  contextOpen: "Details",
+  contextClose: "Close",
+  backToThread: "← Back to conversation",
+  filtersToggle: "Filters",
+  setupCta: "Set up channels",
+  emptySetupDesc:
+    "No channel is connected yet. Set up Messenger, WhatsApp or Instagram and customer messages will start arriving here.",
+  statsSummary: "{total} conversations · {unread} unread",
+  todayLabel: "Today",
+  yesterdayLabel: "Yesterday",
+  profileSection: "Profile",
+  orderSection: "Order",
+  channelLabel: "Channel",
+  threadLoading: "Loading conversation…",
+  windowOpenShort: "24h window open · until {when}",
+  windowClosedShort: "24h window closed",
+  windowUnknownShort: "24h window not started",
 };
 
 export const INBOX_STRINGS: Record<Locale, InboxStrings> = { bn, en };

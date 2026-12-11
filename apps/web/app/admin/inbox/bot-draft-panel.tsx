@@ -161,8 +161,16 @@ export default function BotDraftPanel({
 
   if (state.kind === "loading") {
     return (
-      <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-text-muted shadow-xs">
-        {s.botLoading}
+      <div
+        role="status"
+        aria-label={s.botLoading}
+        className="rounded-2xl border border-border/60 bg-surface-2/40 px-4 py-3 shadow-xs"
+      >
+        <div aria-hidden="true" className="space-y-2">
+          <div className="h-4 w-32 animate-pulse rounded bg-surface-2" />
+          <div className="h-4 w-full animate-pulse rounded bg-surface-2" />
+          <div className="h-4 w-2/3 animate-pulse rounded bg-surface-2" />
+        </div>
       </div>
     );
   }

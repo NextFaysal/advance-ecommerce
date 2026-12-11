@@ -289,9 +289,10 @@ export default function ComposerTools({
 
   return (
     <div>
-      {/* Quick replies — resolved server-side, charges never hardcoded. */}
-      <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-semibold text-text-muted">
+      {/* Quick replies — resolved server-side, charges never hardcoded.
+          One scrollable row so the composer never grows sideways. */}
+      <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span className="shrink-0 text-[11px] font-semibold text-text-muted">
           {s.quickReplyHeading}
         </span>
         {quickReplies === null && !qrFailed ? (
@@ -305,7 +306,7 @@ export default function ComposerTools({
             <button
               key={qr.id}
               type="button"
-              className={chipClass}
+              className={`${chipClass} shrink-0`}
               title={locale === "bn" ? qr.resolvedBodyBn : qr.resolvedBodyEn}
               onClick={() =>
                 onInsertText(locale === "bn" ? qr.resolvedBodyBn : qr.resolvedBodyEn)
@@ -356,7 +357,7 @@ export default function ComposerTools({
       ) : null}
 
       {tool === "product" ? (
-        <div className="mb-3 rounded-xl border border-border bg-card p-3">
+        <div className="mb-3 rounded-xl border border-border bg-surface-2/40 p-3">
           <label htmlFor="inbox-product-search" className={labelClass}>
             {s.productSearchLabel}
           </label>
@@ -415,7 +416,7 @@ export default function ComposerTools({
       ) : null}
 
       {tool === "image" ? (
-        <div className="mb-3 rounded-xl border border-border bg-card p-3">
+        <div className="mb-3 rounded-xl border border-border bg-surface-2/40 p-3">
           <label htmlFor="inbox-image-url" className={labelClass}>
             {s.imageUrlLabel}
           </label>
@@ -469,7 +470,7 @@ export default function ComposerTools({
       ) : null}
 
       {tool === "payment" ? (
-        <div className="mb-3 rounded-xl border border-border bg-card p-3">
+        <div className="mb-3 rounded-xl border border-border bg-surface-2/40 p-3">
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
               <label htmlFor="inbox-pay-order" className={labelClass}>
@@ -544,7 +545,7 @@ export default function ComposerTools({
       ) : null}
 
       {tool === "template" && conversation.channel === "WHATSAPP" ? (
-        <div className="mb-3 rounded-xl border border-border bg-card p-3">
+        <div className="mb-3 rounded-xl border border-border bg-surface-2/40 p-3">
           <p className="mb-2 text-xs text-text-muted">
             {win.state === "open" ? s.templateWindowWarning : s.templateWindowClosedNote}
           </p>

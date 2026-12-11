@@ -25,10 +25,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { StatCard } from "@/components/ui/stat-card";
 import { maskPhone } from "@/checkout/validation";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { formatBdt } from "@/checkout/pricing";
@@ -44,9 +41,12 @@ import HealthBanner from "./health-banner";
 import ManagementPanels from "./management-panels";
 import {
   ALL_CHANNELS,
+  Avatar,
   CHANNEL_TONE,
+  ChannelDot,
   DeliveryTicks,
   MessageBody,
+  SkeletonRows,
   channelLabel,
   chipClass,
   inboxApi,
@@ -56,6 +56,7 @@ import {
   metaString,
   smallButtonClass,
   statusLabels,
+  windowState,
 } from "./inbox-shared";
 import type {
   ConversationStatus,
@@ -743,16 +744,475 @@ export default function InboxClient({
     ...ALL_CHANNELS.map((c) => ({ id: c as ChannelFilter, label: channelLabel(c, s) })),
   ];
 
-  return (
-    <div className="space-y-6">
-      <HealthBanner s={s} locale={locale} />
+  /* ---- redesign 2026-12-11: view + context drawer + thread scroll ---- */
+  const [view, setView] = useState<"inbox" | "manage">("inbox");
+  const [contextOpen, setContextOpen] = useState(false);
+  // Context panel mounts ONCE: static pane at xl, drawer below it.
+  // (Rendering both would duplicate form ids + double-fetch the bot
+  // draft, so the mount point follows the breakpoint, not CSS.)
+  const [isXl, setIsXl] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const update = () => setIsXl(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const threadScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedMessageCount = selectedMessages.length + selectedQueued.length;
+  useEffect(() => {
+    const el = threadScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [selectedId, selectedMessageCount]);
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          className={`min-w-[240px] flex-1 rounded-xl border px-4 py-2.5 text-xs text-text-main ${
+  const dayLabel = (iso: string): string => {
+    const d = new Date(iso);
+    const now = new Date();
+    const sameDay = (a: Date, b: Date) =>
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+    if (sameDay(d, now)) return s.todayLabel;
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (sameDay(d, yesterday)) return s.yesterdayLabel;
+    return formatDisplayDateTime(iso, locale, { variant: "compact" });
+  };
+
+  /* ---------------------------------------------------------------- */
+  /* Context panel (right pane / drawer): profile, meta, bot, order   */
+  /* ---------------------------------------------------------------- */
+  const contextPanel = selected ? (
+    <div className="space-y-5 p-4">
+      <section aria-label={s.profileSection}>
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">
+          {s.profileSection}
+        </h3>
+        <div className="flex items-center gap-3">
+          <Avatar
+            name={selected.customerDisplayName}
+            avatarUrl={selected.avatarUrl}
+            channel={selected.channel}
+            size="lg"
+          />
+          <div className="min-w-0">
+            <p className="truncate font-display text-base font-semibold text-text-main">
+              {selected.customerDisplayName}
+            </p>
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+              <ChannelDot channel={selected.channel} />
+              {channelLabel(selected.channel, s)}
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                {selected.phoneMasked ?? s.phoneMissing}
+              </span>
+            </p>
+          </div>
+        </div>
+        {(selected.tags ?? []).length > 0 ? (
+          <p className="mt-3 flex flex-wrap gap-1">
+            {(selected.tags ?? []).map((tag) => (
+              <Badge key={tag} tone="neutral">{tag}</Badge>
+            ))}
+          </p>
+        ) : null}
+        <ConversationMeta
+          key={`meta-${selected.id}`}
+          conversation={selected}
+          s={s}
+          locale={locale}
+          onConversationPatch={patchConversation}
+          onThreadRefresh={() => void fetchThread(selected.id)}
+        />
+      </section>
+
+      <section aria-label={s.orderSection} className="space-y-4 border-t border-border pt-4">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+          {s.orderSection}
+        </h3>
+
+        <BotDraftPanel conversationId={selected.id} />
+
+        <div>
+          <h4 className="mb-1 font-display text-sm font-semibold text-text-main">
+            {s.draftHeading}
+          </h4>
+          <p className="mb-3 text-xs leading-relaxed text-text-muted">
+            {s.draftDescA}
+            <code>buildOrderDraft()</code>
+            {s.draftDescB}
+            <strong>{s.draftDescNotOrder}</strong>
+            {s.draftDescC}
+          </p>
+          <div className="space-y-3">
+            <Input
+              label={s.customerNameLabel}
+              name="draft-name"
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+            />
+            <Input
+              label={s.qtyLabel}
+              name="draft-qty"
+              type="number"
+              min={1}
+              value={draftQty}
+              onChange={(e) =>
+                setDraftQty(Math.max(1, Number(e.target.value) || 1))
+              }
+              helper={
+                selected.productRefId
+                  ? interpolate(s.draftProductHelper, { id: selected.productRefId })
+                  : s.draftNoProductHelper
+              }
+            />
+            <div>
+              <label htmlFor="draft-address" className={labelClass}>
+                {s.draftAddressLabel}
+              </label>
+              <textarea
+                id="draft-address"
+                value={draftAddressText}
+                onChange={(e) => setDraftAddressText(e.target.value)}
+                rows={3}
+                className={`${inputClass} h-auto`}
+              />
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-text-muted">
+            {s.detectedPhoneLabel}{" "}
+            <span className="font-mono tabular-nums">
+              {detectedPhoneMasked[selected.id] ??
+                selected.phoneMasked ??
+                s.detectedPhoneNone}
+            </span>
+          </p>
+          <div className="mt-3">
+            <Button
+              type="button"
+              variant="gradient"
+              onClick={() => void buildDraft()}
+              disabled={draftSubmitting}
+            >
+              {draftSubmitting ? s.draftBuilding : s.draftBuild}
+            </Button>
+          </div>
+          {draftResult ? (
+            draftResult.ok ? (
+              <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
+                <p className="font-semibold">{s.draftDoneTitle}</p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>{s.nameLineLabel} {draftResult.draft.customerName}</li>
+                  <li>
+                    {s.phoneLineLabel}{" "}
+                    <span className="font-mono tabular-nums">
+                      {maskPhone(draftResult.draft.phone)}
+                    </span>{" "}
+                    {s.fullPhoneNote}
+                  </li>
+                  <li>
+                    {s.addressLineLabel} {draftResult.draft.address.addressLine},{" "}
+                    {draftResult.draft.address.upazila},{" "}
+                    {draftResult.draft.address.district},{" "}
+                    {draftResult.draft.address.division}
+                    {draftResult.draft.address.union
+                      ? `, ${draftResult.draft.address.union}`
+                      : ""}
+                  </li>
+                  <li>
+                    {s.itemsLineLabel}{" "}
+                    {draftResult.draft.items
+                      .map((i) => `${i.variantId} × ${i.quantity}`)
+                      .join(", ")}
+                  </li>
+                  <li>
+                    {s.parserConfidenceLabel}{" "}
+                    {Math.round(draftResult.draft.addressConfidence * 100)}%
+                  </li>
+                </ul>
+                {draftResult.draft.needsStaffConfirmation ? (
+                  <p className="mt-2">
+                    <Badge tone="warning">{s.staffConfirmBadge}</Badge>
+                  </p>
+                ) : null}
+                <p className="mt-3">
+                  <Link
+                    href="/admin/orders"
+                    className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  >
+                    {s.manualOrderCta}
+                  </Link>{" "}
+                  <span className="text-xs">{s.manualOrderNote}</span>
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
+                <p className="font-semibold">{s.draftFailedTitle}</p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {draftResult.errors.map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+            )
+          ) : null}
+        </div>
+
+        <div className="border-t border-border pt-4">
+          <h4 className="mb-1 font-display text-sm font-semibold text-text-main">
+            {s.convHeading}
+          </h4>
+          <p className="mb-3 text-xs leading-relaxed text-text-muted">
+            {s.convDescA}
+            <strong>{s.convDescStrong}</strong>
+            {s.convDescB}
+          </p>
+          {draftResult?.ok ? (
+            <div className="mb-3">
+              <Button type="button" variant="outline" size="sm" onClick={fillConvertFromDraft}>
+                {s.fillFromDraft}
+              </Button>
+            </div>
+          ) : null}
+          <div className="space-y-2">
+            {convItems.map((item, idx) => (
+              <div key={idx} className="grid gap-2 sm:grid-cols-[1fr_90px_130px_auto]">
+                <Input
+                  label={idx === 0 ? "Variant ID" : undefined}
+                  name={`conv-variant-${idx}`}
+                  value={item.variantId}
+                  onChange={(e) =>
+                    setConvItems((prev) =>
+                      prev.map((p, j) =>
+                        j === idx ? { ...p, variantId: e.target.value } : p,
+                      ),
+                    )
+                  }
+                  placeholder="variant id"
+                />
+                <Input
+                  label={idx === 0 ? s.qtyLabel : undefined}
+                  name={`conv-qty-${idx}`}
+                  type="number"
+                  min={1}
+                  value={item.quantity}
+                  onChange={(e) =>
+                    setConvItems((prev) =>
+                      prev.map((p, j) =>
+                        j === idx
+                          ? { ...p, quantity: Math.max(1, Number(e.target.value) || 1) }
+                          : p,
+                      ),
+                    )
+                  }
+                />
+                <Input
+                  label={idx === 0 ? s.priceLabel : undefined}
+                  name={`conv-price-${idx}`}
+                  type="number"
+                  min={0}
+                  value={item.priceTaka}
+                  onChange={(e) =>
+                    setConvItems((prev) =>
+                      prev.map((p, j) =>
+                        j === idx ? { ...p, priceTaka: e.target.value } : p,
+                      ),
+                    )
+                  }
+                  placeholder={s.pricePlaceholder}
+                />
+                <div className={idx === 0 ? "pt-6" : ""}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setConvItems((prev) =>
+                        prev.length > 1 ? prev.filter((_, j) => j !== idx) : prev,
+                      )
+                    }
+                  >
+                    {s.removeItem}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setConvItems((prev) => [
+                  ...prev,
+                  { variantId: "", quantity: 1, priceTaka: "" },
+                ])
+              }
+            >
+              {s.addItem}
+            </Button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Input label={s.divisionLabel} name="conv-division" value={convDivision} onChange={(e) => setConvDivision(e.target.value)} />
+            <Input label={s.districtLabel} name="conv-district" value={convDistrict} onChange={(e) => setConvDistrict(e.target.value)} />
+            <Input label={s.upazilaLabel} name="conv-upazila" value={convUpazila} onChange={(e) => setConvUpazila(e.target.value)} />
+            <Input label={s.fullAddressLabel} name="conv-address-line" value={convAddressLine} onChange={(e) => setConvAddressLine(e.target.value)} />
+            <div>
+              <label htmlFor="conv-payment" className={labelClass}>{s.paymentLabel}</label>
+              <select
+                id="conv-payment"
+                value={convPayment}
+                onChange={(e) => setConvPayment(e.target.value as "cod" | "bkash" | "nagad")}
+                className={inputClass}
+              >
+                <option value="cod">{s.payCod}</option>
+                <option value="bkash">{s.payBkash}</option>
+                <option value="nagad">{s.payNagad}</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="conv-shipping" className={labelClass}>{s.shippingLabel}</label>
+              <select
+                id="conv-shipping"
+                value={convShipping}
+                onChange={(e) =>
+                  setConvShipping(
+                    e.target.value as "inside_dhaka" | "outside_dhaka" | "pickup",
+                  )
+                }
+                className={inputClass}
+              >
+                <option value="inside_dhaka">{s.shipInsideDhaka}</option>
+                <option value="outside_dhaka">{s.shipOutsideDhaka}</option>
+                <option value="pickup">{s.shipPickup}</option>
+              </select>
+            </div>
+          </div>
+          <div className="mt-4">
+            <Button
+              type="button"
+              variant="gradient"
+              onClick={() => void convertOrder()}
+              disabled={convSubmitting}
+            >
+              {convSubmitting ? s.convSubmitting : s.convSubmit}
+            </Button>
+          </div>
+          {convResult ? (
+            convResult.ok ? (
+              <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
+                <p className="font-semibold">{s.convDoneTitle}</p>
+                <p className="mt-1">
+                  {s.convOrderNoLabel}{" "}
+                  <Link
+                    href={`/admin/orders/${convResult.orderId}`}
+                    className="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                  >
+                    {convResult.orderNo}
+                  </Link>
+                  {convResult.totalPoisha !== null
+                    ? ` · ${interpolate(s.convTotalSuffix, { amount: formatBdt(convResult.totalPoisha) })}`
+                    : ""}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
+                <p className="font-semibold">{s.convFailedTitle}</p>
+                <p className="mt-1">{convResult.message}</p>
+              </div>
+            )
+          ) : null}
+        </div>
+      </section>
+    </div>
+  ) : null;
+
+  return (
+    <div className="space-y-3">
+      {/* Top strip: view switch, honest channel state, sync controls.
+          The old page stacked a status paragraph, health card, demo
+          banner and four stat cards above the inbox itself — all of
+          that is one compact strip now (redesign 2026-12-11). */}
+      <div
+        className={`rounded-2xl border border-border/60 bg-card px-4 py-3 shadow-xs ${
+          view === "inbox" && mobileView === "thread" ? "hidden lg:block" : ""
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div
+            className="inline-flex rounded-xl border border-border bg-surface-2/60 p-1"
+            role="tablist"
+            aria-label={s.manageTitle}
+          >
+            {(
+              [
+                { id: "inbox", label: s.viewInbox },
+                { id: "manage", label: s.manageTitle },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={view === t.id}
+                onClick={() => setView(t.id)}
+                className={`min-h-[44px] rounded-lg px-3.5 text-sm font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                  view === t.id
+                    ? "bg-card font-semibold text-text-main shadow-xs"
+                    : "text-text-muted hover:text-text-main"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-text-muted">
+            {interpolate(s.statsSummary, {
+              total: listTotal ?? views.length,
+              unread: totalUnread,
+            })}
+          </p>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncInbox()}
+              disabled={syncing}
+              className={smallButtonClass}
+            >
+              <span>{syncing ? s.syncing : s.refresh}</span>
+              {lastSyncTime ? (
+                <span className="text-[10px] font-normal tabular-nums text-text-muted">
+                  ({lastSyncTime})
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              aria-pressed={autoSync}
+              onClick={() => setAutoSync((p) => !p)}
+              className={`${smallButtonClass} ${
+                autoSync ? "border-success-solid/40 bg-success-soft text-success-solid" : ""
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-2 w-2 rounded-full ${
+                  autoSync ? "animate-pulse bg-success-solid" : "bg-text-subtle"
+                }`}
+              />
+              <span>{autoSync ? s.autoSyncOn : s.autoSyncOff}</span>
+            </button>
+          </div>
+        </div>
+        <div className="mt-2.5 border-t border-border pt-2.5">
+          <HealthBanner s={s} locale={locale} />
+        </div>
+        <p
+          role="status"
+          className={`mt-2.5 rounded-xl px-3 py-2 text-xs leading-relaxed ${
             anyChannelLive
-              ? "border-success-solid/30 bg-success-soft"
-              : "border-warning-solid/30 bg-warning-soft"
+              ? "bg-success-soft text-text-main"
+              : "bg-warning-soft text-text-main"
           }`}
         >
           {anyChannelLive ? (
@@ -766,312 +1226,404 @@ export default function InboxClient({
           )}
           <Link
             href="/admin/settings/integrations"
-            className="ml-2 font-semibold underline hover:text-brand-700 dark:hover:text-brand-300"
+            className="ml-2 font-semibold underline hover:text-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 dark:hover:text-brand-300"
           >
             {anyChannelLive ? s.liveSettingsLink : s.demoSettingsLink}
           </Link>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void syncInbox()}
-            disabled={syncing}
-            className={smallButtonClass}
-          >
-            <span>{syncing ? s.syncing : s.refresh}</span>
-            {lastSyncTime ? (
-              <span className="text-[10px] font-normal text-text-muted">
-                ({lastSyncTime})
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            aria-pressed={autoSync}
-            onClick={() => setAutoSync((p) => !p)}
-            className={`${smallButtonClass} ${
-              autoSync ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : ""
+        </p>
+      </div>
+
+      {view === "manage" ? (
+        <ManagementPanels s={s} locale={locale} />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-xs lg:grid lg:h-[calc(100dvh-15.5rem)] lg:min-h-[500px] lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[350px_minmax(0,1fr)_330px]">
+          {/* ---------- Pane 1: conversation list ---------- */}
+          <section
+            aria-label={s.conversationsHeading}
+            className={`min-h-0 flex-col border-border lg:flex lg:border-r ${
+              mobileView === "thread" ? "hidden" : "flex"
             }`}
           >
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                autoSync ? "animate-pulse bg-emerald-500" : "bg-neutral-400"
-              }`}
-            />
-            <span>{autoSync ? s.autoSyncOn : s.autoSyncOff}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          label={s.statTotalConversations}
-          value={String(listTotal ?? views.length)}
-          delta={s.statDb}
-          icon="💬"
-        />
-        <StatCard label={s.statUnread} value={String(totalUnread)} delta={s.statDb} icon="🔔" />
-        <StatCard label={s.statChannels} value="4" delta={s.statChannelsDelta4} icon="🔌" />
-        <StatCard
-          label={s.statConnection}
-          value={anyChannelLive ? s.statPartialLive : s.statNone}
-          delta={ALL_CHANNELS.map(
-            (ch) => `${channelLabel(ch, s)} ${channelLive[ch] ? "✓" : s.statDemo}`,
-          ).join(" · ")}
-          icon="🔌"
-        />
-      </div>
-
-      {/* Search + filters (server-side: q/channel/status/tag/due) */}
-      <div className="space-y-3">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label htmlFor="inbox-search" className={labelClass}>{s.searchLabel}</label>
-            <input
-              id="inbox-search"
-              className={inputClass}
-              placeholder={s.searchPh}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              type="search"
-            />
-          </div>
-          <div>
-            <label htmlFor="inbox-status-filter" className={labelClass}>
-              {s.statusFilterLabel}
-            </label>
-            <select
-              id="inbox-status-filter"
-              className={inputClass}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            >
-              <option value="ALL">{s.filterAll}</option>
-              {(["OPEN", "PENDING", "RESOLVED"] as ConversationStatus[]).map((st) => (
-                <option key={st} value={st}>{statusLabel[st]}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="inbox-tag-filter" className={labelClass}>{s.tagFilterLabel}</label>
-            <input
-              id="inbox-tag-filter"
-              className={inputClass}
-              placeholder={s.tagFilterPh}
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <button
-              type="button"
-              aria-pressed={dueOnly}
-              onClick={() => setDueOnly((p) => !p)}
-              className={`${chipClass} ${dueOnly ? "border-warning-solid bg-warning-soft font-semibold" : ""}`}
-            >
-              {s.dueFollowUpFilter}
-            </button>
-            {filtersActive ? (
-              <button type="button" className={chipClass} onClick={clearFilters}>
-                {s.clearFilters}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label={s.filterTablistLabel}>
-          {channelFilterOptions.map((f) => {
-            const active = channelFilter === f.id;
-            return (
-              <Button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                variant={active ? "primary" : "outline"}
-                size="sm"
-                onClick={() => setChannelFilter(f.id)}
+            <div className="space-y-2.5 border-b border-border p-3">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <h2 className="font-display text-base font-semibold text-text-main">
+                  {s.conversationsHeading}
+                </h2>
+                {listTotal !== null ? (
+                  <span className="text-xs tabular-nums text-text-muted">
+                    {interpolate(s.listTotal, { n: listTotal })}
+                  </span>
+                ) : null}
+              </div>
+              <div>
+                <label htmlFor="inbox-search" className="sr-only">
+                  {s.searchLabel}
+                </label>
+                <input
+                  id="inbox-search"
+                  className={inputClass}
+                  placeholder={s.searchPh}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  type="search"
+                />
+              </div>
+              <div
+                className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
+                role="tablist"
+                aria-label={s.filterTablistLabel}
               >
-                {f.label}
-              </Button>
-            );
-          })}
-        </div>
-        {listFailed ? (
-          <p role="alert" className="text-xs font-medium text-danger">{s.listLoadFailed}</p>
-        ) : listTotal !== null ? (
-          <p className="text-xs text-text-muted">
-            {interpolate(s.listTotal, { n: listTotal })}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-        <Card className={`h-fit ${mobileView === "thread" ? "hidden lg:block" : ""}`}>
-          <h2 className="mb-3 font-display text-base font-semibold text-text-main">
-            {s.conversationsHeading}
-          </h2>
-          {views.length === 0 ? (
-            <EmptyState title={s.emptyConvTitle} description={s.emptyConvDesc} />
-          ) : (
-            <ul className="divide-y divide-border">
-              {views.map((v) => {
-                const last =
-                  v.latestMessage ??
-                  (liveThreads[v.id] ?? [])[(liveThreads[v.id] ?? []).length - 1];
-                const isActive = v.id === selectedId;
-                const due =
-                  v.followUpAt !== null &&
-                  v.followUpAt !== undefined &&
-                  Date.parse(v.followUpAt) <= Date.now();
-                return (
-                  <li key={v.id}>
+                {channelFilterOptions.map((f) => {
+                  const active = channelFilter === f.id;
+                  return (
                     <button
+                      key={f.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedId(v.id);
-                        setMobileView("thread");
-                      }}
-                      aria-current={isActive}
-                      className={`min-h-[44px] w-full rounded-xl px-2 py-3 text-left ${
-                        isActive ? "bg-brand-soft" : "hover:bg-surface-2"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setChannelFilter(f.id)}
+                      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                        active
+                          ? "border-brand-600 bg-brand-600 font-semibold text-white"
+                          : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
                       }`}
                     >
-                      <span className="flex items-center gap-2">
-                        {v.avatarUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={v.avatarUrl}
-                            alt=""
-                            className="h-9 w-9 shrink-0 rounded-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-semibold text-text-muted"
-                          >
-                            {(v.customerDisplayName || "?").slice(0, 1)}
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1 truncate font-medium text-text-main">
-                          {v.customerDisplayName}
-                        </span>
-                        {v.unreadCount > 0 ? (
-                          <Badge tone="danger">
-                            {interpolate(s.unreadBadge, { n: v.unreadCount })}
-                          </Badge>
-                        ) : null}
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                        <Badge tone={CHANNEL_TONE[v.channel]}>
-                          {channelLabel(v.channel, s)}
-                        </Badge>
-                        <span>{statusLabel[v.status]}</span>
-                        <span>
-                          {formatDisplayDateTime(v.lastMessageAt, locale, {
-                            variant: "compact",
-                          })}
-                        </span>
-                        {due ? <Badge tone="warning">{s.followUpDueBadge}</Badge> : null}
-                        {v.followUpAt && !due ? (
-                          <span>
-                            {interpolate(s.followUpAtBadge, {
-                              when: formatDisplayDateTime(v.followUpAt, locale, {
-                                variant: "compact",
-                              }),
-                            })}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="mt-1 block truncate text-sm text-text-muted">
-                        {messagePreview(last, s)}
-                      </span>
-                      {(v.tags ?? []).length > 0 ? (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {(v.tags ?? []).map((tag) => (
-                            <Badge key={tag} tone="neutral">{tag}</Badge>
-                          ))}
-                        </span>
-                      ) : null}
-                      <span className="mt-1 block text-xs text-text-muted">
-                        {s.phoneLabel} {v.phoneMasked ?? s.phoneNotFound} ·{" "}
-                        {s.assignedLabel}{" "}
-                        {staffList.find((m) => m.id === v.assignedAgentId)?.name ??
-                          v.assignedAgentId ??
-                          s.assignedNone}
-                      </span>
+                      {f.id !== "ALL" ? <ChannelDot channel={f.id} /> : null}
+                      {f.label}
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {nextCursor ? (
-            <div className="mt-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={listLoading}
-                onClick={() => void loadMore()}
-              >
-                {listLoading ? s.loadingMore : s.loadMore}
-              </Button>
-            </div>
-          ) : null}
-        </Card>
-
-        <div className={`min-w-0 space-y-6 ${mobileView === "list" ? "hidden lg:block" : ""}`}>
-          <button
-            type="button"
-            onClick={() => setMobileView("list")}
-            className={`${smallButtonClass} lg:hidden`}
-          >
-            {s.backToList}
-          </button>
-          {selected ? (
-            <>
-              <Card>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {selected.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={selected.avatarUrl}
-                        alt=""
-                        className="h-9 w-9 rounded-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : null}
-                    <h2 className="font-display text-base font-semibold text-text-main">
-                      {selected.customerDisplayName}
-                    </h2>
-                    <Badge tone={CHANNEL_TONE[selected.channel]}>
-                      {channelLabel(selected.channel, s)}
-                    </Badge>
-                    <span className="text-xs text-text-muted">
-                      📞 {selected.phoneMasked ?? s.phoneMissing}
-                    </span>
-                    {(selected.tags ?? []).map((tag) => (
-                      <Badge key={tag} tone="neutral">{tag}</Badge>
-                    ))}
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((p) => !p)}
+                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                    filtersOpen || filtersActive
+                      ? "border-brand-400 bg-brand-soft font-semibold text-text-main"
+                      : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
+                  }`}
+                >
+                  {s.filtersToggle}
+                  {filtersActive ? (
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-600" />
+                  ) : null}
+                </button>
+              </div>
+              {filtersOpen ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="inbox-status-filter" className={labelClass}>
+                      {s.statusFilterLabel}
+                    </label>
+                    <select
+                      id="inbox-status-filter"
+                      className={inputClass}
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                    >
+                      <option value="ALL">{s.filterAll}</option>
+                      {(["OPEN", "PENDING", "RESOLVED"] as ConversationStatus[]).map((st) => (
+                        <option key={st} value={st}>{statusLabel[st]}</option>
+                      ))}
+                    </select>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-lg border border-border bg-card p-0.5 text-xs">
+                  <div>
+                    <label htmlFor="inbox-tag-filter" className={labelClass}>
+                      {s.tagFilterLabel}
+                    </label>
+                    <input
+                      id="inbox-tag-filter"
+                      className={inputClass}
+                      placeholder={s.tagFilterPh}
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-span-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={dueOnly}
+                      onClick={() => setDueOnly((p) => !p)}
+                      className={`${chipClass} ${dueOnly ? "border-warning-solid bg-warning-soft font-semibold" : ""}`}
+                    >
+                      {s.dueFollowUpFilter}
+                    </button>
+                    {filtersActive ? (
+                      <button type="button" className={chipClass} onClick={clearFilters}>
+                        {s.clearFilters}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {listFailed ? (
+                <p role="alert" className="px-1 text-xs font-medium text-danger">
+                  {s.listLoadFailed}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {views.length === 0 ? (
+                listLoading ? (
+                  <div className="p-3">
+                    <SkeletonRows rows={5} />
+                  </div>
+                ) : (
+                  <div className="px-5 py-10 text-center">
+                    <p className="font-display text-base font-semibold text-text-main">
+                      {s.emptyConvTitle}
+                    </p>
+                    <p className="mx-auto mt-1.5 max-w-[260px] text-sm leading-relaxed text-text-muted">
+                      {!anyChannelLive && !filtersActive
+                        ? s.emptySetupDesc
+                        : s.emptyConvDesc}
+                    </p>
+                    {!anyChannelLive && !filtersActive ? (
+                      <Link
+                        href="/admin/settings/integrations"
+                        className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition duration-fast hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                      >
+                        {s.setupCta}
+                      </Link>
+                    ) : null}
+                    {filtersActive ? (
+                      <button
+                        type="button"
+                        className={`${chipClass} mt-4`}
+                        onClick={clearFilters}
+                      >
+                        {s.clearFilters}
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              ) : (
+                <ul className="divide-y divide-border/70">
+                  {views.map((v) => {
+                    const last =
+                      v.latestMessage ??
+                      (liveThreads[v.id] ?? [])[(liveThreads[v.id] ?? []).length - 1];
+                    const isActive = v.id === selectedId;
+                    const unread = v.unreadCount > 0;
+                    const due =
+                      v.followUpAt !== null &&
+                      v.followUpAt !== undefined &&
+                      Date.parse(v.followUpAt) <= Date.now();
+                    const assigneeName =
+                      staffList.find((m) => m.id === v.assignedAgentId)?.name ??
+                      v.assignedAgentId ??
+                      null;
+                    return (
+                      <li key={v.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(v.id);
+                            setMobileView("thread");
+                          }}
+                          aria-current={isActive}
+                          className={`relative flex min-h-[44px] w-full gap-3 px-3 py-3 text-left transition duration-fast focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+                            isActive ? "bg-brand-soft" : "hover:bg-surface-2/70"
+                          }`}
+                        >
+                          {isActive ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-y-0 left-0 w-[3px] bg-brand-600"
+                            />
+                          ) : null}
+                          <Avatar
+                            name={v.customerDisplayName}
+                            avatarUrl={v.avatarUrl}
+                            channel={v.channel}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline gap-2">
+                              <span
+                                className={`min-w-0 flex-1 truncate text-sm text-text-main ${
+                                  unread ? "font-bold" : "font-medium"
+                                }`}
+                              >
+                                {v.customerDisplayName}
+                              </span>
+                              <span className="shrink-0 text-[11px] tabular-nums text-text-muted">
+                                {formatDisplayDateTime(v.lastMessageAt, locale, {
+                                  variant: "compact",
+                                })}
+                              </span>
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-2">
+                              <span
+                                className={`min-w-0 flex-1 truncate text-[13px] ${
+                                  unread
+                                    ? "font-medium text-text-main"
+                                    : "text-text-muted"
+                                }`}
+                              >
+                                {messagePreview(last, s)}
+                              </span>
+                              {unread ? (
+                                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold tabular-nums text-white">
+                                  {v.unreadCount}
+                                  <span className="sr-only">
+                                    {interpolate(s.unreadBadge, { n: v.unreadCount })}
+                                  </span>
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">
+                              <span className="inline-flex items-center gap-1">
+                                <span
+                                  aria-hidden="true"
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    v.status === "RESOLVED"
+                                      ? "bg-success-solid"
+                                      : v.status === "PENDING"
+                                        ? "bg-warning-solid"
+                                        : "bg-info-solid"
+                                  }`}
+                                />
+                                {statusLabel[v.status]}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{channelLabel(v.channel, s)}</span>
+                              {due ? <Badge tone="warning">{s.followUpDueBadge}</Badge> : null}
+                              {v.followUpAt && !due ? (
+                                <span>
+                                  {interpolate(s.followUpAtBadge, {
+                                    when: formatDisplayDateTime(v.followUpAt, locale, {
+                                      variant: "compact",
+                                    }),
+                                  })}
+                                </span>
+                              ) : null}
+                              {(v.tags ?? []).slice(0, 2).map((tag) => (
+                                <Badge key={tag} tone="neutral">{tag}</Badge>
+                              ))}
+                              {(v.tags ?? []).length > 2 ? (
+                                <span>+{(v.tags ?? []).length - 2}</span>
+                              ) : null}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[11px] text-text-subtle">
+                              {s.phoneLabel} {v.phoneMasked ?? s.phoneNotFound}
+                              {assigneeName
+                                ? ` · ${s.assignedLabel} ${assigneeName}`
+                                : ` · ${s.assignedNone}`}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            {nextCursor ? (
+              <div className="border-t border-border p-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={listLoading}
+                  onClick={() => void loadMore()}
+                  className="w-full"
+                >
+                  {listLoading ? s.loadingMore : s.loadMore}
+                </Button>
+              </div>
+            ) : null}
+          </section>
+
+          {/* ---------- Pane 2: thread ---------- */}
+          <section
+            aria-label={selected ? selected.customerDisplayName : s.noSelectionTitle}
+            className={`min-w-0 flex-col lg:flex ${
+              mobileView === "list" ? "hidden" : "flex"
+            }`}
+          >
+            {selected ? (
+              <>
+                <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setMobileView("list")}
+                      aria-label={s.backToList}
+                      className={`${smallButtonClass} shrink-0 px-2.5 lg:hidden`}
+                    >
+                      <span aria-hidden="true">←</span>
+                      <span className="hidden min-[480px]:inline">{s.backToList.replace("← ", "")}</span>
+                    </button>
+                    <Avatar
+                      name={selected.customerDisplayName}
+                      avatarUrl={selected.avatarUrl}
+                      channel={selected.channel}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate font-display text-base font-semibold leading-tight text-text-main">
+                        {selected.customerDisplayName}
+                      </h2>
+                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted">
+                        <ChannelDot channel={selected.channel} />
+                        <span>{channelLabel(selected.channel, s)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {selected.phoneMasked ?? s.phoneMissing}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            windowState(selected.lastInboundAt).state === "open"
+                              ? "font-medium text-success-solid"
+                              : windowState(selected.lastInboundAt).state === "closed"
+                                ? "font-medium text-danger"
+                                : ""
+                          }
+                        >
+                          {windowState(selected.lastInboundAt).state === "open"
+                            ? interpolate(s.windowOpenShort, {
+                                when: formatDisplayDateTime(
+                                  windowState(selected.lastInboundAt).expiresAt ?? "",
+                                  locale,
+                                  { variant: "compact" },
+                                ),
+                              })
+                            : windowState(selected.lastInboundAt).state === "closed"
+                              ? s.windowClosedShort
+                              : s.windowUnknownShort}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setContextOpen(true)}
+                      className={`${smallButtonClass} shrink-0 xl:hidden`}
+                    >
+                      {s.contextOpen}
+                    </button>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <div
+                      className="inline-flex rounded-lg border border-border bg-surface-2/60 p-0.5 text-xs"
+                      role="group"
+                      aria-label={s.statusFilterLabel}
+                    >
                       {(["OPEN", "PENDING", "RESOLVED"] as ConversationStatus[]).map((st) => (
                         <button
                           key={st}
                           type="button"
                           onClick={() => void postStatus({ status: st })}
                           disabled={statusUpdating || selected.status === st}
-                          className={`min-h-[44px] rounded-md px-2.5 py-1 font-medium transition ${
+                          aria-pressed={selected.status === st}
+                          className={`min-h-[44px] rounded-md px-2.5 py-1 font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
                             selected.status === st
                               ? st === "RESOLVED"
-                                ? "bg-emerald-600 font-semibold text-white shadow-xs"
+                                ? "bg-success-solid font-semibold text-white shadow-xs"
                                 : st === "PENDING"
-                                  ? "bg-amber-600 font-semibold text-white shadow-xs"
+                                  ? "bg-warning-solid font-semibold text-white shadow-xs"
                                   : "bg-brand-600 font-semibold text-white shadow-xs"
-                              : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                              : "text-text-muted hover:bg-card hover:text-text-main"
                           }`}
                         >
                           {statusLabel[st]}
@@ -1079,9 +1631,9 @@ export default function InboxClient({
                       ))}
                     </div>
                     <div className="flex items-center gap-1.5 text-xs text-text-muted">
-                      <span>👤 {s.assignedLabel}</span>
+                      <label htmlFor="inbox-assignee">{s.assignedLabel}</label>
                       <select
-                        aria-label={s.assignedLabel}
+                        id="inbox-assignee"
                         value={selected.assignedAgentId ?? ""}
                         onChange={(e) =>
                           void postStatus({
@@ -1089,7 +1641,7 @@ export default function InboxClient({
                           })
                         }
                         disabled={statusUpdating}
-                        className="min-h-[44px] rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main outline-none focus:border-brand-500"
+                        className="min-h-[44px] max-w-[180px] rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-ring/30"
                       >
                         <option value="">{s.unassignedOption}</option>
                         {staffList.map((m) => (
@@ -1097,13 +1649,16 @@ export default function InboxClient({
                         ))}
                       </select>
                     </div>
+                    {(selected.tags ?? []).map((tag) => (
+                      <Badge key={tag} tone="neutral">{tag}</Badge>
+                    ))}
                   </div>
                 </div>
 
                 {moderationNotice ? (
                   <p
                     role={moderationNotice.kind === "error" ? "alert" : "status"}
-                    className={`mb-3 rounded-xl px-3 py-2 text-xs ${
+                    className={`mx-3 mt-3 rounded-xl px-3 py-2 text-xs sm:mx-4 ${
                       moderationNotice.kind === "ok"
                         ? "bg-success-soft text-text-main"
                         : moderationNotice.kind === "warn"
@@ -1115,83 +1670,113 @@ export default function InboxClient({
                   </p>
                 ) : null}
 
-                <div className="space-y-3">
-                  {selectedMessages.map((m) => {
+                <div
+                  ref={threadScrollRef}
+                  className="min-h-[320px] flex-1 space-y-3 overflow-y-auto bg-surface-2/40 px-3 py-4 sm:px-4 lg:min-h-0"
+                >
+                  {selectedMessages.map((m, idx) => {
                     const outbound = m.direction === "OUTBOUND";
                     const failed = m.deliveryStatus === "FAILED";
                     const isComment = m.kind === "COMMENT";
+                    const prev = selectedMessages[idx - 1];
+                    const showDay =
+                      !prev || dayLabel(prev.sentAt) !== dayLabel(m.sentAt);
                     return (
-                      <div
-                        key={m.id}
-                        className={`flex ${outbound ? "justify-end" : "justify-start"}`}
-                      >
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm sm:max-w-[80%] ${
-                            failed
-                              ? "border-2 border-danger bg-danger-soft text-text-main"
-                              : outbound
-                                ? "bg-brand-600 text-white"
-                                : isComment
-                                  ? "border border-warning-solid/40 bg-warning-soft text-text-main"
-                                  : "bg-surface-2 text-text-main"
-                          }`}
-                        >
-                          <MessageBody message={m} s={s} />
-                          <p
-                            className={`mt-1 flex flex-wrap items-center justify-end gap-2 text-[11px] ${
-                              outbound && !failed ? "text-white/70" : "text-text-muted"
+                      <div key={m.id}>
+                        {showDay ? (
+                          <p className="mb-3 flex justify-center">
+                            <span className="rounded-full bg-card px-3 py-1 text-[11px] font-medium text-text-muted shadow-xs ring-1 ring-border">
+                              {dayLabel(m.sentAt)}
+                            </span>
+                          </p>
+                        ) : null}
+                        {m.kind === "SYSTEM" ? (
+                          <p className="flex justify-center">
+                            <span className="max-w-[85%] rounded-full bg-card px-3 py-1.5 text-center text-xs italic text-text-muted ring-1 ring-border">
+                              {m.text ?? s.previewSystem}
+                            </span>
+                          </p>
+                        ) : (
+                          <div
+                            className={`flex items-end gap-2 ${
+                              outbound ? "justify-end" : "justify-start"
                             }`}
                           >
-                            <span>
-                              {formatDisplayDateTime(m.sentAt, locale, {
-                                variant: "compact",
-                              })}
-                            </span>
-                            {outbound ? (
-                              <DeliveryTicks
-                                status={m.deliveryStatus}
-                                s={s}
-                                onDark={!failed}
+                            {!outbound ? (
+                              <Avatar
+                                name={selected.customerDisplayName}
+                                avatarUrl={selected.avatarUrl}
                               />
                             ) : null}
-                          </p>
-                          {isComment && !outbound ? (
-                            <span className="mt-1 flex flex-wrap gap-1.5">
-                              {metaString(m, "moderation") === "hidden" ? (
-                                <button
-                                  type="button"
-                                  className={chipClass}
-                                  onClick={() => void moderate(m, "unhide")}
-                                >
-                                  {s.moderateUnhide}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={chipClass}
-                                  onClick={() => void moderate(m, "hide")}
-                                >
-                                  {s.moderateHide}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className={`${chipClass} text-danger`}
-                                onClick={() => void moderate(m, "delete")}
+                            <div
+                              className={`max-w-[85%] px-3.5 py-2.5 text-sm leading-relaxed shadow-xs sm:max-w-[75%] ${
+                                failed
+                                  ? "rounded-2xl rounded-br-md border-2 border-danger bg-danger-soft text-text-main"
+                                  : outbound
+                                    ? "rounded-2xl rounded-br-md bg-brand-600 text-white"
+                                    : isComment
+                                      ? "rounded-2xl rounded-bl-md border border-warning-solid/40 bg-warning-soft text-text-main"
+                                      : "rounded-2xl rounded-bl-md bg-card text-text-main ring-1 ring-border"
+                              }`}
+                            >
+                              <MessageBody message={m} s={s} />
+                              <p
+                                className={`mt-1 flex flex-wrap items-center justify-end gap-2 text-[11px] tabular-nums ${
+                                  outbound && !failed ? "text-white/70" : "text-text-muted"
+                                }`}
                               >
-                                {s.moderateDelete}
-                              </button>
-                            </span>
-                          ) : null}
-                        </div>
+                                <span>
+                                  {formatDisplayDateTime(m.sentAt, locale, {
+                                    variant: "compact",
+                                  })}
+                                </span>
+                                {outbound ? (
+                                  <DeliveryTicks
+                                    status={m.deliveryStatus}
+                                    s={s}
+                                    onDark={!failed}
+                                  />
+                                ) : null}
+                              </p>
+                              {isComment && !outbound ? (
+                                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {metaString(m, "moderation") === "hidden" ? (
+                                    <button
+                                      type="button"
+                                      className={chipClass}
+                                      onClick={() => void moderate(m, "unhide")}
+                                    >
+                                      {s.moderateUnhide}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={chipClass}
+                                      onClick={() => void moderate(m, "hide")}
+                                    >
+                                      {s.moderateHide}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className={`${chipClass} text-danger`}
+                                    onClick={() => void moderate(m, "delete")}
+                                  >
+                                    {s.moderateDelete}
+                                  </button>
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                   {selectedQueued.map((q, i) => (
                     <div key={`queued-${i}`} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl border border-dashed border-warning-solid/50 bg-warning-soft px-3 py-2 text-sm text-text-main sm:max-w-[80%]">
+                      <div className="max-w-[85%] rounded-2xl rounded-br-md border border-dashed border-warning-solid/60 bg-warning-soft px-3.5 py-2.5 text-sm leading-relaxed text-text-main sm:max-w-[75%]">
                         <p className="whitespace-pre-wrap break-words">{q.text}</p>
-                        <p className="mt-1 text-right text-[11px]">
+                        <p className="mt-1 text-right text-[11px] tabular-nums">
                           <Badge tone="warning">{s.queuedBadge}</Badge>{" "}
                           {formatDisplayDateTime(q.queuedAt, locale, {
                             variant: "compact",
@@ -1201,11 +1786,14 @@ export default function InboxClient({
                     </div>
                   ))}
                   {selectedMessages.length === 0 && selectedQueued.length === 0 ? (
-                    <p className="text-sm text-text-muted">{s.noMessages}</p>
+                    <p className="py-8 text-center text-sm text-text-muted">
+                      {s.noMessages}
+                    </p>
                   ) : null}
                 </div>
 
-                <div className="mt-5 rounded-2xl border border-border/60 bg-surface-2/40 p-4">
+                {/* Composer — sticky at the thread foot, thumb-reachable */}
+                <div className="border-t border-border bg-card px-3 py-3 sm:px-4">
                   <ComposerTools
                     key={selected.id}
                     conversation={selected}
@@ -1259,358 +1847,104 @@ export default function InboxClient({
                         })
                       : s.replyLabelDemo}
                   </label>
-                  <textarea
-                    id="inbox-reply"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    rows={3}
-                    placeholder={s.replyPlaceholder}
-                    className={`${inputClass} h-auto`}
-                  />
-                  {selectedLive ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <div className="flex items-end gap-2">
+                    <textarea
+                      id="inbox-reply"
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      rows={2}
+                      placeholder={s.replyPlaceholder}
+                      className={`${inputClass} h-auto min-w-0 flex-1 resize-y`}
+                    />
+                    {selectedLive ? (
                       <Button
                         type="button"
                         onClick={() => void sendReply()}
                         disabled={!replyText.trim() || sendPhase.kind === "sending"}
+                        className="shrink-0"
                       >
                         {sendPhase.kind === "sending" ? s.sending : s.send}
                       </Button>
-                      {sendPhase.kind === "failed" ? (
-                        <p role="alert" className="text-xs font-medium text-danger">
-                          {interpolate(s.sendFailedText, { message: sendPhase.message })}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-text-muted">
-                          {interpolate(s.liveSendNote, {
-                            channel: channelLabel(selected.channel, s),
-                          })}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                    ) : (
                       <Button
                         type="button"
                         onClick={queueReply}
                         disabled={!replyText.trim()}
+                        className="shrink-0"
                       >
                         {s.queueButton}
                       </Button>
-                      <p className="text-xs text-text-muted">{s.queueNote}</p>
-                    </div>
+                    )}
+                  </div>
+                  {selectedLive ? (
+                    sendPhase.kind === "failed" ? (
+                      <p role="alert" className="mt-2 text-xs font-medium text-danger">
+                        {interpolate(s.sendFailedText, { message: sendPhase.message })}
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-text-muted">
+                        {interpolate(s.liveSendNote, {
+                          channel: channelLabel(selected.channel, s),
+                        })}
+                      </p>
+                    )
+                  ) : (
+                    <p className="mt-2 text-xs text-text-muted">{s.queueNote}</p>
                   )}
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-1 items-center justify-center px-6 py-16">
+                <div className="text-center">
+                  <p className="font-display text-base font-semibold text-text-main">
+                    {s.noSelectionTitle}
+                  </p>
+                  <p className="mt-1.5 text-sm text-text-muted">{s.noSelectionDesc}</p>
+                </div>
+              </div>
+            )}
+          </section>
 
-                  <ConversationMeta
-                    key={`meta-${selected.id}`}
-                    conversation={selected}
-                    s={s}
-                    locale={locale}
-                    onConversationPatch={patchConversation}
-                    onThreadRefresh={() => void fetchThread(selected.id)}
-                  />
-                </div>
-              </Card>
-
-              <BotDraftPanel conversationId={selected.id} />
-
-              <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">
-                  {s.draftHeading}
-                </h2>
-                <p className="mb-4 text-sm text-text-muted">
-                  {s.draftDescA}
-                  <code>buildOrderDraft()</code>
-                  {s.draftDescB}
-                  <strong>{s.draftDescNotOrder}</strong>
-                  {s.draftDescC}
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Input
-                    label={s.customerNameLabel}
-                    name="draft-name"
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                  />
-                  <Input
-                    label={s.qtyLabel}
-                    name="draft-qty"
-                    type="number"
-                    min={1}
-                    value={draftQty}
-                    onChange={(e) =>
-                      setDraftQty(Math.max(1, Number(e.target.value) || 1))
-                    }
-                    helper={
-                      selected.productRefId
-                        ? interpolate(s.draftProductHelper, { id: selected.productRefId })
-                        : s.draftNoProductHelper
-                    }
-                  />
-                </div>
-                <div className="mt-3">
-                  <label htmlFor="draft-address" className={labelClass}>
-                    {s.draftAddressLabel}
-                  </label>
-                  <textarea
-                    id="draft-address"
-                    value={draftAddressText}
-                    onChange={(e) => setDraftAddressText(e.target.value)}
-                    rows={3}
-                    className={`${inputClass} h-auto`}
-                  />
-                </div>
-                <p className="mt-2 text-xs text-text-muted">
-                  {s.detectedPhoneLabel}{" "}
-                  <span className="font-mono tabular-nums">
-                    {detectedPhoneMasked[selected.id] ??
-                      selected.phoneMasked ??
-                      s.detectedPhoneNone}
-                  </span>
-                </p>
-                <div className="mt-3">
-                  <Button
-                    type="button"
-                    variant="gradient"
-                    onClick={() => void buildDraft()}
-                    disabled={draftSubmitting}
-                  >
-                    {draftSubmitting ? s.draftBuilding : s.draftBuild}
-                  </Button>
-                </div>
-                {draftResult ? (
-                  draftResult.ok ? (
-                    <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">{s.draftDoneTitle}</p>
-                      <ul className="mt-2 list-disc space-y-1 pl-5">
-                        <li>{s.nameLineLabel} {draftResult.draft.customerName}</li>
-                        <li>
-                          {s.phoneLineLabel}{" "}
-                          <span className="font-mono tabular-nums">
-                            {maskPhone(draftResult.draft.phone)}
-                          </span>{" "}
-                          {s.fullPhoneNote}
-                        </li>
-                        <li>
-                          {s.addressLineLabel} {draftResult.draft.address.addressLine},{" "}
-                          {draftResult.draft.address.upazila},{" "}
-                          {draftResult.draft.address.district},{" "}
-                          {draftResult.draft.address.division}
-                          {draftResult.draft.address.union
-                            ? `, ${draftResult.draft.address.union}`
-                            : ""}
-                        </li>
-                        <li>
-                          {s.itemsLineLabel}{" "}
-                          {draftResult.draft.items
-                            .map((i) => `${i.variantId} × ${i.quantity}`)
-                            .join(", ")}
-                        </li>
-                        <li>
-                          {s.parserConfidenceLabel}{" "}
-                          {Math.round(draftResult.draft.addressConfidence * 100)}%
-                        </li>
-                      </ul>
-                      {draftResult.draft.needsStaffConfirmation ? (
-                        <p className="mt-2">
-                          <Badge tone="warning">{s.staffConfirmBadge}</Badge>
-                        </p>
-                      ) : null}
-                      <p className="mt-3">
-                        <Link
-                          href="/admin/orders"
-                          className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
-                        >
-                          {s.manualOrderCta}
-                        </Link>{" "}
-                        <span className="text-xs">{s.manualOrderNote}</span>
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">{s.draftFailedTitle}</p>
-                      <ul className="mt-2 list-disc space-y-1 pl-5">
-                        {draftResult.errors.map((err, i) => (
-                          <li key={i}>{err}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
-                ) : null}
-              </Card>
-
-              <Card>
-                <h2 className="mb-1 font-display text-base font-semibold text-text-main">
-                  {s.convHeading}
-                </h2>
-                <p className="mb-4 text-sm text-text-muted">
-                  {s.convDescA}
-                  <strong>{s.convDescStrong}</strong>
-                  {s.convDescB}
-                </p>
-                {draftResult?.ok ? (
-                  <div className="mb-3">
-                    <Button type="button" variant="outline" size="sm" onClick={fillConvertFromDraft}>
-                      {s.fillFromDraft}
-                    </Button>
-                  </div>
-                ) : null}
-                <div className="space-y-2">
-                  {convItems.map((item, idx) => (
-                    <div key={idx} className="grid gap-2 sm:grid-cols-[1fr_90px_130px_auto]">
-                      <Input
-                        label={idx === 0 ? "Variant ID" : undefined}
-                        name={`conv-variant-${idx}`}
-                        value={item.variantId}
-                        onChange={(e) =>
-                          setConvItems((prev) =>
-                            prev.map((p, j) =>
-                              j === idx ? { ...p, variantId: e.target.value } : p,
-                            ),
-                          )
-                        }
-                        placeholder="variant id"
-                      />
-                      <Input
-                        label={idx === 0 ? s.qtyLabel : undefined}
-                        name={`conv-qty-${idx}`}
-                        type="number"
-                        min={1}
-                        value={item.quantity}
-                        onChange={(e) =>
-                          setConvItems((prev) =>
-                            prev.map((p, j) =>
-                              j === idx
-                                ? { ...p, quantity: Math.max(1, Number(e.target.value) || 1) }
-                                : p,
-                            ),
-                          )
-                        }
-                      />
-                      <Input
-                        label={idx === 0 ? s.priceLabel : undefined}
-                        name={`conv-price-${idx}`}
-                        type="number"
-                        min={0}
-                        value={item.priceTaka}
-                        onChange={(e) =>
-                          setConvItems((prev) =>
-                            prev.map((p, j) =>
-                              j === idx ? { ...p, priceTaka: e.target.value } : p,
-                            ),
-                          )
-                        }
-                        placeholder={s.pricePlaceholder}
-                      />
-                      <div className={idx === 0 ? "pt-6" : ""}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            setConvItems((prev) =>
-                              prev.length > 1 ? prev.filter((_, j) => j !== idx) : prev,
-                            )
-                          }
-                        >
-                          {s.removeItem}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setConvItems((prev) => [
-                        ...prev,
-                        { variantId: "", quantity: 1, priceTaka: "" },
-                      ])
-                    }
-                  >
-                    {s.addItem}
-                  </Button>
-                </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <Input label={s.divisionLabel} name="conv-division" value={convDivision} onChange={(e) => setConvDivision(e.target.value)} />
-                  <Input label={s.districtLabel} name="conv-district" value={convDistrict} onChange={(e) => setConvDistrict(e.target.value)} />
-                  <Input label={s.upazilaLabel} name="conv-upazila" value={convUpazila} onChange={(e) => setConvUpazila(e.target.value)} />
-                  <Input label={s.fullAddressLabel} name="conv-address-line" value={convAddressLine} onChange={(e) => setConvAddressLine(e.target.value)} />
-                  <div>
-                    <label htmlFor="conv-payment" className={labelClass}>{s.paymentLabel}</label>
-                    <select
-                      id="conv-payment"
-                      value={convPayment}
-                      onChange={(e) => setConvPayment(e.target.value as "cod" | "bkash" | "nagad")}
-                      className={inputClass}
-                    >
-                      <option value="cod">{s.payCod}</option>
-                      <option value="bkash">{s.payBkash}</option>
-                      <option value="nagad">{s.payNagad}</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="conv-shipping" className={labelClass}>{s.shippingLabel}</label>
-                    <select
-                      id="conv-shipping"
-                      value={convShipping}
-                      onChange={(e) =>
-                        setConvShipping(
-                          e.target.value as "inside_dhaka" | "outside_dhaka" | "pickup",
-                        )
-                      }
-                      className={inputClass}
-                    >
-                      <option value="inside_dhaka">{s.shipInsideDhaka}</option>
-                      <option value="outside_dhaka">{s.shipOutsideDhaka}</option>
-                      <option value="pickup">{s.shipPickup}</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <Button
-                    type="button"
-                    variant="gradient"
-                    onClick={() => void convertOrder()}
-                    disabled={convSubmitting}
-                  >
-                    {convSubmitting ? s.convSubmitting : s.convSubmit}
-                  </Button>
-                </div>
-                {convResult ? (
-                  convResult.ok ? (
-                    <div className="mt-4 rounded-2xl border border-success-solid/30 bg-success-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">{s.convDoneTitle}</p>
-                      <p className="mt-1">
-                        {s.convOrderNoLabel}{" "}
-                        <Link
-                          href={`/admin/orders/${convResult.orderId}`}
-                          className="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300"
-                        >
-                          {convResult.orderNo}
-                        </Link>
-                        {convResult.totalPoisha !== null
-                          ? ` · ${interpolate(s.convTotalSuffix, { amount: formatBdt(convResult.totalPoisha) })}`
-                          : ""}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-sm text-text-main">
-                      <p className="font-semibold">{s.convFailedTitle}</p>
-                      <p className="mt-1">{convResult.message}</p>
-                    </div>
-                  )
-                ) : null}
-              </Card>
-            </>
-          ) : (
-            <EmptyState title={s.noSelectionTitle} description={s.noSelectionDesc} />
-          )}
+          {/* ---------- Pane 3: context (xl) ---------- */}
+          <aside
+            aria-label={s.contextTitle}
+            className="hidden min-h-0 overflow-y-auto border-l border-border bg-card xl:block"
+          >
+            {isXl ? (
+              contextPanel ?? (
+                <p className="p-4 text-sm text-text-muted">{s.noSelectionDesc}</p>
+              )
+            ) : null}
+          </aside>
         </div>
-      </div>
+      )}
 
-      <ManagementPanels s={s} locale={locale} />
+      {/* Context drawer (<xl, incl. mobile full-height) */}
+      {contextOpen && selected && !isXl ? (
+        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label={s.contextTitle}>
+          <button
+            type="button"
+            aria-label={s.contextClose}
+            onClick={() => setContextOpen(false)}
+            className="absolute inset-0 h-full w-full bg-black/50"
+          />
+          <div className="absolute inset-y-0 right-0 flex w-full max-w-[400px] flex-col bg-card shadow-xl">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+              <h2 className="font-display text-base font-semibold text-text-main">
+                {s.contextTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setContextOpen(false)}
+                className={smallButtonClass}
+              >
+                {s.backToThread}
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{contextPanel}</div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

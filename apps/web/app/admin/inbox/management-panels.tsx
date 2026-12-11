@@ -18,6 +18,7 @@ import { interpolate, type Locale } from "@/i18n/locale";
 import type { InboxStrings } from "./strings";
 import {
   ALL_CHANNELS,
+  SkeletonRows,
   channelLabel,
   chipClass,
   inboxApi,
@@ -181,7 +182,7 @@ function TemplatesPanel({ s, locale }: { s: InboxStrings; locale: Locale }) {
         </button>
       </div>
       {templates === null ? (
-        <p className="text-xs text-text-muted">{s.loadingMore}</p>
+        <SkeletonRows rows={3} />
       ) : templates.length === 0 ? (
         <p className="text-xs text-text-muted">{s.templatesEmpty}</p>
       ) : (
@@ -355,7 +356,7 @@ function QuickRepliesPanel({ s, locale }: { s: InboxStrings; locale: Locale }) {
       <p className="mb-3 text-xs text-text-muted">{s.qrEditorDesc}</p>
       <Notice notice={notice} />
       {rows === null ? (
-        <p className="text-xs text-text-muted">{s.loadingMore}</p>
+        <SkeletonRows rows={3} />
       ) : rows.length === 0 ? (
         <p className="text-xs text-text-muted">{s.quickRepliesEmpty}</p>
       ) : (
@@ -655,7 +656,7 @@ function AutoReplyPanel({ s, locale }: { s: InboxStrings; locale: Locale }) {
       ) : null}
 
       {rules === null ? (
-        <p className="text-xs text-text-muted">{s.loadingMore}</p>
+        <SkeletonRows rows={3} />
       ) : rules.length === 0 ? (
         <p className="text-xs text-text-muted">{s.autoEmpty}</p>
       ) : (
@@ -813,19 +814,26 @@ export default function ManagementPanels({
       <h2 className="mb-3 font-display text-base font-semibold text-text-main">
         {s.manageTitle}
       </h2>
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label={s.manageTitle}>
+      <div
+        className="mb-4 inline-flex max-w-full overflow-x-auto rounded-xl border border-border bg-surface-2/60 p-1"
+        role="tablist"
+        aria-label={s.manageTitle}
+      >
         {tabs.map((t) => (
-          <Button
+          <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            variant={tab === t.id ? "primary" : "outline"}
-            size="sm"
             onClick={() => setTab(t.id)}
+            className={`min-h-[44px] shrink-0 rounded-lg px-3.5 text-sm font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
+              tab === t.id
+                ? "bg-card font-semibold text-text-main shadow-xs"
+                : "text-text-muted hover:text-text-main"
+            }`}
           >
             {t.label}
-          </Button>
+          </button>
         ))}
       </div>
       {tab === "templates" ? <TemplatesPanel s={s} locale={locale} /> : null}

@@ -153,7 +153,7 @@ export default function ConversationMeta({
     followUpAt !== null && Date.parse(followUpAt) <= Date.now();
 
   return (
-    <div className="mt-4 space-y-4 border-t border-border pt-4">
+    <div className="mt-4 space-y-5 border-t border-border pt-4">
       {notice ? (
         <p
           role={notice.kind === "error" ? "alert" : "status"}

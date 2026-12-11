@@ -61,13 +61,96 @@ export function statusLabels(
 }
 
 /** 44px touch target for every custom (non-Button) control. */
-export const chipClass =
-  "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-text-main shadow-2xs transition hover:bg-surface-2 disabled:opacity-50";
-export const smallButtonClass =
-  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main shadow-2xs transition hover:bg-surface-2 disabled:opacity-50";
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40";
+export const chipClass = `inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-text-main shadow-2xs transition duration-fast hover:bg-surface-2 disabled:opacity-50 ${focusRing}`;
+export const smallButtonClass = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main shadow-2xs transition duration-fast hover:bg-surface-2 disabled:opacity-50 ${focusRing}`;
 export const inputClass =
-  "min-h-[44px] w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm text-text-main outline-none focus:border-brand-500";
+  "min-h-[44px] w-full rounded-[10px] border border-border bg-card px-3 py-2 text-base text-text-main outline-none transition duration-fast placeholder:text-text-subtle focus:border-brand-500 focus:ring-[3px] focus:ring-ring/30 sm:text-sm";
 export const labelClass = "mb-1 block text-xs font-medium text-text-muted";
+
+/* ------------------------------------------------------------------ */
+/* Avatar + channel identity (redesign 2026-12-11)                     */
+/* Colour is spent ONLY on channel identity, unread and send state;    */
+/* everything else stays on neutral admin tokens.                      */
+/* ------------------------------------------------------------------ */
+
+export const CHANNEL_DOT: Record<InboxChannel, string> = {
+  MESSENGER: "bg-info-solid",
+  WHATSAPP: "bg-success-solid",
+  INSTAGRAM: "bg-brand-ink",
+  FACEBOOK_COMMENT: "bg-warning-solid",
+};
+
+export function ChannelDot({ channel }: { channel: InboxChannel }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${CHANNEL_DOT[channel]}`}
+    />
+  );
+}
+
+/**
+ * Customer avatar: profile photo when Meta gave one, otherwise an
+ * initial monogram on a neutral surface (never a fake photo). The
+ * channel dot rides the corner so channel identity survives even
+ * when the row's text chips truncate.
+ */
+export function Avatar({
+  name,
+  avatarUrl,
+  channel,
+  size = "md",
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  channel?: InboxChannel;
+  size?: "md" | "lg";
+}) {
+  const box = size === "lg" ? "h-12 w-12 text-base" : "h-10 w-10 text-sm";
+  return (
+    <span className="relative shrink-0">
+      {avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={avatarUrl}
+          alt=""
+          className={`${box} rounded-full object-cover ring-1 ring-border`}
+          loading="lazy"
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className={`flex ${box} items-center justify-center rounded-full bg-surface-2 font-semibold text-text-muted ring-1 ring-border`}
+        >
+          {(name || "?").trim().slice(0, 1)}
+        </span>
+      )}
+      {channel ? (
+        <span
+          aria-hidden="true"
+          className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-card ${CHANNEL_DOT[channel]}`}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+/** Skeleton bars for panel loading states (shimmer token, reduced-motion safe). */
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-hidden="true" className="space-y-2.5">
+      {Array.from({ length: rows }, (_, i) => (
+        <div
+          key={i}
+          className="h-11 animate-pulse rounded-xl bg-surface-2"
+          style={{ opacity: 1 - i * 0.22 }}
+        />
+      ))}
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* API row shapes (route contracts)                                    */
@@ -482,7 +565,9 @@ export function MessageBody({
       ) : null}
       {(message.kind === "PRODUCT_CARD" || message.kind === "ORDER_CARD") &&
       message.refId ? (
-        <p className="mt-0.5 font-mono text-[11px] opacity-70">{message.refId}</p>
+        <p className="mt-1.5 inline-block max-w-full truncate rounded-lg bg-black/10 px-2 py-1 font-mono text-[11px] dark:bg-white/10">
+          {message.refId}
+        </p>
       ) : null}
       <AttachmentView message={message} s={s} />
       {permalink ? (

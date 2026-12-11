@@ -1,16 +1,18 @@
 "use client";
 
 /**
- * Channel health banner (W7): GET /api/v1/admin/inbox/health —
- * per-channel configured/ok with Meta's scrubbed bilingual detail.
- * Honest states only: not configured ≠ ok, a failed check is shown
- * as a problem, and a failed health request never renders all-ok.
- * Also hosts the optional browser-notification permission button
- * (realtime decision: 20s polling kept — see inbox-client).
+ * Channel health strip (W7, compacted in the 2026-12-11 redesign):
+ * GET /api/v1/admin/inbox/health — per-channel configured/ok with
+ * Meta's scrubbed bilingual detail. Honest states only: not
+ * configured ≠ ok, a failed check is shown as a problem, and a
+ * failed health request never renders all-ok. Merely-unconfigured
+ * channels are quiet dots, not giant banners; a configured channel
+ * with a real problem still gets its detail line. Also hosts the
+ * optional browser-notification permission button (realtime
+ * decision: 20s polling kept — see inbox-client).
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { formatDisplayDateTime } from "@/lib/format-date";
 import { interpolate, type Locale } from "@/i18n/locale";
 import type { InboxStrings } from "./strings";
@@ -71,19 +73,30 @@ export default function HealthBanner({
     }
   };
 
+  const problems = (channels ?? []).filter((c) => c.configured && !c.ok);
+
   return (
-    <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 shadow-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold text-text-main">{s.healthTitle}</span>
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+          {s.healthTitle}
+        </span>
         {channels === null && !failed ? (
-          <span className="text-xs text-text-muted">{s.healthLoading}</span>
+          <span aria-hidden="true" className="flex items-center gap-2">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="h-5 w-24 animate-pulse rounded-full bg-surface-2" />
+            ))}
+            <span className="sr-only">{s.healthLoading}</span>
+          </span>
         ) : failed ? (
-          <span className="text-xs font-medium text-danger">{s.healthFailed}</span>
+          <span role="alert" className="text-xs font-medium text-danger">
+            {s.healthFailed}
+          </span>
         ) : (
           (channels ?? []).map((c) => (
             <span
               key={c.channel}
-              className="inline-flex flex-wrap items-center gap-1.5"
+              className="inline-flex items-center gap-1.5 text-xs text-text-muted"
               title={`${locale === "bn" ? c.detail.bn : c.detail.en} · ${interpolate(
                 s.healthCheckedAt,
                 {
@@ -93,14 +106,24 @@ export default function HealthBanner({
                 },
               )}`}
             >
-              <Badge tone={!c.configured ? "neutral" : c.ok ? "success" : "danger"}>
-                {channelLabel(c.channel, s)}:{" "}
-                {!c.configured
-                  ? s.healthNotConfigured
-                  : c.ok
-                    ? s.healthOk
-                    : s.healthProblem}
-              </Badge>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  !c.configured
+                    ? "bg-text-subtle/50"
+                    : c.ok
+                      ? "bg-success-solid"
+                      : "bg-danger"
+                }`}
+              />
+              <span className="font-medium text-text-main">
+                {channelLabel(c.channel, s)}
+              </span>
+              {!c.configured
+                ? s.healthNotConfigured
+                : c.ok
+                  ? s.healthOk
+                  : s.healthProblem}
             </span>
           ))
         )}
@@ -118,21 +141,19 @@ export default function HealthBanner({
           ) : null}
           <Link
             href="/admin/settings/integrations"
-            className="inline-flex min-h-[44px] items-center text-xs font-semibold underline hover:text-brand-700 dark:hover:text-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-1 text-xs font-semibold underline hover:text-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 dark:hover:text-brand-300"
           >
             {s.liveSettingsLink}
           </Link>
         </span>
       </div>
-      {channels && channels.some((c) => c.configured && !c.ok) ? (
-        <ul className="mt-2 space-y-0.5 text-xs text-danger">
-          {channels
-            .filter((c) => c.configured && !c.ok)
-            .map((c) => (
-              <li key={c.channel}>
-                {channelLabel(c.channel, s)}: {locale === "bn" ? c.detail.bn : c.detail.en}
-              </li>
-            ))}
+      {problems.length > 0 ? (
+        <ul className="mt-1.5 space-y-0.5 text-xs font-medium text-danger">
+          {problems.map((c) => (
+            <li key={c.channel}>
+              {channelLabel(c.channel, s)}: {locale === "bn" ? c.detail.bn : c.detail.en}
+            </li>
+          ))}
         </ul>
       ) : null}
     </div>
