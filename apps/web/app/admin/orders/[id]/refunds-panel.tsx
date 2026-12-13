@@ -132,7 +132,15 @@ function RefundStepper({ status }: { status: string }) {
 
 const CANONICAL_REFUND_STATUSES: ReadonlySet<string> = new Set(["PENDING", "SENT", "CONFIRMED", "CANCELLED"]);
 
-export function RefundsPanel({ orderId }: { orderId: string }) {
+export function RefundsPanel({
+  orderId,
+  emiStatus,
+}: {
+  orderId: string;
+  /** EMI W4: when "chosen", the bank plan constrains refunds (server
+   *  enforces; this banner explains before staff try). */
+  emiStatus?: string | null;
+}) {
   const { locale, t } = useLocale();
   const s = pick(locale, ORDER_STRINGS);
   const [refunds, setRefunds] = useState<RefundView[] | null>(null);
@@ -144,7 +152,7 @@ export function RefundsPanel({ orderId }: { orderId: string }) {
 
   // Create-form state (amount entered in TAKA, sent as amountTaka).
   const [amountTaka, setAmountTaka] = useState("");
-  const [method, setMethod] = useState<RefundMethod>("bkash");
+  const [method, setMethod] = useState<RefundMethod>(emiStatus === "chosen" ? "gateway" : "bkash");
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
   // Per-row payout reference input, used when marking SENT.
@@ -258,6 +266,14 @@ export function RefundsPanel({ orderId }: { orderId: string }) {
   return (
     <Card className="p-5">
       <h3 className="font-display text-base font-semibold">{s.rfTitle}</h3>
+      {emiStatus === "chosen" ? (
+        <p className="mt-2 rounded-md bg-surface-2 px-3 py-2 text-small leading-relaxed" role="note">
+          {pick(locale, {
+            bn: "EMI অর্ডার: আংশিক রিফান্ড বন্ধ — ব্যাংক পুরো মূল টাকার ওপর কিস্তি কাটতে থাকে। পুরো রিফান্ড গেটওয়ে (SSLCommerz প্যানেল) দিয়ে কার্ডে দিন, তারপর এখানে মাধ্যম 'gateway' ও রেফারেন্স দিয়ে রেকর্ড করুন; ব্যাংক EMI পরিকল্পনা বাতিল করবে (কয়েক কর্মদিবস লাগতে পারে)।",
+            en: "EMI order: partial refunds are blocked — the bank keeps collecting on the full principal. Refund in full through the gateway (SSLCommerz panel) to the card, then record it here with method 'gateway' and the reference; the bank then cancels the EMI plan (can take working days).",
+          })}
+        </p>
+      ) : null}
       <p className="mt-1.5 text-small leading-relaxed text-text-muted">
         {s.rfIntro1} <strong>{s.rfIntroStrong}</strong> {s.rfIntro2}
       </p>

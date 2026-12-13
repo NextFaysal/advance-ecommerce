@@ -32,6 +32,7 @@ import { SandboxOrderNotFoundError } from "@/integrations/sandbox/db-store";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { BD_TOOLS_STRINGS } from "./strings";
+import { emiCollectionBlockForOrderRef } from "@/payments/emi/order-db";
 
 export interface PaymentLinkListItemView {
   id: string;
@@ -75,6 +76,12 @@ export async function createBdPaymentLinkAction(input: {
   const parsed = createPaymentLinkSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: s.actionInvalidInput };
+  }
+  // EMI W4: same collection guard as the API route — a link must not
+  // collect an EMI principal outside the gateway EMI session.
+  const emiBlock = await emiCollectionBlockForOrderRef(parsed.data.orderId);
+  if (emiBlock) {
+    return { ok: false, error: pick(await getRequestLocale(), emiBlock.copy) };
   }
   // The displayed full URL uses the configured app URL when one is set;
   // without it createPaymentLink falls back to its placeholder base

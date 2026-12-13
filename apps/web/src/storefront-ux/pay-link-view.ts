@@ -40,6 +40,7 @@ import { LINK_LIVE_KEY_PREFIX } from "@/bd/payment-link-settle";
 import { bkashSettingsReader, initiatePrepaidPayment } from "@/payments/initiate";
 import { diagnosePaymentProviderFromSettings } from "@/payments/live-gateways";
 import { pick, type Locale } from "@/i18n/locale";
+import { emiCollectionBlockForOrderRef } from "@/payments/emi/order-db";
 
 export const PAYMENT_LINK_STATUS_LABELS_BN: Record<PaymentLinkStatus, string> = {
   active: "পেমেন্ট বাকি আছে",
@@ -254,6 +255,14 @@ export async function initiateLinkPay(
       error: pick(locale, PAYMENT_LINK_STATUS_LABELS)[effective.status],
       reason: "not_payable",
     };
+  }
+
+  // EMI W4: a link issued before the order's EMI state settled (or
+  // by any path that predates the guard) must still not collect an
+  // EMI principal outside the gateway EMI session at PAY time.
+  const emiBlock = await emiCollectionBlockForOrderRef(effective.orderId);
+  if (emiBlock) {
+    return { ok: false, error: pick(locale, emiBlock.copy), reason: "not_payable" };
   }
 
   if (await isLinkMethodLive(input.method)) {

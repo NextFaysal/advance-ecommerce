@@ -407,7 +407,7 @@ export default async function BazaarPdpComposition({
 
               {/* EMI note (display-only) — hidden for
                   price-on-request, as in Aurora's composition. */}
-              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} />}
+              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} locale={locale} />}
 
               {/* Subscription boxes (wave 56d) / subscribe & save
                   (51) — self-gating sections, never both; hidden

@@ -133,6 +133,13 @@ export async function issueAdvancePaymentLink(
 ): Promise<{ url: string; plainToken: string } | null> {
   if (amountPoisha <= 0) return null;
   try {
+    // EMI W4 belt-and-braces: checkout already suppresses the advance
+    // link on EMI orders and manual orders never carry EMI, but this
+    // is the single issuing seam — refuse here too so no future
+    // caller can collect an EMI principal through a link. A null is
+    // reported honestly by callers (amount + state, no fake link).
+    const { emiCollectionBlockForOrderRef } = await import("../payments/emi/order-db");
+    if (await emiCollectionBlockForOrderRef(orderId)) return null;
     const appBaseUrl = process.env["NEXT_PUBLIC_APP_URL"];
     const created = createPaymentLink({
       orderId,

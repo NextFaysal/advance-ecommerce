@@ -1154,6 +1154,15 @@ export interface CreateOrderRecordInput {
    *  pipeline's rentalDepositPoisha line. Null/omitted = not a
    *  rental order. */
   rentalBooking?: RentalWriteSpec | null;
+  /** Real EMI snapshot (EMI W3): the caller (public checkout)
+   *  re-validated the customer's {bankId, months} selection against
+   *  the FINAL total via src/payments/emi/order.validateEmiSelection
+   *  and passes the SERVER-quote snapshot here; it is frozen on the
+   *  Order.emi* columns in this transaction with emiStatus
+   *  "pending". pricing.totalPoisha stays the principal (gateway
+   *  charges customer-borne interest on top). Null/omitted = no EMI,
+   *  byte-identical create. */
+  emiSnapshot?: import("../payments/emi/order").EmiOrderSnapshot | null;
 }
 
 /**
@@ -1837,6 +1846,26 @@ export async function createOrderRecord(
         programmeConfigSnapshot: programmeConfig
           ? (programmeConfig as unknown as object)
           : undefined,
+        // EMI W3: frozen snapshot + pending status; gateway evidence
+        // columns start NULL and only validation fills them. On
+        // incomplete-order reuse a non-EMI completion clears any
+        // earlier EMI snapshot (the customer changed their mind).
+        emiBankId: input.emiSnapshot?.bankId ?? null,
+        emiBankName: input.emiSnapshot?.bankName ?? null,
+        emiMonths: input.emiSnapshot?.months ?? null,
+        emiRateBps: input.emiSnapshot?.rateBps ?? null,
+        emiMonthlyPoisha: input.emiSnapshot?.monthlyPoisha ?? null,
+        emiInterestPoisha: input.emiSnapshot?.interestPoisha ?? null,
+        emiBearer: input.emiSnapshot?.bearer ?? null,
+        emiTotalPayablePoisha: input.emiSnapshot?.totalPayablePoisha ?? null,
+        emiMerchantCostPoisha: input.emiSnapshot?.merchantCostPoisha ?? null,
+        emiSchedulePoisha: (input.emiSnapshot
+          ? input.emiSnapshot.schedulePoisha
+          : null) as never,
+        emiStatus: input.emiSnapshot ? "pending" : "none",
+        emiGatewayInstalment: null,
+        emiGatewayChargePoisha: null,
+        emiCardIssuer: null,
         idempotencyKey: input.idempotencyKey,
       };
       const order = isReusingIncomplete
@@ -2086,6 +2115,16 @@ export async function createOrderRecord(
             orderId: order.id,
             authorId: null,
             text: `অগ্রিম পেমেন্ট প্রয়োজন: ${input.advanceRequiredPoisha} পয়সা (${input.advanceReason ?? "advance"}) — অগ্রিম পরিশোধ না হলে এই অর্ডার নিশ্চিত করা যাবে না। / Advance payment required: ${input.advanceRequiredPoisha} poisha (${input.advanceReason ?? "advance"}) — this order cannot be confirmed until the advance is paid.`,
+          },
+        });
+      }
+      if (input.emiSnapshot) {
+        const e = input.emiSnapshot;
+        await tx.orderNote.create({
+          data: {
+            orderId: order.id,
+            authorId: null,
+            text: `EMI অর্ডার: ${e.bankNameBn ?? e.bankName}, ${e.months} মাস, মাসিক ${e.monthlyPoisha} পয়সা, মোট পরিশোধযোগ্য ${e.totalPayablePoisha} পয়সা (সুদ বহনকারী: ${e.bearer})। গেটওয়ে যাচাইয়ের পর EMI অবস্থা হালনাগাদ হবে; ব্যাংকের রূপান্তর ৫–৭ কর্মদিবস লাগতে পারে। / EMI order: ${e.bankName}, ${e.months} months, ${e.monthlyPoisha} poisha/month, total payable ${e.totalPayablePoisha} poisha (interest bearer: ${e.bearer}). EMI status updates after gateway validation; bank conversion can take 5-7 working days.`,
           },
         });
       }
@@ -2623,6 +2662,11 @@ export async function applyOrderTransition(
     // seam never moves money.
     const { cancelRentalBookingForOrder } = await import("../rental/bookings");
     await cancelRentalBookingForOrder(row.id);
+    // EMI W4: cancelling never cancels a bank EMI plan — leave the
+    // honest timeline warning (refund through the gateway to the
+    // card; the bank cancels the plan). Never throws, no-op non-EMI.
+    const { noteEmiOrderCancelled } = await import("../payments/emi/order-db");
+    await noteEmiOrderCancelled(row.id);
   }
   // Wave 18 (plan 17, O0): reversal engine — cancelling restores the
   // coupon usage; RETURNED / REFUNDED claw back the delivered-order
@@ -2767,6 +2811,9 @@ export async function saveOrder(order: Order): Promise<void> {
     // ADV-23 rental (wave 56): same rental cancel on this path.
     const { cancelRentalBookingForOrder } = await import("../rental/bookings");
     await cancelRentalBookingForOrder(order.id);
+    // EMI W4: same bank-plan warning note on the bulk cancel path.
+    const { noteEmiOrderCancelled } = await import("../payments/emi/order-db");
+    await noteEmiOrderCancelled(order.id);
   }
   // Wave 18 (plan 17, O0): same reversal engine on the bulk-actions
   // path — only when THIS save moved the stored status INTO a reversal

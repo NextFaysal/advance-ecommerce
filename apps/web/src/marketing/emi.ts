@@ -17,8 +17,16 @@
  * month): totalWithSurcharge = total + floor(total * bps / 10000).
  * The monthly split uses largest-remainder so the instalments sum
  * EXACTLY to totalWithSurcharge — no paisa invented or lost.
+ *
+ * REAL EMI (2026-12-13): the real engine/config/admin live in
+ * src/payments/emi/ (module.emi flag, payments.emi.config doc).
+ * This module is the legacy display fallback while module.emi is
+ * OFF; display surfaces prefer the real engine once it is ON.
  */
 import { getSetting } from "@/lib/settings";
+import { splitExact } from "@/payments/emi/engine";
+
+export { splitExact };
 
 export interface EmiConfig {
   enabled: boolean;
@@ -69,14 +77,6 @@ export interface EmiTenureBreakdown {
   monthlyPoisha: number[];
   /** The amount shown as "per month" (first instalment). */
   perMonthPoisha: number;
-}
-
-/** Split a total into `parts` integer amounts that sum exactly. */
-export function splitExact(totalPoisha: number, parts: number): number[] {
-  if (parts <= 0) return [];
-  const base = Math.floor(totalPoisha / parts);
-  const remainder = totalPoisha - base * parts;
-  return Array.from({ length: parts }, (_, i) => base + (i < remainder ? 1 : 0));
 }
 
 export function computeEmiBreakdown(totalPoisha: number, config: EmiConfig): EmiTenureBreakdown[] {

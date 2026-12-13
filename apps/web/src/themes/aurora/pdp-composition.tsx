@@ -421,7 +421,7 @@ export default async function AuroraPdpComposition({
             {/* EMI breakdown (ADV-18B) — display-only bank-card terms
                 at the product's lowest variant price; self-gating.
                 Hidden for price-on-request products (no price shown). */}
-            {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} />}
+            {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} locale={locale} />}
 
             {/* Subscribe & save (ADV-18 remainder) — self-gating
                 server section: renders nothing while the

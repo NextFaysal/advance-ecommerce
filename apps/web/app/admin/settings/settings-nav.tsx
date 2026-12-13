@@ -21,11 +21,21 @@ interface RailItem {
   href: string;
   icon: IconName;
   label: (s: SettingsStrings) => string;
+  /** Flag-gated rail item (dynamic sidebar rule): hidden for
+   *  everyone while its module flag is OFF. The layout resolves the
+   *  flag server-side and passes it in. */
+  requiresEmiModule?: boolean;
 }
 
 const ITEMS: RailItem[] = [
   { href: "/admin/settings", icon: "grid", label: (s) => s.idxTitle },
   { href: "/admin/settings/payments", icon: "credit-card", label: (s) => s.cardPaymentsTitle },
+  {
+    href: "/admin/settings/emi",
+    icon: "clock",
+    label: (s) => s.cardEmiTitle,
+    requiresEmiModule: true,
+  },
   { href: "/admin/settings/shipping", icon: "truck", label: (s) => s.cardShippingTitle },
   { href: "/admin/settings/notifications", icon: "bell", label: (s) => s.cardNotificationsTitle },
   { href: "/admin/settings/integrations", icon: "settings", label: (s) => s.cardIntegrationsTitle },
@@ -41,16 +51,17 @@ const ITEMS: RailItem[] = [
   { href: "/admin/settings/templates", icon: "tag", label: (s) => s.cardTemplatesTitle },
 ];
 
-export function SettingsNav() {
+export function SettingsNav({ emiModuleOn = false }: { emiModuleOn?: boolean }) {
   const pathname = usePathname();
   const { locale } = useLocale();
   const s = pick(locale, SETTINGS_STRINGS);
+  const items = ITEMS.filter((item) => !item.requiresEmiModule || emiModuleOn);
   return (
     <nav
       aria-label={s.idxTitle}
       className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:rounded-3xl lg:border lg:border-border/60 lg:bg-card lg:p-2 lg:shadow-card"
     >
-      {ITEMS.map((item) => {
+      {items.map((item) => {
         const active =
           item.href === "/admin/settings"
             ? pathname === item.href

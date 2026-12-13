@@ -146,6 +146,11 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   // gateway, no change to amounts charged; the breakdown is computed
   // from these values and labelled as bank-card terms. months is a
   // comma list of tenures; surcharge_bps applies once over the tenure.
+  // Real EMI (2026-12-13) lives in the payments.emi.config JSON doc
+  // (src/payments/emi/, Admin > Settings > EMI, module.emi flag) —
+  // deliberately NOT registered here so the generic settings POST can
+  // never write an unvalidated EMI price book. These legacy keys stay
+  // as the display fallback while module.emi is OFF.
   "payments.emi.enabled": { category: "payment", value: "false", isPublic: false },
   "payments.emi.months": { category: "payment", value: "3,6,12", isPublic: false },
   "payments.emi.surcharge_bps": { category: "payment", value: "0", isPublic: false },

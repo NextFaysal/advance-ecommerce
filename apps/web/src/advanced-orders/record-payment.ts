@@ -29,6 +29,7 @@ import { prisma } from "@advance-ecommerce/db";
 import { markOrderPayment } from "@/orders/repository";
 import { duePoisha } from "./partial";
 import type { PartialPaymentState } from "./types";
+import { emiCollectionBlock, isEmiOrderStatus } from "@/payments/emi/order";
 
 /** Channels staff can record money through from this panel. */
 export const RECORDABLE_PAYMENT_METHODS = [
@@ -66,7 +67,7 @@ export type RecordPartialPaymentResult =
     }
   | {
       ok: false;
-      code: "ORDER_NOT_FOUND" | "ORDER_CLOSED" | "INVALID_AMOUNT" | "OVERPAYMENT" | "NOTHING_DUE" | "DUPLICATE_REFERENCE";
+      code: "ORDER_NOT_FOUND" | "ORDER_CLOSED" | "INVALID_AMOUNT" | "OVERPAYMENT" | "NOTHING_DUE" | "DUPLICATE_REFERENCE" | "EMI_COLLECTION_BLOCKED";
       error: string;
     };
 
@@ -87,7 +88,7 @@ export async function recordPartialPayment(
   }
   const order = await prisma.order.findFirst({
     where: { deletedAt: null, OR: [{ id: orderId }, { orderNo: orderId }] },
-    select: { id: true, orderNo: true, status: true, totalPoisha: true },
+    select: { id: true, orderNo: true, status: true, totalPoisha: true, emiStatus: true },
   });
   if (!order) {
     return { ok: false, code: "ORDER_NOT_FOUND", error: "Order not found. / অর্ডার পাওয়া যায়নি।" };
@@ -97,6 +98,21 @@ export async function recordPartialPayment(
       ok: false,
       code: "ORDER_CLOSED",
       error: `Order is ${order.status}; no payment can be recorded against it. / অর্ডারটি ${order.status} — এর বিপরীতে পেমেন্ট রেকর্ড করা যাবে না।`,
+    };
+  }
+
+  // EMI W4: recording a partial/manual payment against a pending or
+  // chosen EMI order would half-collect (or double-collect) the
+  // principal outside the bank plan. Staff re-initiate the EMI
+  // gateway session from the order's EMI panel instead.
+  const emiBlock = emiCollectionBlock(
+    isEmiOrderStatus(order.emiStatus) ? order.emiStatus : "none",
+  );
+  if (emiBlock) {
+    return {
+      ok: false,
+      code: emiBlock.code,
+      error: `${emiBlock.copy.bn} / ${emiBlock.copy.en}`,
     };
   }
 

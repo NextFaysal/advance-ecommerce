@@ -15,6 +15,7 @@ import { intlLocale } from "@/i18n/locale";
 import { embedPdfFonts } from "./fonts";
 import { A4_PORTRAIT, BORDER, BRAND, INK, MUTED, PdfWriter } from "./text";
 import { formatBdt, type InvoiceData } from "./invoice-data";
+import { EMI_BEARER_COPY, EMI_STATUS_COPY } from "@/payments/emi/order";
 import { DEFAULT_INVOICE_FOOTER, invoiceSlotText } from "@/templates/overrides";
 
 const MARGIN = 48;
@@ -140,6 +141,31 @@ export async function renderInvoicePdf(data: InvoiceData, generatedAt: Date): Pr
       align: "right",
       lineHeight: 15,
     });
+  }
+
+  // EMI W3: instalment summary block — bank, tenure, monthly,
+  // total payable, bearer and the HONEST status ("EMI chosen at
+  // gateway / bank conversion pending", never bank-confirmed).
+  // The money block above stays the principal; this block explains
+  // collection. Absent entirely on non-EMI orders.
+  if (data.emi) {
+    const emi = data.emi;
+    w.gap(14);
+    w.hline(BRAND, 0.7);
+    w.gap(4);
+    w.text("EMI (কিস্তি) / EMI INSTALMENTS", 0, w.contentWidth, { size: 10, bold: true, color: BRAND });
+    const statusCopy = EMI_STATUS_COPY[emi.status === "none" ? "pending" : emi.status];
+    const lines = [
+      `ব্যাংক / Bank: ${emi.bankName}`,
+      `মেয়াদ / Tenure: ${emi.months} মাস / months`,
+      `মাসিক কিস্তি / Monthly: ${formatBdt(emi.monthlyPoisha)}`,
+      `মোট সুদ / Total interest: ${formatBdt(emi.interestPoisha)} (${EMI_BEARER_COPY[emi.bearer].bn} / ${EMI_BEARER_COPY[emi.bearer].en})`,
+      `মোট পরিশোধযোগ্য / Total payable: ${formatBdt(emi.totalPayablePoisha)}`,
+      `অবস্থা / Status: ${statusCopy.bn} / ${statusCopy.en}`,
+    ];
+    for (const line of lines) {
+      w.block(line, 0, w.contentWidth, { size: 9.5 });
+    }
   }
 
   w.gap(14);

@@ -41,6 +41,8 @@ import { dhakaYmdOf } from "@/lib/dhaka-date";
 import { RENTAL_DEPOSIT_LABEL_BN, RENTAL_DEPOSIT_LABEL_EN } from "@/rental/selection";
 import { POD_PRINT_FEE_LABEL_BN, POD_PRINT_FEE_LABEL_EN } from "@/pod/selection";
 import { getOrderPodView } from "@/pod/customisation";
+import { getOrderEmiView } from "@/payments/emi/order-db";
+import type { EmiOrderView } from "@/payments/emi/order";
 
 export interface InvoiceMoneyRow {
   labelBn: string;
@@ -95,6 +97,11 @@ export interface InvoiceData {
   headerNote: string | null;
   footerNote: string | null;
   termsLine: string | null;
+  /** EMI W3: the frozen EMI plan summary (bank, tenure, monthly,
+   *  total payable, bearer, honest status) — null on non-EMI
+   *  orders. The order total above stays the principal; the EMI
+   *  block explains how it is collected in instalments. */
+  emi: EmiOrderView | null;
 }
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
@@ -307,12 +314,13 @@ export async function buildInvoiceData(
 ): Promise<InvoiceData | null> {
   const order = await getOrderByIdOrNo(idOrNo);
   if (!order) return null;
-  const [advance, giftCard, rental, pod, storeName, storeAddress, storeBin, templateTexts, orderLocaleRow, storeLocale] =
+  const [advance, giftCard, rental, pod, emi, storeName, storeAddress, storeBin, templateTexts, orderLocaleRow, storeLocale] =
     await Promise.all([
       getOrderAdvanceView(order.id),
       getOrderGiftCardCoverage(order.id),
       getOrderRentalView(order.id),
       getOrderPodView(order.id),
+      getOrderEmiView(order.id),
       getSetting("general.store_name"),
       getSetting("general.store_address"),
       getSetting("general.store_bin"),
@@ -371,6 +379,7 @@ export async function buildInvoiceData(
     headerNote: templateTexts.headerNote,
     footerNote: templateTexts.footerNote,
     termsLine: templateTexts.termsLine,
+    emi,
   };
 }
 

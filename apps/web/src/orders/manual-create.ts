@@ -128,6 +128,15 @@ import { prepareRentalBooking, rentalOrderNoteText } from "@/rental/bookings";
 import { podSelectionSchema, podOrderNoteText } from "@/pod/selection";
 import { preparePodCustomisation } from "@/pod/customisation";
 
+// EMI W4: staff/manual orders have NO EMI path by design — EMI is a
+// customer-chosen card plan that only exists through storefront
+// checkout + the SSLCommerz EMI session (the customer must pick the
+// bank/tenure and pay on the hosted page). manualOrderSchema carries
+// no `emi` field (zod strips one if sent), createOrderRecord is never
+// handed an emiSnapshot from here, and POS sales (src/pos, PosSale
+// rows) likewise never touch EMI. A phone customer who wants EMI is
+// sent to checkout, or staff re-initiate an existing EMI order from
+// its admin EMI panel.
 export const manualCreateInputSchema = manualOrderSchema.extend({
   /** Client idempotency key (UUID). Absent -> the server mints one;
    *  the UNIQUE Order.idempotencyKey column is the backstop, exactly

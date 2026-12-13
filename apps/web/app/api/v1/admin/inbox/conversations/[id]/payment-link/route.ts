@@ -9,6 +9,7 @@ import { MetaSendError, sendStaffReply } from "@/inbox/send";
 import { isWithin24h, resolveLastInboundAtDb, windowExpiresAt } from "@/inbox/templates";
 import { createPaymentLink, paymentLinkStore } from "@/bd/payment-link";
 import { SandboxOrderNotFoundError } from "@/integrations/sandbox/db-store";
+import { emiCollectionBlockForOrderRef } from "@/payments/emi/order-db";
 
 // Payment link from an inbox conversation — W4 (audit gap: payment
 // links existed but were not wired into the inbox).
@@ -148,6 +149,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         { status: 422 },
       );
     }
+  }
+
+  // EMI W4: never send a payment link that would collect an EMI
+  // principal outside the gateway EMI session (or double-collect a
+  // chosen plan). Staff re-initiate from the order's EMI panel.
+  const emiBlock = await emiCollectionBlockForOrderRef(parsed.data.orderId);
+  if (emiBlock) {
+    return NextResponse.json(
+      { error: { code: emiBlock.code, message: `${emiBlock.copy.bn} / ${emiBlock.copy.en}` } },
+      { status: 409 },
+    );
   }
 
   const baseUrl = (

@@ -7,6 +7,7 @@ import {
 } from "@/bd/payment-link";
 import { SandboxOrderNotFoundError } from "@/integrations/sandbox/db-store";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { emiCollectionBlockForOrderRef } from "@/payments/emi/order-db";
 
 // Payment links — Agent 11, Step 44 (E1).
 // GET: RBAC payments.view. Lists a order's links WITHOUT any token or
@@ -49,6 +50,16 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: { code: "INVALID_INPUT", message: "Invalid payment link request.", details: parsed.error.issues } },
       { status: 400 },
+    );
+  }
+  // EMI W4: a payment link must never collect an EMI order's
+  // principal outside the gateway EMI session (pending plan) or
+  // double-collect it (chosen). Staff re-initiate from the EMI panel.
+  const emiBlock = await emiCollectionBlockForOrderRef(parsed.data.orderId);
+  if (emiBlock) {
+    return NextResponse.json(
+      { error: { code: emiBlock.code, message: `${emiBlock.copy.bn} / ${emiBlock.copy.en}` } },
+      { status: 409 },
     );
   }
   const created = createPaymentLink(parsed.data);

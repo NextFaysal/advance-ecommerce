@@ -51,6 +51,7 @@ const ERROR_HTTP: Record<string, number> = {
   ORDER_NOT_EDITABLE: 409,
   INSUFFICIENT_STOCK: 409,
   BUNDLE_LINE_NOT_EDITABLE: 409,
+  EMI_TOTAL_LOCKED: 409,
 };
 
 function unwrap<T>(result: OrderEditResult<T>): { value: T } | { response: NextResponse } {

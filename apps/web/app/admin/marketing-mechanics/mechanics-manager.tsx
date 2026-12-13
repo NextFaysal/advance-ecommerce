@@ -801,7 +801,7 @@ function BroadcastSection() {
 }
 
 /* ------------------------------------------------------------------ */
-/* EMI info (settings live in Settings → Payments; display summary)    */
+/* EMI info (real EMI lives in Settings → EMI; legacy display note)    */
 /* ------------------------------------------------------------------ */
 
 function EmiSection() {

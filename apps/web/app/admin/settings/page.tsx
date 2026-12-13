@@ -38,6 +38,7 @@ import { getBusinessIdentity } from "@/identity/business-identity";
 import { DefaultLanguageCard } from "./default-language-card";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { loadEmiConfigV2 } from "@/payments/emi/config";
 
 // Settings index — landing page for Admin > Settings.
 // The card statuses are REAL (2026-10-25; previously labelled demo
@@ -532,6 +533,28 @@ export default async function AdminSettingsPage() {
     } satisfies CardStatus;
   }, s);
 
+  // Real EMI (W1): the card exists only while module.emi is ON
+  // (dynamic sidebar rule — OFF hides it for everyone, like the nav
+  // and rail entries). Status is the merchant toggle + real counts
+  // from the saved config doc.
+  const emiP: Promise<CardStatus | null> = (async () => {
+    await ensureDbFeatureFlags().catch(() => {});
+    if (!isFeatureEnabled("module.emi")) return null;
+    try {
+      const config = await loadEmiConfigV2();
+      return {
+        tone: config.enabled ? "success" : "neutral",
+        label: config.enabled ? s.stOn : s.stOff,
+        detail: interpolate(s.cardEmiDetail, {
+          banks: config.banks.filter((b) => b.enabled).length,
+          tenures: config.tenures.length,
+        }),
+      } satisfies CardStatus;
+    } catch {
+      return unverifiable(s);
+    }
+  })();
+
   // S4: every probe was started above; collect them together so the
   // page's render time is the SLOWEST probe, not the SUM of all probes.
   const [
@@ -549,6 +572,7 @@ export default async function AdminSettingsPage() {
     connectors,
     templates,
     programme,
+    emi,
     [identity, rawWhatsappNumber],
   ] = await Promise.all([
     paymentsP,
@@ -565,6 +589,7 @@ export default async function AdminSettingsPage() {
     connectorsP,
     templatesP,
     programmeP,
+    emiP,
     identityP,
   ]);
 
@@ -576,6 +601,18 @@ export default async function AdminSettingsPage() {
       description: s.cardPaymentsDesc,
       status: payments,
     },
+    // Real EMI card only while module.emi is ON (see emiP above).
+    ...(emi === null
+      ? []
+      : [
+          {
+            href: "/admin/settings/emi",
+            icon: <Icon name="clock" size={22} />,
+            title: s.cardEmiTitle,
+            description: s.cardEmiDesc,
+            status: emi,
+          },
+        ]),
     {
       href: "/admin/settings/shipping",
       icon: <Icon name="truck" size={22} />,

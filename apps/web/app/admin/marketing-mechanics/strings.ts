@@ -138,9 +138,11 @@ const bn = {
   bcLegacy: "পুরনো (read-only)",
 
   // EMI
-  emiTitle: "EMI ডিসপ্লে",
-  emiBefore: "EMI শুধু প্রদর্শনের জন্য — কোনো গেটওয়ে নেই, চার্জের পরিমাণ বদলায় না। কনফিগারেশন: Admin → Settings → Payment — কীগুলো: ",
-  emiAfter: "। BNPL-এর কোনো প্রোভাইডার সিস্টেমে নেই, তাই BNPL কোথাও দেখানো হয় না।",
+  emiTitle: "EMI",
+  emiBefore:
+    "আসল EMI (ব্যাংক, মেয়াদ, সুদের হার ও বহনকারী) এখন Admin → Settings → EMI পেজে সেট হয় — module.emi অ্যাড-অন চালু থাকলে। মডিউল বন্ধ থাকলে পুরনো ডিসপ্লে-শুধু শর্ত (",
+  emiAfter:
+    ") PDP/চেকআউটে দেখানো হয়, চার্জের পরিমাণ বদলায় না। BNPL-এর কোনো প্রোভাইডার সিস্টেমে নেই, তাই BNPL কোথাও দেখানো হয় না।",
 
   // Seasonal campaigns card
   campTitle: "সিজনাল ক্যাম্পেইন ও এক্সিট-ইনটেন্ট পপআপ",
@@ -297,9 +299,11 @@ const en: MechanicsStrings = {
   bcCountsLine: "Sent {sent} · failed {failed} · skipped {skipped} · queued {queued}",
   bcLegacy: "Legacy (read-only)",
 
-  emiTitle: "EMI Display",
-  emiBefore: "EMI is display-only — there is no gateway and the charge amount does not change. Configuration: Admin → Settings → Payment — keys: ",
-  emiAfter: ". No BNPL provider exists in the system, so BNPL is never shown anywhere.",
+  emiTitle: "EMI",
+  emiBefore:
+    "Real EMI (banks, tenures, interest rate and bearer) is now set at Admin → Settings → EMI, when the module.emi add-on is on. While the module is off, the legacy display-only terms (",
+  emiAfter:
+    ") show on PDP/checkout and never change the charged amount. No BNPL provider exists in the system, so BNPL is never shown anywhere.",
 
   campTitle: "Seasonal Campaigns & Exit-Intent Popup",
   campIntro:

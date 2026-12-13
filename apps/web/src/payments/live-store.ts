@@ -154,6 +154,18 @@ export interface LivePaymentStore {
     amountPoisha: number;
     reason: string;
   }): Promise<{ status: PaymentStatus; refundedPoisha: number } | null>;
+  /** EMI W3: record gateway EMI evidence on the order (optional so
+   *  in-memory fakes that predate EMI keep working; the production
+   *  store implements it via src/payments/emi/order-db). */
+  applyEmiEvidence?(
+    orderId: string,
+    outcome: "paid" | "failed",
+    evidence: {
+      instalment: number | null;
+      chargePoisha: number | null;
+      cardIssuer: string | null;
+    },
+  ): Promise<void>;
   /** The order-paid funnel — the ONLY way an adapter moves an order. */
   markOrderPayment(
     orderId: string,
@@ -224,6 +236,10 @@ export const prismaLivePaymentStore: LivePaymentStore = {
   },
   async recordRefund(input) {
     return recordRefund(input);
+  },
+  async applyEmiEvidence(orderId, outcome, evidence) {
+    const { applyEmiGatewayEvidence } = await import("./emi/order-db");
+    await applyEmiGatewayEvidence(orderId, outcome, evidence);
   },
   async markOrderPayment(orderId, input) {
     await markOrderPayment(orderId, input);

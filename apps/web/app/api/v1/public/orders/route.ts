@@ -310,6 +310,13 @@ import { landingCatalogQueriesPublic } from "@/landing/catalog";
 import type { BumpOffer, Funnel } from "@/funnels/types";
 import { lineTotalPoisha, qtyToMilli, roundHalfUpDiv, QTY_MILLI } from "@/lib/quantity";
 import { applyCheckoutConsentByPhone } from "@/customers/consent";
+import { emiOffered } from "@/payments/emi/config";
+import {
+  adjustFraudEnforcementForEmi,
+  validateEmiSelection,
+  EMI_SELECTION_ERROR_COPY,
+  type EmiOrderSnapshot,
+} from "@/payments/emi/order";
 
 function errorResponse(code: string, message: string, status: number, details?: unknown) {
   return NextResponse.json({ error: { code, message, details } }, { status });
@@ -347,6 +354,18 @@ const storefrontBodyExtensions = {
   // was ticked. Grants SMS + WhatsApp consent (source "checkout")
   // after the order persists; absent/false NEVER unsets consent.
   marketingConsent: z.literal(true).optional(),
+  // Real EMI (W3): the customer's bank + tenure choice ONLY — never
+  // amounts. The server re-quotes on the final total
+  // (src/payments/emi/order.validateEmiSelection) and freezes the
+  // snapshot; an invalid selection is a 422 and no order is created
+  // (never silently downgraded to full payment). Requires
+  // paymentMethod "sslcommerz".
+  emi: z
+    .object({
+      bankId: z.string().trim().min(1).max(64),
+      months: z.number().int().positive().max(60),
+    })
+    .optional(),
 };
 const createOrderBodySchema = checkoutFormSchema.extend(storefrontBodyExtensions);
 
@@ -1399,6 +1418,33 @@ async function processCreate(
     }
   }
 
+  // Real EMI (W3): re-validate the selection on the FINAL total
+  // (after coupon/tier/loyalty/gift-card/store-credit — the exact
+  // principal the gateway will charge). Any failure is an honest
+  // 422 with a stable code and NO order: an EMI customer must never
+  // be silently converted to a full-payment order. The snapshot is
+  // built from the server quote only.
+  let emiSnapshot: EmiOrderSnapshot | null = null;
+  if (form.emi !== undefined) {
+    const { offered, config: emiConfig } = await emiOffered();
+    const emiResult = validateEmiSelection({
+      selection: form.emi,
+      paymentMethod: form.paymentMethod,
+      principalPoisha: pricing.grandTotalPoisha,
+      offered,
+      config: emiConfig,
+    });
+    if (!emiResult.ok) {
+      return errorResponse(
+        emiResult.code,
+        pickBilingual(locale, EMI_SELECTION_ERROR_COPY[emiResult.code]),
+        422,
+        { emiError: emiResult.code, minOrderPoisha: emiResult.minOrderPoisha },
+      );
+    }
+    emiSnapshot = emiResult.snapshot;
+  }
+
   // Fraud: scored with the REAL scoreFraud() over facts available at
   // create time (see assembleFraudInput). Enforcement:
   //   block           -> 422, no order is created
@@ -1417,7 +1463,14 @@ async function processCreate(
       now,
     }),
   );
-  const enforcement = fraudEnforcement(assessment);
+  // EMI W3 fraud interaction: EMI is prepaid-via-bank (full principal
+  // collected by the gateway), so a require_advance band degrades to
+  // manual_review at most — no stacked advance demand, no OTP gate.
+  // Hard blocks (blacklist / blocked customer) still block.
+  const enforcement = adjustFraudEnforcementForEmi(
+    fraudEnforcement(assessment),
+    emiSnapshot !== null,
+  );
   if (enforcement.blocked) {
     // Generic message only: no signal, list or score details are leaked
     // to the public caller. Wave 20: the wrapper releases the
@@ -1729,6 +1782,8 @@ async function processCreate(
     // transaction, window availability enforced there; its line is
     // excluded from the generic stock reservation.
     rentalBooking: rentalPrep.rental,
+    // EMI W3: frozen server-quote snapshot (null = no EMI).
+    emiSnapshot,
     });
   } catch (err) {
     if (err instanceof BundleStockError) {
@@ -1887,8 +1942,13 @@ async function processCreate(
   // (src/bd/payment-link — only the token hash is stored; the plain
   // token + URL ride in meta.advance exactly once). A failure returns
   // null and the meta carries the amount + reason only — no fake link.
+  // EMI W3: no advance payment link on EMI orders — the link would
+  // collect the principal through a non-EMI channel and defeat the
+  // instalment plan; the gateway initiation below is the collection
+  // path. (The persisted prepaid-full-total requirement still gates
+  // CONFIRMED until the gateway validates.)
   const advanceLink =
-    advanceRequirement.advanceRequiredPoisha > 0
+    advanceRequirement.advanceRequiredPoisha > 0 && emiSnapshot === null
       ? await issueAdvancePaymentLink(created.orderId, advanceRequirement.advanceRequiredPoisha)
       : null;
 
@@ -2030,6 +2090,7 @@ async function processCreate(
           totalPoisha: number;
           paymentMethod: string;
           customerPhone: string;
+          emi?: { months: number };
         }) => Promise<{ status: string; url?: string; provider?: string; message?: string }>;
       };
       paymentInitiation =
@@ -2040,6 +2101,7 @@ async function processCreate(
               totalPoisha: pricing.grandTotalPoisha,
               paymentMethod: form.paymentMethod,
               customerPhone: form.phone,
+              ...(emiSnapshot ? { emi: { months: emiSnapshot.months } } : {}),
             })
           : { status: "not_wired" };
     } catch {
@@ -2143,6 +2205,24 @@ async function processCreate(
             }
           : {}),
         ...(paymentInitiation ? { paymentInitiation } : {}),
+        // EMI W3: the frozen plan + honest status. "pending" until
+        // gateway validation speaks; bank conversion (5-7 working
+        // days, no callback) is never claimed confirmed.
+        ...(emiSnapshot
+          ? {
+              emi: {
+                bankId: emiSnapshot.bankId,
+                bankName: emiSnapshot.bankName,
+                bankNameBn: emiSnapshot.bankNameBn,
+                months: emiSnapshot.months,
+                monthlyPoisha: emiSnapshot.monthlyPoisha,
+                interestPoisha: emiSnapshot.interestPoisha,
+                bearer: emiSnapshot.bearer,
+                totalPayablePoisha: emiSnapshot.totalPayablePoisha,
+                status: "pending" as const,
+              },
+            }
+          : {}),
         ...(otpMeta ? { otp: otpMeta } : {}),
         ...(emailMeta ? { email: emailMeta } : {}),
         // Wave 27: deliverySlotAccepted is present only when the

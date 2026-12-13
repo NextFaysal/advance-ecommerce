@@ -39,6 +39,7 @@ import {
   updateManualTrxReview,
 } from "./db-store";
 import { hash8 } from "./deterministic";
+import { emiCollectionBlockForOrderRef } from "../../payments/emi/order-db";
 
 export const manualTrxCreateSchema = z.object({
   orderId: z.string().min(1),
@@ -151,6 +152,15 @@ export async function reviewManualTrx(
       ? await findAttemptByPaymentId(submission.paymentId)
       : null;
   if (input.action === "approve") {
+    // EMI W4: approving a manual TrxID against a pending/chosen EMI
+    // order would half-collect (or double-collect) the principal
+    // outside the bank plan. Rejecting stays allowed; the customer
+    // must pay through the EMI gateway session (staff re-initiate
+    // from the order's EMI panel).
+    const emiBlock = await emiCollectionBlockForOrderRef(submission.orderId);
+    if (emiBlock) {
+      return { ok: false, error: `${emiBlock.copy.bn} / ${emiBlock.copy.en}` };
+    }
     const approvedElsewhere = await findApprovedManualTrx(submission.method, submission.trxId, submission.id);
     if (approvedElsewhere) {
       return { ok: false, error: "This TrxID has already been approved for another submission." };

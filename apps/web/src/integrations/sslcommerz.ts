@@ -37,6 +37,23 @@
  * where the interface's verify contract expects a status) — nothing
  * here reports a payment that was not validated.
  *
+ * EMI (W3, official v4 docs verified 2026-12-13): when the order
+ * carries a frozen EMI snapshot, initiation sends emi_option=1,
+ * emi_selected_inst=<months>, emi_max_inst_option=<months> and
+ * emi_allow_only=1 (EMI channels only — the customer cannot silently
+ * pay in full instead of the plan they chose; if their card is
+ * ineligible the gateway declines the EMI channel rather than
+ * converting the sale). total_amount stays the PRINCIPAL only:
+ * customer-borne interest is charged by the gateway/issuer on top,
+ * so the validation amount check remains exact. The merchant must
+ * ALSO have EMI activated on their SSLCommerz account (agreement +
+ * panel EMI Settings) — emi_option alone does not create EMI; an
+ * unactivated account yields a paid-in-full validation record, which
+ * verify() records honestly as emiStatus "not_applied". IPN/callback
+ * bodies carry no emi fields; the validation record's
+ * emi_instalment / emi_amount / card_issuer are the evidence, and
+ * bank conversion (5-7 working days, no callback) is never claimed.
+ *
  * Mode: "sandbox" points at SSLCommerz's own sandbox environment
  * (test store credentials), "live" at the production host. This is
  * NOT the app's simulated sandbox gateway — initiation here always
@@ -52,6 +69,7 @@ import type {
   PaymentVerifyResult,
 } from "./payment";
 import type { ProviderConfig, WebhookVerification } from "./types";
+import { parseEmiGatewayEvidence, type EmiGatewayEvidence } from "../payments/emi/order";
 import {
   bdtDecimalToPoisha,
   liveAttemptId,
@@ -105,6 +123,7 @@ const initiateSchema = z.object({
   returnUrl: z.string().url(),
   cancelUrl: z.string().url(),
   idempotencyKey: z.string().min(1),
+  emi: z.object({ months: z.number().int().positive().max(60) }).optional(),
 });
 
 /**
@@ -144,6 +163,18 @@ export function buildSslCommerzInitPayload(
     // Pass-through: echoed back on callbacks; the attempt id is the
     // authoritative key, this is only a debugging aid.
     value_a: tranId,
+    // EMI W3 (see module header): present ONLY for EMI orders, so a
+    // plain order's payload is byte-identical to pre-EMI. The tenure
+    // is both pre-selected and the max offered, and emi_allow_only
+    // restricts the hosted page to EMI channels.
+    ...(input.emi
+      ? {
+          emi_option: "1",
+          emi_max_inst_option: String(input.emi.months),
+          emi_selected_inst: String(input.emi.months),
+          emi_allow_only: "1",
+        }
+      : {}),
   };
 }
 
@@ -154,6 +185,9 @@ interface SslValidationRecord {
   amountPoisha: number | null;
   currency: string | null;
   bankTranId: string | null;
+  /** EMI evidence (emi_instalment/emi_amount/card_issuer); all-null
+   *  when the validation record carries no EMI fields. */
+  emi: EmiGatewayEvidence;
 }
 
 /** Parse a validation-API response body. Exported for the smoke. */
@@ -175,6 +209,7 @@ export function parseSslValidationResponse(data: unknown): SslValidationRecord |
     amountPoisha,
     currency: typeof currencyRaw === "string" ? currencyRaw : null,
     bankTranId: typeof row.bank_tran_id === "string" && row.bank_tran_id !== "" ? row.bank_tran_id : null,
+    emi: parseEmiGatewayEvidence(row),
   };
 }
 
@@ -305,6 +340,22 @@ export function createSslCommerzGateway(
         throw new SslCommerzError("ATTEMPT_NOT_FOUND", "SSLCommerz attempt not found.");
       }
       if (attempt.status === "PAID" || attempt.status === "PARTIALLY_REFUNDED" || attempt.status === "REFUNDED") {
+        // EMI W3: a replay after a crash between payment confirmation
+        // and evidence capture re-validates (best-effort) so the EMI
+        // snapshot still learns chosen/not_applied. Failure here never
+        // un-confirms a paid attempt.
+        if (store.applyEmiEvidence && input.gatewayTransactionId) {
+          try {
+            const replay = await validateWithGateway(input.gatewayTransactionId);
+            const st = replay.status.toUpperCase();
+            if (replay.tranId === attempt.attemptId && (st === "VALID" || st === "VALIDATED")) {
+              await store.applyEmiEvidence(attempt.orderId, "paid", replay.emi);
+            }
+          } catch {
+            // Evidence capture is best-effort on replay; the original
+            // confirmation already stands.
+          }
+        }
         // Idempotent re-verify: re-running the order funnel self-heals
         // an order whose earlier funnel call was missed (sandbox parity).
         await store.markOrderPayment(attempt.orderId, {
@@ -328,6 +379,9 @@ export function createSslCommerzGateway(
       const validatedStatus = record.status.toUpperCase();
       if (validatedStatus !== "VALID" && validatedStatus !== "VALIDATED") {
         await store.applyStatus(attempt.attemptId, "FAILED");
+        // EMI W3: pending -> failed (no-op on non-EMI orders; a later
+        // successful validation still upgrades to chosen/not_applied).
+        await store.applyEmiEvidence?.(attempt.orderId, "failed", record.emi);
         return { status: "FAILED", paidPoisha: 0 };
       }
       if (record.currency !== null && record.currency.toUpperCase() !== "BDT") {
@@ -350,6 +404,10 @@ export function createSslCommerzGateway(
         await store.setGatewayResponseRef(attempt.attemptId, record.bankTranId);
       }
       await store.applyStatus(attempt.attemptId, "PAID", record.amountPoisha);
+      // EMI W3: capture instalment evidence -> chosen, or its absence
+      // -> not_applied (paid in full; admin attention). Idempotent
+      // under callback/IPN replay; never "bank confirmed".
+      await store.applyEmiEvidence?.(attempt.orderId, "paid", record.emi);
       await store.markOrderPayment(attempt.orderId, {
         paymentStatus: "PAID",
         source: "gateway_verify",
@@ -382,6 +440,12 @@ export function createSslCommerzGateway(
         refund_amount: poishaToBdtDecimal(amount),
         refund_remarks: input.reason.slice(0, 100),
         refe_id: liveRefundRef(attempt.attemptId, input.idempotencyKey),
+        // Mandatory since 24/02/2025 (official v4 docs): a unique
+        // refund transaction id. The refe_id value is already unique
+        // per refund operation and stable across retries of the same
+        // idempotency key, so it serves as refund_trans_id too — a
+        // retried refund presents the same id instead of double-refunding.
+        refund_trans_id: liveRefundRef(attempt.attemptId, input.idempotencyKey),
       });
       const data = (await callApi(
         `/validator/api/merchantTransIDvalidationAPI.php?${query.toString()}`,

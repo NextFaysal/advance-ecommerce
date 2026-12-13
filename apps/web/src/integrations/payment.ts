@@ -41,11 +41,16 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
 
 export interface PaymentInitiateInput extends Idempotency {
   orderId: string;
-  /** Integer poisha, never float. */
+  /** Integer poisha, never float. For EMI this is the PRINCIPAL only —
+   *  customer-borne interest is charged by the gateway on top. */
   amountPoisha: number;
   customerPhone: string;
   returnUrl: string;
   cancelUrl: string;
+  /** Real EMI (W3): present only when the order carries a frozen EMI
+   *  snapshot. Only the SSLCommerz adapter honours it; other adapters
+   *  must never be handed an EMI initiation (initiate.ts refuses). */
+  emi?: { months: number };
 }
 
 export interface PaymentInitiateResult {

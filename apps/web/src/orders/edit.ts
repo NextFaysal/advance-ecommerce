@@ -72,6 +72,12 @@
  * THAT recorded rate via computeVatInclusiveSplit — the same
  * function create uses. Orders without a recorded rate keep NULL.
  *
+ * EMI (W4): an order with a frozen EMI snapshot refuses any
+ * total-changing edit (EMI_TOTAL_LOCKED) — the snapshot is the
+ * customer's agreed instalment contract on the exact principal.
+ * Total-preserving edits pass; a refused funnel amend uses its held
+ * companion order, staff cancel + recreate otherwise.
+ *
  * ADVANCE: the persisted advanceRequiredPoisha is NEVER changed by
  * an edit. When an advance-bearing order's total moves, the
  * timeline note flags the mismatch for staff (the advance panel
@@ -104,6 +110,7 @@ import {
   QTY_MILLI,
 } from "../lib/quantity";
 import { validateOrderLineQuantities } from "./quantity-rules";
+import { emiEditBlock, isEmiOrderStatus } from "../payments/emi/order";
 import {
   computeVatInclusiveSplit,
   getVariantSnapshots,
@@ -122,7 +129,9 @@ export type OrderEditErrorCode =
   | "EMPTY_ORDER"
   | "ORDER_NOT_EDITABLE"
   | "INSUFFICIENT_STOCK"
-  | "BUNDLE_LINE_NOT_EDITABLE";
+  | "BUNDLE_LINE_NOT_EDITABLE"
+  // EMI W4: total-changing edit on an order with a frozen EMI plan.
+  | "EMI_TOTAL_LOCKED";
 
 export type OrderEditResult<T> =
   | { ok: true; value: T }
@@ -757,6 +766,23 @@ export async function editOrderItems(
           "নোট: এই অর্ডারের ছাড় কোনো ডাটাবেস কুপন রেকর্ডের সাথে যুক্ত নয়, তাই ছাড়টি পুনরায় যাচাই করা হয়নি / Note: this order's discount has no database coupon record, so it was not re-evaluated.";
       }
       const totalPoisha = subtotalPoisha - discountPoisha + shippingPoisha + codFeePoisha + row.taxPoisha;
+      // EMI W4: the frozen EMI snapshot is the customer's agreed
+      // instalment contract on the exact principal. A total-changing
+      // edit is refused (throwing rolls the whole transaction back —
+      // stock/coupon deltas included); total-preserving edits pass.
+      // A refused funnel amend falls back to its held companion
+      // order; staff cancel + recreate for a real total change.
+      const emiBlock = emiEditBlock({
+        status: isEmiOrderStatus(row.emiStatus) ? row.emiStatus : "none",
+        beforeTotalPoisha: before.totalPoisha,
+        afterTotalPoisha: totalPoisha,
+      });
+      if (emiBlock) {
+        throw new EditAbort(
+          "EMI_TOTAL_LOCKED",
+          `${emiBlock.copy.bn} / ${emiBlock.copy.en}`,
+        );
+      }
       const vatPoisha =
         row.vatRateBps !== null && row.vatRateBps !== undefined
           ? computeVatInclusiveSplit(totalPoisha, row.vatRateBps).vatPoisha

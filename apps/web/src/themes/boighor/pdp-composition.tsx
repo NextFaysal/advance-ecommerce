@@ -401,7 +401,7 @@ export default async function BoighorPdpComposition({
 
               {/* EMI note (display-only) — hidden for
                   price-on-request, as in the other compositions. */}
-              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} />}
+              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} locale={locale} />}
 
               {/* Subscription boxes / subscribe & save —
                   self-gating sections, never both; hidden for

@@ -409,7 +409,7 @@ export default async function NeelPdpComposition({
 
               {/* EMI note (display-only) — hidden for
                   price-on-request, as in the other compositions. */}
-              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} />}
+              {priceOnRequest ? null : <EmiNote totalPoisha={minPrice} locale={locale} />}
 
               {/* Subscription boxes (wave 56d) / subscribe & save
                   (51) — self-gating sections, never both; hidden

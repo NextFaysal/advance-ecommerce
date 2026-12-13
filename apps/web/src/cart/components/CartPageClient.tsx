@@ -38,6 +38,7 @@ import {
 import { QtyStepper } from "@/storefront-ux/components/CartPrimitives";
 import { CartListSkeleton } from "@/storefront-ux/components/StorefrontSkeletons";
 import { CART_STRINGS } from "../strings";
+import { EmiCartLine } from "@/marketing/components/EmiCartLine";
 import { cartSubtotalPoisha, type Cart } from "../types";
 import { addQty, DEFAULT_WEIGHTED_STEP, lineTotalPoisha, qtyNumber, qtyToString, subQty } from "@/lib/quantity";
 import {
@@ -459,6 +460,10 @@ export default function CartPageClient({
           <p className="mt-2 text-xs text-text-subtle">
             {s.previewNote}
           </p>
+          {/* Real EMI (W2): subtle EMI-from line, only when offered
+              and the preview total is eligible; renders nothing
+              otherwise. Bank/tenure choice happens at checkout. */}
+          <EmiCartLine totalPoisha={pricing.grandTotalPoisha} />
 
           <Link href="/checkout" className="mt-4 block">
             <Button variant="gradient" size="lg" className="w-full">

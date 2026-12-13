@@ -86,6 +86,14 @@ export interface PrepaidOrderRef {
   /** Checkout method string: "cod" | "bkash" | "nagad" | "sslcommerz" | … */
   paymentMethod: string;
   customerPhone: string;
+  /** Real EMI (W3): present only when the order carries a frozen EMI
+   *  snapshot. totalPoisha remains the PRINCIPAL — the gateway
+   *  charges customer-borne interest on top. EMI initiation is
+   *  live-SSLCommerz only: sandbox mode refuses honestly instead of
+   *  simulating an instalment plan (SSLCommerz sandbox EMI is
+   *  undocumented, and plastic-money theatre must never pose as a
+   *  bank EMI agreement). */
+  emi?: { months: number };
 }
 
 export type InitiatePrepaidResult = {
@@ -127,6 +135,17 @@ export async function initiatePrepaidPayment(
   const method = order.paymentMethod.trim().toLowerCase();
   const attemptKey = opts?.idempotencyKey ?? `prepaid-${order.id}`;
   try {
+    if (order.emi && method !== "sslcommerz") {
+      // Order-create already refuses this combination (422); this is
+      // the belt-and-braces seam so no other caller can initiate an
+      // EMI order through a gateway that cannot do instalments.
+      return {
+        status: "not_configured",
+        provider: method,
+        message:
+          "EMI orders can only be initiated through SSLCommerz — initiation refused. The order stands; collect manually or re-place with card payment.",
+      };
+    }
     if (method === "cod") {
       return {
         status: "not_configured",
@@ -329,11 +348,14 @@ export async function initiatePrepaidPayment(
         const liveBase = appBaseUrl();
         const liveResult = await liveGateway.initiate({
           orderId: order.id,
+          // EMI W3: amountPoisha is the principal only; the gateway
+          // charges customer-borne interest on top of total_amount.
           amountPoisha: order.totalPoisha,
           customerPhone: order.customerPhone,
           returnUrl: `${liveBase}/api/v1/public/payments/${method}/callback`,
           cancelUrl: `${liveBase}/track`,
           idempotencyKey: attemptKey,
+          ...(order.emi ? { emi: order.emi } : {}),
         });
         if (liveResult.status === "FAILED" || !liveResult.redirectUrl) {
           return {
@@ -348,7 +370,7 @@ export async function initiatePrepaidPayment(
           url: liveResult.redirectUrl,
           provider: method,
           message:
-            `LIVE ${method} initiation for order ${order.orderNo}: real ${method} hosted checkout — money moves when the customer completes payment.`,
+            `LIVE ${method} initiation for order ${order.orderNo}: real ${method} hosted checkout${order.emi ? ` with EMI (${order.emi.months} months, EMI channels only — bank conversion after payment takes 5-7 working days and is not confirmed by the gateway)` : ""} — money moves when the customer completes payment.`,
         };
       }
       return {
@@ -360,6 +382,21 @@ export async function initiatePrepaidPayment(
       };
     }
 
+    if (order.emi) {
+      // EMI W3 honesty: the simulated sandbox checkout cannot create
+      // a bank instalment plan, and SSLCommerz's own sandbox EMI is
+      // undocumented. Refuse rather than theatre — the order stands
+      // with its EMI snapshot pending; switch SSLCommerz to live
+      // mode with real credentials (and EMI activated on the
+      // merchant account) to collect it as EMI.
+      return {
+        status: "not_configured",
+        provider: method,
+        message:
+          `${method} is in SANDBOX mode, which cannot initiate a real EMI plan — initiation refused rather than simulating instalments. ` +
+          "The order stands; enable live SSLCommerz (with EMI activated on the merchant account) or collect manually.",
+      };
+    }
     const base = appBaseUrl();
     const gateway = createSandboxPaymentGateway(sandboxMethod);
     const result = await gateway.initiate({

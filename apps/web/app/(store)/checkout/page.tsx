@@ -87,6 +87,12 @@ import StoreCreditPanel, { type StoreCreditSelection } from "./StoreCreditPanel"
 import { Icon } from "@/components/ui/icon";
 import OrderOtpPanel from "@/storefront-ux/order-otp-panel";
 import { EmiCheckoutNote } from "@/marketing/components/EmiCheckoutNote";
+import {
+  EmiCheckoutPanel,
+  type EmiPanelState,
+} from "@/marketing/components/EmiCheckoutPanel";
+import type { EmiSelection } from "@/marketing/components/emi-client";
+import { EMI_STRINGS } from "@/marketing/emi-strings";
 import { ExperimentConversionPing } from "@/marketing/components/ExperimentConversionPing";
 import {
   PAYMENT_NOT_LIVE_MESSAGE_BN,
@@ -213,6 +219,20 @@ type PlacedOrder = {
    *  depositPoisha is the frozen deposit already included in the
    *  order total, refunded manually on return. */
   rental?: { startDate: string; endDate: string; days: number; depositPoisha: number; status: string };
+  /** Real EMI (W4): meta.emi — the frozen plan the server snapshot
+   *  at create. Status is "pending" until gateway validation; bank
+   *  conversion (5-7 working days, no callback) is never claimed. */
+  emi?: {
+    bankId: string;
+    bankName: string;
+    bankNameBn?: string | null;
+    months: number;
+    monthlyPoisha: number;
+    interestPoisha: number;
+    bearer: string;
+    totalPayablePoisha: number;
+    status: string;
+  };
   /** ADV-23 vertical 5: meta.pod — present only when a custom
    *  print was frozen with this order (print-on-demand module on +
    *  print text entered at checkout). feePoisha is the total
@@ -283,6 +303,8 @@ export default function CheckoutPage() {
   // page selects labelBn/labelEn by this same locale (fieldLabel).
   const { locale, t } = useLocale();
   const s = pick(locale, CHECKOUT_STRINGS);
+  // Real EMI (W2) submit-guard copy — shared EMI dictionary.
+  const emiS = pick(locale, EMI_STRINGS);
   const isBn = locale === "bn";
   // Format a stored YYYY-MM-DD (booking/rental dates) for display
   // in the active locale; unparseable values pass through as-is.
@@ -916,6 +938,34 @@ export default function CheckoutPage() {
   // customer switches methods. It is kept in sync by the form's
   // onChange (trackPaymentMethod below).
   const [paymentMethod, setPaymentMethod] = useState("cod");
+  // Real EMI (W2): the panel (payment step) reports its selection +
+  // state here. Selection rides the order-create body as
+  // `emi: { bankId, months }` beside paymentMethod "sslcommerz";
+  // the server re-validates it and any rejection surfaces in the
+  // error list as-is (never a silent non-EMI downgrade). Null
+  // selection + inactive panel = checkout exactly as before.
+  const [emiSelection, setEmiSelection] = useState<EmiSelection | null>(null);
+  const [emiPanelState, setEmiPanelState] = useState<EmiPanelState>({
+    active: false,
+    belowMin: false,
+    minOrderPoisha: 0,
+    complete: false,
+  });
+  const handleEmiSelection = useCallback(
+    (selection: EmiSelection | null, state: EmiPanelState) => {
+      setEmiSelection(selection);
+      setEmiPanelState(state);
+    },
+    [],
+  );
+  // EMI runs on SSLCommerz's hosted page, so turning EMI on selects
+  // that radio (click() fires the form onChange mirror above).
+  const selectSslCommerz = useCallback(() => {
+    const radio = formRef.current?.querySelector<HTMLInputElement>(
+      'input[name="paymentMethod"][value="sslcommerz"]',
+    );
+    radio?.click();
+  }, []);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/v1/public/payment-methods")
@@ -1360,6 +1410,25 @@ export default function CheckoutPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!cart || submitting) return;
+    // Real EMI (W2): EMI toggled on but not submittable (total fell
+    // below the minimum after store-credit/loyalty, or bank/tenure
+    // incomplete) stops the order with the reason — the customer
+    // turns EMI off explicitly; we never silently place a non-EMI
+    // order under an EMI toggle. A coupon-driven drop below the
+    // minimum is invisible to this preview (coupon is server-only)
+    // and is rejected by the server, whose error surfaces below.
+    if (emiPanelState.active && emiSelection === null) {
+      setErrors([
+        emiPanelState.belowMin
+          ? digits(
+              interpolate(emiS.errBelowMinSubmit, {
+                min: formatBdt(emiPanelState.minOrderPoisha),
+              }),
+            )
+          : emiS.errSelectBankTenure,
+      ]);
+      return;
+    }
     // Service booking (ADV-23 vertical 2): a bookable service line
     // (quantity exactly 1) must carry a picked slot — without one
     // the order would silently be a plain purchase of what the
@@ -1655,29 +1724,27 @@ export default function CheckoutPage() {
       const res = await fetch("/api/v1/public/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
+        body: JSON.stringify({
+          ...result.data,
+          ...(Object.keys(fieldAnswers).length > 0 ? { fieldAnswers } : {}),
           // Language wave L1: the visitor's active locale rides
           // along so the order records the language it was placed
           // in (the route's schema accepts it; customer comms
           // resolve from Order.locale).
-          Object.keys(fieldAnswers).length > 0
-            ? {
-                ...result.data,
-                fieldAnswers,
-                locale,
-                // CRM W4 opt-in: sent only when ticked; absent = no change.
-                ...(data.get("marketingConsent") === "on"
-                  ? { marketingConsent: true }
-                  : {}),
-              }
-            : {
-                ...result.data,
-                locale,
-                ...(data.get("marketingConsent") === "on"
-                  ? { marketingConsent: true }
-                  : {}),
-              },
-        ),
+          locale,
+          // CRM W4 opt-in: sent only when ticked; absent = no change.
+          ...(data.get("marketingConsent") === "on"
+            ? { marketingConsent: true }
+            : {}),
+          // Real EMI (W2): the chosen bank + tenure, only with the
+          // SSLCommerz method it runs on. The server re-validates
+          // against the real config (flag, toggle, bank, tenure,
+          // minimum vs the authoritative total); a rejection comes
+          // back as an error and is shown as-is below.
+          ...(emiSelection !== null && result.data.paymentMethod === "sslcommerz"
+            ? { emi: { bankId: emiSelection.bankId, months: emiSelection.months } }
+            : {}),
+        }),
       });
       const json = (await res.json().catch(() => null)) as {
         data?: {
@@ -1706,6 +1773,7 @@ export default function CheckoutPage() {
           booking?: PlacedOrder["booking"];
           rental?: PlacedOrder["rental"];
           pod?: PlacedOrder["pod"];
+          emi?: PlacedOrder["emi"];
         };
         error?: { code?: string; message?: string; details?: unknown };
       } | null;
@@ -1755,6 +1823,7 @@ export default function CheckoutPage() {
           ...(json?.meta?.booking ? { booking: json.meta.booking } : {}),
           ...(json?.meta?.rental ? { rental: json.meta.rental } : {}),
           ...(json?.meta?.pod ? { pod: json.meta.pod } : {}),
+          ...(json?.meta?.emi ? { emi: json.meta.emi } : {}),
           couponStatus: order.couponStatus,
         });
         return;
@@ -2183,6 +2252,32 @@ export default function CheckoutPage() {
               </>
             ) : null}
           </dl>
+          {placedOrder.emi ? (
+            <div className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 px-4 py-3 text-left text-sm leading-6" role="status">
+              <p className="font-semibold">{emiS.confirmTitle}</p>
+              <p className="mt-1">
+                {interpolate(emiS.confirmPlan, {
+                  bank: isBn
+                    ? placedOrder.emi.bankNameBn || placedOrder.emi.bankName
+                    : placedOrder.emi.bankName,
+                  monthly: digits(formatBdt(placedOrder.emi.monthlyPoisha)),
+                  months: digits(String(placedOrder.emi.months)),
+                })}
+              </p>
+              <p>
+                {interpolate(emiS.confirmTotal, {
+                  total: digits(formatBdt(placedOrder.emi.totalPayablePoisha)),
+                })}
+                {" — "}
+                {placedOrder.emi.bearer === "customer" && placedOrder.emi.interestPoisha > 0
+                  ? interpolate(emiS.confirmInterestIncluded, {
+                      amount: digits(formatBdt(placedOrder.emi.interestPoisha)),
+                    })
+                  : emiS.confirmZeroInterest}
+              </p>
+              <p className="mt-1 text-text-muted">{emiS.confirmStatusPending}</p>
+            </div>
+          ) : null}
           {placedOrder.pharmacyRx?.reviewStatus === "PENDING_REVIEW" ? (
             <p className="mx-auto mt-4 max-w-sm rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200" role="status">
               {s.rxPendingReview}
@@ -2280,7 +2375,7 @@ export default function CheckoutPage() {
                 </button>
               </div>
             </div>
-          ) : placedOrder.advanceRequired ? (
+          ) : placedOrder.advanceRequired && !placedOrder.emi ? (
             <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
               {interpolate(s.advanceRequiredNoLink, {
                 amountPart: placedOrder.advance
@@ -2559,7 +2654,9 @@ export default function CheckoutPage() {
           <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-brand-600" />
           <span>{s.summarySecureNote}</span>
         </p>
-        {/* EMI note (ADV-18B) — display-only; never changes totals. */}
+        {/* EMI note (ADV-18B legacy display-only; renders nothing
+            when real EMI is offered — the payment-step panel owns
+            that surface, W2). Never changes totals. */}
         <EmiCheckoutNote subtotalPoisha={pricing.subtotalPoisha} />
         {stockProblems.length > 0 && (
           <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">
@@ -3106,6 +3203,18 @@ export default function CheckoutPage() {
             {gatewayMethods.length > 0 ? s.paymentNoteWithGateways : s.paymentNoteCodOnly}
           </p>
         </fieldset>
+        {/* Real EMI (W2): renders only when EMI is offered AND
+            SSLCommerz is an available method; principal is the
+            amount due via the gateway (grand-total preview after
+            loyalty/store-credit). Selection submits as
+            `emi: { bankId, months }` (see onSubmit). */}
+        <EmiCheckoutPanel
+          principalPoisha={pricing.grandTotalPoisha}
+          sslAvailable={gatewayMethods.some((m) => m.method === "sslcommerz")}
+          paymentMethod={paymentMethod}
+          onSelectSsl={selectSslCommerz}
+          onSelectionChange={handleEmiSelection}
+        />
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-text-main">{s.couponLabel}</span>
           <input

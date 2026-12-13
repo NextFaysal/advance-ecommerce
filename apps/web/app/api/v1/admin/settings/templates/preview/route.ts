@@ -78,6 +78,7 @@ async function sampleInvoiceData(): Promise<InvoiceData> {
     headerNote: texts.headerNote,
     footerNote: texts.footerNote,
     termsLine: texts.termsLine,
+    emi: null,
   };
 }
 

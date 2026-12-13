@@ -39,6 +39,7 @@ import { getOrderAdvanceView } from "@/orders/advance";
 import { getOrderApprovalState } from "@/orders/approvals";
 import { getOrderGiftCardCoverage, getOrderRentalView } from "@/pdf/invoice-data";
 import { getOrderPodView } from "@/pod/customisation";
+import { getOrderEmiView } from "@/payments/emi/order-db";
 import { getEntityCustomFieldValues } from "@/extensibility/custom-fields-store";
 import { getOrderWorkflowStageView } from "@/orders/stages";
 import type { OrderStatus } from "@/orders/types";
@@ -95,6 +96,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   // the print shop exactly what to print; the print centre
   // decomposes the fee out of its residual from it.
   const pod = await getOrderPodView(order.id);
+  // EMI W3: the frozen EMI plan + status + gateway evidence rides as
+  // data.emi, ONLY when the order carries an EMI snapshot (the pod
+  // additive precedent). The payment tab's EmiPanel renders it.
+  const emi = await getOrderEmiView(order.id);
   // ADV-26 (wave 53): merchant custom-field values ride along
   // additively — the key appears ONLY when this order has values.
   const customFields = await getEntityCustomFieldValues("order", order.id);
@@ -105,7 +110,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   // discipline as pod/customFields). Order.status is untouched.
   const workflowStage = await getOrderWorkflowStageView(order.id);
   return NextResponse.json({
-    data: { ...view, ...(advance ? { advance } : {}), approval, giftCard, rental, ...(pod ? { pod } : {}), ...(customFields ? { customFields } : {}), ...(workflowStage ? { workflowStage } : {}) },
+    data: { ...view, ...(advance ? { advance } : {}), approval, giftCard, rental, ...(pod ? { pod } : {}), ...(emi ? { emi } : {}), ...(customFields ? { customFields } : {}), ...(workflowStage ? { workflowStage } : {}) },
     meta: { db: "PRISMA", source: "DATABASE" },
   });
 }

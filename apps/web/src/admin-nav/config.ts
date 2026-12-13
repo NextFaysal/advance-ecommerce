@@ -854,6 +854,19 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     badge: null,
   },
   {
+    // Real EMI (W1): flag-gated — OFF hides this item for everyone
+    // (dynamic sidebar rule); the page itself renders a lock panel.
+    id: "settings-emi",
+    path: "/admin/settings/emi",
+    labelBn: "EMI সেটিংস",
+    labelEn: "EMI Settings",
+    icon: "Calculator",
+    section: "system",
+    permission: "settings.view",
+    featureFlag: "module.emi",
+    badge: null,
+  },
+  {
     id: "settings-shipping",
     path: "/admin/settings/shipping",
     labelBn: "কুরিয়ার / শিপিং",

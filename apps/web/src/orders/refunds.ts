@@ -44,6 +44,11 @@ import { postRefundConfirmedErp } from "@/erp/auto-posting";
 import { markOrderPayment } from "./repository";
 import { noteRefundCreated, refundApprovalBlock } from "./approvals";
 import { runProgrammeReversalHooks } from "./reversal-hooks";
+import {
+  emiRefundBlock,
+  isEmiOrderStatus,
+  type EmiRefundBlockCode,
+} from "../payments/emi/order";
 
 /* ------------------------------------------------------------------ */
 /* Vocabulary                                                          */
@@ -110,7 +115,10 @@ export type RefundErrorCode =
   | "INVALID_TRANSITION"
   // ADV-27: a refund above the approvals threshold cannot be SENT
   // until a manager approves it (src/orders/approvals).
-  | "APPROVAL_REQUIRED";
+  | "APPROVAL_REQUIRED"
+  // EMI W4: partial refund on a live EMI plan / non-gateway refund
+  // of a chosen-EMI order (src/payments/emi/order.emiRefundBlock).
+  | EmiRefundBlockCode;
 
 export type RefundResult<T> =
   | { ok: true; value: T }
@@ -273,7 +281,7 @@ function toSummary(facts: MoneyFacts): RefundSummary {
 async function resolveOrder(orderRef: string) {
   return prisma.order.findFirst({
     where: { deletedAt: null, OR: [{ id: orderRef }, { orderNo: orderRef }] },
-    select: { id: true, status: true },
+    select: { id: true, status: true, emiStatus: true },
   });
 }
 
@@ -336,13 +344,32 @@ export async function createRefund(
   // aggregate cap check before either commits.
   type CreateRefundTxResult =
     | { row: RefundRow; summary: RefundSummary }
-    | { error: { refundable: number } };
+    | { error: { refundable: number } }
+    | { emiError: { code: EmiRefundBlockCode; message: string } };
   const created = (await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${order.id} FOR UPDATE`;
     const facts = await moneyFacts(order.id, order.status, tx);
     const refundable = facts.grossPaidPoisha - facts.sentPoisha - facts.pendingPoisha;
     if (input.amountPoisha > refundable) {
       return { error: { refundable } } as const;
+    }
+    // EMI W4: on a chosen-EMI order the bank plan constrains refunds
+    // (no partial, full only through the gateway to the card). The
+    // check runs inside the locked transaction against the live
+    // refundable balance, so "full" means exactly clearing it.
+    const emiBlock = emiRefundBlock({
+      status: isEmiOrderStatus(order.emiStatus) ? order.emiStatus : "none",
+      amountPoisha: input.amountPoisha,
+      refundablePoisha: refundable,
+      method: input.method,
+    });
+    if (emiBlock) {
+      return {
+        emiError: {
+          code: emiBlock.code,
+          message: `${emiBlock.copy.bn} / ${emiBlock.copy.en}`,
+        },
+      } as const;
     }
     // Anchor to a Payment row when one genuinely carries this order's
     // money (gateway/COD collections); otherwise the refund anchors to
@@ -377,6 +404,9 @@ export async function createRefund(
     return { row, summary: toSummary(after) } as const;
   })) as CreateRefundTxResult;
 
+  if ("emiError" in created) {
+    return fail(created.emiError.code, created.emiError.message);
+  }
   if ("error" in created) {
     return fail(
       "OVER_REFUND",

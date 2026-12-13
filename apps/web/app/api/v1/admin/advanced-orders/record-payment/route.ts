@@ -45,6 +45,7 @@ const ERROR_HTTP: Record<string, number> = {
   OVERPAYMENT: 422,
   NOTHING_DUE: 409,
   DUPLICATE_REFERENCE: 409,
+  EMI_COLLECTION_BLOCKED: 409,
 };
 
 export async function POST(req: Request) {

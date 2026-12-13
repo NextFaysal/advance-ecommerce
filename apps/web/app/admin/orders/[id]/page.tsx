@@ -42,6 +42,8 @@ import { WorkflowStagePanel } from "./workflow-stage-panel";
 import { WorkflowStageChip } from "../../../../src/orders/components/WorkflowStageChip";
 import { ReturnsPanel } from "./returns-panel";
 import { AdvancePanel } from "./advance-panel";
+import { EmiPanel } from "./emi-panel";
+import type { EmiOrderView } from "../../../../src/payments/emi/order";
 import type { OrderAdvanceView } from "../../../../src/orders/advance";
 import { StatusTimeline } from "../../../../src/orders/components/StatusTimeline";
 import {
@@ -75,6 +77,8 @@ import { apiErrorText } from "@/admin/api-error";
 
 type DetailOrder = Order & {
   advance?: OrderAdvanceView;
+  /** EMI W3: data.emi — present only on EMI orders. */
+  emi?: EmiOrderView;
   /** ADV-23 rental (wave 56): the detail API's data.rental — the
    *  money card reads the frozen deposit from it (via
    *  previewMoneyProps) so the deposit prints as its own line. */
@@ -333,7 +337,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
       if (res.ok && body && "data" in body) {
         // The PATCH payload is the plain order (no advance read
         // model) — keep the loaded advance block across the change.
-        setOrder({ ...body.data, advance: order.advance, approval: order.approval });
+        setOrder({ ...body.data, advance: order.advance, approval: order.approval, emi: order.emi });
         setMessage(interpolate(s.dtStatusChanged, { from: order.status, to }));
       } else if (body && "error" in body) {
         setMessage(
@@ -812,9 +816,13 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                         from data.advance; renders nothing for
                         ordinary orders. */}
                     <AdvancePanel advance={order.advance} />
+                    {/* EMI W3 — frozen plan + honest status + gateway
+                        evidence from data.emi; renders nothing for
+                        non-EMI orders. */}
+                    <EmiPanel emi={order.emi} orderId={order.id} />
                     {/* Refund workbench (doc 17, O0) — self-fetches
                         by order id. */}
-                    <RefundsPanel orderId={order.id} />
+                    <RefundsPanel orderId={order.id} emiStatus={order.emi?.status ?? null} />
                   </div>
                 ),
               },

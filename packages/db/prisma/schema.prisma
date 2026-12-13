@@ -1225,6 +1225,38 @@ model Order {
   // aging report buckets them as current). Terms edits never rewrite
   // this column.
   b2bDueDate       DateTime?
+  // Real EMI snapshot (EMI W3, 2026-12-13): frozen at order-create
+  // from the SERVER quote (src/payments/emi/engine planQuote) when
+  // the customer chose EMI — client-sent amounts are never stored.
+  // Columns (not one JSON blob) so admin attention lists
+  // (emiStatus = "not_applied"), merchant-cost reporting and the
+  // invoice read model query real fields; only the exact instalment
+  // schedule rides as JSON (emiSchedulePoisha, sums to
+  // emiTotalPayablePoisha). totalPoisha stays the PRINCIPAL: the
+  // gateway charges customer-borne interest on top of total_amount,
+  // merchant/bank-borne interest never touches the order total.
+  // emiStatus: none | pending | chosen | not_applied | failed
+  // (src/payments/emi/order.ts owns the machine). "chosen" means
+  // the gateway validation record showed an instalment plan — bank
+  // conversion completes 5-7 working days later with NO callback,
+  // so no status here ever claims bank confirmation.
+  // emiGateway* / emiCardIssuer are gateway evidence captured from
+  // the SSLCommerz validation API (emi_instalment / emi_amount /
+  // card_issuer); NULL until validation speaks.
+  emiBankId               String?
+  emiBankName             String?
+  emiMonths               Int?
+  emiRateBps              Int?
+  emiMonthlyPoisha        Int?
+  emiInterestPoisha       Int?
+  emiBearer               String?
+  emiTotalPayablePoisha   Int?
+  emiMerchantCostPoisha   Int?
+  emiSchedulePoisha       Json?
+  emiStatus               String   @default("none")
+  emiGatewayInstalment    Int?
+  emiGatewayChargePoisha  Int?
+  emiCardIssuer           String?
   idempotencyKey   String       @unique
   deletedAt        DateTime?
   createdAt        DateTime     @default(now())
@@ -1264,6 +1296,8 @@ model Order {
   @@index([customerPhone, createdAt])
   // B2B W4: aging report scans source "b2b" due orders by due date.
   @@index([source, b2bDueDate])
+  // EMI W3: admin attention scan (not_applied / pending EMI orders).
+  @@index([emiStatus, createdAt])
 }
 
 // Kitchen tickets (ADV-23 vertical 1, doc 23 wave 56): the restaurant

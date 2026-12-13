@@ -46,6 +46,9 @@ const ERROR_HTTP: Record<string, number> = {
   REFERENCE_REQUIRED: 400,
   OVER_REFUND: 409,
   INVALID_TRANSITION: 409,
+  // EMI W4 refund policy refusals (live bank plan constraints).
+  EMI_PARTIAL_REFUND_BLOCKED: 409,
+  EMI_REFUND_REQUIRES_GATEWAY: 409,
 };
 
 function unwrap<T>(result: RefundResult<T>): { value: T } | { response: NextResponse } {
