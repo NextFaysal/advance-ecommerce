@@ -12,8 +12,15 @@ const datasourceUrl = process.env["POSTGRES_PRISMA_URL"] ?? process.env["DATABAS
 
 export const prisma =
   globalForPrisma.prisma ??
-  new PrismaClient(
-    datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : undefined,
-  );
+  new PrismaClient({
+    ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
+    // Live incident 2026-12-19: order create died with P2028 —
+    // Prisma's default interactive-transaction timeout is 5s, and
+    // with a cross-region database (function US, DB far away) the
+    // order transaction's sequential queries passed 5.2s, so every
+    // checkout rolled back. 30s timeout / 15s maxWait globally;
+    // region alignment is still the real speed fix.
+    transactionOptions: { maxWait: 15_000, timeout: 30_000 },
+  });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
