@@ -48,12 +48,20 @@ async function main(): Promise<void> {
     // because the gate was left on (see header). Checked BEFORE any
     // write, so a refused run changes nothing.
     const marker = await prisma.setting.findUnique({ where: { key: OWNER_RESET_MARKER_KEY } });
-    if (marker) {
+    // Genuine recovery (operator lost the password again and cannot
+    // reach the DB to delete the marker): RESET_OWNER_FORCE=1 is a
+    // second, deliberate env switch that bypasses the one-shot guard
+    // for this run only. Both gates must be turned back off after.
+    const force = process.env["RESET_OWNER_FORCE"] === "1";
+    if (marker && !force) {
       throw new Error(
         `RESET_OWNER has already completed on this install (Setting "${OWNER_RESET_MARKER_KEY}" is set) — refusing to reset the Owner again. ` +
           "Unset RESET_OWNER and remove FIRST_OWNER_EMAIL / FIRST_OWNER_PASSWORD from the environment, then redeploy. " +
-          `For a genuine recovery reset, delete the Setting row "${OWNER_RESET_MARKER_KEY}" first.`,
+          `For a genuine recovery reset, set RESET_OWNER_FORCE=1 as well (or delete the Setting row "${OWNER_RESET_MARKER_KEY}"), redeploy once, then unset both gates.`,
       );
+    }
+    if (marker && force) {
+      console.log("[bootstrap] RESET_OWNER_FORCE=1 — bypassing one-shot marker for recovery reset");
     }
     const ownerRole = await prisma.role.findUnique({ where: { name: "Owner" } });
     if (!ownerRole) throw new Error("Owner role not found — run the seed first.");
