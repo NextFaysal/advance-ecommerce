@@ -42,7 +42,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
 import { Drawer } from "@/components/ui/drawer";
-import { CartLineRow, QtyStepper } from "@/storefront-ux/components/CartPrimitives";
+import {
+  CartLineRow,
+  FreeShippingProgress,
+  QtyStepper,
+} from "@/storefront-ux/components/CartPrimitives";
+import { usePublicShipping } from "@/checkout/use-public-shipping";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { Icon } from "@/components/ui/icon";
 import { useDigitText } from "@/components/ui/numerals";
@@ -91,6 +96,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
   const digits = useDigitText();
   const { locale, t } = useLocale();
   const s = pick(locale, BAZAAR_STRINGS);
+  const shipping = usePublicShipping();
   const [cart, setCart] = useState<Cart | null>(null);
   const [suggestions, setSuggestions] = useState<PublicProduct[]>([]);
   const fetchedRef = useRef(false);
@@ -224,6 +230,20 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                 {digits(formatBdt(subtotal))}
               </span>
             </div>
+            {/* Free-delivery progress only when the store actually
+                offers it (shipping.free_above_poisha > 0 — the same
+                setting checkout charges from). */}
+            <FreeShippingProgress
+              className="mt-2"
+              subtotalPoisha={subtotal}
+              thresholdPoisha={shipping.freeAbovePoisha}
+              label={digits(
+                interpolate(s.freeDeliveryRemaining, {
+                  amount: formatBdt(Math.max(0, shipping.freeAbovePoisha - subtotal)),
+                }),
+              )}
+              completeLabel={s.freeDeliveryReached}
+            />
             <p className="mt-1 text-xs text-text-subtle">
               {s.deliveryChargeNote}
             </p>

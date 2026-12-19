@@ -67,7 +67,7 @@ const en: AbandonedStrings = {
   actionFailed: "The action could not be completed.",
   alreadyConverted: "An order was already created from this capture: {orderNo}",
   orderCreated: "Order created: {orderNo}",
-  callTaskCreated: "Call task created — it will appear in the call centre queue.",
+  callTaskCreated: "Call task created — it will appear in the call centre সারি.",
   captureDismissed: "The capture has been dismissed.",
   networkError: "Network problem — please try again.",
   waLinkFailed: "The WhatsApp link could not be created",

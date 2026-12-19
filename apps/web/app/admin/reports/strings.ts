@@ -9,7 +9,7 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   title: "রিপোর্ট",
-  rangeLine: "{from} → {to} (শেষ ৩০ দিন, Asia/Dhaka, ডাটাবেস)",
+  rangeLine: "{from} → {to} (শেষ ৩০ দিন, Asia/Dhaka, সিস্টেম)",
   orders: "অর্ডার",
   revenue: "আয়",
   cost: "খরচ",
@@ -21,13 +21,13 @@ const bn = {
   noData: "এই সময়ে কোনো ডেটা নেই।",
   ordersLine: "{count}টি অর্ডার — {revenue}",
   apiNote:
-    "ডাটাবেস থেকে হিসাব করা — API: GET /api/v1/admin/reports?from=&to=&compare=1, CSV: GET /api/v1/admin/reports/export?from=&to=&reason= (RBAC reports.export, কারণ আবশ্যক — CSV-তে watermark থাকে ও audit-লগ হয়)।",
+    "সিস্টেম থেকে হিসাব করা — সিস্টেম: CSV:",
   builderLink: "কাস্টম রিপোর্ট বিল্ডার →",
   builderLinkDesc: " — ডেটাসেট/কলাম/ফিল্টার বেছে নিজের রিপোর্ট, সংরক্ষণ ও ইমেইল সময়সূচি।",
 
   builderTitle: "রিপোর্ট বিল্ডার",
   builderDesc:
-    "ডেটাসেট, কলাম, ফিল্টার ও তারিখ বেছে নিজের রিপোর্ট বানান। প্রিভিউ ও CSV এক্সপোর্ট দুটোই আসল ডাটাবেস ডেটা থেকে তৈরি হয়; এক্সপোর্টে কারণ আবশ্যক, CSV-তে watermark থাকে এবং audit-লগ হয়। সংরক্ষিত রিপোর্টে দৈনিক/সাপ্তাহিক ইমেইল ডেলিভারির সময়সূচি দেওয়া যায় — ডেলিভারি queue হয়ে worker চালু থাকলে পাঠানো হয়।",
+    "ডেটাসেট, কলাম, ফিল্টার ও তারিখ বেছে নিজের রিপোর্ট বানান। প্রিভিউ ও CSV এক্সপোর্ট দুটোই সিস্টেম ডেটা থেকে তৈরি হয়; এক্সপোর্টে কারণ আবশ্যক, CSV-তে watermark থাকে এবং audit-লগ হয়। সংরক্ষিত রিপোর্টে দৈনিক/সাপ্তাহিক ইমেইল ডেলিভারির সময়সূচি দেওয়া যায় — ডেলিভারি সারি হয়ে পেছনের সার্ভিস চালু থাকলে পাঠানো হয়।",
 
   // Builder client
   bDatasetColumnsTitle: "১. ডেটাসেট ও কলাম",
@@ -63,7 +63,7 @@ const bn = {
   bNoSaved: "কোনো সংরক্ষিত রিপোর্ট নেই।",
   bScheduleTitle: "৪. ইমেইল ডেলিভারির সময়সূচি",
   bScheduleDesc:
-    "দৈনিক = গতকালের রিপোর্ট, সাপ্তাহিক = গত ৭ দিনের রিপোর্ট (Asia/Dhaka)। ডেলিভারি email queue-তে যায় — worker + email transport চালু থাকলে সত্যিই পাঠানো হয়।",
+    "দৈনিক = গতকালের রিপোর্ট, সাপ্তাহিক = গত ৭ দিনের রিপোর্ট (Asia/Dhaka)। ডেলিভারি email queueতে যায় — পেছনের সার্ভিস + email transport চালু থাকলে সত্যিই পাঠানো হয়।",
   bPickReport: "রিপোর্ট বাছুন…",
   bDaily: "দৈনিক",
   bWeekly: "সাপ্তাহিক",
@@ -87,7 +87,7 @@ const bn = {
   // Schedules panel (on the main reports page)
   schTitle: "নির্ধারিত রিপোর্ট ডেলিভারি",
   schDesc:
-    "সংরক্ষিত রিপোর্ট প্রতিদিন/প্রতি সপ্তাহে (ঢাকা সময়) ইমেইলে CSV সংযুক্তি হিসেবে যায়। Due চালালে শুধু ইমেইল job queue হয় — প্রকৃত পাঠানো worker host ও email transport-এর উপর নির্ভরশীল (queued ≠ sent)। Format: CSV only।",
+    "সংরক্ষিত রিপোর্ট প্রতিদিন/প্রতি সপ্তাহে (ঢাকা সময়) ইমেইলে CSV সংযুক্তি হিসেবে যায়। বাকি চালালে শুধু ইমেইল job সারি হয় — প্রকৃত পাঠানো পেছনের সার্ভিস host ও email transport-এর উপর নির্ভরশীল (Queued ≠ sent)। Format: CSV only।",
   schNeedReportEmail: "সময়সূচির জন্য সংরক্ষিত রিপোর্ট ও অন্তত একটি ইমেইল দিন।",
   schReasonRequired: "সংরক্ষণের জন্য কারণ আবশ্যক।",
   schSaveFailed: "সংরক্ষণ ব্যর্থ হয়েছে",
@@ -113,7 +113,7 @@ export type ReportsStrings = { [K in keyof typeof bn]: string };
 
 const en: ReportsStrings = {
   title: "Reports",
-  rangeLine: "{from} → {to} (last 30 days, Asia/Dhaka, database)",
+  rangeLine: "{from} → {to} (last 30 days, Asia/Dhaka, system)",
   orders: "Orders",
   revenue: "Revenue",
   cost: "Cost",
@@ -125,13 +125,13 @@ const en: ReportsStrings = {
   noData: "No data in this period.",
   ordersLine: "{count} orders — {revenue}",
   apiNote:
-    "Calculated from the database — API: GET /api/v1/admin/reports?from=&to=&compare=1, CSV: GET /api/v1/admin/reports/export?from=&to=&reason= (RBAC reports.export, reason required — the CSV is watermarked and audit-logged).",
+    "Calculated from the system — system: CSV:",
   builderLink: "Custom Report Builder →",
   builderLinkDesc: " — build your own report by choosing a dataset/columns/filters, save it and schedule email delivery.",
 
   builderTitle: "Report Builder",
   builderDesc:
-    "Build your own report by choosing a dataset, columns, filters and dates. Both the preview and the CSV export are generated from real database data; a reason is required for export, the CSV is watermarked and the export is audit-logged. Saved reports can have a daily/weekly email delivery schedule — delivery is queued and sent when the worker is running.",
+    "Build your own report by choosing a dataset, columns, filters and dates. Both the preview and the CSV export are generated from real system data; a reason is required for export, the CSV is watermarked and the export is audit-logged. Saved reports can have a daily/weekly email delivery schedule — delivery is Queued and sent when the worker is running.",
 
   bDatasetColumnsTitle: "1. Dataset & columns",
   bDataset: "Dataset:",
@@ -189,7 +189,7 @@ const en: ReportsStrings = {
 
   schTitle: "Scheduled report delivery",
   schDesc:
-    "Saved reports are emailed as CSV attachments daily/weekly (Dhaka time). Running due schedules only queues email jobs — actual sending depends on the worker host and email transport (queued ≠ sent). Format: CSV only.",
+    "Saved reports are emailed as CSV attachments daily/weekly (Dhaka time). Running due schedules only Queues email jobs — actual sending depends on the worker host and email transport (Queued ≠ sent). Format: CSV only.",
   schNeedReportEmail: "Pick a saved report and at least one email for the schedule.",
   schReasonRequired: "A reason is required to save schedules.",
   schSaveFailed: "Save failed",

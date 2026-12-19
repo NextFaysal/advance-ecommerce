@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "গিফট কার্ড",
-  description: "গিফট কার্ড ইস্যু করুন, ব্যালেন্স দেখুন ও প্রয়োজনে নিষ্ক্রিয় করুন। ব্যালেন্স সবসময় লেজার (GiftCardTransaction) থেকে হিসাব করা হয় — কোডের পূর্ণ রূপ কখনো সংরক্ষিত হয় না, ইস্যুর সময় একবারই দেখা যায়।",
+  description: "গিফট কার্ড ইস্যু করুন, ব্যালেন্স দেখুন ও প্রয়োজনে নিষ্ক্রিয় করুন। ব্যালেন্স সবসময় লেজার থেকে হিসাব করা হয় — কোডের পূর্ণ রূপ কখনো সংরক্ষিত হয় না, ইস্যুর সময় একবারই দেখা যায়।",
   locked: "মার্কেটিং মেকানিক্স মডিউলটি এই ইনস্টলে বন্ধ আছে (module.marketing_mechanics OFF) — গিফট কার্ড চালু করতে Settings → Feature Flags থেকে মডিউলটি চালু করুন।",
   networkError: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।",
   amountInvalid: "সঠিক পরিমাণ দিন (টাকায়)।",
@@ -22,7 +22,7 @@ const bn = {
 export type GiftCardsStrings = { [K in keyof typeof bn]: string };
 const en: GiftCardsStrings = {
   title: "Gift Cards",
-  description: "Issue gift cards, view balances and disable them when needed. Balances are always computed from the ledger (GiftCardTransaction) — the full code is never stored and is shown only once, at issue time.",
+  description: "Issue gift cards, view balances and disable them when needed. Balances are always computed from the ledger — the full code is never stored and is shown only once, at issue time.",
   locked: "The marketing mechanics module is OFF for this install (module.marketing_mechanics OFF) — enable it under Settings → Feature Flags to use gift cards.",
   networkError: "Network error — try again.",
   amountInvalid: "Enter a valid amount in taka.",

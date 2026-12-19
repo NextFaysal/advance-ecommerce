@@ -2,9 +2,9 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   pageTitle: "অ্যাট্রিবিউট",
-  pageDescription: "পুনঃব্যবহারযোগ্য অ্যাট্রিবিউট সেট — যেমন Size, Color, Material — তৈরি, এডিট ও মোছা। (Attribute sets — products.view / products.create / products.edit / products.delete)",
-  pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে অ্যাট্রিবিউট সেট পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
+  pageDescription: "পুনঃব্যবহারযোগ্য অ্যাট্রিবিউট সেট — যেমন Size, Color, Material — তৈরি, এডিট ও মোছা।",
+  pageBreadcrumb: "অ্যাডমিন / Catalog",
+  dbError: "সিস্টেম থেকে অ্যাট্রিবিউট সেট পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "অ্যাট্রিবিউট সেট আপডেট হয়েছে।",
   created: "নতুন অ্যাট্রিবিউট সেট তৈরি হয়েছে।",
@@ -44,9 +44,9 @@ export type AttributesStrings = { [K in keyof typeof bn]: string };
 
 const en: AttributesStrings = {
   pageTitle: "Attributes",
-  pageDescription: "Reusable attribute sets — such as Size, Color, Material — create, edit and delete. (Attribute sets — products.view / products.create / products.edit / products.delete)",
+  pageDescription: "Reusable attribute sets — such as Size, Color, Material — create, edit and delete.",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "Could not read attribute sets from the database — no list is shown.",
+  dbError: "Could not read attribute sets from the system — no list is shown.",
   requestFailed: "Request failed ({status})",
   updated: "Attribute set updated.",
   created: "New attribute set created.",

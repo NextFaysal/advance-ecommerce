@@ -26,22 +26,22 @@ const bn = {
   reasonLabel: "পরিবর্তনের কারণ (বাধ্যতামূলক)",
   saving: "সংরক্ষণ হচ্ছে…",
   loading: "লোড হচ্ছে…",
-  configLoadFailed: "কনফিগ লোড করা যায়নি।",
-  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ লোড করা যায়নি।",
-  configSaveFailed: "কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaved: "কনফিগ সংরক্ষিত হয়েছে।",
+  configLoadFailed: "সেটিংস লোড করা যায়নি।",
+  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস লোড করা যায়নি।",
+  configSaveFailed: "সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaved: "সেটিংস সংরক্ষিত হয়েছে।",
 
   // List
   listTitle: "বক্স সাবস্ক্রিপশনসমূহ",
   workerNote: "অর্ডার তৈরি হয় শুধু ওয়ার্কার সুইপ চললে — ওয়ার্কার হোস্ট না থাকলে সক্রিয় সাবস্ক্রিপশনের তারিখ পেরিয়ে গেলেও অর্ডার আসবে না।",
-  engineOffNote: "সাবস্ক্রিপশন ইঞ্জিন (module.subscriptions) এখন বন্ধ — জেনারেশন সম্পূর্ণ বন্ধ আছে।",
+  engineOffNote: "সাবস্ক্রিপশন ইঞ্জিন এখন বন্ধ — জেনারেশন সম্পূর্ণ বন্ধ আছে।",
   listLoadFailed: "বক্স সাবস্ক্রিপশনের তালিকা লোড করা যায়নি।",
   listLoadFailedConn: "বক্স সাবস্ক্রিপশনের তালিকা লোড করা যায়নি — সংযোগ যাচাই করুন।",
   listEmptyTitle: "কোনো বক্স সাবস্ক্রিপশন নেই",
-  listEmptyDesc: "কনফিগে বক্স ভ্যারিয়েন্ট যোগ করলে ওই পণ্যের পেজ থেকে কাস্টমার সাবস্ক্রাইব করতে পারবেন।",
+  listEmptyDesc: "সেটিংসে বক্স ভ্যারিয়েন্ট যোগ করলে ওই পণ্যের পেজ থেকে কাস্টমার সাবস্ক্রাইব করতে পারবেন।",
   listEmpty:
-    "কোনো বক্স সাবস্ক্রিপশন নেই — কনফিগে বক্স ভ্যারিয়েন্ট যোগ করলে ওই পণ্যের পেজ থেকে কাস্টমার সাবস্ক্রাইব করতে পারবেন।",
+    "কোনো বক্স সাবস্ক্রিপশন নেই — সেটিংসে বক্স ভ্যারিয়েন্ট যোগ করলে ওই পণ্যের পেজ থেকে কাস্টমার সাবস্ক্রাইব করতে পারবেন।",
   colCustomer: "কাস্টমার",
   colBox: "বক্স",
   colCycle: "সাইকেল",
@@ -62,7 +62,7 @@ const bn = {
   sweepDone: "সুইপ সম্পন্ন: {created}টি বক্স অর্ডার সফল, {skipped}টি স্কিপড (কন্টেন্ট না থাকায়), {failed}টি ব্যর্থ।",
 
   // Config card
-  configTitle: "বক্স কনফিগ",
+  configTitle: "বক্স সেটিংস",
   configIntro: "কোন ভ্যারিয়েন্টগুলো সাবস্ক্রিপশন বক্স, কোন সাইকেলে সাবস্ক্রাইব করা যাবে, আর বক্স অর্ডারের ছাড়।",
   configSourceLine: "উৎস: {source} · বক্স মডিউল: {module} · সাবস্ক্রিপশন ইঞ্জিন: {engine}",
   variantIdsLabel: "বক্স ভ্যারিয়েন্ট আইডি (প্রতি লাইনে একটি)",
@@ -77,7 +77,7 @@ const bn = {
   discountHelp:
     "1000 = 10%। 0 রাখলে সাধারণ সাবস্ক্রিপশন ছাড় (subscriptions.discount_bps) প্রযোজ্য হবে; ধনাত্মক মান দিলে বক্স অর্ডারে সেটাই প্রযোজ্য হবে।",
   reasonPlaceholderConfig: "যেমন: নভেম্বর বক্স চালু",
-  saveConfig: "কনফিগ সংরক্ষণ করুন",
+  saveConfig: "সেটিংস সংরক্ষণ করুন",
 
   // Contents card
   contentsTitle: "সাইকেল অনুযায়ী বাক্সের তালিকা",
@@ -95,7 +95,7 @@ const bn = {
   notifyDone: "সাইকেল {cycle}: {count} জন সাবস্ক্রাইবারকে সফলভাবে নোটিফাই করা হয়েছে।",
   notifySending: "পাঠানো হচ্ছে…",
   notifyCustomers: "📢 গ্রাহকদের নোটিফাই করুন",
-  noBoxesNote: "আগে নিচের বক্স কনফিগে অন্তত একটি বক্স ভ্যারিয়েন্ট যোগ করুন — তারপর এখানে সাইকেলের তালিকা দেওয়া যাবে।",
+  noBoxesNote: "আগে নিচের বক্স সেটিংসে অন্তত একটি বক্স ভ্যারিয়েন্ট যোগ করুন — তারপর এখানে সাইকেলের তালিকা দেওয়া যাবে।",
   variantLabel: "বক্স ভ্যারিয়েন্ট",
   productMissing: "(পণ্য পাওয়া যায়নি)",
   definedCycles: "তালিকা আছে: {keys}",
@@ -150,7 +150,7 @@ const en: BoxesStrings = {
   listTitle: "Box Subscriptions",
   workerNote:
     "Orders are created only when the worker sweep runs — without a worker host, an active subscription's date can pass without an order appearing.",
-  engineOffNote: "The subscription engine (module.subscriptions) is currently off — generation is fully stopped.",
+  engineOffNote: "The subscription engine is currently off — generation is fully stopped.",
   listLoadFailed: "Could not load the box subscriptions list.",
   listLoadFailedConn: "Could not load the box subscriptions list — check your connection.",
   listEmptyTitle: "No box subscriptions",

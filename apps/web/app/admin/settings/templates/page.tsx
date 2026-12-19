@@ -21,7 +21,7 @@ export default async function AdminTemplatesSettingsPage() {
   const s = pick(locale, SETTINGS_B_STRINGS);
   return (
     <main>
-      <PageHeader title={s.tplPageTitle} description={s.tplPageDesc} breadcrumb="Admin / Settings" />
+      <PageHeader title={s.tplPageTitle} description={s.tplPageDesc} breadcrumb={locale === "bn" ? "অ্যাডমিন / সেটিংস" : "Admin / Settings"} />
       <TemplatesEditor />
     </main>
   );

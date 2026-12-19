@@ -34,7 +34,7 @@ const bn = {
   advanceServed: "পরিবেশন হয়েছে",
 
   // Config card
-  configAria: "রেস্টুরেন্ট কনফিগ",
+  configAria: "রেস্টুরেন্ট সেটিংস",
   configTitle: "রেস্টুরেন্ট সেটিংস",
   configIntroA: "টেবিলের তালিকা আর ডাইন-ইন / টেকঅওয়ে চালু-বন্ধ — Setting ডকুমেন্ট",
   configIntroDefaultSuffix: "(এখনো কিছু সংরক্ষিত হয়নি — কোডের ডিফল্ট চলছে)",
@@ -42,12 +42,12 @@ const bn = {
   effectiveLine: "বর্তমানে কার্যকর: ডাইন-ইন {dineIn}, টেকঅওয়ে {takeaway}।",
   stateOn: "চালু",
   stateOff: "বন্ধ",
-  configLoading: "কনফিগ লোড হচ্ছে…",
-  configLoadFailed: "কনফিগ লোড করা যায়নি।",
-  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ লোড করা যায়নি।",
-  configSaveFailed: "কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaved: "কনফিগ সংরক্ষিত হয়েছে।",
+  configLoading: "সেটিংস লোড হচ্ছে…",
+  configLoadFailed: "সেটিংস লোড করা যায়নি।",
+  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস লোড করা যায়নি।",
+  configSaveFailed: "সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaved: "সেটিংস সংরক্ষিত হয়েছে।",
   tooManyTables: "সর্বোচ্চ ৫০টি টেবিল রাখা যাবে।",
   reasonRequired: "পরিবর্তনের কারণ লিখুন (অডিটের জন্য আবশ্যক)।",
   tablesLabel: "টেবিল (প্রতি লাইনে একটি লেবেল)",
@@ -65,7 +65,7 @@ export type KitchenStrings = { [K in keyof typeof bn]: string };
 const en: KitchenStrings = {
   title: "Kitchen (KDS)",
   description:
-    "The kitchen queue for restaurant orders — Queued → Preparing → Ready → Served. The board refreshes itself every 15 seconds (polling — not live realtime). When an order is cancelled, its ticket is cancelled automatically too.",
+    "The kitchen সারি for restaurant orders — Queued → Preparing → Ready → Served. The board refreshes itself every 15 seconds (polling — not live realtime). When an order is cancelled, its ticket is cancelled automatically too.",
   lockedPrefix: "🔒 This module is locked for this install. Restaurant + kitchen display is a paid add-on — enable",
   lockedSuffix: "in Admin > Settings > Feature Flags to unlock it.",
 

@@ -103,7 +103,7 @@ export default async function AdminAiAssistPage() {
         {s.demoNote1}
         <strong>{s.demoNoteStrong1}</strong>
         {s.demoNote2}
-        <code>src/ai</code>
+        {locale === "bn" ? "নমুনা নিয়ম" : "sample rules"}
         {s.demoNote3}
         <strong>{s.demoNoteStrong2}</strong>
         {s.demoNote4}
@@ -115,15 +115,15 @@ export default async function AdminAiAssistPage() {
         <h3 className="font-display text-base font-semibold text-text-main">{s.providerTitle}</h3>
         <p className="mt-1 text-sm leading-relaxed text-text-muted">
           {s.providerText1}
-          <code>AiProvider</code>
+          {locale === "bn" ? "AI সেবা" : "an AI service"}
           {s.providerText2}
-          <code>src/ai/types.ts</code>
+          {locale === "bn" ? "সংযোগ" : "the connection"}
           {s.providerText3}
           <strong>{s.providerStrong}</strong>
           {s.providerText4}
-          <code>/api/v1/admin/ai/*</code>
+          {locale === "bn" ? "এই টুলগুলো" : "these tools"}
           {s.providerText5}
-          <code>provider</code>
+          {locale === "bn" ? "আসল AI" : "real AI"}
           {s.providerText6}
         </p>
         <p className="mt-3 text-sm">

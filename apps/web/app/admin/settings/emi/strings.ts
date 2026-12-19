@@ -66,7 +66,7 @@ const bn = {
   networkError: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন",
   problemsTitle: "সেভ হয়নি — এই সমস্যাগুলো ঠিক করুন:",
   footer:
-    "সেভ পুরো শর্ত-ডকুমেন্ট একবারে অডিটসহ লেখে (settings.update)। টাকার ঘরে টাকা, হারের ঘরে % — ভেতরে সব হিসাব integer পয়সা / basis point-এ থাকে, কিস্তির যোগফল সবসময় মোট অঙ্কের সমান হয়।",
+    "সেভ পুরো শর্ত-ডকুমেন্ট একবারে অডিটসহ লেখে। টাকার ঘরে টাকা, হারের ঘরে % — ভেতরে সব হিসাব integer পয়সা / basis point-এ থাকে, কিস্তির যোগফল সবসময় মোট অঙ্কের সমান হয়।",
 };
 
 export type EmiStrings = typeof bn;
@@ -132,7 +132,7 @@ const en: EmiStrings = {
   networkError: "network problem — please retry",
   problemsTitle: "Not saved — fix these problems:",
   footer:
-    "Saving writes the whole terms document at once, audited (settings.update). Taka in money fields, % in rate fields — internally everything is integer poisha / basis points, and instalments always sum exactly to the total.",
+    "Saving writes the whole terms document at once, audited. Taka in money fields, % in rate fields — internally everything is integer poisha / basis points, and instalments always sum exactly to the total.",
 };
 
 export const EMI_STRINGS: Record<Locale, EmiStrings> = { bn, en };

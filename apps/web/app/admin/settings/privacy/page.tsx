@@ -85,7 +85,7 @@ export default async function AdminPrivacySettingsPage() {
       <PageHeader
         title={s.privTitle}
         description={s.privDesc}
-        breadcrumb="Admin / Settings"
+        breadcrumb={locale === "bn" ? "অ্যাডমিন / সেটিংস" : "Admin / Settings"}
       />
 
       <div className="mb-6">

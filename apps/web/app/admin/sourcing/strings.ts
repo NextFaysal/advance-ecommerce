@@ -1,8 +1,8 @@
 import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "সোর্সিং",
-  description: "বিদেশি শপের লিংক থেকে পণ্য আনা ও ল্যান্ডেড খরচ হিসাব (Sourcing — module.sourcing)",
-  breadcrumb: "Admin / Sourcing",
+  description: "বিদেশি শপের লিংক থেকে পণ্য আনা ও ল্যান্ডেড খরচ হিসাব",
+  breadcrumb: "অ্যাডমিন / Sourcing",
   locked: "সোর্সিং মডিউল বন্ধ আছে (module.sourcing OFF) — এটি একটি পেইড অ্যাড-অন। খুলতে Admin > Settings > Feature Flags থেকে module.sourcing চালু করুন।",
   tabImport: "পণ্য ইমপোর্ট (লিংক থেকে)", tabLanded: "ল্যান্ডেড কস্ট ক্যালকুলেটর",
   // import panel
@@ -18,7 +18,7 @@ const bn = {
   createFailed: "পণ্য তৈরি করা যায়নি।",
   createdMsg: "ড্রাফট পণ্য তৈরি হয়েছে: {slug} —",
   openInEditor: "এডিটরে খুলে যাচাই করে পাবলিশ করুন",
-  previewTitle: "প্রিভিউ — যাচাই করে ঠিক করুন", draftBadge: "DRAFT হিসেবে তৈরি হবে",
+  previewTitle: "প্রিভিউ — যাচাই করে ঠিক করুন", draftBadge: "খসড়া হিসেবে তৈরি হবে",
   sourceLabel: "উৎস:", foundVia: "যেভাবে পাওয়া গেছে:",
   nameBn: "নাম (বাংলা) *", nameEn: "নাম (English) *",
   descLabel: "বর্ণনা (পেজ থেকে পাওয়া; উৎস লিংকটি তৈরি সময়ে নিচে যোগ হবে)",
@@ -31,7 +31,7 @@ const bn = {
   categoryPlaceholder: "ক্যাটাগরি slug, যেমন fashion",
   brandOptional: "ব্র্যান্ড (ঐচ্ছিক)", skuLabel: "SKU (খালি রাখলে নিজে তৈরি হবে)",
   creating: "তৈরি হচ্ছে…", createDraft: "ড্রাফট পণ্য তৈরি করুন",
-  draftNote: "পণ্যটি DRAFT হিসেবে তৈরি হবে — এডিটরে যাচাই না করে কখনো সরাসরি পাবলিশ হয় না।",
+  draftNote: "পণ্যটি খসড়া হিসেবে তৈরি হবে — এডিটরে যাচাই না করে কখনো সরাসরি পাবলিশ হয় না।",
   // landed cost
   worksheetTitle: "খরচের ওয়ার্কশিট",
   worksheetSub: "ধাপ ১ — বিদেশি দাম, রেট, শিপিং ও শুল্ক দিন, প্রতি পিসের ল্যান্ডেড খরচ বেরিয়ে আসবে",
@@ -72,7 +72,7 @@ const bn = {
 export type SourcingStrings = { [K in keyof typeof bn]: string };
 const en: SourcingStrings = {
   title: "Sourcing",
-  description: "Import products from foreign shop links and calculate landed cost (Sourcing — module.sourcing)",
+  description: "Import products from foreign shop links and calculate landed cost",
   breadcrumb: "Admin / Sourcing",
   locked: "The sourcing module is off (module.sourcing OFF) — it is a paid add-on. Enable module.sourcing in Admin > Settings > Feature Flags to unlock it.",
   tabImport: "Product import (from link)", tabLanded: "Landed cost calculator",
@@ -88,7 +88,7 @@ const en: SourcingStrings = {
   createFailed: "The product could not be created.",
   createdMsg: "Draft product created: {slug} —",
   openInEditor: "Open in the editor, verify and publish",
-  previewTitle: "Preview — verify and fix", draftBadge: "Will be created as DRAFT",
+  previewTitle: "Preview — verify and fix", draftBadge: "Will be created as Draft",
   sourceLabel: "Source:", foundVia: "Found via:",
   nameBn: "Name (Bangla) *", nameEn: "Name (English) *",
   descLabel: "Description (found on the page; the source link is appended at create time)",
@@ -101,7 +101,7 @@ const en: SourcingStrings = {
   categoryPlaceholder: "Category slug, e.g. fashion",
   brandOptional: "Brand (optional)", skuLabel: "SKU (leave empty to auto-generate)",
   creating: "Creating…", createDraft: "Create draft product",
-  draftNote: "The product will be created as DRAFT — it is never published directly without verification in the editor.",
+  draftNote: "The product will be created as Draft — it is never published directly without verification in the editor.",
   worksheetTitle: "Cost worksheet",
   worksheetSub: "Step 1 — give the foreign price, rate, shipping and duty; the landed cost per piece will come out",
   currency: "Currency", curUsd: "USD (Dollar)", curCny: "CNY (Yuan)", curEur: "EUR (Euro)", curInr: "INR (Rupee)",

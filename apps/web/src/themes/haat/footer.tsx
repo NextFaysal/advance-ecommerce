@@ -26,7 +26,7 @@
  * only the platform's generic storefront promises (COD, delivery,
  * returns, payment) in this package's own words.
  */
-import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
+import { EnabledCourierMarks, EnabledPaymentMarks } from "@/components/enabled-brand-marks";
 import { Icon } from "@/components/ui/icon";
 import {
   DEFAULT_FOOTER_MENU,
@@ -227,11 +227,11 @@ export default function HaatFooter({
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.paymentLabel}</span>
-            <PaymentMarks locale={locale} />
+            <EnabledPaymentMarks locale={locale} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.deliveryPartnerLabel}</span>
-            <CourierMarks locale={locale} />
+            <EnabledCourierMarks locale={locale} />
           </div>
         </div>
       </div>

@@ -41,19 +41,19 @@ const bn = {
   markOverdueBtn: "মেয়াদোত্তীর্ণ চিহ্নিত করুন",
 
   // Config card
-  configAria: "ভাড়া কনফিগ",
-  configTitle: "ভাড়া কনফিগ",
+  configAria: "ভাড়া সেটিংস",
+  configTitle: "ভাড়া সেটিংস",
   configIntro:
     "কোন ভ্যারিয়েন্ট ভাড়া দেওয়া যাবে, সর্বোচ্চ কত দিন, আর জামানতের নিয়ম — সব এখান থেকে। জামানত বদলালে শুধু নতুন অর্ডারে প্রযোজ্য হয়; চলমান ভাড়ার জামানত অর্ডারের সময়েই নির্ধারিত (frozen) থাকে।",
   sourceLabel: "উৎস:",
   sourceSaved: "সংরক্ষিত",
   sourceDefault: "ডিফল্ট",
-  moduleOffNote: "মডিউল এখন বন্ধ (module.rental) — কনফিগ আগে থেকে তৈরি রাখা যায়।",
-  configLoadFailed: "কনফিগ লোড করা যায়নি।",
-  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ লোড করা যায়নি।",
-  configSaveFailed: "কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaved: "কনফিগ সংরক্ষিত হয়েছে।",
+  moduleOffNote: "মডিউল এখন বন্ধ — সেটিংস আগে থেকে তৈরি রাখা যায়।",
+  configLoadFailed: "সেটিংস লোড করা যায়নি।",
+  configLoadNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস লোড করা যায়নি।",
+  configSaveFailed: "সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaveNetwork: "নেটওয়ার্ক ত্রুটি — সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaved: "সেটিংস সংরক্ষিত হয়েছে।",
   reasonRequired: "পরিবর্তনের কারণ লিখুন (অডিটের জন্য আবশ্যক)।",
   amountsInvalid: "টাকার পরিমাণগুলো সঠিক সংখ্যা হতে হবে (ঋণাত্মক নয়)।",
   percentInvalid: "জামানতের শতকরা হার ০–১০০-এর মধ্যে হতে হবে।",
@@ -72,7 +72,7 @@ const bn = {
   reasonLabel: "পরিবর্তনের কারণ (আবশ্যক)",
   reasonPlaceholder: "যেমন: নতুন ভাড়ার পণ্য যোগ করা হলো",
   saving: "সংরক্ষণ হচ্ছে…",
-  saveConfig: "কনফিগ সংরক্ষণ করুন",
+  saveConfig: "সেটিংস সংরক্ষণ করুন",
 };
 
 export type RentalsStrings = { [K in keyof typeof bn]: string };
@@ -116,7 +116,7 @@ const en: RentalsStrings = {
   sourceLabel: "Source:",
   sourceSaved: "Saved",
   sourceDefault: "Default",
-  moduleOffNote: "The module is currently off (module.rental) — the config can be prepared in advance.",
+  moduleOffNote: "The module is currently off — the config can be prepared in advance.",
   configLoadFailed: "Could not load the config.",
   configLoadNetwork: "Network error — could not load the config.",
   configSaveFailed: "Could not save the config.",

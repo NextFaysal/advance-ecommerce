@@ -12,7 +12,7 @@ const bn = {
   loginRequired: "এই পেজ দেখতে আগে লগইন করুন।",
   description:
     "আপনার নিজের অ্যাকাউন্টের দুই-ধাপ যাচাই (TOTP 2FA) — অন্য কারো 2FA এখান থেকে বদলানো যায় না। নিচে IP নিয়ম, নিরাপত্তা সতর্কতা ও সক্রিয় স্টাফ সেশন।",
-  breadcrumb: "Admin / System",
+  breadcrumb: "অ্যাডমিন / System",
   // ---- TOTP enrol card ----
   totpTitle: "দুই-ধাপ যাচাই (TOTP 2FA)",
   totpOn: "চালু আছে",

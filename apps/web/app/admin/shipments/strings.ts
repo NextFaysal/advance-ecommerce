@@ -10,7 +10,7 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   pageTitle: "শিপমেন্ট",
   pageDescription:
-    "আসল শিপমেন্ট রেকর্ড — সব অর্ডারের বুকিং এক জায়গায়। বুকিং ও অবস্থা বদলের কাজ প্রতিটি অর্ডারের ওয়ার্কস্পেসে হয়; এই বোর্ড থেকে সরাসরি সেখানে যাওয়া যায়। কুরিয়ার অ্যাডাপ্টর আপাতত sandbox — SBX ট্র্যাকিং আইডি মানেই কোনো আসল কুরিয়ার কল হয়নি।",
+    "আসল শিপমেন্ট রেকর্ড — সব অর্ডারের বুকিং এক জায়গায়। বুকিং ও অবস্থা বদলের কাজ প্রতিটি অর্ডারের ওয়ার্কস্পেসে হয়; এই বোর্ড থেকে সরাসরি সেখানে যাওয়া যায়। কুরিয়ার অ্যাডাপ্টর আপাতত টেস্ট মোড — SBX ট্র্যাকিং আইডি মানেই কোনো আসল কুরিয়ার কল হয়নি।",
 
   stCreated: "তৈরি হয়েছে",
   stPickedUp: "পিকআপ হয়েছে",
@@ -91,7 +91,7 @@ const bn = {
   bookingDesc2Before: "মনে রাখবেন: কুরিয়ার অ্যাডাপ্টরগুলো আপাতত ",
   bookingDesc2Strong: "sandbox",
   bookingDesc2After:
-    " — বুকিংয়ে SBX ট্র্যাকিং আইডি আসে এবং কোনো আসল কুরিয়ার কল হয় না। Live provider (Steadfast / Pathao / RedX-এর আসল API) এলে একই বোর্ডেই আসল ট্র্যাকিং দেখা যাবে।",
+    " — বুকিংয়ে SBX ট্র্যাকিং আইডি আসে এবং কোনো আসল কুরিয়ার কল হয় না। Live সেবাদাতা (Steadfast / Pathao / RedX-এর সিস্টেম) এলে একই বোর্ডেই আসল ট্র্যাকিং দেখা যাবে।",
   openOrdersLink: "অর্ডার তালিকা খুলুন →",
 };
 
@@ -100,7 +100,7 @@ export type ShipmentsStrings = { [K in keyof typeof bn]: string };
 const en: ShipmentsStrings = {
   pageTitle: "Shipments",
   pageDescription:
-    "Real shipment records — bookings from all orders in one place. Booking and status changes happen in each order's workspace; this board links straight there. Courier adapters are still sandbox — an SBX tracking id means no real courier was contacted.",
+    "Real shipment records — bookings from all orders in one place. Booking and status changes happen in each order's workspace; this board links straight there. Courier adapters are still test mode — an SBX tracking id means no real courier was contacted.",
 
   stCreated: "Created",
   stPickedUp: "Picked up",

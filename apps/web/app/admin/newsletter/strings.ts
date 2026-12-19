@@ -9,10 +9,10 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "নিউজলেটার সাবস্ক্রাইবার",
   description:
-    "স্টোরফ্রন্টের নিউজলেটার ফর্ম থেকে সংগ্রহ করা আসল সাবস্ক্রাইবার — ডাটাবেসের NewsletterSubscriber টেবিল থেকে। সর্বশেষ ২০০টি দেখানো হয়; মোট সংখ্যা আসল গণনা।",
-  errorText: "ডাটাবেস থেকে সাবস্ক্রাইবার পড়া যায়নি — কোনো সংখ্যা দেখানো হচ্ছে না।",
+    "স্টোরফ্রন্টের নিউজলেটার ফর্ম থেকে সংগ্রহ করা আসল সাবস্ক্রাইবার — সিস্টেমের সাবস্ক্রাইবার তালিকা টেবিল থেকে। সর্বশেষ ২০০টি দেখানো হয়; মোট সংখ্যা আসল গণনা।",
+  errorText: "সিস্টেম থেকে সাবস্ক্রাইবার পড়া যায়নি — কোনো সংখ্যা দেখানো হচ্ছে না।",
   statTotal: "মোট সাবস্ক্রাইবার",
-  statTotalDelta: "ডাটাবেসের আসল গণনা",
+  statTotalDelta: "সিস্টেমের আসল গণনা",
   statActive: "সক্রিয় (সাবস্ক্রাইব করা)",
   statActiveDelta: "এখনো সাবস্ক্রাইব করা আছেন",
   statUnsubscribed: "আনসাবস্ক্রাইব করেছেন",
@@ -34,10 +34,10 @@ export type NewsletterStrings = { [K in keyof typeof bn]: string };
 const en: NewsletterStrings = {
   title: "Newsletter Subscribers",
   description:
-    "Real subscribers collected from the storefront newsletter form — from the NewsletterSubscriber table in the database. The latest 200 are shown; totals are true counts.",
-  errorText: "Subscribers could not be read from the database — no numbers are shown.",
+    "Real subscribers collected from the storefront newsletter form — from the subscriber list table in the system. The latest 200 are shown; totals are true counts.",
+  errorText: "Subscribers could not be read from the system — no numbers are shown.",
   statTotal: "Total subscribers",
-  statTotalDelta: "Actual count from the database",
+  statTotalDelta: "Actual count from the system",
   statActive: "Active (subscribed)",
   statActiveDelta: "Still subscribed",
   statUnsubscribed: "Unsubscribed",

@@ -10,14 +10,14 @@ const bn = {
   // ---- Page shell (server) ----
   title: "ওয়েবহুক ও API কী",
   description:
-    "আউটবাউন্ড ওয়েবহুক এন্ডপয়েন্ট, ডেলিভারি লগ ও পার্টনার API কী পরিচালনা করুন। সাইনিং সিক্রেট এনক্রিপ্ট করে রাখা হয় এবং তৈরির সময় একবারই দেখা যায়; ডেলিভারি SENT মানেই টার্গেট সত্যিকারে 2xx উত্তর দিয়েছে।",
+    "আউটবাউন্ড ওয়েবহুক ঠিকানা, ডেলিভারি লগ ও পার্টনার API কী পরিচালনা করুন। সাইনিং সিক্রেট এনক্রিপ্ট করে রাখা হয় এবং তৈরির সময় একবারই দেখা যায়; ডেলিভারি পাঠানো মানেই টার্গেট সত্যিকারে 2xx উত্তর দিয়েছে।",
 
   // ---- Webhooks panel ----
   loadFailed: "লোড করা যায়নি",
   createFailed: "তৈরি করা যায়নি",
   updateFailed: "আপডেট করা যায়নি",
   deleteFailed: "মোছা যায়নি",
-  confirmDeleteEndpoint: "এন্ডপয়েন্টটি মুছে ফেলবেন? এর ডেলিভারি লগও মুছে যাবে।",
+  confirmDeleteEndpoint: "ঠিকানাটি মুছে ফেলবেন? এর ডেলিভারি লগও মুছে যাবে।",
   testPingFailed: "টেস্ট পিং পাঠানো যায়নি",
   testPingCreated: "টেস্ট পিং তৈরি হয়েছে",
   testPingResult: "টেস্ট পিং: {status}",
@@ -26,18 +26,18 @@ const bn = {
   createKeyFailed: "কী তৈরি করা যায়নি",
   confirmRevokeKey: "কীটি বাতিল করবেন? এটি আর ব্যবহার করা যাবে না।",
   revokeFailed: "বাতিল করা যায়নি",
-  newEndpointTitle: "নতুন এন্ডপয়েন্ট",
+  newEndpointTitle: "নতুন ঠিকানা",
   fieldName: "নাম",
   epNamePlaceholder: "যেমন: ERP সিঙ্ক",
   fieldUrl: "URL (https://…)",
   fieldEvents: "ইভেন্টসমূহ",
-  createEndpointBtn: "এন্ডপয়েন্ট তৈরি করুন",
+  createEndpointBtn: "ঠিকানা তৈরি করুন",
   secretOnceTitle: "সাইনিং সিক্রেট — এখনই কপি করুন, পরে আর দেখা যাবে না:",
   secretVerifyNote:
     "রিসিভার এই সিক্রেট দিয়ে X-AE-Signature (HMAC-SHA256, raw body) যাচাই করবে।",
-  endpointsTitle: "এন্ডপয়েন্টসমূহ",
+  endpointsTitle: "ঠিকানাসমূহ",
   loading: "লোড হচ্ছে…",
-  noEndpoints: "কোনো এন্ডপয়েন্ট নেই।",
+  noEndpoints: "কোনো ঠিকানা নেই।",
   colName: "নাম",
   colUrl: "URL",
   colEvents: "ইভেন্ট",
@@ -82,7 +82,7 @@ const bn = {
   revokeBtn: "বাতিল করুন",
 
   // ---- Custom fields manager ----
-  cfLoadFailed: "সংজ্ঞা লোড করা যায়নি (পারমিশন: settings.integrations)।",
+  cfLoadFailed: "সংজ্ঞা লোড করা যায়নি।",
   cfNetworkLoadFailed: "নেটওয়ার্ক ত্রুটি — সংজ্ঞা লোড হয়নি।",
   cfSaveFailed: "সংরক্ষণ ব্যর্থ হয়েছে।",
   cfNetworkError: "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।",
@@ -90,7 +90,7 @@ const bn = {
     "সংজ্ঞা সংরক্ষিত হয়েছে। মান (values) প্রতিটি পণ্য/ক্রেতা/অর্ডারের নিজের স্ক্রিনে বসাতে হয়।",
   cfTitle: "কাস্টম ফিল্ড (Custom Fields)",
   cfDescBefore:
-    "পণ্য / ক্রেতা / অর্ডারের উপর মার্চেন্ট-সংজ্ঞায়িত অতিরিক্ত ফিল্ড। সংজ্ঞা এখানে বানান — মান বসান প্রতিটি এনটিটির নিজের অ্যাডমিন স্ক্রিনে। মান থাকলে partner API-তেও ",
+    "পণ্য / ক্রেতা / অর্ডারের উপর মার্চেন্ট-সংজ্ঞায়িত অতিরিক্ত ফিল্ড। সংজ্ঞা এখানে বানান — মান বসান প্রতিটি এনটিটির নিজের অ্যাডমিন স্ক্রিনে। মান থাকলে partner সিস্টেমেও ",
   cfDescAfter: " হিসেবে যায়। কোনো সংজ্ঞা না থাকলে কোথাও কিছুই বদলায় না।",
   cfEmpty: "এখনো কোনো কাস্টম ফিল্ড সংজ্ঞায়িত নেই।",
   cfEntityProduct: "পণ্য (Product)",
@@ -122,7 +122,7 @@ export type WebhooksStrings = { [K in keyof typeof bn]: string };
 const en: WebhooksStrings = {
   title: "Webhooks & API Keys",
   description:
-    "Manage outbound webhook endpoints, the delivery log and partner API keys. Signing secrets are stored encrypted and shown only once at creation; a delivery marked SENT means the target really answered 2xx.",
+    "Manage outbound webhook endpoints, the delivery log and partner API keys. Signing secrets are stored encrypted and shown only once at creation; a delivery marked Sent means the target really answered 2xx.",
 
   loadFailed: "Could not load",
   createFailed: "Could not create",
@@ -192,7 +192,7 @@ const en: WebhooksStrings = {
   keyActive: "Active",
   revokeBtn: "Revoke",
 
-  cfLoadFailed: "Definitions could not be loaded (permission: settings.integrations).",
+  cfLoadFailed: "Definitions could not be loaded.",
   cfNetworkLoadFailed: "Network error — definitions were not loaded.",
   cfSaveFailed: "Saving failed.",
   cfNetworkError: "Network error — please try again.",
@@ -200,7 +200,7 @@ const en: WebhooksStrings = {
     "Definitions saved. Values are set on each product/customer/order's own admin screen.",
   cfTitle: "Custom Fields",
   cfDescBefore:
-    "Merchant-defined extra fields on products / customers / orders. Define them here — set values on each entity's own admin screen. When a value exists it also travels to the partner API as ",
+    "Merchant-defined extra fields on products / customers / orders. Define them here — set values on each entity's own admin screen. When a value exists it also travels to the partner system as ",
   cfDescAfter: ". With no definitions, nothing changes anywhere.",
   cfEmpty: "No custom fields have been defined yet.",
   cfEntityProduct: "Product",

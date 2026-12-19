@@ -41,7 +41,7 @@ export default async function AdminNewsletterPage() {
 
   return (
     <main>
-      <PageHeader title={s.title} description={s.description} breadcrumb="Admin / Marketing" />
+      <PageHeader title={s.title} description={s.description} breadcrumb={locale === "bn" ? "অ্যাডমিন / মার্কেটিং" : "Admin / Marketing"} />
       {list === null ? (
         <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-small leading-relaxed text-danger">
           {s.errorText}

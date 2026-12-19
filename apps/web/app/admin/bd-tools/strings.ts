@@ -34,8 +34,8 @@ const bn = {
   purposePartial: "আংশিক পেমেন্ট",
   purposeDue: "বকেয়া আদায়",
   smsEmpty: "মেসেজ খালি — কিছু পেস্ট করুন",
-  smsNoProvider: "প্রোভাইডার চেনা যায়নি — মেসেজে bKash/Nagad-এর উল্লেখ নেই",
-  smsProviderMismatch: "প্রোভাইডার মিলছে না — মেসেজে অন্য প্রোভাইডারের উল্লেখ আছে, নির্বাচিত হিন্ট অনুযায়ী যাচাই করা যাবে না",
+  smsNoProvider: "সেবাদাতা চেনা যায়নি — মেসেজে bKash/Nagad-এর উল্লেখ নেই",
+  smsProviderMismatch: "সেবাদাতা মিলছে না — মেসেজে অন্য সেবাদাতাের উল্লেখ আছে, নির্বাচিত হিন্ট অনুযায়ী যাচাই করা যাবে না",
   smsNotReceived: "এটি টাকা পাওয়ার মেসেজ নয় — পাঠানো/ক্যাশ-আউট মেসেজ দিয়ে পেমেন্ট যাচাই করা যাবে না",
   smsNoTrxid: "কোনো TrxID পাওয়া যায়নি — OTP-শুধু মেসেজ কখনো পেমেন্ট হিসেবে ধরা হয় না",
   smsNoAmount: "টাকার পরিমাণ (Tk/Taka/৳) পাওয়া যায়নি",
@@ -49,7 +49,7 @@ const bn = {
   // ---- page.tsx ----
   pageTitle: "বিডি টুলস",
   pageDescription:
-    "বাংলাদেশের জন্য বিশেষ টুল — ঠিকানা পার্সার, SMS যাচাই, SMS ফরওয়ার্ডার ডিভাইস টোকেন, পেমেন্ট লিংক, দৈনিক ক্যাশ ক্লোজিং, কুরিয়ার রিকনসিলিয়েশন ও অটো কুরিয়ার বাছাই। সব তথ্য ডাটাবেস থেকে; পার্সার দুটি স্টাফের লেখা টেক্সটে চলে (উদাহরণ ইনপুটসহ)।",
+    "বাংলাদেশের জন্য বিশেষ টুল — ঠিকানা পার্সার, SMS যাচাই, SMS ফরওয়ার্ডার ডিভাইস টোকেন, পেমেন্ট লিংক, দৈনিক ক্যাশ ক্লোজিং, কুরিয়ার রিকনসিলিয়েশন ও অটো কুরিয়ার বাছাই। সব তথ্য সিস্টেম থেকে; পার্সার দুটি স্টাফের লেখা টেক্সটে চলে (উদাহরণ ইনপুটসহ)।",
   pageBreadcrumb: "বিক্রয় / বিডি টুলস",
   tabAddress: "ঠিকানা পার্সার",
   tabFraudLookup: "ফোন ও কুরিয়ার চেকার",
@@ -68,14 +68,14 @@ const bn = {
   tabRecon: "কুরিয়ার রিকনসিলিয়েশন",
   tabAssignment: "অটো কুরিয়ার বাছাই",
   reconEmptyTitle: "এখনো কোনো ইনভয়েস রান সংরক্ষিত হয়নি",
-  reconEmptyDesc: "কুরিয়ারের ইনভয়েস CSV ইমপোর্ট হলে (courier-invoice API দিয়ে) রানটি courier_invoice_runs টেবিলে সংরক্ষিত হয়।",
+  reconEmptyDesc: "কুরিয়ারের ইনভয়েস CSV ইমপোর্ট হলে (courier-invoice সিস্টেম দিয়ে) রানটি courier_invoice_runs টেবিলে সংরক্ষিত হয়।",
   plEmptyTitle: "এখনো কোনো পেমেন্ট লিংক তৈরি হয়নি",
   plEmptyDesc: "প্রথম লিংক তৈরি করলেই তা এখানে তালিকায় আসবে।",
   devEmptyTitle: "এখনো কোনো ডিভাইস টোকেন নেই",
   devEmptyDesc: "ফরওয়ার্ডার ফোন এখন স্টাফ সেশন দিয়েই চলছে (লেগ্যাসি পথ)।",
   cashPrevEmptyTitle: "এখনো কোনো ক্লোজিং সংরক্ষিত হয়নি",
   cashPrevEmptyDesc: "প্রথম দিনের গণনা জমা দিলেই ক্লোজিংয়ের তালিকা এখানে আসবে।",
-  reconEmpty1: "এখনো কোনো কুরিয়ার ইনভয়েস রান সংরক্ষিত হয়নি। কুরিয়ারের ইনভয়েস CSV ইমপোর্ট হলে (courier-invoice API দিয়ে) রানটি ",
+  reconEmpty1: "এখনো কোনো কুরিয়ার ইনভয়েস রান সংরক্ষিত হয়নি। কুরিয়ারের ইনভয়েস CSV ইমপোর্ট হলে (courier-invoice সিস্টেম দিয়ে) রানটি ",
   reconEmpty2:
     " টেবিলে জমা থাকে এবং সর্বশেষ রানের মিল/বিবাদ এখানে দেখা যায় — মিলে যাওয়া টাকা আর বিবাদযুক্ত টাকা সবসময় আলাদা রাখা হয়, বিবাদযুক্ত সারির আমাদের প্রত্যাশিত মান কখনো ইনভয়েস অনুযায়ী বদলানো হয় না।",
   reconRunBadge: "সর্বশেষ সংরক্ষিত রান — কুরিয়ার: {courier} · ইমপোর্ট: {at}",
@@ -119,28 +119,28 @@ const bn = {
   addrLineLabel: "বাকি ঠিকানা লাইন (বাসা / রোড / হোল্ডিং)",
   lowConfNote: "⚠ আত্মবিশ্বাস ৫০%-এর নিচে — কুরিয়ার বুকিংয়ের আগে স্টাফকে ঠিকানা নিশ্চিত করতে হবে।",
   addrNote:
-    "দ্রষ্টব্য: অভিধানটি সাধারণ জায়গার তালিকা (curated), পূর্ণ BBS জিও ডেটাসেট নয় — seed-এর জিও টেবিল যুক্ত হলে একই পার্সারে সেটাই ব্যবহৃত হবে।",
+    "দ্রষ্টব্য: অভিধানটি সাধারণ জায়গার তালিকা (বাছাই করা), পূর্ণ BBS জিও ডেটাসেট নয় — প্রাথমিক-এর জিও টেবিল যুক্ত হলে একই পার্সারে সেটাই ব্যবহৃত হবে।",
   // ---- sms verify panel ----
   smsIntro:
     "মার্চেন্ট নম্বরে আসা bKash/Nagad পেমেন্ট SMS পেস্ট করুন — পার্সার TrxID, টাকার পরিমাণ ও প্রেরকের মাস্ক করা নম্বর বের করবে। OTP-শুধু মেসেজ দিলে তা প্রত্যাখ্যাত হবে, পেমেন্ট হিসেবে ধরা হবে না।",
   smsTextLabel: "SMS টেক্সট *",
   smsPlaceholder: "মার্চেন্ট SMS এখানে পেস্ট করুন…",
-  smsHintLabel: "প্রোভাইডার হিন্ট",
+  smsHintLabel: "সেবাদাতা হিন্ট",
   smsHintAuto: "স্বয়ংক্রিয় (মেসেজ থেকে)",
   smsRun: "SMS পার্স করুন",
   smsRejectedTitle: "✕ মেসেজটি পেমেন্ট হিসেবে গ্রহণ করা যাবে না",
   smsResult: "পার্স করা ফলাফল",
-  smsPaymentBadge: "✓ {provider} পেমেন্ট SMS",
+  smsPaymentBadge: "✓ {সেবাদাতা} পেমেন্ট SMS",
   smsAmount: "পরিমাণ",
   smsSender: "প্রেরকের নম্বর (মাস্ক করা)",
   smsDate: "লেনদেনের তারিখ",
   smsNotInMessage: "মেসেজে নেই",
   smsBalance: "অবশিষ্ট ব্যালেন্স (SMS অনুযায়ী)",
   smsNote:
-    "অর্ডারের সঙ্গে মিলিয়ে চূড়ান্ত যাচাই (পরিমাণ + ডুপ্লিকেট TrxID পরীক্ষা) অর্ডার ফ্লো / SMS-verify API দিয়ে হয় — একই (প্রোভাইডার, TrxID) দুইবার গণনা হয় না।",
+    "অর্ডারের সঙ্গে মিলিয়ে চূড়ান্ত যাচাই (পরিমাণ + ডুপ্লিকেট TrxID পরীক্ষা) অর্ডার ফ্লো / SMS-verify সিস্টেম দিয়ে হয় — একই (সেবাদাতা, TrxID) দুইবার গণনা হয় না।",
   // ---- sms devices panel ----
   devIntro1:
-    "SMS ফরওয়ার্ডার ফোনের জন্য আলাদা ডিভাইস টোকেন — স্টাফ সেশন নয়। ফোনটি ইনজেস্ট API-তে ",
+    "SMS ফরওয়ার্ডার ফোনের জন্য আলাদা ডিভাইস টোকেন — স্টাফ সেশন নয়। ফোনটি ইনজেস্ট সিস্টেমে ",
   devIntro2:
     " পাঠায়; সেশন মেয়াদ (৭ দিন) বা TOTP-র ঝামেলা নেই। সার্ভারে শুধু টোকেনের SHA-256 হ্যাশ থাকে; কোনো ডিভাইস হারালে/বদলালে এখান থেকেই বাতিল করুন — বাতিল পরের অনুরোধ থেকেই কার্যকর। সর্বোচ্চ ২০টি সক্রিয় ডিভাইস।",
   devLoadFailedHttp: "ডিভাইস তালিকা লোড হয়নি (HTTP {status})",
@@ -183,7 +183,7 @@ const bn = {
   plIntroStrong1: "হ্যাশ",
   plIntro2: " থাকে — আসল টোকেন তৈরি হওয়ার সময় ",
   plIntroStrong2: "মাত্র একবার",
-  plIntro3: " দেখা যায়। স্টোরটি ডাটাবেস-ভিত্তিক (payment_links টেবিল) — এখানে তৈরি লিংক ",
+  plIntro3: " দেখা যায়। স্টোরটি সিস্টেম-ভিত্তিক (payment_links টেবিল) — এখানে তৈরি লিংক ",
   plIntro4: " পেজে সত্যিই খুলবে; অর্ডার আইডি আসল অর্ডারের হতে হবে।",
   plOrderId: "অর্ডার আইডি",
   plAmount: "পরিমাণ (টাকা)",
@@ -199,7 +199,7 @@ const bn = {
   plFullLink1: "পূর্ণ লিংক: ",
   plFullLink2: " — অ্যাপ URL সেট না থাকলে বেস অংশটি প্লেসহোল্ডার; পাথটাই আসল লিংক।",
   plRecentTitle: "সাম্প্রতিক লিংক ",
-  plRecentNote: "(ডাটাবেস থেকে — সব অর্ডারের সর্বশেষ লিংক, হ্যাশের প্রথম অংশ শুধু)",
+  plRecentNote: "(সিস্টেম থেকে — সব অর্ডারের সর্বশেষ লিংক, হ্যাশের প্রথম অংশ শুধু)",
   plColOrder: "অর্ডার",
   plColAmount: "পরিমাণ",
   plColPurpose: "উদ্দেশ্য",
@@ -278,9 +278,9 @@ const bn = {
   cashPrevEmpty: "এখনো কোনো ক্লোজিং সংরক্ষিত হয়নি — ওপরে প্রথম দিনের গণনা জমা দিলেই এখানে তালিকা আসবে।",
   // ---- courier assignment panel ----
   caIntro:
-    "অর্ডারের জেলা, ওজন আর COD টাকা দিলেই ইঞ্জিন যোগ্য কুরিয়ারদের র‌্যাংক করে দেবে — হার্ড ফিল্টার (নিষ্ক্রিয় / জোন নেই / ওজন বেশি / COD নেয় না) আগে, তারপর ডেলিভারি হার, রিটার্ন, চার্জ, ETA ও জেলার আগের রেকর্ড দিয়ে স্কোর। কোনো আসল কুরিয়ার API কল হয় না।",
-  caHistoryBadge: "ইতিহাস: ডাটাবেসের {shipments}টি শিপমেন্ট ({providers}টি প্রোভাইডার) · সক্ষমতা: প্রোভাইডার ক্যাটালগ",
-  caChosenBadge: "✓ সুপারিশ: {provider} · স্কোর {score}/১০০",
+    "অর্ডারের জেলা, ওজন আর COD টাকা দিলেই ইঞ্জিন যোগ্য কুরিয়ারদের র‌্যাংক করে দেবে — হার্ড ফিল্টার (নিষ্ক্রিয় / জোন নেই / ওজন বেশি / COD নেয় না) আগে, তারপর ডেলিভারি হার, রিটার্ন, চার্জ, ETA ও জেলার আগের রেকর্ড দিয়ে স্কোর। কোনো আসল কুরিয়ার সিস্টেম কল হয় না।",
+  caHistoryBadge: "ইতিহাস: সিস্টেমের {shipments}টি শিপমেন্ট ({সেবাদাতাs}টি সেবাদাতা) · সক্ষমতা: সেবাদাতা ক্যাটালগ",
+  caChosenBadge: "✓ সুপারিশ: {সেবাদাতা} · স্কোর {score}/১০০",
   caNoneBadge: "⚠ কোনো কুরিয়ার যোগ্য নয়",
   caDistrict: "জেলা (District)",
   caWeight: "ওজন (গ্রাম)",
@@ -298,7 +298,7 @@ const bn = {
   caExcludedTitle: "বাদ পড়েছে (হার্ড ফিল্টার)",
   caTraceTitle: "নিয়মের ট্রেস (প্রতি নিয়মে কী হলো)",
   caNote1:
-    "দ্রষ্টব্য: ডেলিভারি/ফেল/রিটার্ন সংখ্যা, জেলা-ভিত্তিক হার ও গড় ডেলিভারি সময় ডাটাবেসের আসল শিপমেন্ট ইতিহাস থেকে হিসাব করা; জোন/সর্বোচ্চ ওজন/COD/ETA প্রোভাইডার ক্যাটালগ থেকে আসে (সিস্টেমে সক্ষমতার অন্য কোনো উৎস নেই)।",
+    "দ্রষ্টব্য: ডেলিভারি/ফেল/রিটার্ন সংখ্যা, জেলা-ভিত্তিক হার ও গড় ডেলিভারি সময় সিস্টেমের আসল শিপমেন্ট ইতিহাস থেকে হিসাব করা; জোন/সর্বোচ্চ ওজন/COD/ETA সেবাদাতা ক্যাটালগ থেকে আসে (সিস্টেমে সক্ষমতার অন্য কোনো উৎস নেই)।",
   caNoteNoHistory:
     " এখনো কোনো শিপমেন্ট ইতিহাস নেই — তাই স্কোর শুধু চার্জ/ETA/ক্যাটালগের ওপর দাঁড়িয়ে; প্রথম শিপমেন্টগুলো ডেলিভারি হলেই ইতিহাস-ভিত্তিক স্কোর চালু হবে।",
   caNote2: " স্টাফ অন্য কুরিয়ার বেছে নিলে সেটা manual override — ইঞ্জিনের সুপারিশ সিদ্ধান্তে পাশাপাশি রেকর্ড থাকে, মুছে যায় না।",
@@ -398,7 +398,7 @@ const bn = {
 
   // ---- Phone fraud check panel ----
   pfTitle: "কাস্টমার কুরিয়ার ফ্রড ও ডেলিভারি হিস্ট্রি চেকার",
-  pfIntro: "মোবাইল নম্বর লিখে যাচাই করুন — শুধু আসল তথ্য দেখানো হয়: কনফিগার করা Steadfast/Pathao API-র ইতিহাস আর নিজের দোকানের অর্ডার রেকর্ড। যে কুরিয়ারের তথ্য পাওয়া যায় না, সেখানে সংখ্যার বদলে কারণ দেখানো হয়।",
+  pfIntro: "মোবাইল নম্বর লিখে যাচাই করুন — শুধু আসল তথ্য দেখানো হয়: সেট করা Steadfast/Pathao সিস্টেমের ইতিহাস আর নিজের দোকানের অর্ডার রেকর্ড। যে কুরিয়ারের তথ্য পাওয়া যায় না, সেখানে সংখ্যার বদলে কারণ দেখানো হয়।",
   pfErrEmpty: "মোবাইল নম্বর লিখুন।",
   pfErrFailed: "যাচাই করতে সমস্যা হয়েছে।",
   pfErrNetwork: "সার্ভার সংযোগে ত্রুটি।",
@@ -428,11 +428,11 @@ const bn = {
   pfStoreValue: "মোট কেনাকাটার মূল্য",
   pfRiskUnknown: "তথ্য অপর্যাপ্ত",
   pfCustomerBlocked: "গ্রাহক ব্লক করা",
-  pfSourceExternal: "আসল কুরিয়ার API",
+  pfSourceExternal: "আসল কুরিয়ার সিস্টেম",
   pfSourceUnavailable: "তথ্য পাওয়া যায়নি",
   pfSourceOwnStore: "নিজের দোকানের রেকর্ড",
-  pfNoExternalData: "কোনো কুরিয়ার API থেকে আসল তথ্য পাওয়া যায়নি",
-  pfExternalTotals: "বাইরের কুরিয়ার API-র মোট (শুধু যেগুলো তথ্য দিয়েছে)",
+  pfNoExternalData: "কোনো কুরিয়ার সিস্টেম থেকে আসল তথ্য পাওয়া যায়নি",
+  pfExternalTotals: "বাইরের কুরিয়ার সিস্টেমের মোট (শুধু যেগুলো তথ্য দিয়েছে)",
 
   // ---- Courier coverage panel ----
   covTitle: "উপজেলা ও কুরিয়ার হোম ডেলিভারি কভারেজ চেকার",
@@ -476,11 +476,11 @@ const bn = {
   osPreviewFrom: "(SMS Preview):",
   osCharCount: "অক্ষর সংখ্যা:",
   osCountLabel: "কাউন্ট:",
-  osGatewayLabel: "গেটওয়ে প্রোভাইডার",
+  osGatewayLabel: "গেটওয়ে সেবাদাতা",
   osTestPhoneLabel: "টেস্ট মোবাইল নম্বর",
   osSending: "পাঠানো হচ্ছে...",
   osSend: "এসএমএস পাঠান (Test Send)",
-  osSuccess: "{phone} নম্বরে সফলভাবে এসএমএস পাঠানো হয়েছে ({provider})!",
+  osSuccess: "{phone} নম্বরে সফলভাবে এসএমএস পাঠানো হয়েছে ({সেবাদাতা})!",
 
   // ---- Profit calculator panel ----
   pcTitle: "কুরিয়ার ডেলিভারি ও নেট প্রফিট ক্যালকুলেটর",
@@ -581,7 +581,7 @@ const en: BdToolsStrings = {
   actionOrderNotFound: "Order not found — enter a correct order ID.",
   pageTitle: "BD Tools",
   pageDescription:
-    "Bangladesh-specific tools — address parser, SMS verification, SMS forwarder device tokens, payment links, daily cash closing, courier reconciliation and auto courier selection. All data comes from the database; the two parsers run on staff-typed text (with example input).",
+    "Bangladesh-specific tools — address parser, SMS verification, SMS forwarder device tokens, payment links, daily cash closing, courier reconciliation and auto courier selection. All data comes from the system; the two parsers run on staff-typed text (with example input).",
   pageBreadcrumb: "Sales / BD Tools",
   tabAddress: "Address Parser",
   tabFraudLookup: "Phone & Courier Lookup",
@@ -600,14 +600,14 @@ const en: BdToolsStrings = {
   tabRecon: "Courier Reconciliation",
   tabAssignment: "Auto Courier Selection",
   reconEmptyTitle: "No invoice runs saved yet",
-  reconEmptyDesc: "When a courier invoice CSV is imported (via the courier-invoice API), the run is stored in the courier_invoice_runs table.",
+  reconEmptyDesc: "When a courier invoice CSV is imported (via the courier-invoice system), the run is stored in the courier_invoice_runs table.",
   plEmptyTitle: "No payment links created yet",
   plEmptyDesc: "Create the first link and it will appear in this list.",
   devEmptyTitle: "No device tokens yet",
   devEmptyDesc: "The forwarder phone currently runs on a staff session (legacy path).",
   cashPrevEmptyTitle: "No closings saved yet",
   cashPrevEmptyDesc: "Submit the first day's count and the closings list will appear here.",
-  reconEmpty1: "No courier invoice run has been saved yet. When a courier invoice CSV is imported (via the courier-invoice API), the run is stored in the ",
+  reconEmpty1: "No courier invoice run has been saved yet. When a courier invoice CSV is imported (via the courier-invoice system), the run is stored in the ",
   reconEmpty2:
     " table and the latest run's matches/disputes appear here — matched money and disputed money are always kept separate, and a disputed row's expected value is never changed to match the invoice.",
   reconRunBadge: "Latest saved run — courier: {courier} · imported: {at}",
@@ -650,7 +650,7 @@ const en: BdToolsStrings = {
   addrLineLabel: "Remaining address line (house / road / holding)",
   lowConfNote: "⚠ Confidence below 50% — staff must confirm the address before courier booking.",
   addrNote:
-    "Note: the dictionary is a curated list of common places, not the full BBS geo dataset — once the seed geo tables are connected, the same parser will use them.",
+    "Note: the dictionary is a selected list of common places, not the full BBS geo dataset — once the seed geo tables are connected, the same parser will use them.",
   smsIntro:
     "Paste a bKash/Nagad payment SMS received on the merchant number — the parser extracts the TrxID, amount and the sender's masked number. An OTP-only message is rejected, never treated as a payment.",
   smsTextLabel: "SMS text *",
@@ -667,10 +667,10 @@ const en: BdToolsStrings = {
   smsNotInMessage: "Not in the message",
   smsBalance: "Remaining balance (per the SMS)",
   smsNote:
-    "Final verification against the order (amount + duplicate TrxID check) happens in the order flow / SMS-verify API — the same (provider, TrxID) is never counted twice.",
+    "Final verification against the order (amount + duplicate TrxID check) happens in the order flow / SMS-verify system — the same (provider, TrxID) is never counted twice.",
   devIntro1: "A separate device token for each SMS forwarder phone — not a staff session. The phone sends ",
   devIntro2:
-    " to the ingest API; there is no session expiry (7 days) or TOTP hassle. The server keeps only the token's SHA-256 hash; if a device is lost/replaced, revoke it here — revocation takes effect from the next request. Maximum 20 active devices.",
+    " to the ingest system; there is no session expiry (7 days) or TOTP hassle. The server keeps only the token's SHA-256 hash; if a device is lost/replaced, revoke it here — revocation takes effect from the next request. Maximum 20 active devices.",
   devLoadFailedHttp: "Device list failed to load (HTTP {status})",
   devLoadFailedNet: "Device list failed to load (network error).",
   devLabelRequired: "Give the device a name (label).",
@@ -710,7 +710,7 @@ const en: BdToolsStrings = {
   plIntroStrong1: "hash",
   plIntro2: " — the real token is visible ",
   plIntroStrong2: "only once",
-  plIntro3: ", when it is created. The store is database-backed (payment_links table) — a link created here really opens on the ",
+  plIntro3: ", when it is created. The store is system-backed (payment_links table) — a link created here really opens on the ",
   plIntro4: " page; the order ID must belong to a real order.",
   plOrderId: "Order ID",
   plAmount: "Amount (Taka)",
@@ -726,7 +726,7 @@ const en: BdToolsStrings = {
   plFullLink1: "Full link: ",
   plFullLink2: " — if the app URL is not set, the base part is a placeholder; the path is the real link.",
   plRecentTitle: "Recent links ",
-  plRecentNote: "(from the database — the latest links across all orders, hash prefix only)",
+  plRecentNote: "(from the system — the latest links across all orders, hash prefix only)",
   plColOrder: "Order",
   plColAmount: "Amount",
   plColPurpose: "Purpose",
@@ -803,8 +803,8 @@ const en: BdToolsStrings = {
   cashColSavedAt: "Saved at",
   cashPrevEmpty: "No closing has been saved yet — submit the first day's count above and the list will appear here.",
   caIntro:
-    "Give the order's district, weight and COD amount and the engine ranks the eligible couriers — hard filters first (inactive / no zone / overweight / no COD), then a score from delivery rate, returns, charge, ETA and the district's history. No real courier API is called.",
-  caHistoryBadge: "History: {shipments} shipments in the database ({providers} providers) · Capabilities: provider catalogue",
+    "Give the order's district, weight and COD amount and the engine ranks the eligible couriers — hard filters first (inactive / no zone / overweight / no COD), then a score from delivery rate, returns, charge, ETA and the district's history. No real courier system is called.",
+  caHistoryBadge: "History: {shipments} shipments in the system ({providers} providers) · Capabilities: provider catalogue",
   caChosenBadge: "✓ Recommendation: {provider} · Score {score}/100",
   caNoneBadge: "⚠ No courier is eligible",
   caDistrict: "District",
@@ -823,7 +823,7 @@ const en: BdToolsStrings = {
   caExcludedTitle: "Excluded (hard filter)",
   caTraceTitle: "Rule trace (what happened at each rule)",
   caNote1:
-    "Note: delivery/fail/return counts, district rates and average delivery times are computed from the database's real shipment history; zone/max weight/COD/ETA come from the provider catalogue (there is no other capability source in the system).",
+    "Note: delivery/fail/return counts, district rates and average delivery times are computed from the system's real shipment history; zone/max weight/COD/ETA come from the provider catalogue (there is no other capability source in the system).",
   caNoteNoHistory:
     " There is no shipment history yet — so the score rests on charge/ETA/catalogue only; history-based scoring starts once the first shipments are delivered.",
   caNote2: " If staff choose another courier it is a manual override — the engine's recommendation stays recorded alongside the decision, never erased.",
@@ -953,11 +953,11 @@ const en: BdToolsStrings = {
   pfStoreValue: "Lifetime purchase value",
   pfRiskUnknown: "INSUFFICIENT DATA",
   pfCustomerBlocked: "Customer blocked",
-  pfSourceExternal: "Real courier API",
+  pfSourceExternal: "Real courier system",
   pfSourceUnavailable: "Unavailable",
   pfSourceOwnStore: "Own-store records",
-  pfNoExternalData: "No courier API returned real data",
-  pfExternalTotals: "External courier API totals (only sources that returned data)",
+  pfNoExternalData: "No courier system returned real data",
+  pfExternalTotals: "External courier system totals (only sources that returned data)",
 
   // ---- Courier coverage panel ----
   covTitle: "Upazila & Courier Coverage Hub Checker",

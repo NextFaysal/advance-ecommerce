@@ -1,5 +1,5 @@
 /**
- * Admin print queue (POD) — UI dictionary (doc 30 unified language system).
+ * Admin print সারি (POD) — UI dictionary (doc 30 unified language system).
  * bn typed once, en typed as the mapped type — parity is compile-checked.
  * Order DATA (print text, product names, customer names) is never translated.
  */
@@ -29,21 +29,21 @@ const bn = {
   feeIncluded: "(মোটে অন্তর্ভুক্ত)",
   markPrinted: "ছাপানো হয়েছে",
   // Config card
-  configAria: "প্রিন্ট-অন-ডিমান্ড কনফিগ",
-  configTitle: "প্রিন্ট-অন-ডিমান্ড কনফিগ",
+  configAria: "প্রিন্ট-অন-ডিমান্ড সেটিংস",
+  configTitle: "প্রিন্ট-অন-ডিমান্ড সেটিংস",
   configIntro:
     "কোন ভ্যারিয়েন্টে কাস্টম প্রিন্ট হবে, প্রতি আইটেমে প্রিন্ট ফি কত, আর লেখার সর্বোচ্চ দৈর্ঘ্য — সব এখান থেকে। ফি বা সীমা বদলালে শুধু নতুন অর্ডারে প্রযোজ্য হয়; আগের অর্ডারের লেখা ও ফি অর্ডারের নোটেই নির্ধারিত (frozen) থাকে।",
   sourceLabel: "উৎস:",
   sourceSaved: "সংরক্ষিত",
   sourceDefault: "ডিফল্ট",
-  moduleOffNote: " · মডিউল এখন বন্ধ (module.print_on_demand) — কনফিগ আগে থেকে তৈরি রাখা যায়।",
-  configLoadFailed: "কনফিগ লোড করা যায়নি।",
-  networkConfigLoad: "নেটওয়ার্ক ত্রুটি — কনফিগ লোড করা যায়নি।",
+  moduleOffNote: " · মডিউল এখন বন্ধ — সেটিংস আগে থেকে তৈরি রাখা যায়।",
+  configLoadFailed: "সেটিংস লোড করা যায়নি।",
+  networkConfigLoad: "নেটওয়ার্ক ত্রুটি — সেটিংস লোড করা যায়নি।",
   reasonRequired: "পরিবর্তনের কারণ লিখুন (অডিটের জন্য আবশ্যক)।",
   feeInvalid: "প্রিন্ট ফি সঠিক সংখ্যা হতে হবে (ঋণাত্মক নয়)।",
-  configSaveFailed: "কনফিগ সংরক্ষণ করা যায়নি।",
-  networkConfigSave: "নেটওয়ার্ক ত্রুটি — কনফিগ সংরক্ষণ করা যায়নি।",
-  configSaved: "কনফিগ সংরক্ষিত হয়েছে।",
+  configSaveFailed: "সেটিংস সংরক্ষণ করা যায়নি।",
+  networkConfigSave: "নেটওয়ার্ক ত্রুটি — সেটিংস সংরক্ষণ করা যায়নি।",
+  configSaved: "সেটিংস সংরক্ষিত হয়েছে।",
   feeLabel: "প্রিন্ট ফি (টাকা / আইটেম)",
   feeHint: "০ মানে প্রিন্ট ফি নেই — ছাপানোর খরচ পণ্যের দামেই ধরা আছে।",
   textMaxLabel: "লেখার সর্বোচ্চ দৈর্ঘ্য (অক্ষর)",
@@ -60,27 +60,27 @@ const bn = {
   reasonLabel: "পরিবর্তনের কারণ (আবশ্যক)",
   reasonPlaceholder: "যেমন: নতুন কাস্টম টি-শার্ট যোগ করা হলো",
   saving: "সংরক্ষণ হচ্ছে…",
-  saveConfig: "কনফিগ সংরক্ষণ করুন",
+  saveConfig: "সেটিংস সংরক্ষণ করুন",
 };
 
 export type PrintQueueStrings = { [K in keyof typeof bn]: string };
 
 const en: PrintQueueStrings = {
-  lockedTitle: "Print Queue",
+  lockedTitle: "Print সারি",
   lockedText1: "🔒 This module is locked for this install. Print-on-demand is a paid add-on — enable ",
   lockedText2: " in Admin > Settings > Feature Flags to unlock it.",
-  title: "Print Queue",
+  title: "Print সারি",
   description:
-    "Orders waiting for a custom print — oldest first. When printing is done, press ‘Printed’ — a note is added to the order and it leaves the queue. The board refreshes itself every 30 seconds (polling — not live realtime).",
-  boardAria: "Print queue",
+    "Orders waiting for a custom print — oldest first. When printing is done, press ‘Printed’ — a note is added to the order and it leaves the সারি. The board refreshes itself every 30 seconds (polling — not live realtime).",
+  boardAria: "Print সারি",
   pendingLabel: "Waiting to print:",
   pendingCount: "{count}",
   pollNote: "Refreshes automatically every 30 seconds (polling — not live realtime).",
-  loadFailed: "The print queue could not be loaded.",
-  networkLoad: "Network error — the queue could not be refreshed.",
+  loadFailed: "The print সারি could not be loaded.",
+  networkLoad: "Network error — the সারি could not be refreshed.",
   markFailed: "Could not mark as printed.",
   networkMark: "Network error — could not mark as printed.",
-  loading: "Loading the print queue…",
+  loading: "Loading the print সারি…",
   empty: "No orders are waiting to be printed right now.",
   colorLabel: "Colour: {color}",
   orderLabel: "Order",
@@ -94,7 +94,7 @@ const en: PrintQueueStrings = {
   sourceLabel: "Source:",
   sourceSaved: "Saved",
   sourceDefault: "Default",
-  moduleOffNote: " · The module is currently off (module.print_on_demand) — the config can be prepared in advance.",
+  moduleOffNote: " · The module is currently off — the config can be prepared in advance.",
   configLoadFailed: "The config could not be loaded.",
   networkConfigLoad: "Network error — the config could not be loaded.",
   reasonRequired: "Enter a reason for the change (required for audit).",

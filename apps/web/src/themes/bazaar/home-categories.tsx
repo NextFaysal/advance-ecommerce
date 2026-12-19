@@ -88,13 +88,13 @@ export default function BazaarHomeCategories({
           at any width. */}
       <div
         ref={trackRef}
-        className={`scrollbar-none -mx-4 mt-5 grid grid-cols-4 gap-2.5 px-4 pb-1 sm:mx-0 sm:flex sm:snap-x sm:gap-3 sm:overflow-x-auto sm:px-0 ${RAIL_FADE_CLASS}`}
+        className={`scrollbar-none -mx-4 mt-5 grid grid-cols-4 gap-2.5 px-4 pb-1 sm:mx-0 sm:flex sm:snap-x sm:gap-3 sm:overflow-x-auto sm:px-1 ${RAIL_FADE_CLASS}`}
       >
         {categories.map((c, i) => (
           <Link
             key={c.slug}
             href={`/shop?category=${c.slug}`}
-            className="group min-w-0 rounded-lg border border-border bg-card p-2 shadow-card transition duration-200 hover:shadow-lift sm:w-[104px] sm:shrink-0 sm:snap-start sm:p-2.5"
+            className="group min-w-0 rounded-lg border border-border bg-card p-2 shadow-card transition duration-200 hover:shadow-lift sm:min-w-[104px] sm:flex-1 sm:snap-start sm:p-2.5"
           >
             {c.imageUrl ? (
               <StoreImage

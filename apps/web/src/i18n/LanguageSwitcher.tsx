@@ -64,7 +64,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
           aria-pressed={option === locale}
           className={`min-h-[32px] rounded-full px-3 font-medium transition motion-fast ${
             option === locale
-              ? "bg-brand-600 text-white shadow"
+              ? "bg-primary text-primary-foreground shadow"
               : "text-text-muted hover:text-text-main"
           }`}
         >

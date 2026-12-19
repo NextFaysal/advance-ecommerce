@@ -108,8 +108,8 @@ export default async function AdminMarketingPage() {
     <main>
       <PageHeader
         title="মার্কেটিং"
-        description="কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল আসল ডাটাবেস থেকে পরিচালিত হয়। ক্যাম্পেইন সম্মতিপ্রাপ্ত কাস্টমারদের কাছে SMS/ইমেইল/WhatsApp/Push-এ আসলেই পাঠানো হয়। পরিত্যক্ত চেকআউটের ফলো-আপ হয় /admin/abandoned পেজে। (Marketing)"
-        breadcrumb="Admin / Marketing"
+        description={locale === "bn" ? "কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল এখান থেকে পরিচালনা করুন। সম্মতিপ্রাপ্ত কাস্টমারদের কাছে SMS, ইমেইল, WhatsApp ও Push-এ ক্যাম্পেইন পাঠানো হয়।" : "Manage coupons, campaigns and flash sales here. Campaigns are sent by SMS, email, WhatsApp and push to customers who agreed to receive them."}
+        breadcrumb={locale === "bn" ? "অ্যাডমিন / মার্কেটিং" : "Admin / Marketing"}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">

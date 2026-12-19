@@ -18,7 +18,9 @@ export interface FunnelCounts {
 export interface FunnelStep {
   stage: FunnelStage;
   count: number;
-  /** Conversion from the previous step, basis points. First step = 10000. */
+  /** Conversion from the previous step, basis points. First step =
+   *  10000 when it has any count; 0 when the previous step is 0
+   *  (undefined ratio — never report 100% of nothing). */
   conversionFromPreviousBps: number;
   /** Conversion from the first step (view), basis points. */
   conversionFromStartBps: number;
@@ -31,7 +33,8 @@ export function buildFunnel(counts: FunnelCounts): FunnelStep[] {
   let previous = 0;
   return STAGES.map((stage, i) => {
     const count = counts[stage];
-    const fromPrevious = i === 0 || previous === 0 ? 10000 : Math.min(10000, Math.round((count / previous) * 10000));
+    const fromPrevious =
+      i === 0 ? (count > 0 ? 10000 : 0) : previous === 0 ? 0 : Math.min(10000, Math.round((count / previous) * 10000));
     const fromStart = start === 0 ? 0 : Math.min(10000, Math.round((count / start) * 10000));
     previous = count;
     return { stage, count, conversionFromPreviousBps: fromPrevious, conversionFromStartBps: fromStart };

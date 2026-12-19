@@ -23,7 +23,7 @@ const bn = {
   // ---- Generic (shared across the orders surface) ----
   status: "অবস্থা",
   tryAgain: "আবার চেষ্টা করুন",
-  networkApi: "নেটওয়ার্ক সমস্যা — API-তে পৌঁছানো যায়নি।",
+  networkApi: "নেটওয়ার্ক সমস্যা — সার্ভারে পৌঁছানো যায়নি।",
   networkRetry: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।",
   ordLoadingAria: "অর্ডার লোড হচ্ছে",
   ordLoading: "অর্ডার লোড হচ্ছে…",
@@ -74,7 +74,7 @@ const bn = {
   // ---- Phone reveal ----
   phoneShow: "পুরো নম্বর দেখুন",
   phoneAudited: "অডিটসহ দেখানো হয়েছে",
-  phoneNoPermission: "পুরো নম্বর দেখার অনুমতি নেই (customers.view_full_phone)।",
+  phoneNoPermission: "পুরো নম্বর দেখার অনুমতি নেই।",
   phoneLoadFailed: "নম্বর লোড করা যায়নি।",
 
   // ---- Pickup OTP panel ----
@@ -83,7 +83,7 @@ const bn = {
   otpPending: "অপেক্ষমাণ",
   otpNotIssued: "কোড পাঠানো হয়নি",
   otpVerifiedBody1: "পিকআপ OTP যাচাই সম্পন্ন হয়েছে",
-  otpVerifiedBody2: "— এখন DELIVERED করা যাবে।",
+  otpVerifiedBody2: "— এখন ডেলিভারি সম্পন্ন করা যাবে।",
   otpIntro: "কাস্টমার পিকআপের সময় তার ফোনে পাঠানো কোডটি এখানে যাচাই করুন।",
   otpExpiry: "মেয়াদ",
   otpAttemptsLeft: "চেষ্টা বাকি",
@@ -95,7 +95,7 @@ const bn = {
   otpExpiredErr: "কোডের মেয়াদ শেষ হয়ে গেছে — নতুন কোড পাঠান।",
   otpTooMany: "অনেকবার ভুল চেষ্টা হয়েছে — নতুন কোড পাঠান।",
   otpVerifyFail: "যাচাই করা যায়নি।",
-  otpVerifiedNotice: "OTP যাচাই সম্পন্ন — এখন DELIVERED করা যাবে।",
+  otpVerifiedNotice: "OTP যাচাই সম্পন্ন — এখন ডেলিভারি সম্পন্ন করা যাবে।",
   otpVerifyConn: "নেটওয়ার্ক সমস্যা — যাচাই পাঠানো যায়নি।",
   otpResendFail: "নতুন কোড পাঠানো যায়নি।",
   otpResendQueued: "নতুন কোড পাঠানো হয়েছে (SMS কিউতে আছে)।",
@@ -272,7 +272,7 @@ const bn = {
   impTextAria: "CSV লেখা",
   impSubmit: "ইমপোর্ট করুন",
   impSubmitting: "ইমপোর্ট হচ্ছে…",
-  impNetErr: "নেটওয়ার্ক সমস্যা — API-তে পৌঁছানো যায়নি।",
+  impNetErr: "নেটওয়ার্ক সমস্যা — সার্ভারে পৌঁছানো যায়নি।",
   impFailedTitle: "ইমপোর্ট হয়নি",
   impResult: "ফলাফল: {created}টি অর্ডার তৈরি হয়েছে, {failed}টি গ্রুপ ব্যর্থ।",
   impCreated: "✓ তৈরি হয়েছে",
@@ -297,7 +297,7 @@ const bn = {
 
   // ---- Orders list page ----
   lpTitle: "অর্ডার",
-  lpDesc: "ডাটাবেস থেকে আসল অর্ডার — ফোন নম্বর ডিফল্টভাবে মাস্ক করা থাকে।",
+  lpDesc: "সিস্টেমের অর্ডার — ফোন নম্বর ডিফল্টভাবে মাস্ক করা থাকে।",
   lpRefresh: "রিফ্রেশ",
   lpSearchPlaceholder: "অর্ডার নম্বর, নাম, ফোনের শেষাংশ বা জেলা খুঁজুন…",
   lpSearchAria: "অর্ডার খুঁজুন",
@@ -318,9 +318,9 @@ const bn = {
   lpPrintHintSelected: "{n}টি সিলেক্ট করা অর্ডারের ইনভয়েস নতুন ট্যাবে খুলবে",
   lpPrintHintEmpty: "ইনভয়েস ছাপতে আগে তালিকা থেকে অর্ডার সিলেক্ট করুন",
   lpEmptyTitle: "কোনো অর্ডার পাওয়া যায়নি",
-  lpEmptyFiltered: "এই ফিল্টার/খোঁজে ডাটাবেসে কোনো অর্ডার নেই। ফিল্টার বদলে আবার দেখুন।",
+  lpEmptyFiltered: "এই ফিল্টার/খোঁজে সিস্টেমে কোনো অর্ডার নেই। ফিল্টার বদলে আবার দেখুন।",
   lpEmptyNone:
-    "ডাটাবেসে এখনো কোনো অর্ডার নেই। নতুন অর্ডার চেকআউট থেকে এলেই এখানে দেখা যাবে।",
+    "সিস্টেমে এখনো কোনো অর্ডার নেই। নতুন অর্ডার চেকআউট থেকে এলেই এখানে দেখা যাবে।",
   lpClearFiltersBtn: "ফিল্টার মুছে ফেলুন",
   lpSortBy: "{label} অনুযায়ী সাজান",
   colOrder: "অর্ডার",
@@ -346,18 +346,18 @@ const bn = {
   lpPrevPage: "← আগের পেজ",
   lpNextPage: "পরের পেজ →",
   lpBulkNote:
-    "বাল্ক কাজ: টেবিল ভিউতে অর্ডার সিলেক্ট করে উপরের বাল্ক বার থেকে কনফার্ম / লেবেল প্রিন্ট / কুরিয়ার বুকিং পাঠানো যায় — আসল জব তৈরি হয়, প্রতি-অর্ডারের ফলাফল Jobs API থেকে দেখানো হয়। কানবান ভিউতে বাল্ক সিলেকশন নেই।",
+    "বাল্ক কাজ: টেবিল ভিউতে অর্ডার সিলেক্ট করে উপরের বাল্ক বার থেকে কনফার্ম / লেবেল প্রিন্ট / কুরিয়ার বুকিং পাঠানো যায় — আসল জব তৈরি হয়, প্রতি-অর্ডারের ফলাফল Jobs সিস্টেম থেকে দেখানো হয়। কানবান ভিউতে বাল্ক সিলেকশন নেই।",
   lpManualTitle: "ম্যানুয়াল অর্ডার",
   lpManualSteps: "লক্ষ্য: ৩০ সেকেন্ডে অর্ডার নেওয়া। ধাপ: {steps}",
   lpManualNote:
-    "সাবমিটে আসল অর্ডার তৈরি হয় — পণ্যের নাম, SKU ও স্টক ডাটাবেস থেকে যাচাই হয়, ফ্রড স্কোরিং চলে এবং অর্ডারটি ওয়েবসাইট অর্ডারের মতোই সংরক্ষিত হয় (সোর্স: ম্যানুয়াল)। একক দাম কর্মী দিতে পারেন; ক্যাটালগ দাম থেকে ভিন্ন হলে তা অর্ডার নোটে লেখা থাকে। ডেলিভারি চার্জ ওয়েবসাইটের হারেই ধরা হয় (নিজে বসানোর সুযোগ আছে) এবং কুপন কোড ওয়েবসাইটের নিয়মেই যাচাই হয়।",
+    "সাবমিটে আসল অর্ডার তৈরি হয় — পণ্যের নাম, SKU ও স্টক সিস্টেম থেকে যাচাই হয়, ফ্রড স্কোরিং চলে এবং অর্ডারটি ওয়েবসাইট অর্ডারের মতোই সংরক্ষিত হয় (সোর্স: ম্যানুয়াল)। একক দাম কর্মী দিতে পারেন; ক্যাটালগ দাম থেকে ভিন্ন হলে তা অর্ডার নোটে লেখা থাকে। ডেলিভারি চার্জ ওয়েবসাইটের হারেই ধরা হয় (নিজে বসানোর সুযোগ আছে) এবং কুপন কোড ওয়েবসাইটের নিয়মেই যাচাই হয়।",
 
   // ---- Order detail page ----
   dtBackToList: "সব অর্ডার",
   dtNotFoundTitle: "অর্ডার পাওয়া যায়নি",
-  dtNotFoundBody: "আইডি: {id} — ডাটাবেসে এই আইডি/অর্ডার নম্বরের কোনো অর্ডার নেই।",
+  dtNotFoundBody: "আইডি: {id} — সিস্টেমে এই আইডি/অর্ডার নম্বরের কোনো অর্ডার নেই।",
   dtBackBtn: "অর্ডার তালিকায় ফিরুন",
-  dtStatusChanged: "স্ট্যাটাস বদল হয়েছে (ডাটাবেসে সেভ হয়েছে): {from} → {to}",
+  dtStatusChanged: "স্ট্যাটাস বদল হয়েছে (সিস্টেমে সেভ হয়েছে): {from} → {to}",
   dtRejectedWith: "বাতিল হয়েছে ({status}): {error} — কিছু সেভ হয়নি।",
   dtRejectedHttp: "বাতিল হয়েছে: HTTP {status} — কিছু সেভ হয়নি।",
   dtTransitionNet: "নেটওয়ার্ক সমস্যা — স্ট্যাটাস বদল পাঠানো যায়নি, কিছু সেভ হয়নি।",
@@ -404,11 +404,11 @@ const bn = {
   dtItemsTitle: "আইটেম ({n})",
   dtStatusChangeTitle: "স্ট্যাটাস বদল",
   dtStatusChangeSub:
-    "প্রতিটি বদল সার্ভারে স্টেট মেশিন দিয়ে যাচাই হয়ে ডাটাবেসে সেভ হয়; অবৈধ বদল বাতিল হয়ে উপরে দেখানো হয়।",
+    "প্রতিটি বদল সার্ভারে স্টেট মেশিন দিয়ে যাচাই হয়ে সিস্টেমে সেভ হয়; অবৈধ বদল বাতিল হয়ে উপরে দেখানো হয়।",
   dtReasonLabel: "কারণ (বাতিল/রিফান্ডের জন্য আবশ্যক)",
   dtReasonPlaceholder: "কারণ লিখুন",
   dtTransitionBtn: "{label} করুন",
-  dtDataSource: "ডেটা উৎস: অ্যাডমিন অর্ডার API (ডাটাবেস) — স্ট্যাটাস বদল PATCH দিয়ে ডাটাবেসে সেভ হয়।",
+  dtDataSource: "ডেটা উৎস: অ্যাডমিন অর্ডার সিস্টেম (সিস্টেম) — স্ট্যাটাস বদল PATCH দিয়ে সিস্টেমে সেভ হয়।",
 
   // ---- Edit panel ----
   edLoadFail: "অর্ডার সম্পাদনার তথ্য লোড করা যায়নি।",
@@ -452,7 +452,7 @@ const bn = {
   mgAssigneeLabel: "দায়িত্বপ্রাপ্ত কর্মী",
   mgUnassignedOpt: "— অনির্ধারিত —",
   mgCurrentAssignee: "বর্তমান দায়িত্বপ্রাপ্ত",
-  mgStaffFail: "কর্মী তালিকা লোড হয়নি (staff.view অনুমতি লাগতে পারে)।",
+  mgStaffFail: "কর্মী তালিকা লোড হয়নি।",
   mgTagsLabel: "ট্যাগ (কমা দিয়ে আলাদা করুন, সর্বোচ্চ ১০টি)",
   mgTagsPlaceholder: "যেমন: জরুরি, আগে কল করুন",
   mgSaved: "ব্যবস্থাপনা সেভ হয়েছে।",
@@ -470,8 +470,8 @@ const bn = {
 
   // ---- Refunds panel ----
   rfTitleShort: "রিফান্ড",
-  rfForbiddenNote: "রিফান্ড দেখতে payments.view অনুমতি প্রয়োজন।",
-  rfTitle: "রিফান্ড ওয়ার্কবেঞ্চ",
+  rfForbiddenNote: "রিফান্ড দেখতে প্রয়োজনীয় অনুমতি অনুমতি প্রয়োজন।",
+  rfTitle: "রিফান্ড কাজের প্যানেল",
   rfIntro1: "টাকা বিকাশ/ব্যাংক দিয়ে",
   rfIntroStrong: "নিজে পাঠিয়ে",
   rfIntro2: "এখানে রেকর্ড করুন — সিস্টেম নিজে টাকা পাঠায় না, শুধু হিসাব ও অডিট রাখে।",
@@ -506,7 +506,7 @@ const bn = {
 
   // ---- Returns panel ----
   rtTitle: "রিটার্ন (RMA)",
-  rtForbidden: "রিটার্ন দেখার অনুমতি নেই (returns.view)।",
+  rtForbidden: "রিটার্ন দেখার অনুমতি নেই।",
   rtQueueLink: "রিটার্ন কিউ খুলুন →",
   rtLoadFailFallback: "লোড ব্যর্থ হয়েছে",
   rtCreateQtyErr: "অন্তত একটি পণ্যের পরিমাণ দিন।",
@@ -516,7 +516,7 @@ const bn = {
   rtCondition: "অবস্থা: {list}",
   rtCondGood: "ভালো",
   rtCondDamaged: "নষ্ট",
-  rtRefundRecorded: "· রিফান্ড রেকর্ড হয়েছে (PENDING)",
+  rtRefundRecorded: "· রিফান্ড রেকর্ড হয়েছে (অপেক্ষমাণ)",
   rtNewTitle: "নতুন রিটার্ন তৈরি করুন",
   rtOrdered: "অর্ডার {n}টি",
   rtReturnedPart: "· ফিরেছে {n}টি",
@@ -527,18 +527,18 @@ const bn = {
   rtCreateBtn: "রিটার্নের অনুরোধ তৈরি করুন",
   rtAllReturned:
     "সব পণ্য ইতিমধ্যে ফেরত এসেছে অথবা একটি রিটার্ন চলমান আছে — নতুন রিটার্ন এখন তৈরি করা যাবে না।",
-  rtOnlyDelivered: "রিটার্ন শুধু ডেলিভারি সম্পন্ন (DELIVERED) অর্ডারেই তৈরি করা যায়।",
+  rtOnlyDelivered: "রিটার্ন শুধু ডেলিভারি সম্পন্ন (ডেলিভারি সম্পন্ন) অর্ডারেই তৈরি করা যায়।",
 
   // ---- Shipments panel ----
   shForbiddenNote: "শিপমেন্ট দেখার অনুমতি নেই (shipments.view আবশ্যক)।",
   shTitle: "শিপমেন্ট (বিভক্ত বুকিংসহ)",
   shCoverage:
-    "কভারেজ: মোট {total} লাইন — বরাদ্দ {allocated}, ডেলিভার্ড {delivered}। এগুলো স্যান্ডবক্স বুকিং (SBX ট্র্যাকিং); আসল কুরিয়ারে কোনো বুকিং যায় না।",
+    "কভারেজ: মোট {total} লাইন — বরাদ্দ {allocated}, ডেলিভার্ড {delivered}। এগুলো টেস্ট মোড বুকিং (SBX ট্র্যাকিং); আসল কুরিয়ারে কোনো বুকিং যায় না।",
   shCoverageAria: "লাইন কভারেজ: বরাদ্দ {a}%, ডেলিভার্ড {d}%",
   shDeliveredLines: "ডেলিভার্ড {d}/{t} লাইন",
   shAllocatedLines: "বরাদ্দ {a}/{t} লাইন",
   shPartial:
-    "আংশিক ডেলিভারি: {n}টি লাইন পৌঁছেছে, বাকিগুলো এখনো পথে/বাকি। সব লাইন ডেলিভার্ড না হলে অর্ডার SHIPPED-ই থাকে — একটি পার্সেল পৌঁছানো মানেই অর্ডার ডেলিভার্ড নয়।",
+    "আংশিক ডেলিভারি: {n}টি লাইন পৌঁছেছে, বাকিগুলো এখনো পথে/বাকি। সব লাইন ডেলিভার্ড না হলে অর্ডার পাঠানো-ই থাকে — একটি পার্সেল পৌঁছানো মানেই অর্ডার ডেলিভার্ড নয়।",
   shNoBookings: "এখনো কোনো বুকিং নেই।",
   shWholeOrder: "পুরো অর্ডার",
   shSplit: "বিভক্ত",
@@ -567,10 +567,10 @@ const bn = {
   shEstCharge: "আনুমানিক চার্জ {charge}",
   shEstDays: "· ~{days} দিন",
   shDeliveryRate: "· ডেলিভারি হার {rate}%",
-  shExcludedFallback: "{provider}: যোগ্য নয়",
-  shProviderAria: "কুরিয়ার প্রোভাইডার",
+  shExcludedFallback: "{সেবাদাতা}: যোগ্য নয়",
+  shProviderAria: "কুরিয়ার সেবাদাতা",
   shCreateSplitBtn: "বিভক্ত বুকিং তৈরি করুন",
-  shOverrideLabel: "সুপারিশ ছিল {provider} — অন্য কুরিয়ার বেছে নেওয়ার কারণ (আবশ্যক)",
+  shOverrideLabel: "সুপারিশ ছিল {সেবাদাতা} — অন্য কুরিয়ার বেছে নেওয়ার কারণ (আবশ্যক)",
   shOverridePlaceholder: "যেমন: কাস্টমার এই কুরিয়ারেই ডেলিভারি চেয়েছেন",
   shOverrideNote: "কারণটি সুপারিশসহ অর্ডারের টাইমলাইনে রেকর্ড থাকবে।",
   shRecSelectFirst: "সুপারিশের জন্য আগে অন্তত একটি লাইন সিলেক্ট করুন।",
@@ -580,9 +580,9 @@ const bn = {
   shBookingFail: "বুকিং তৈরি হয়নি (HTTP {status})",
   shBookingCreated: "বিভক্ত বুকিং তৈরি হয়েছে — ট্র্যাকিং: {tracking}",
   shDeliverFail: "ডেলিভার্ড চিহ্নিত হয়নি (HTTP {status})",
-  shAllDeliveredMsg: "সব পার্সেল ডেলিভার্ড — অর্ডার DELIVERED হয়েছে।",
+  shAllDeliveredMsg: "সব পার্সেল ডেলিভার্ড — অর্ডার ডেলিভারি সম্পন্ন হয়েছে।",
   shPartialDeliveredMsg:
-    "পার্সেলটি ডেলিভার্ড — বাকি লাইন বাকি থাকায় অর্ডার SHIPPED-ই থাকল (আংশিক ডেলিভারি)।",
+    "পার্সেলটি ডেলিভার্ড — বাকি লাইন বাকি থাকায় অর্ডার পাঠানো-ই থাকল (আংশিক ডেলিভারি)।",
   shParcelStatusAria: "পার্সেলের অবস্থা: {label}",
 
   // ---- Manual order builder ----
@@ -608,10 +608,10 @@ const bn = {
   mobSeeList: "নিচের তালিকায় দেখুন।",
   mobConvertHttp: "HTTP {status} — ড্রাফট থেকে অর্ডার তৈরি হয়নি।",
   mobConvertNet:
-    "নেটওয়ার্ক সমস্যা — API-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন; রূপান্তর idempotent, ডুপ্লিকেট অর্ডার হবে না।",
+    "নেটওয়ার্ক সমস্যা — সার্ভারে পৌঁছানো যায়নি। আবার চেষ্টা করুন; রূপান্তর idempotent, ডুপ্লিকেট অর্ডার হবে না।",
   mobCreateHttp: "HTTP {status} — অর্ডার তৈরি হয়নি।",
   mobCreateNet:
-    "নেটওয়ার্ক সমস্যা — API-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন; একই চেষ্টায় ডুপ্লিকেট অর্ডার হবে না।",
+    "নেটওয়ার্ক সমস্যা — সার্ভারে পৌঁছানো যায়নি। আবার চেষ্টা করুন; একই চেষ্টায় ডুপ্লিকেট অর্ডার হবে না।",
   mobCouponRejected: "কুপন প্রয়োগ হয়নি: {reason}",
   mobCouponFallback: "কুপনটি ব্যবহার করা যাচ্ছে না।",
   mobDraftBanner: "আপনি একটি সংরক্ষিত ড্রাফট সম্পাদনা করছেন — সাবমিট করলে এই ড্রাফটটিই অর্ডারে রূপান্তরিত হবে।",
@@ -631,7 +631,7 @@ const bn = {
   mobLookupSearching: "গ্রাহক খোঁজা হচ্ছে…",
   mobLookupNotFound: "এই নম্বরে আগের কোনো গ্রাহক পাওয়া যায়নি — নতুন গ্রাহক হিসেবে অর্ডার তৈরি হবে।",
   mobLookupUnavailable:
-    "গ্রাহক খোঁজা যাচ্ছে না (customers.view অনুমতি লাগতে পারে) — ফর্মটি হাতে পূরণ করে এগিয়ে যান।",
+    "গ্রাহক খোঁজা যাচ্ছে না — ফর্মটি হাতে পূরণ করে এগিয়ে যান।",
   mobPrevCustomer: "আগের গ্রাহক: {name}",
   mobTotalOrders: "মোট অর্ডার {n}টি",
   mobLifetime: "সর্বমোট কেনাকাটা {amount}",
@@ -640,7 +640,7 @@ const bn = {
   mobSearchPlaceholder: "পণ্যের নাম বা SKU লিখে খুঁজুন…",
   mobSearchAria: "পণ্য খুঁজুন",
   mobSearching: "খোঁজা হচ্ছে…",
-  mobSearchFail: "পণ্য খোঁজা যাচ্ছে না — products.view অনুমতি বা নেটওয়ার্ক সমস্যা হতে পারে।",
+  mobSearchFail: "পণ্য খোঁজা যাচ্ছে না — প্রয়োজনীয় অনুমতি অনুমতি বা নেটওয়ার্ক সমস্যা হতে পারে।",
   mobNoProduct: "কোনো পণ্য পাওয়া যায়নি।",
   mobNoStock: "স্টক নেই",
   mobStock: "স্টক {n}",
@@ -738,7 +738,7 @@ const en: OrderStrings = {
   // ---- Generic ----
   status: "Status",
   tryAgain: "Try again",
-  networkApi: "Network problem — the API could not be reached.",
+  networkApi: "Network problem — the system could not be reached.",
   networkRetry: "Network problem — please try again.",
   ordLoadingAria: "Loading order",
   ordLoading: "Loading order…",
@@ -789,7 +789,7 @@ const en: OrderStrings = {
   // ---- Phone reveal ----
   phoneShow: "Show full number",
   phoneAudited: "Shown with audit",
-  phoneNoPermission: "No permission to view the full number (customers.view_full_phone).",
+  phoneNoPermission: "No permission to view the full number.",
   phoneLoadFailed: "The number could not be loaded.",
 
   // ---- Pickup OTP panel ----
@@ -798,7 +798,7 @@ const en: OrderStrings = {
   otpPending: "Pending",
   otpNotIssued: "Code not issued",
   otpVerifiedBody1: "The pickup OTP has been verified",
-  otpVerifiedBody2: "— the order can now be marked DELIVERED.",
+  otpVerifiedBody2: "— the order can now be marked Delivered.",
   otpIntro: "At pickup, verify here the code sent to the customer's phone.",
   otpExpiry: "Expires",
   otpAttemptsLeft: "attempts left",
@@ -810,10 +810,10 @@ const en: OrderStrings = {
   otpExpiredErr: "The code has expired — send a new code.",
   otpTooMany: "Too many wrong attempts — send a new code.",
   otpVerifyFail: "Verification failed.",
-  otpVerifiedNotice: "OTP verified — the order can now be marked DELIVERED.",
+  otpVerifiedNotice: "OTP verified — the order can now be marked Delivered.",
   otpVerifyConn: "Network problem — verification could not be sent.",
   otpResendFail: "A new code could not be sent.",
-  otpResendQueued: "A new code has been sent (the SMS is queued).",
+  otpResendQueued: "A new code has been sent (the SMS is Queued).",
   otpResendNoQueue: "A new code was created, but the SMS could not be queued.",
   otpResendConn: "Network problem — the code could not be sent.",
 
@@ -987,7 +987,7 @@ const en: OrderStrings = {
   impTextAria: "CSV text",
   impSubmit: "Import",
   impSubmitting: "Importing…",
-  impNetErr: "Network error — the API could not be reached.",
+  impNetErr: "Network error — the system could not be reached.",
   impFailedTitle: "Import did not run",
   impResult: "Result: {created} order(s) created, {failed} group(s) failed.",
   impCreated: "✓ Created",
@@ -1012,7 +1012,7 @@ const en: OrderStrings = {
 
   // ---- Orders list page ----
   lpTitle: "Orders",
-  lpDesc: "Real orders from the database — phone numbers are masked by default.",
+  lpDesc: "Real orders from the system — phone numbers are masked by default.",
   lpRefresh: "Refresh",
   lpSearchPlaceholder: "Search by order number, name, phone digits or district…",
   lpSearchAria: "Search orders",
@@ -1033,9 +1033,9 @@ const en: OrderStrings = {
   lpPrintHintSelected: "Invoices for the {n} selected orders will open in a new tab",
   lpPrintHintEmpty: "Select orders from the list first to print invoices",
   lpEmptyTitle: "No orders found",
-  lpEmptyFiltered: "No orders in the database match this filter/search. Change the filter and look again.",
+  lpEmptyFiltered: "No orders in the system match this filter/search. Change the filter and look again.",
   lpEmptyNone:
-    "There are no orders in the database yet. New orders will appear here as soon as they arrive from checkout.",
+    "There are no orders in the system yet. New orders will appear here as soon as they arrive from checkout.",
   lpClearFiltersBtn: "Clear filters",
   lpSortBy: "Sort by {label}",
   colOrder: "Order",
@@ -1061,18 +1061,18 @@ const en: OrderStrings = {
   lpPrevPage: "← Previous page",
   lpNextPage: "Next page →",
   lpBulkNote:
-    "Bulk actions: select orders in the table view and use the bulk bar above to confirm / print labels / send courier bookings — real jobs are created and per-order results come from the Jobs API. There is no bulk selection in the kanban view.",
+    "Bulk actions: select orders in the table view and use the bulk bar above to confirm / print labels / send courier bookings — real jobs are created and per-order results come from the Jobs system. There is no bulk selection in the kanban view.",
   lpManualTitle: "Manual order",
   lpManualSteps: "Goal: take an order in 30 seconds. Steps: {steps}",
   lpManualNote:
-    "Submitting creates a real order — product names, SKUs and stock are verified against the database, fraud scoring runs, and the order is stored exactly like a website order (source: manual). Staff may set a unit price; when it differs from the catalog price that is written in the order note. The delivery charge uses the website rates (a manual override is available) and coupon codes are validated by the website rules.",
+    "Submitting creates a real order — product names, SKUs and stock are verified against the system, fraud scoring runs, and the order is stored exactly like a website order (source: manual). Staff may set a unit price; when it differs from the catalog price that is written in the order note. The delivery charge uses the website rates (a manual override is available) and coupon codes are validated by the website rules.",
 
   // ---- Order detail page ----
   dtBackToList: "All orders",
   dtNotFoundTitle: "Order not found",
-  dtNotFoundBody: "ID: {id} — there is no order with this ID/order number in the database.",
+  dtNotFoundBody: "ID: {id} — there is no order with this ID/order number in the system.",
   dtBackBtn: "Back to the order list",
-  dtStatusChanged: "Status changed (saved to the database): {from} → {to}",
+  dtStatusChanged: "Status changed (saved to the system): {from} → {to}",
   dtRejectedWith: "Rejected ({status}): {error} — nothing was saved.",
   dtRejectedHttp: "Rejected: HTTP {status} — nothing was saved.",
   dtTransitionNet: "Network problem — the status change could not be sent; nothing was saved.",
@@ -1109,7 +1109,7 @@ const en: OrderStrings = {
   dtPodColor: "Colour",
   prodWord: "Product",
   dtPodPrinted: "Printed ✓",
-  dtPodPending: "Not printed yet — in the print queue",
+  dtPodPending: "Not printed yet — in the print সারি",
   dtDeliveryTitle: "Delivery",
   dtTracking: "Tracking",
   dtSlot: "Delivery time",
@@ -1119,11 +1119,11 @@ const en: OrderStrings = {
   dtItemsTitle: "Items ({n})",
   dtStatusChangeTitle: "Change status",
   dtStatusChangeSub:
-    "Every change is validated by the state machine on the server and saved to the database; invalid changes are rejected and shown above.",
+    "Every change is validated by the status rules on the server and saved to the system; invalid changes are rejected and shown above.",
   dtReasonLabel: "Reason (required for cancel/refund)",
   dtReasonPlaceholder: "Write a reason",
   dtTransitionBtn: "Set to {label}",
-  dtDataSource: "Data source: the admin order API (database) — status changes are saved to the database via PATCH.",
+  dtDataSource: "Data source: the admin order system (system) — status changes are saved to the system via PATCH.",
 
   // ---- Edit panel ----
   edLoadFail: "Order editing data could not be loaded.",
@@ -1167,7 +1167,7 @@ const en: OrderStrings = {
   mgAssigneeLabel: "Assigned staff",
   mgUnassignedOpt: "— Unassigned —",
   mgCurrentAssignee: "Current assignee",
-  mgStaffFail: "The staff list failed to load (the staff.view permission may be required).",
+  mgStaffFail: "The staff list failed to load.",
   mgTagsLabel: "Tags (comma-separated, max 10)",
   mgTagsPlaceholder: "e.g. urgent, call first",
   mgSaved: "Management details saved.",
@@ -1185,8 +1185,8 @@ const en: OrderStrings = {
 
   // ---- Refunds panel ----
   rfTitleShort: "Refunds",
-  rfForbiddenNote: "The payments.view permission is required to see refunds.",
-  rfTitle: "Refund workbench",
+  rfForbiddenNote: "The the required permission permission is required to see refunds.",
+  rfTitle: "Refund workspace",
   rfIntro1: "Send the money",
   rfIntroStrong: "yourself",
   rfIntro2: "via bKash/bank and record it here — the system never sends money; it only keeps the records and audit trail.",
@@ -1221,17 +1221,17 @@ const en: OrderStrings = {
 
   // ---- Returns panel ----
   rtTitle: "Returns (RMA)",
-  rtForbidden: "No permission to see returns (returns.view).",
-  rtQueueLink: "Open the returns queue →",
+  rtForbidden: "No permission to see returns.",
+  rtQueueLink: "Open the returns সারি →",
   rtLoadFailFallback: "Loading failed",
   rtCreateQtyErr: "Give a quantity for at least one product.",
-  rtCreated: "Return request created — do the approval and next steps in the returns queue.",
+  rtCreated: "Return request created — do the approval and next steps in the returns সারি.",
   rtCreateFailFallback: "Return creation failed",
   rtNone: "This order has no returns yet.",
   rtCondition: "Condition: {list}",
   rtCondGood: "Good",
   rtCondDamaged: "Damaged",
-  rtRefundRecorded: "· a refund has been recorded (PENDING)",
+  rtRefundRecorded: "· a refund has been recorded (Pending)",
   rtNewTitle: "Create a new return",
   rtOrdered: "Ordered {n}",
   rtReturnedPart: "· {n} returned",
@@ -1242,18 +1242,18 @@ const en: OrderStrings = {
   rtCreateBtn: "Create return request",
   rtAllReturned:
     "All items have already been returned or a return is in progress — a new return cannot be created now.",
-  rtOnlyDelivered: "Returns can only be created for delivered (DELIVERED) orders.",
+  rtOnlyDelivered: "Returns can only be created for delivered (Delivered) orders.",
 
   // ---- Shipments panel ----
   shForbiddenNote: "No permission to see shipments (shipments.view required).",
   shTitle: "Shipments (including split bookings)",
   shCoverage:
-    "Coverage: {total} lines in total — {allocated} allocated, {delivered} delivered. These are sandbox bookings (SBX tracking); no booking goes to a real courier.",
+    "Coverage: {total} lines in total — {allocated} allocated, {delivered} delivered. These are test mode bookings (SBX tracking); no booking goes to a real courier.",
   shCoverageAria: "Line coverage: {a}% allocated, {d}% delivered",
   shDeliveredLines: "Delivered {d}/{t} lines",
   shAllocatedLines: "Allocated {a}/{t} lines",
   shPartial:
-    "Partial delivery: {n} lines have arrived, the rest are still in transit/pending. Until every line is delivered the order stays SHIPPED — one parcel arriving does not mean the order is delivered.",
+    "Partial delivery: {n} lines have arrived, the rest are still in transit/pending. Until every line is delivered the order stays Shipped — one parcel arriving does not mean the order is delivered.",
   shNoBookings: "No bookings yet.",
   shWholeOrder: "Whole order",
   shSplit: "Split",
@@ -1295,9 +1295,9 @@ const en: OrderStrings = {
   shBookingFail: "The booking was not created (HTTP {status})",
   shBookingCreated: "Split booking created — tracking: {tracking}",
   shDeliverFail: "Could not mark delivered (HTTP {status})",
-  shAllDeliveredMsg: "All parcels delivered — the order is now DELIVERED.",
+  shAllDeliveredMsg: "All parcels delivered — the order is now Delivered.",
   shPartialDeliveredMsg:
-    "Parcel marked delivered — with lines remaining, the order stays SHIPPED (partial delivery).",
+    "Parcel marked delivered — with lines remaining, the order stays Shipped (partial delivery).",
   shParcelStatusAria: "Parcel status: {label}",
 
   // ---- Manual order builder ----
@@ -1323,10 +1323,10 @@ const en: OrderStrings = {
   mobSeeList: "See the list below.",
   mobConvertHttp: "HTTP {status} — no order was created from the draft.",
   mobConvertNet:
-    "Network problem — the API could not be reached. Try again; conversion is idempotent, so no duplicate order will be created.",
+    "Network problem — the system could not be reached. Try again; conversion is idempotent, so no duplicate order will be created.",
   mobCreateHttp: "HTTP {status} — the order was not created.",
   mobCreateNet:
-    "Network problem — the API could not be reached. Try again; the same attempt will not create a duplicate order.",
+    "Network problem — the system could not be reached. Try again; the same attempt will not create a duplicate order.",
   mobCouponRejected: "Coupon not applied: {reason}",
   mobCouponFallback: "The coupon cannot be used.",
   mobDraftBanner: "You are editing a saved draft — submitting will convert this very draft into an order.",
@@ -1346,7 +1346,7 @@ const en: OrderStrings = {
   mobLookupSearching: "Looking up the customer…",
   mobLookupNotFound: "No previous customer found for this number — the order will be created as a new customer.",
   mobLookupUnavailable:
-    "Customer lookup is unavailable (the customers.view permission may be required) — fill in the form manually and continue.",
+    "Customer lookup is unavailable — fill in the form manually and continue.",
   mobPrevCustomer: "Previous customer: {name}",
   mobTotalOrders: "{n} orders in total",
   mobLifetime: "Lifetime purchases {amount}",
@@ -1355,7 +1355,7 @@ const en: OrderStrings = {
   mobSearchPlaceholder: "Search by product name or SKU…",
   mobSearchAria: "Search products",
   mobSearching: "Searching…",
-  mobSearchFail: "Product search is unavailable — it may be the products.view permission or a network problem.",
+  mobSearchFail: "Product search is unavailable — it may be the the required permission permission or a network problem.",
   mobNoProduct: "No product found.",
   mobNoStock: "No stock",
   mobStock: "Stock {n}",

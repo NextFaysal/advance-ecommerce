@@ -16,7 +16,7 @@ const bn = {
     "🔒 এই মডিউলটি এই ইনস্টলের জন্য লক করা আছে। নিজের রাইডার ব্যবস্থাপনা একটি পেইড অ্যাড-অন — আনলক করতে Admin > Settings > Feature Flags থেকে {flag} চালু করুন।",
   title: "নিজের রাইডার",
   description:
-    "আসল ডেটা — Rider ও RiderDelivery টেবিল থেকে (রাইডার API-র একই স্টোর)। জোনের নাম মডিউলের নির্দিষ্ট ক্যাটালগ — কোনো Zone টেবিল নেই। অ্যাসাইনমেন্ট হয় নিকটতম জোন + সবচেয়ে কম লোডের স্কোরে।",
+    "ডেটা — Rider ও ডেলিভারি টেবিল থেকে (রাইডার সিস্টেমের একই স্টোর)। জোনের নাম মডিউলের নির্দিষ্ট ক্যাটালগ — কোনো Zone টেবিল নেই। অ্যাসাইনমেন্ট হয় নিকটতম জোন + সবচেয়ে কম লোডের স্কোরে।",
   statRiders: "রাইডার",
   availableDelta: "{count}জন উপলব্ধ",
   statInFlight: "চলমান ডেলিভারি",
@@ -27,9 +27,9 @@ const bn = {
   shortageNeedsReview: "পর্যালোচনা দরকার",
   shortageNone: "কোনোটি চিহ্নিত নয়",
   emptyTitle: "এখনো কোনো রাইডার নিবন্ধিত হয়নি",
-  emptyDesc: "রাইডার API দিয়ে রাইডার যোগ হলে তাদের ডেলিভারি ইতিহাসসহ এখানে দেখা যাবে।",
+  emptyDesc: "রাইডার সিস্টেম দিয়ে রাইডার যোগ হলে তাদের ডেলিভারি ইতিহাসসহ এখানে দেখা যাবে।",
   emptyNote:
-    "এখনো কোনো রাইডার নিবন্ধিত হয়নি — রাইডার API দিয়ে যোগ করা রাইডাররা তাদের ডেলিভারির ইতিহাসসহ এখানে দেখা যাবে। নিচের টেবিলগুলো খালি কারণ টেবিলগুলোই খালি, নমুনা ডেটা নয়।",
+    "এখনো কোনো রাইডার নিবন্ধিত হয়নি — রাইডার সিস্টেম দিয়ে যোগ করা রাইডাররা তাদের ডেলিভারির ইতিহাসসহ এখানে দেখা যাবে। নিচের টেবিলগুলো খালি কারণ টেবিলগুলোই খালি, নমুনা ডেটা নয়।",
   ridersHeading: "রাইডার",
   tableCaption: "রাইডার তালিকা — ফোন মাস্ক করা, পেআউট = প্রতি ডেলিভারির রেট × ডেলিভারি সম্পন্ন",
   colRider: "রাইডার",
@@ -56,7 +56,7 @@ const en: RidersStrings = {
     "🔒 This module is locked for this install. Own rider management is a paid add-on — enable {flag} in Admin > Settings > Feature Flags to unlock it.",
   title: "Own Riders",
   description:
-    "Real data from the Rider and RiderDelivery tables (same store as the riders API). Zone names are the module's fixed catalogue — there is no Zone table. Assignment uses nearest-zone + lowest-load scoring.",
+    "Real data from the Rider and delivery tables (same store as the riders system). Zone names are the module's fixed catalogue — there is no Zone table. Assignment uses nearest-zone + lowest-load scoring.",
   statRiders: "Riders",
   availableDelta: "{count} available",
   statInFlight: "In-flight deliveries",
@@ -67,9 +67,9 @@ const en: RidersStrings = {
   shortageNeedsReview: "needs review",
   shortageNone: "none flagged",
   emptyTitle: "No riders registered yet",
-  emptyDesc: "Riders added via the riders API will appear here with their delivery history.",
+  emptyDesc: "Riders added via the riders system will appear here with their delivery history.",
   emptyNote:
-    "No riders are registered yet — riders added via the riders API will appear here with their delivery history. The tables below are empty because the tables are empty, not sample data.",
+    "No riders are registered yet — riders added via the riders system will appear here with their delivery history. The tables below are empty because the tables are empty, not sample data.",
   ridersHeading: "Riders",
   tableCaption: "Rider list — phone masked, payout is per-delivery rate × delivered",
   colRider: "Rider",

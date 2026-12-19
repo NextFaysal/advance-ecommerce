@@ -10,6 +10,7 @@ import { DeliveryCostsPanel } from "./delivery-costs-panel";
 import { PurchaseLedgerPanel } from "./purchase-ledger-panel";
 import { PayrollPanel } from "./payroll-panel";
 import { ErpExportsPanel } from "./exports-panel";
+import { formatBdt } from "@advance-ecommerce/validators";
 import { accountByCode } from "@/erp/accounts";
 import { erpStore, fetchAccountBalances, fetchJournalEntryCounts, listSalesVatRows } from "@/erp/db-store";
 import { buildVatReport } from "@/erp/vat";
@@ -189,9 +190,9 @@ export default async function AdminErpPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label={s.statAccounts} value={String(accounts.length)} delta={s.statAccountsDelta} icon={<Icon name="chart" size={22} />} />
-        <StatCard label={s.statPosted} value={String(postedCount)} delta={interpolate(s.statPostedDelta, { total: entryCounts.total })} icon={<Icon name="check" size={22} />} />
+        <StatCard label={s.statPosted} value={String(postedCount)} delta={entryCounts.total > 0 ? interpolate(s.statPostedDelta, { total: entryCounts.total }) : s.entriesEmptyTitle} icon={<Icon name="check" size={22} />} />
         <StatCard label={s.statDraft} value={String(draftCount)} delta={s.statDraftDelta} icon={<Icon name="clock" size={22} />} />
-        <StatCard label={s.statTrialDebit} value={trialDebit.toLocaleString("en-US")} delta={s.statTrialDelta} icon={<Icon name="chart" size={22} />} />
+        <StatCard label={s.statTrialDebit} value={formatBdt(trialDebit)} delta={s.statTrialDelta} icon={<Icon name="chart" size={22} />} />
       </div>
 
       {entries.length === 0 ? (
@@ -266,7 +267,7 @@ export default async function AdminErpPage() {
         </div>
         <div className="hidden md:block">
           <DataTable
-            caption={interpolate(s.trialCaption, { debit: trialDebit.toLocaleString("en-US"), credit: trialCredit.toLocaleString("en-US") })}
+            caption={interpolate(s.trialCaption, { debit: formatBdt(trialDebit), credit: formatBdt(trialCredit) })}
             columns={[
               { key: "code", header: s.colCode },
               { key: "name", header: s.colAccount },

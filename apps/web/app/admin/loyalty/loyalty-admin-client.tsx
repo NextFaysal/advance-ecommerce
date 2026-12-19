@@ -586,8 +586,8 @@ function AffiliateCreateCard({ busy, call }: { busy: string | null; call: CallFn
         <label className={labelCls}>
           {s.fStatus}
           <select className={inputCls} value={form.status} onChange={set("status")}>
-            <option value="PENDING">PENDING</option>
-            <option value="ACTIVE">ACTIVE</option>
+            <option value="PENDING">{locale === "bn" ? "অপেক্ষমাণ" : "Pending"}</option>
+            <option value="ACTIVE">{locale === "bn" ? "সক্রিয়" : "Active"}</option>
           </select>
         </label>
         <label className={labelCls}>{s.fPayoutMethod}<input className={inputCls} value={form.payoutMethod} onChange={set("payoutMethod")} /></label>

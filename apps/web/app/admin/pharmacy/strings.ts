@@ -10,9 +10,9 @@ const bn = {
   // Page
   title: "প্রেসক্রিপশন যাচাই",
   description:
-    "প্রেসক্রিপশন-আবশ্যক পণ্যের অর্ডারগুলো এখানে ফার্মাসিস্টের সিদ্ধান্তের অপেক্ষায় থাকে — অনুমোদন ছাড়া এই অর্ডার নিশ্চিত (CONFIRMED) করা যায় না। গ্রাহকের দেওয়া তথ্য একটি রেকর্ড মাত্র; যাচাইয়ের সিদ্ধান্ত এখানেই নথিভুক্ত হয়।",
+    "প্রেসক্রিপশন-আবশ্যক পণ্যের অর্ডারগুলো এখানে ফার্মাসিস্টের সিদ্ধান্তের অপেক্ষায় থাকে — অনুমোদন ছাড়া এই অর্ডার নিশ্চিত (নিশ্চিত) করা যায় না। গ্রাহকের দেওয়া তথ্য একটি রেকর্ড মাত্র; যাচাইয়ের সিদ্ধান্ত এখানেই নথিভুক্ত হয়।",
 
-  // Queue panel
+  // সারি panel
   loadFailed: "কিউ লোড করা যায়নি।",
   networkError: "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।",
   noteRequired: "সিদ্ধান্তের সঙ্গে একটি মন্তব্য লিখুন — যাচাইয়ের রেকর্ড হিসেবে এটি অর্ডারে থাকবে।",
@@ -44,7 +44,7 @@ export type PharmacyStrings = { [K in keyof typeof bn]: string };
 const en: PharmacyStrings = {
   title: "Prescription Verification",
   description:
-    "Orders for prescription-required products wait here for the pharmacist's decision — without approval such an order cannot be confirmed (CONFIRMED). The information the customer provided is only a record; the verification decision is documented here.",
+    "Orders for prescription-required products wait here for the pharmacist's decision — without approval such an order cannot be confirmed (Confirmed). The information the customer provided is only a record; the verification decision is documented here.",
 
   loadFailed: "Could not load the queue.",
   networkError: "Network problem — please try again.",
@@ -53,7 +53,7 @@ const en: PharmacyStrings = {
   approvedMsg: "{orderNo}: Prescription approved — the order can now be confirmed.",
   rejectedMsg: "{orderNo}: Prescription rejected — the order cannot be confirmed; cancel the order if needed.",
   loading: "Loading…",
-  emptyTitle: "Queue is empty",
+  emptyTitle: "সারি is empty",
   emptyText: "No prescription orders are waiting for verification.",
   totalLabel: "Total {amount}",
   statusLabel: "Status:",

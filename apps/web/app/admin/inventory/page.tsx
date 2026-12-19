@@ -7,6 +7,7 @@ import {
   getVariantProductMetaDb,
   getVariantStockCacheDb,
   listInventoryItemsDb,
+  listWarehousesDb,
 } from "@/inventory/repository";
 import { getSetting } from "@/lib/settings";
 import { isFeatureEnabled } from "@/lib/feature-flags";
@@ -53,6 +54,7 @@ interface LowStockNamed {
   sku: string | null;
   productId: string | null;
   productTitleBn: string | null;
+  productTitleEn: string | null;
   quantityAvailable: number;
   threshold: number;
   thresholdSource: "product" | "settings" | "default";
@@ -66,12 +68,29 @@ export default async function AdminInventoryPage() {
   const ct = pick(locale, COMMON_STRINGS);
   const items = await listInventoryItemsDb();
   const variantIds = items.map((i) => i.variantId);
-  const [costMap, metaMap, stockCacheMap, settingsThresholdRaw] = await Promise.all([
+  const [costMap, metaMap, stockCacheMap, settingsThresholdRaw, warehouses] = await Promise.all([
     getVariantCostMapDb(variantIds),
     getVariantProductMetaDb(variantIds),
     getVariantStockCacheDb(variantIds),
     getSetting("inventory.low_stock_threshold").catch(() => null),
+    listWarehousesDb().catch(() => []),
   ]);
+  // Display names (live-test fix): the breakdown used to render raw
+  // variant cuids + warehouse slugs — unusable for the owner. Product
+  // name leads (locale), SKU/variant label secondary, warehouse by name.
+  const warehouseName = new Map(warehouses.map((w) => [w.id, w.name]));
+  const productNameFor = (variantId: string): string => {
+    const meta = metaMap.get(variantId);
+    if (!meta) return variantId;
+    return (locale === "bn" ? meta.productTitleBn || meta.productTitleEn : meta.productTitleEn || meta.productTitleBn) || meta.sku || variantId;
+  };
+  const variantSubFor = (variantId: string): string => {
+    const meta = metaMap.get(variantId);
+    if (!meta) return "";
+    return [meta.variantLabel, meta.sku ? `SKU: ${meta.sku}` : ""].filter(Boolean).join(" · ");
+  };
+  const warehouseLabelFor = (warehouseId: string): string =>
+    warehouseName.get(warehouseId) ?? warehouseId;
   const costedItems = items.filter((i) => costMap.has(i.variantId));
   const valuation = valuationPoisha(costedItems, Object.fromEntries(costMap));
   const missingCost = items.length - costedItems.length;
@@ -117,6 +136,7 @@ export default async function AdminInventoryPage() {
         sku: meta?.sku ?? null,
         productId: meta?.productId ?? null,
         productTitleBn: meta?.productTitleBn ?? null,
+        productTitleEn: meta?.productTitleEn ?? null,
         quantityAvailable,
         threshold,
         thresholdSource: source,
@@ -175,8 +195,13 @@ export default async function AdminInventoryPage() {
               <tbody>
                 {items.map((i) => (
                   <tr key={`${i.variantId}-${i.warehouseId}`} className="border-t border-border/60 transition duration-fast ease-smooth first:border-t-0 hover:bg-brand-soft/60">
-                    <td className="px-4 py-3 font-mono text-small">{i.variantId}</td>
-                    <td className="px-4 py-3 text-text-muted">{i.warehouseId}</td>
+                    <td className="px-4 py-3">
+                      <span className="block font-medium text-text-main">{productNameFor(i.variantId)}</span>
+                      {variantSubFor(i.variantId) ? (
+                        <span className="block text-caption text-text-muted">{variantSubFor(i.variantId)}</span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-text-muted">{warehouseLabelFor(i.warehouseId)}</td>
                     <td className="px-4 py-3 font-mono tabular-nums">{i.quantityOnHand}</td>
                     <td className="px-4 py-3 font-mono tabular-nums">{i.quantityReserved}</td>
                     <td className="px-4 py-3 font-mono tabular-nums">{i.quantityAvailable}</td>
@@ -192,10 +217,12 @@ export default async function AdminInventoryPage() {
             {items.map((i) => (
               <article key={`m-${i.variantId}-${i.warehouseId}`} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 truncate font-mono text-small font-medium">{i.variantId}</span>
+                  <span className="min-w-0 truncate text-small font-medium">{productNameFor(i.variantId)}</span>
                   {stockBadge(headlineFor(i.variantId, i.quantityAvailable), thresholdFor(i.variantId).threshold, s, ct.outOfStock)}
                 </div>
-                <p className="mt-1 text-small text-text-muted">{i.warehouseId}</p>
+                <p className="mt-1 text-small text-text-muted">
+                  {[variantSubFor(i.variantId), warehouseLabelFor(i.warehouseId)].filter(Boolean).join(" · ")}
+                </p>
                 <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
                   <span>
                     <span className="block text-caption text-text-subtle">{s.colOnHand}</span>
@@ -256,7 +283,7 @@ export default async function AdminInventoryPage() {
                         href={`/admin/products/${r.productId}`}
                         className="block truncate text-small font-semibold text-text-main underline-offset-2 hover:text-brand-700 dark:hover:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                       >
-                        {r.productTitleBn ?? r.variantId}
+                        {(locale === "bn" ? r.productTitleBn : r.productTitleEn) ?? r.productTitleBn ?? r.variantId}
                       </Link>
                     ) : (
                       <span className="block truncate font-mono text-small">{r.variantId}</span>

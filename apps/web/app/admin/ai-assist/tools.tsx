@@ -196,7 +196,7 @@ function DescriptionTool({ samples }: { samples: SampleProductOption[] }) {
       <h3 className="font-display text-base font-semibold text-text-main">{s.descToolTitle}</h3>
       <p className="mt-1 text-sm text-text-muted">
         {s.descToolText1}
-        <code>src/ai</code>
+        {uiLocale === "bn" ? "নমুনা" : "sample"}
         {s.descToolText2}
       </p>
 

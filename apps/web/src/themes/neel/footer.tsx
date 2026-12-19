@@ -26,7 +26,7 @@
  * settings via the shell — rendered in the brand column when set,
  * omitted when empty, never hardcoded in a theme.
  */
-import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
+import { EnabledCourierMarks, EnabledPaymentMarks } from "@/components/enabled-brand-marks";
 import {
   DEFAULT_FOOTER_MENU,
   type FooterMenuGroup,
@@ -192,11 +192,11 @@ export default function NeelFooter({
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-white/70">{s.paymentLabel}</span>
-            <PaymentMarks locale={locale} />
+            <EnabledPaymentMarks locale={locale} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-white/70">{s.deliveryPartnerLabel}</span>
-            <CourierMarks locale={locale} />
+            <EnabledCourierMarks locale={locale} />
           </div>
         </div>
 

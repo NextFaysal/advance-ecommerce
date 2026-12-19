@@ -65,6 +65,13 @@ const PUBLIC_SETTINGS_ALLOWLIST: ReadonlySet<string> = new Set([
   "shipping.free_above_poisha",
   "shipping.cod_fee_poisha",
   "shipping.weight_slabs",
+  // Courier on/off flags (benign booleans) so the footer only
+  // advertises delivery partners that are actually enabled.
+  "courier.steadfast.enabled",
+  "courier.pathao.enabled",
+  "courier.redx.enabled",
+  "courier.paperfly.enabled",
+  "courier.ecourier.enabled",
   "theme.catalog",
   "cms.menu.header",
   "cms.menu.footer",

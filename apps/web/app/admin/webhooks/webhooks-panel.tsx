@@ -364,10 +364,10 @@ export function WebhooksPanel() {
               className="rounded-md border border-border bg-card px-2 py-1 text-small"
             >
               <option value="">{s.allStatuses}</option>
-              <option value="PENDING">PENDING</option>
-              <option value="SENT">SENT</option>
-              <option value="FAILED">FAILED</option>
-              <option value="DEAD">DEAD</option>
+              <option value="PENDING">{locale === "bn" ? "অপেক্ষমাণ" : "Pending"}</option>
+              <option value="SENT">{locale === "bn" ? "পাঠানো" : "Sent"}</option>
+              <option value="FAILED">{locale === "bn" ? "ব্যর্থ" : "Failed"}</option>
+              <option value="DEAD">{locale === "bn" ? "বন্ধ হয়ে গেছে" : "Stopped"}</option>
             </select>
           </label>
           <Button size="sm" variant="outline" onClick={() => void loadDeliveries()}>{s.refreshBtn}</Button>

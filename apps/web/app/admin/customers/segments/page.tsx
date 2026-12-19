@@ -30,7 +30,7 @@ export default async function AdminCustomerSegmentsPage() {
       <PageHeader
         title={s.title}
         description={s.description}
-        breadcrumb="Admin / Customers"
+        breadcrumb={locale === "bn" ? "অ্যাডমিন / কাস্টমার" : "Admin / Customers"}
       />
       <SegmentManager s={s} />
     </main>

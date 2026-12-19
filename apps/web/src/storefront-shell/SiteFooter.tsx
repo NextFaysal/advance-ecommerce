@@ -16,7 +16,7 @@
 // LocaleProvider like SiteHeader. Footer menu groups are CMS content
 // with their own {bn, en} heading/label fields, picked by locale.
 
-import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
+import { EnabledCourierMarks, EnabledPaymentMarks } from "@/components/enabled-brand-marks";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
@@ -115,12 +115,12 @@ export default function SiteFooter({
               tradeLicence={tradeLicence}
               socialLinks={socialLinks}
               className="mt-2"
-              linkClassName="hover:text-brand-700"
-              socialLinkClassName="border-border text-text-muted hover:border-brand-300 hover:text-brand-700"
+              linkClassName="hover:text-primary"
+              socialLinkClassName="border-border text-text-muted hover:border-primary/40 hover:text-primary"
             />
             <a
               href="/track"
-              className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-brand-50 px-3.5 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-100 lg:min-h-0"
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition hover:bg-primary/15 lg:min-h-0"
             >
               {t.trackOrder}
             </a>
@@ -133,7 +133,7 @@ export default function SiteFooter({
               <ul className="mt-3.5 space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.id}>
-                    <a href={link.href} className="flex min-h-[44px] items-center text-sm text-text-muted transition hover:text-brand-700 lg:min-h-0">
+                    <a href={link.href} className="flex min-h-[44px] items-center text-sm text-text-muted transition hover:text-primary lg:min-h-0">
                       {pickLabel(link.labelBn, link.labelEn)}
                     </a>
                   </li>
@@ -149,11 +149,11 @@ export default function SiteFooter({
         <div data-brand-marks-slot="payment-courier" className="mt-10 space-y-3 border-t border-border pt-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.paymentLabel}</span>
-            <PaymentMarks locale={locale} />
+            <EnabledPaymentMarks locale={locale} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.deliveryPartnerLabel}</span>
-            <CourierMarks locale={locale} />
+            <EnabledCourierMarks locale={locale} />
           </div>
         </div>
 
@@ -161,7 +161,7 @@ export default function SiteFooter({
           <span>
             {interpolate(s.copyrightLine, { year, brandName })}
           </span>
-          <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-brand-700 lg:min-h-0">
+          <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactPrompt}
           </a>
         </div>

@@ -11,7 +11,7 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   // Page shell
   title: "মার্কেটিং মেকানিক্স",
-  subtitle: "স্পিন হুইল, A/B এক্সপেরিমেন্ট, EMI ডিসপ্লে ও WhatsApp ব্রডকাস্ট — সব সেটিংস ডাটাবেসে থাকে, কোডে নয়।",
+  subtitle: "স্পিন হুইল, A/B এক্সপেরিমেন্ট, EMI ডিসপ্লে ও WhatsApp ব্রডকাস্ট — সব সেটিংস সিস্টেমে থাকে, কোডে নয়।",
 
   // Generic feedback
   loadFailed: "লোড করা যায়নি",
@@ -83,7 +83,7 @@ const bn = {
   fxBPageLabel: "B ভ্যারিয়েন্টের পেজ (প্রকাশিত ল্যান্ডিং পেজ)",
   fxBPageHint: "A = কন্ট্রোল — ভিজিটর ধাপের নিজের পেজটাই দেখবে। B = উপরে বেছে নেওয়া বিকল্প পেজ। ধাপের নিজের পেজটি তালিকা থেকে বাদ রাখা হয়েছে।",
   fxRequiredError: "নাম, ফানেল, ধাপ ও B পেজ আবশ্যক।",
-  fxListsLoadFailed: "ফানেল/পেজের তালিকা লোড করা যায়নি (content.page অনুমতি লাগতে পারে) — তালিকা খালি দেখাচ্ছে।",
+  fxListsLoadFailed: "ফানেল/পেজের তালিকা লোড করা যায়নি — তালিকা খালি দেখাচ্ছে।",
   fxTargetSummary: "ফানেল: {funnel} · ধাপ: {step}",
   fxThRevenue: "আয়",
   fxThRevenuePerVisitor: "আয় / ভিজিটর",
@@ -113,7 +113,7 @@ const bn = {
     "অডিয়েন্স: যারা WhatsApp-এ সম্মতি দিয়েছেন (marketingConsentWhatsapp) তারাই — সবাই, সেগমেন্ট, অথবা নিউজলেটার-ম্যাচ করা অপশন থেকে বেছে নিন। সম্মতিপ্রাপ্ত অডিয়েন্স এখন: ",
   bcIntroAfter:
     " জন। পাঠানো ব্যাচে ব্যাচে হয় ও বাকিটা পরে চালিয়ে যাওয়া যায় (৫০ জনের সীমা নেই)। অনুমোদিত টেমপ্লেট ২৪ ঘণ্টার উইন্ডোর বাইরেও যায়; ফ্রি-ফর্ম লেখা শুধু উইন্ডোর ভেতরে।",
-  bcNotConfiguredBefore: "WhatsApp চ্যানেল কনফিগার করা নেই — অনুপস্থিত Settings: ",
+  bcNotConfiguredBefore: "WhatsApp চ্যানেল সেট করা নেই — অনুপস্থিত Settings: ",
   bcNotConfiguredAfter: "। ক্যাম্পেইন পাঠালে NOT_SENT হিসেবে রেকর্ড হবে, পাঠানো হয়েছে বলে দেখানো হবে না।",
   bcDraftSaved: "ক্যাম্পেইন ড্রাফট হিসেবে সংরক্ষিত হয়েছে।",
   bcNotSent: "পাঠানো হয়নি: {reason}",
@@ -131,7 +131,7 @@ const bn = {
   bcAudienceNewsletter: "নিউজলেটার-ম্যাচ করা (সম্মতি প্রযোজ্য)",
   bcTemplateLabel: "অনুমোদিত টেমপ্লেট (ঐচ্ছিক — না দিলে ফ্রি-ফর্ম, ২৪ ঘণ্টার উইন্ডো)",
   bcTemplateNone: "ফ্রি-ফর্ম লেখা",
-  bcCountsLine: "পাঠানো {sent} · ব্যর্থ {failed} · বাদ {skipped} · কিউতে {queued}",
+  bcCountsLine: "পাঠানো {sent} · ব্যর্থ {failed} · বাদ {skipped} · কিউতে {Queued}",
   bcLegacy: "পুরনো (read-only)",
 
   // EMI
@@ -139,7 +139,7 @@ const bn = {
   emiBefore:
     "আসল EMI (ব্যাংক, মেয়াদ, সুদের হার ও বহনকারী) এখন Admin → Settings → EMI পেজে সেট হয় — module.emi অ্যাড-অন চালু থাকলে। মডিউল বন্ধ থাকলে পুরনো ডিসপ্লে-শুধু শর্ত (",
   emiAfter:
-    ") PDP/চেকআউটে দেখানো হয়, চার্জের পরিমাণ বদলায় না। BNPL-এর কোনো প্রোভাইডার সিস্টেমে নেই, তাই BNPL কোথাও দেখানো হয় না।",
+    ") PDP/চেকআউটে দেখানো হয়, চার্জের পরিমাণ বদলায় না। BNPL-এর কোনো সেবাদাতা সিস্টেমে নেই, তাই BNPL কোথাও দেখানো হয় না।",
 
   // Seasonal campaigns card
   campTitle: "সিজনাল ক্যাম্পেইন ও এক্সিট-ইনটেন্ট পপআপ",
@@ -176,7 +176,7 @@ export type MechanicsStrings = { [K in keyof typeof bn]: string };
 
 const en: MechanicsStrings = {
   title: "Marketing Mechanics",
-  subtitle: "Spin wheel, A/B experiments, EMI display and WhatsApp broadcast — all settings live in the database, not in code.",
+  subtitle: "Spin wheel, A/B experiments, EMI display and WhatsApp broadcast — all settings live in the system, not in code.",
 
   loadFailed: "Could not load",
   saveFailed: "Could not save",
@@ -244,7 +244,7 @@ const en: MechanicsStrings = {
   fxBPageLabel: "Variant B page (published landing page)",
   fxBPageHint: "A = control — the visitor sees the step's own page. B = the alternate page picked above. The step's own page is excluded from the list.",
   fxRequiredError: "Name, funnel, step and variant B page are required.",
-  fxListsLoadFailed: "Could not load the funnel/page lists (the content.page permission may be required) — the lists are shown empty.",
+  fxListsLoadFailed: "Could not load the funnel/page lists — the lists are shown empty.",
   fxTargetSummary: "Funnel: {funnel} · Step: {step}",
   fxThRevenue: "Revenue",
   fxThRevenuePerVisitor: "Revenue / visitor",
@@ -290,7 +290,7 @@ const en: MechanicsStrings = {
   bcAudienceNewsletter: "Newsletter-matched (consent still applies)",
   bcTemplateLabel: "Approved template (optional — otherwise free-form, 24h window)",
   bcTemplateNone: "Free-form text",
-  bcCountsLine: "Sent {sent} · failed {failed} · skipped {skipped} · queued {queued}",
+  bcCountsLine: "Sent {sent} · failed {failed} · skipped {skipped} · Queued {Queued}",
   bcLegacy: "Legacy (read-only)",
 
   emiTitle: "EMI",

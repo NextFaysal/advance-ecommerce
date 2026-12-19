@@ -5,8 +5,8 @@ const bn = {
   title: "অটোমেশন",
   descShort: "নিয়মভিত্তিক অটোমেশন ইঞ্জিন (ধাপ ৪৩, A1)",
   descLong:
-    "নিয়ম, ড্রাই-রান ও রান লগ — সব ডাটাবেস থেকে (Automation API)। ড্রাই-রানে কিছুই প্রয়োগ বা সংরক্ষণ হয় না।",
-  breadcrumb: "Admin / Automation",
+    "নিয়ম, ড্রাই-রান ও রান লগ — সব সিস্টেম থেকে (Automation সিস্টেম)। ড্রাই-রানে কিছুই প্রয়োগ বা সংরক্ষণ হয় না।",
+  breadcrumb: "অ্যাডমিন / Automation",
   lockedA:
     "🔒 এই মডিউলটি এই ইনস্টলের জন্য লক করা আছে। অটোমেশন একটি পেইড অ্যাড-অন — আনলক করতে Admin > Settings > Feature Flags-এ ",
   lockedB: " চালু করুন।",
@@ -20,15 +20,15 @@ const bn = {
   toggleNetwork: "টগল ব্যর্থ: নেটওয়ার্ক ত্রুটি।",
   deleteFailed: "মুছতে ব্যর্থ: {message}",
   deleteNetwork: "মুছতে ব্যর্থ: নেটওয়ার্ক ত্রুটি।",
-  savedEdit: "সংরক্ষিত হয়েছে: {name} (ডাটাবেসে)",
+  savedEdit: "সংরক্ষিত হয়েছে: {name} (সিস্টেমে)",
   saveFailed: "সংরক্ষণ ব্যর্থ: {message} — কিছুই বদলায়নি।",
-  created: "তৈরি হয়েছে: {name} (ডাটাবেসে সংরক্ষিত)",
+  created: "তৈরি হয়েছে: {name} (সিস্টেমে সংরক্ষিত)",
   createFailed: "তৈরি ব্যর্থ: {message} — কিছুই সংরক্ষিত হয়নি।",
   formNetwork: "নেটওয়ার্ক ত্রুটি — কিছুই সংরক্ষিত হয়নি।",
   dryFailed: "ড্রাই-রান ব্যর্থ: {message}",
   dryNetwork: "ড্রাই-রান ব্যর্থ: নেটওয়ার্ক ত্রুটি।",
   statTotalRules: "মোট নিয়ম",
-  statTotalRulesDelta: "ডাটাবেসে সংরক্ষিত",
+  statTotalRulesDelta: "সিস্টেমে সংরক্ষিত",
   statActive: "সক্রিয় নিয়ম",
   statActiveDelta: "চালু আছে",
   statRuns: "রান লগ",
@@ -37,7 +37,7 @@ const bn = {
   statMatchedDelta: "{count}টি লগের মধ্যে",
   rulesTitle: "নিয়মের তালিকা",
   noRulesTitle: "কোনো নিয়ম নেই",
-  noRulesDesc: "ডাটাবেসে এখনো কোনো অটোমেশন নিয়ম তৈরি হয়নি — নিচের ফর্ম দিয়ে প্রথম নিয়মটি তৈরি করুন।",
+  noRulesDesc: "সিস্টেমে এখনো কোনো অটোমেশন নিয়ম তৈরি হয়নি — নিচের ফর্ম দিয়ে প্রথম নিয়মটি তৈরি করুন।",
   badgeActive: "✓ সক্রিয়",
   badgeOff: "✕ বন্ধ",
   disable: "বন্ধ করুন",
@@ -71,7 +71,7 @@ const bn = {
   formTitleEdit: "নিয়ম সম্পাদনা",
   formTitleNew: "নতুন নিয়ম তৈরি",
   complexNote:
-    "এই নিয়মে শর্ত-গ্রুপ বা একাধিক কাজ আছে — ফর্ম দিয়ে শুধু নাম, বিবরণ, ট্রিগার, বিলম্ব ও অবস্থা বদলানো যাবে; শর্ত ও কাজ আগের মতোই ডাটাবেসে থাকবে।",
+    "এই নিয়মে শর্ত-গ্রুপ বা একাধিক কাজ আছে — ফর্ম দিয়ে শুধু নাম, বিবরণ, ট্রিগার, বিলম্ব ও অবস্থা বদলানো যাবে; শর্ত ও কাজ আগের মতোই সিস্টেমে থাকবে।",
   fName: "নিয়মের নাম",
   fTrigger: "ট্রিগার *",
   fDescription: "বিবরণ (ঐচ্ছিক)",
@@ -88,7 +88,7 @@ const bn = {
   createButton: "নিয়ম তৈরি করুন",
   dryTitle: "ড্রাই-রান টেস্টার (নমুনা ইভেন্ট)",
   dryNote:
-    "নমুনা ইভেন্টগুলো শুধু টেস্টের ইনপুট ফিক্সচার — এগুলো সংরক্ষিত ডেটা নয়। ড্রাই-রান আসল API দিয়ে চালানো হয়: শর্ত যাচাই হয়, কিন্তু কোনো কাজ প্রয়োগ হয় না এবং রান লগ সংরক্ষণ হয় না।",
+    "নমুনা ইভেন্টগুলো শুধু টেস্টের ইনপুট ফিক্সচার — এগুলো সংরক্ষিত ডেটা নয়। ড্রাই-রান সিস্টেম দিয়ে চালানো হয়: শর্ত যাচাই হয়, কিন্তু কোনো কাজ প্রয়োগ হয় না এবং রান লগ সংরক্ষণ হয় না।",
   dryRule: "নিয়ম",
   dryEvent: "নমুনা ইভেন্ট",
   dryRunButton: "ড্রাই-রান চালান",
@@ -96,7 +96,7 @@ const bn = {
   dryResultLabel: "ফলাফল",
   matched: "✓ মিলেছে",
   notMatched: "মিলেনি",
-  traceCaption: "শর্ত যাচাই (trace) — API-র উত্তর",
+  traceCaption: "শর্ত যাচাই (trace) — সিস্টেমের উত্তর",
   colField: "ক্ষেত্র",
   colOperator: "অপারেটর",
   colExpected: "প্রত্যাশিত",
@@ -113,9 +113,9 @@ const bn = {
   refresh: "রিফ্রেশ",
   noRunsTitle: "কোনো রান লগ নেই",
   noRunsDesc:
-    "এখনো কোনো ইভেন্ট রান সংরক্ষণ হয়নি। ইভেন্ট ডিসপ্যাচ (POST /runs) হলে লগ এখানে ডাটাবেস থেকে দেখা যাবে।",
+    "এখনো কোনো ইভেন্ট রান সংরক্ষণ হয়নি। ইভেন্ট ডিসপ্যাচ হলে লগ এখানে সিস্টেম থেকে দেখা যাবে।",
   runsCaption:
-    "ডাটাবেসে সংরক্ষিত রান লগ (সর্বশেষ ২০০টি) — ফোন সবসময় মাস্ক করা। ইফেক্ট worker (automation-run) বা দৈনিক sweep দিয়ে কার্যকর হয় — SMS, WhatsApp, ইমেইল, অর্ডার নিশ্চিতকরণ, কুরিয়ার বুকিং ও ট্যাগ আসলেই কার্যকর হয়; 'স্টাফকে জানান' অ্যাডমিন audit log-এ রেকর্ড হয় (স্টাফ push/ইমেইল নেই — কেউ ping পায় না)। বাদ পড়া (skipped) রানেও কারণ লেখা থাকে।",
+    "সিস্টেমে সংরক্ষিত রান লগ (সর্বশেষ ২০০টি) — ফোন সবসময় মাস্ক করা। ইফেক্ট পেছনের সার্ভিস (automation-run) বা দৈনিক sweep দিয়ে কার্যকর হয় — SMS, WhatsApp, ইমেইল, অর্ডার নিশ্চিতকরণ, কুরিয়ার বুকিং ও ট্যাগ আসলেই কার্যকর হয়; 'স্টাফকে জানান' অ্যাডমিন audit log-এ রেকর্ড হয় (স্টাফ push/ইমেইল নেই — কেউ ping পায় না)। বাদ পড়া (skipped) রানেও কারণ লেখা থাকে।",
   colRule: "নিয়ম",
   colTrigger: "ট্রিগার",
   colStatus: "অবস্থা",
@@ -126,7 +126,7 @@ const bn = {
   actSendWhatsapp: "WhatsApp পাঠান{key}",
   seededTitle: "লাইফসাইকেল নিয়ম (রেডি-মেড)",
   seededDesc:
-    "এই নিয়মগুলো সিস্টেম তৈরি করে দিয়েছে, সব বন্ধ অবস্থায়। যেটা চালু করবেন শুধু সেটাই চলবে। বার্তার লেখা নিয়মের action-এ সংরক্ষিত ({{name}}/{{store}} নিজে বসে); একাধিক action-ওয়ালা নিয়মে ফর্ম লেখা অপরিবর্তিত রাখে — লেখা বদলাতে automation API দিয়ে action সম্পাদনা করুন। মার্কেটিং বার্তা (রিভিউ/উইন-ব্যাক/কার্ট) শুধু সম্মতি দেওয়া গ্রাহককেই যাবে; ব্লক করা গ্রাহককে কখনোই নয়।",
+    "এই নিয়মগুলো সিস্টেম তৈরি করে দিয়েছে, সব বন্ধ অবস্থায়। যেটা চালু করবেন শুধু সেটাই চলবে। বার্তার লেখা নিয়মের action-এ সংরক্ষিত ({{name}}/{{store}} নিজে বসে); একাধিক action-ওয়ালা নিয়মে ফর্ম লেখা অপরিবর্তিত রাখে — লেখা বদলাতে automation সিস্টেম দিয়ে action সম্পাদনা করুন। মার্কেটিং বার্তা (রিভিউ/উইন-ব্যাক/কার্ট) শুধু সম্মতি দেওয়া গ্রাহককেই যাবে; ব্লক করা গ্রাহককে কখনোই নয়।",
   seededWelcome: "নতুন গ্রাহক নিবন্ধন করলেই স্বাগতম বার্তা (SMS/ইমেইল — যেটা পৌঁছানো যায়, একটাই যাবে)।",
   seededReview: "ডেলিভারির ৩ দিন পর রিভিউ অনুরোধ। সম্মতি ছাড়া যাবে না।",
   seededWinBack: "৬০ দিন ধরে অর্ডার না করা গ্রাহককে ফিরিয়ে আনার বার্তা (৩০ দিনে একবারের বেশি নয়)। সময়ভিত্তিক — দৈনিক sweep-এ চলে।",
@@ -145,12 +145,12 @@ const bn = {
   infraNoRedis:
     "⚠ Redis সেট করা নেই — ইভেন্ট-নিয়ম (অর্ডার/নিবন্ধন/কার্ট) সাথে সাথে চলবে না। দৈনিক cron sweep সময়ভিত্তিক নিয়মগুলো চালায় এবং স্বাগতম বার্তা পরের sweep-এ ধরে ফেলে (৪৮ ঘণ্টার মধ্যে)।",
   infraRedis:
-    "Redis সেট করা আছে — ইভেন্ট-নিয়ম queue-তে যাবে। তবে worker প্রসেস চলছে কিনা এই পেজ থেকে যাচাই করা যায় না; worker বন্ধ থাকলে ইভেন্ট-নিয়ম চলবে না, দৈনিক sweep তখনও সময়ভিত্তিক কাজ ধরবে।",
+    "Redis সেট করা আছে — ইভেন্ট-নিয়ম সারিতে যাবে। তবে পেছনের সার্ভিস প্রসেস চলছে কিনা এই পেজ থেকে যাচাই করা যায় না; পেছনের সার্ভিস বন্ধ থাকলে ইভেন্ট-নিয়ম চলবে না, দৈনিক sweep তখনও সময়ভিত্তিক কাজ ধরবে।",
   infraCronOk: "দৈনিক cron চালু আছে (প্রতিদিন সকাল ৯টা, ঢাকা সময়) — CRON_SECRET সেট করা। Vercel Hobby প্ল্যানে cron দিনে একবারই চলে এবং নির্ধারিত ঘণ্টার মধ্যে যেকোনো সময় আসতে পারে।",
   infraCronMissing:
-    "⚠ CRON_SECRET সেট করা নেই — দৈনিক cron endpoint চলতে অস্বীকার করবে। Deployment environment-এ CRON_SECRET সেট করুন, নাহলে sweep শুধু উপরের 'এখনই চালান' বোতামেই চলবে।",
+    "⚠ CRON_SECRET সেট করা নেই — দৈনিক cron ঠিকানা চলতে অস্বীকার করবে। Deployment environment-এ CRON_SECRET সেট করুন, নাহলে sweep শুধু উপরের 'এখনই চালান' বোতামেই চলবে।",
   infraCoreNote:
-    "Due campaign ও জন্মদিনের job মার্কেটিং-কোর: automation মডিউল বন্ধ থাকলেও cron সেগুলো চালায় (জন্মদিন তার নিজের marketing_mechanics ফ্ল্যাগে চলে)। মডিউল চালু থাকলে জন্মদিনের নিয়মটি বন্ধ করলে birthday sweep থামবে।",
+    "বাকি campaign ও জন্মদিনের job মার্কেটিং-কোর: automation মডিউল বন্ধ থাকলেও cron সেগুলো চালায় (জন্মদিন তার নিজের marketing_mechanics ফ্ল্যাগে চলে)। মডিউল চালু থাকলে জন্মদিনের নিয়মটি বন্ধ করলে birthday sweep থামবে।",
   colCustomerId: "গ্রাহক",
   statusScheduled: "◷ সময়সূচি",
   statusMatched: "✓ মিলেছে",
@@ -164,7 +164,7 @@ const en: AutomationStrings = {
   title: "Automation",
   descShort: "Rule-based automation engine (Step 43, A1)",
   descLong:
-    "Rules, dry-run and run logs — all from the database (Automation API). A dry-run applies and stores nothing.",
+    "Rules, dry-run and run logs — all from the system (Automation system). A dry-run applies and stores nothing.",
   breadcrumb: "Admin / Automation",
   lockedA:
     "🔒 This module is locked for this install. Automation is a paid add-on — to unlock it, enable ",
@@ -179,15 +179,15 @@ const en: AutomationStrings = {
   toggleNetwork: "Toggle failed: network error.",
   deleteFailed: "Delete failed: {message}",
   deleteNetwork: "Delete failed: network error.",
-  savedEdit: "Saved: {name} (in the database)",
+  savedEdit: "Saved: {name} (in the system)",
   saveFailed: "Save failed: {message} — nothing changed.",
-  created: "Created: {name} (stored in the database)",
+  created: "Created: {name} (stored in the system)",
   createFailed: "Create failed: {message} — nothing was stored.",
   formNetwork: "Network error — nothing was stored.",
   dryFailed: "Dry-run failed: {message}",
   dryNetwork: "Dry-run failed: network error.",
   statTotalRules: "Total rules",
-  statTotalRulesDelta: "Stored in the database",
+  statTotalRulesDelta: "Stored in the system",
   statActive: "Active rules",
   statActiveDelta: "Switched on",
   statRuns: "Run logs",
@@ -196,7 +196,7 @@ const en: AutomationStrings = {
   statMatchedDelta: "of {count} logs",
   rulesTitle: "Rules",
   noRulesTitle: "No rules",
-  noRulesDesc: "No automation rule has been created in the database yet — create the first one with the form below.",
+  noRulesDesc: "No automation rule has been created in the system yet — create the first one with the form below.",
   badgeActive: "✓ Active",
   badgeOff: "✕ Off",
   disable: "Disable",
@@ -230,7 +230,7 @@ const en: AutomationStrings = {
   formTitleEdit: "Edit rule",
   formTitleNew: "Create a new rule",
   complexNote:
-    "This rule has a condition group or multiple actions — the form can only change the name, description, trigger, delay and status; conditions and actions stay as stored in the database.",
+    "This rule has a condition group or multiple actions — the form can only change the name, description, trigger, delay and status; conditions and actions stay as stored in the system.",
   fName: "Rule name",
   fTrigger: "Trigger *",
   fDescription: "Description (optional)",
@@ -247,7 +247,7 @@ const en: AutomationStrings = {
   createButton: "Create rule",
   dryTitle: "Dry-run tester (sample events)",
   dryNote:
-    "The sample events are test input fixtures only — they are not stored data. The dry-run runs through the real API: conditions are evaluated, but no action is applied and no run log is stored.",
+    "The sample events are test input fixtures only — they are not stored data. The dry-run runs through the real system: conditions are evaluated, but no action is applied and no run log is stored.",
   dryRule: "Rule",
   dryEvent: "Sample event",
   dryRunButton: "Run dry-run",
@@ -255,7 +255,7 @@ const en: AutomationStrings = {
   dryResultLabel: "Result",
   matched: "✓ Matched",
   notMatched: "Not matched",
-  traceCaption: "Condition check (trace) — the API's answer",
+  traceCaption: "Condition check (trace) — the system's answer",
   colField: "Field",
   colOperator: "Operator",
   colExpected: "Expected",
@@ -272,9 +272,9 @@ const en: AutomationStrings = {
   refresh: "Refresh",
   noRunsTitle: "No run logs",
   noRunsDesc:
-    "No event run has been stored yet. Once events are dispatched (POST /runs), logs will appear here from the database.",
+    "No event run has been stored yet. Once events are dispatched, logs will appear here from the system.",
   runsCaption:
-    "Run logs stored in the database (latest 200) — phone numbers are always masked. Effects are executed by the worker (automation-run) or the daily sweep — SMS, WhatsApp, email, order confirmation, courier booking and tags really take effect; 'notify staff' is recorded in the admin audit log (no staff push/email exists — nobody is pinged). Skipped runs carry their reason.",
+    "Run logs stored in the system (latest 200) — phone numbers are always masked. Effects are executed by the worker (automation-run) or the daily sweep — SMS, WhatsApp, email, order confirmation, courier booking and tags really take effect; 'notify staff' is recorded in the admin audit log (no staff push/email exists — nobody is pinged). Skipped runs carry their reason.",
   colRule: "Rule",
   colTrigger: "Trigger",
   colStatus: "Status",
@@ -285,7 +285,7 @@ const en: AutomationStrings = {
   actSendWhatsapp: "Send WhatsApp{key}",
   seededTitle: "Lifecycle rules (ready-made)",
   seededDesc:
-    "The system created these rules, all switched OFF. Only the ones you enable will run. Message copy is stored on the rule's actions ({{name}}/{{store}} filled in automatically); the form keeps multi-action copy unchanged — edit actions via the automation API to change copy. Marketing messages (review / win-back / cart) go only to customers who consented; never to blocked customers.",
+    "The system created these rules, all switched OFF. Only the ones you enable will run. Message copy is stored on the rule's actions ({{name}}/{{store}} filled in automatically); the form keeps multi-action copy unchanged — edit actions via the automation system to change copy. Marketing messages (review / win-back / cart) go only to customers who consented; never to blocked customers.",
   seededWelcome: "Welcome message when a new customer registers (SMS/email — whichever is reachable, exactly one sends).",
   seededReview: "Review request 3 days after delivery. Never sent without consent.",
   seededWinBack: "Win-back message for customers with no order in 60 days (at most once per 30 days). Time-based — runs in the daily sweep.",
@@ -304,7 +304,7 @@ const en: AutomationStrings = {
   infraNoRedis:
     "⚠ Redis is not configured — event rules (order/registration/cart) will not fire instantly. The daily cron sweep runs the time-based rules and catches welcome messages on the next sweep (within 48 hours).",
   infraRedis:
-    "Redis is configured — event rules will enqueue. Whether a worker process is actually draining the queue cannot be verified from this page; if the worker is down, event rules will not run, and the daily sweep still covers the time-based work.",
+    "Redis is configured — event rules will enQueue. Whether a worker process is actually draining the সারি cannot be verified from this page; if the worker is down, event rules will not run, and the daily sweep still covers the time-based work.",
   infraCronOk: "Daily cron is armed (09:00 Asia/Dhaka) — CRON_SECRET is set. On Vercel Hobby, cron runs at most once per day and may fire anywhere within the scheduled hour.",
   infraCronMissing:
     "⚠ CRON_SECRET is not set — the daily cron endpoint will refuse to run. Set CRON_SECRET in the deployment environment, or sweeps will only run from the Run now button above.",

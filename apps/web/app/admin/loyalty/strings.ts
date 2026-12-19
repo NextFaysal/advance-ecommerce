@@ -10,17 +10,17 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "লয়্যালটি, রেফারেল ও অ্যাফিলিয়েট",
   description:
-    "আসল ডেটা — পয়েন্ট লেজার (append-only) থেকে হিসাব করা। ব্যালেন্স কখনো সরাসরি বদলানো যায় না; সব বদল কারণসহ অডিট লগে থাকে।",
+    "ডেটা — পয়েন্ট লেজার (শুধু যোগ হয়) থেকে হিসাব করা। ব্যালেন্স কখনো সরাসরি বদলানো যায় না; সব বদল কারণসহ অডিট লগে থাকে।",
   errorCard:
-    "ডাটাবেস থেকে লয়্যালটি ডেটা পড়া যায়নি — তাই কোনো সংখ্যা দেখানো হচ্ছে না। ডাটাবেস সংযোগ ঠিক করে পেজটি আবার লোড করুন।",
+    "সিস্টেম থেকে লয়্যালটি ডেটা পড়া যায়নি — তাই কোনো সংখ্যা দেখানো হচ্ছে না। সিস্টেম সংযোগ ঠিক করে পেজটি আবার লোড করুন।",
   flagOn:
     "module.loyalty চালু (ON) — নতুন পয়েন্ট, রেফারেল ও অ্যাফিলিয়েট কমিশন তৈরি হতে পারে।",
   flagOff:
-    "module.loyalty বন্ধ (OFF) — নতুন দায় (পয়েন্ট গ্রান্ট, পার্টনার তৈরি/সক্রিয়করণ) বন্ধ। তবে বিদ্যমান ব্যালেন্স দেখা, সংশোধন, রেফারেল void, কমিশন void ও পেআউট সিদ্ধান্ত চলবে।",
+    "এই মডিউল বন্ধ (OFF) — নতুন দায় (পয়েন্ট গ্রান্ট, পার্টনার তৈরি/সক্রিয়করণ) বন্ধ। তবে বিদ্যমান ব্যালেন্স দেখা, সংশোধন, রেফারেল বাতিল, কমিশন বাতিল ও পেআউট সিদ্ধান্ত চলবে।",
   readOnlyNote:
     "আপনার loyalty.view আছে কিন্তু loyalty.manage নেই — তাই শুধু দেখতে পারবেন, কোনো বদল করতে পারবেন না।",
-  configTitle: "প্রোগ্রাম কনফিগ (লাইভ সেটিংস থেকে)",
-  configEdit: "সেটিংসে কনফিগ বদলান",
+  configTitle: "প্রোগ্রাম সেটিংস (চলতি সেটিংস থেকে)",
+  configEdit: "সেটিংসে সেটিংস বদলান",
   configEarn: "আয়: মার্চেন্ডাইজ বেসের {pct}% পয়েন্ট-মূল্যে ফেরত; হোল্ড {hold} দিন, মেয়াদ {expiry} দিন",
   configRedeem: "রিডিম: ১ পয়েন্ট = {value}; সর্বোচ্চ সাবটোটালের {pct}%, সর্বনিম্ন {min} পয়েন্ট",
   configReferral:
@@ -67,10 +67,10 @@ const bn = {
   fraudCap: "মাসিক ক্যাপ পূর্ণ ({n})",
   fraudNone: "—",
   voidReasonLabel: "Void-এর কারণ",
-  voidSubmit: "রেফারেল void + clawback",
-  clawed: "clawback {n} পয়েন্ট",
+  voidSubmit: "রেফারেল বাতিল + ফেরত নেওয়া",
+  clawed: "ফেরত নেওয়া {n} পয়েন্ট",
   affiliatesTitle: "অ্যাফিলিয়েট পার্টনার",
-  affiliatesEmpty: "এখনো কোনো অ্যাফিলিয়েট পার্টনার নেই — নিচের ফর্মে যোগ করুন বা আবেদন (PENDING) এলে অনুমোদন করুন।",
+  affiliatesEmpty: "এখনো কোনো অ্যাফিলিয়েট পার্টনার নেই — নিচের ফর্মে যোগ করুন বা আবেদন (অপেক্ষমাণ) এলে অনুমোদন করুন।",
   colPartner: "পার্টনার",
   colRate: "কমিশন হার",
   colClicks: "ক্লিক / কনভার্ট",
@@ -123,7 +123,7 @@ const bn = {
   payoutApprove: "অনুমোদন",
   payoutReject: "প্রত্যাখ্যান (রিলিজ)",
   payoutMarkPaid: "পরিশোধিত চিহ্নিত করুন (বাইরে পেমেন্ট হয়েছে)",
-  payoutNote: "PAID মানে স্টাফ বাইরে (bKash/Nagad/ব্যাংক) পেমেন্ট করেছেন বলে রেকর্ড — এখান থেকে টাকা যায় না।",
+  payoutNote: "পরিশোধিত মানে স্টাফ বাইরে (bKash/Nagad/ব্যাংক) পেমেন্ট করেছেন বলে রেকর্ড — এখান থেকে টাকা যায় না।",
   commissionsTitle: "সাম্প্রতিক কমিশন",
   commissionsEmpty: "এখনো কোনো কমিশন রেকর্ড হয়নি।",
   colNet: "নেট",
@@ -142,11 +142,11 @@ export type LoyaltyStrings = { [K in keyof typeof bn]: string };
 const en: LoyaltyStrings = {
   title: "Loyalty, Referral & Affiliate",
   description:
-    "Real data — computed from the append-only points ledger. A balance can never be edited directly; every change is audit-logged with a reason.",
+    "Real data — computed from the add-only points ledger. A balance can never be edited directly; every change is audit-logged with a reason.",
   errorCard:
-    "Loyalty data could not be read from the database — so no numbers are shown. Fix the database connection and reload the page.",
+    "Loyalty data could not be read from the system — so no numbers are shown. Fix the system connection and reload the page.",
   flagOn:
-    "module.loyalty is ON — new points, referrals and affiliate commissions can be created.",
+    "this module is ON — new points, referrals and affiliate commissions can be created.",
   flagOff:
     "module.loyalty is OFF — new liability (points grants, partner creation/activation) is blocked. Existing balances stay readable; corrections, referral voids, commission voids and payout decisions still work.",
   readOnlyNote:
@@ -202,7 +202,7 @@ const en: LoyaltyStrings = {
   voidSubmit: "Void referral + clawback",
   clawed: "clawed back {n} pts",
   affiliatesTitle: "Affiliate partners",
-  affiliatesEmpty: "No affiliate partners yet — add one below, or approve applications (PENDING) when they arrive.",
+  affiliatesEmpty: "No affiliate partners yet — add one below, or approve applications (Pending) when they arrive.",
   colPartner: "Partner",
   colRate: "Commission rate",
   colClicks: "Clicks / converted",
@@ -255,7 +255,7 @@ const en: LoyaltyStrings = {
   payoutApprove: "Approve",
   payoutReject: "Reject (release)",
   payoutMarkPaid: "Mark paid (paid externally)",
-  payoutNote: "PAID records that staff paid externally (bKash/Nagad/bank) — no money moves from here.",
+  payoutNote: "Paid records that staff paid externally (bKash/Nagad/bank) — no money moves from here.",
   commissionsTitle: "Recent commissions",
   commissionsEmpty: "No commissions recorded yet.",
   colNet: "Net",

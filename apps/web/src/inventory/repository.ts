@@ -166,6 +166,9 @@ export interface VariantProductMeta {
   sku: string;
   productId: string;
   productTitleBn: string;
+  productTitleEn: string;
+  /** Attribute summary ("Size: L, Color: Red"); "" when none. */
+  variantLabel: string;
   productSlug: string;
   /** Per-product low-stock threshold override (Wave 14); null = fall
    *  back to the Settings default, then LOW_STOCK_THRESHOLD. */
@@ -184,7 +187,8 @@ export async function getVariantProductMetaDb(variantIds: string[]): Promise<Map
     select: {
       id: true,
       sku: true,
-      product: { select: { id: true, titleBn: true, slug: true, lowStockThreshold: true } },
+      attributes: true,
+      product: { select: { id: true, titleBn: true, titleEn: true, slug: true, lowStockThreshold: true } },
     },
   });
   for (const r of rows) {
@@ -193,6 +197,13 @@ export async function getVariantProductMetaDb(variantIds: string[]): Promise<Map
       sku: r.sku,
       productId: r.product.id,
       productTitleBn: r.product.titleBn,
+      productTitleEn: r.product.titleEn,
+      variantLabel:
+        r.attributes && typeof r.attributes === "object" && !Array.isArray(r.attributes)
+          ? Object.entries(r.attributes as Record<string, unknown>)
+              .map(([k, val]) => `${k}: ${String(val)}`)
+              .join(", ")
+          : "",
       productSlug: r.product.slug,
       lowStockThreshold: r.product.lowStockThreshold,
     });

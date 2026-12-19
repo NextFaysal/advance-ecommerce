@@ -35,7 +35,13 @@ import {
   loadGuestCart,
   saveGuestCart,
 } from "../persistence";
-import { QtyStepper } from "@/storefront-ux/components/CartPrimitives";
+import {
+  FreeShippingProgress,
+  QtyStepper,
+} from "@/storefront-ux/components/CartPrimitives";
+import { usePublicShipping } from "@/checkout/use-public-shipping";
+import { formatBdt } from "@advance-ecommerce/validators";
+import { useDigitText } from "@/components/ui/numerals";
 import { CartListSkeleton } from "@/storefront-ux/components/StorefrontSkeletons";
 import { CART_STRINGS } from "../strings";
 import { EmiCartLine } from "@/marketing/components/EmiCartLine";
@@ -69,6 +75,8 @@ export default function CartPageClient({
   weightedVariants?: Record<string, WeightedVariantAnnotation>;
 }) {
   const bengaliDigits = useBengaliNumerals();
+  const digits = useDigitText();
+  const shipping = usePublicShipping();
   const { locale, t } = useLocale();
   const s = pick(locale, CART_STRINGS);
   // Only the Aurora shell renders a mobile bottom nav; the sticky
@@ -111,8 +119,14 @@ export default function CartPageClient({
     () => (cart ? resolveCartLines(cart, catalogProducts) : []),
     [cart, catalogProducts],
   );
-  const zone =
-    CART_SHIPPING_ZONES.find((z) => z.id === zoneId) ?? CART_SHIPPING_ZONES[0]!;
+  // Zone charges come from the store's shipping settings (the same
+  // source checkout charges from), not the hardcoded defaults.
+  const zones = CART_SHIPPING_ZONES.map((z) => ({
+    ...z,
+    chargePoisha:
+      z.id === "inside_dhaka" ? shipping.insideDhakaPoisha : shipping.outsideDhakaPoisha,
+  }));
+  const zone = zones.find((z) => z.id === zoneId) ?? zones[0]!;
 
   const subtotalPoisha = cart ? cartSubtotalPoisha(cart) : 0;
   const itemDiscountPoisha = cartItemDiscountPoisha(lines);
@@ -124,10 +138,12 @@ export default function CartPageClient({
   // No coupon discount in the preview: the stored code (if any) is
   // evaluated server-side at order create against the real DB coupons
   // (doc 21 G3-3) — this page cannot resolve codes honestly.
+  const freeDeliveryReached =
+    shipping.freeAbovePoisha > 0 && afterItemDiscountPoisha >= shipping.freeAbovePoisha;
   const pricing = computePricing({
     itemsSubtotalPoisha: afterItemDiscountPoisha,
     couponDiscountPoisha: 0,
-    shippingPoisha: zone.chargePoisha,
+    shippingPoisha: freeDeliveryReached ? 0 : zone.chargePoisha,
     // COD fee is 0 in the current pricing config (same as /checkout demo);
     // the row stays in the breakdown so the pipeline order is visible.
     codFeePoisha: 0,
@@ -369,10 +385,24 @@ export default function CartPageClient({
         <Card className="h-fit lg:sticky lg:top-[9.5rem] lg:self-start">
           <h2 className="text-base font-semibold">{s.orderSummary}</h2>
 
+          <FreeShippingProgress
+            className="mt-3"
+            subtotalPoisha={afterItemDiscountPoisha}
+            thresholdPoisha={shipping.freeAbovePoisha}
+            label={digits(
+              interpolate(s.freeDeliveryRemaining, {
+                amount: formatBdt(
+                  Math.max(0, shipping.freeAbovePoisha - afterItemDiscountPoisha),
+                ),
+              }),
+            )}
+            completeLabel={s.freeDeliveryReached}
+          />
+
           <div className="mt-3">
             <p className="mb-1 text-xs font-medium text-text-muted">{s.deliveryArea}</p>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={s.deliveryArea}>
-              {CART_SHIPPING_ZONES.map((z) => (
+              {zones.map((z) => (
                 <button
                   key={z.id}
                   type="button"

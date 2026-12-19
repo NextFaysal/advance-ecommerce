@@ -164,7 +164,13 @@ export function TargetsPanel() {
         </label>
       </div>
       {error !== "" && <p className="text-small font-medium text-rose-600">{error}</p>}
-      {data !== null && (
+      {data === null && error === "" && (
+        <p className="py-6 text-center text-small text-text-muted">{s.targetsLoading}</p>
+      )}
+      {data !== null && data.staff.length === 0 && (
+        <p className="py-6 text-center text-small text-text-muted">{s.targetsEmpty}</p>
+      )}
+      {data !== null && data.staff.length > 0 && (
         <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-small">

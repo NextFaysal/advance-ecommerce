@@ -9,8 +9,8 @@ const bn = {
   // page.tsx
   pageTitle: "সাপোর্ট টিকিট",
   pageDescription:
-    "গ্রাহকদের খোলা সাপোর্ট টিকিটের কিউ। উত্তর দিলে টিকিট PENDING হয়, গ্রাহক আবার লিখলে OPEN হয়ে যায়; সমাধান হলে বন্ধ করে দিন। ফোন নম্বর এখানে মাস্ক করা দেখানো হয়। (Support Tickets — customers.view / customers.edit)",
-  pageBreadcrumb: "Admin / Customers",
+    "গ্রাহকদের খোলা সাপোর্ট টিকিটের কিউ। উত্তর দিলে টিকিট অপেক্ষমাণ হয়, গ্রাহক আবার লিখলে খোলা হয়ে যায়; সমাধান হলে বন্ধ করে দিন। ফোন নম্বর এখানে মাস্ক করা দেখানো হয়।",
+  pageBreadcrumb: "অ্যাডমিন / Customers",
   toolsLabel: "সাপোর্ট টুলস",
   toolsHeading: "সাপোর্ট টুলস",
 
@@ -20,8 +20,8 @@ const bn = {
   tabClosed: "বন্ধ",
   tabAll: "সব",
   tablistLabel: "টিকিটের স্ট্যাটাস",
-  statusOpen: "খোলা (OPEN)",
-  statusPending: "উত্তর দেওয়া (PENDING)",
+  statusOpen: "খোলা (খোলা)",
+  statusPending: "উত্তর দেওয়া (অপেক্ষমাণ)",
   statusClosed: "বন্ধ (CLOSED)",
   slaOk: "SLA ঠিক আছে",
   slaAtRisk: "SLA ঝুঁকিতে",
@@ -57,7 +57,7 @@ const bn = {
   supportTeam: "সাপোর্ট টিম",
 
   // tickets-manager: reply box
-  replyLabel: "উত্তর লিখুন (পাঠালে স্ট্যাটাস PENDING হবে)",
+  replyLabel: "উত্তর লিখুন (পাঠালে স্ট্যাটাস অপেক্ষমাণ হবে)",
   replyPlaceholder: "গ্রাহকের উদ্দেশে উত্তর লিখুন…",
   sending: "পাঠানো হচ্ছে…",
   sendReply: "উত্তর পাঠান",
@@ -70,7 +70,7 @@ const bn = {
   pickerInsert: "উত্তরে বসান",
 
   // support-tools: canned replies editor
-  cannedTitle: "তৈরি উত্তর (Canned Replies)",
+  cannedTitle: "তৈরি উত্তর (তৈরি উত্তর Replies)",
   cannedDesc:
     "টিকিটের উত্তর বাক্সে এক ক্লিকে বসানো যায় এমন তৈরি উত্তর। বসানোর পরও পাঠানোর আগে লেখা বদলানো যায়।",
   cannedLoadFailed: "তৈরি উত্তর লোড করা যায়নি।",
@@ -108,7 +108,7 @@ export type TicketsStrings = { [K in keyof typeof bn]: string };
 const en: TicketsStrings = {
   pageTitle: "Support Tickets",
   pageDescription:
-    "Queue of support tickets opened by customers. Replying moves a ticket to PENDING; a customer reply reopens it to OPEN; close it once resolved. Phone numbers are shown masked here. (Support Tickets — customers.view / customers.edit)",
+    "সারি of support tickets opened by customers. Replying moves a ticket to Pending; a customer reply reopens it to Open; close it once resolved. Phone numbers are shown masked here.",
   pageBreadcrumb: "Admin / Customers",
   toolsLabel: "Support Tools",
   toolsHeading: "Support Tools",
@@ -118,8 +118,8 @@ const en: TicketsStrings = {
   tabClosed: "Closed",
   tabAll: "All",
   tablistLabel: "Ticket status",
-  statusOpen: "Open (OPEN)",
-  statusPending: "Replied (PENDING)",
+  statusOpen: "Open (Open)",
+  statusPending: "Replied (Pending)",
   statusClosed: "Closed (CLOSED)",
   slaOk: "SLA on track",
   slaAtRisk: "SLA at risk",
@@ -152,7 +152,7 @@ const en: TicketsStrings = {
   slaBreachedNow: "(deadline passed)",
   supportTeam: "Support Team",
 
-  replyLabel: "Write a reply (sending sets the status to PENDING)",
+  replyLabel: "Write a reply (sending sets the status to Pending)",
   replyPlaceholder: "Write a reply to the customer…",
   sending: "Sending…",
   sendReply: "Send reply",

@@ -2,9 +2,9 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   pageTitle: "ক্যাটাগরি",
-  pageDescription: "পণ্যের ক্যাটাগরি ও সাব-ক্যাটাগরি পরিচালনা — তৈরি, এডিট, ক্রম, চালু/বন্ধ ও মোছা। পণ্য থাকা ক্যাটাগরি মোছা যায় না; প্রয়োজনে শুধু বন্ধ করে রাখা যায়। (Categories — products.view / products.create / products.edit / products.delete)",
-  pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে ক্যাটাগরি পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
+  pageDescription: "পণ্যের ক্যাটাগরি ও সাব-ক্যাটাগরি পরিচালনা — তৈরি, এডিট, ক্রম, চালু/বন্ধ ও মোছা। পণ্য থাকা ক্যাটাগরি মোছা যায় না; প্রয়োজনে শুধু বন্ধ করে রাখা যায়।",
+  pageBreadcrumb: "অ্যাডমিন / Catalog",
+  dbError: "সিস্টেম থেকে ক্যাটাগরি পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "ক্যাটাগরি আপডেট হয়েছে।",
   created: "নতুন ক্যাটাগরি তৈরি হয়েছে।",
@@ -59,9 +59,9 @@ export type CategoriesStrings = { [K in keyof typeof bn]: string };
 
 const en: CategoriesStrings = {
   pageTitle: "Categories",
-  pageDescription: "Manage product categories and sub-categories — create, edit, reorder, enable/disable and delete. A category that still has products cannot be deleted; disable it instead if needed. (Categories — products.view / products.create / products.edit / products.delete)",
+  pageDescription: "Manage product categories and sub-categories — create, edit, reorder, enable/disable and delete. A category that still has products cannot be deleted; disable it instead if needed.",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "Could not read categories from the database — no list is shown.",
+  dbError: "Could not read categories from the system — no list is shown.",
   requestFailed: "Request failed ({status})",
   updated: "Category updated.",
   created: "New category created.",

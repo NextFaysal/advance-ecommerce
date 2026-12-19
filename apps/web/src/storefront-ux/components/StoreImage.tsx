@@ -244,7 +244,8 @@ export function StoreImage({
           srcSet={buildVariantSrcSet(image?.variants)}
           sizes={buildVariantSrcSet(image?.variants) ? (sizes ?? presetDef.sizes) : undefined}
           alt={resolvedAlt}
-          loading={priority ? undefined : "lazy"}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           style={focalStyle}
           className={`h-full w-full ${fitClass} ${imgClassName}`}
         />
@@ -261,6 +262,7 @@ export function StoreImage({
         sizes={sizes ?? presetDef.sizes}
         quality={presetDef.quality}
         priority={priority}
+        fetchPriority={priority ? "high" : undefined}
         loader={variantImageLoader(image?.variants, url)}
         style={focalStyle}
         className={`${fitClass} ${imgClassName}`}

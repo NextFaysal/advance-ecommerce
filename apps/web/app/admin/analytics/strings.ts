@@ -2,7 +2,7 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   title: "অ্যানালিটিক্স",
-  note: "আসল অর্ডার ডেটা — ডাটাবেস থেকে (গত ৩৬৫ দিন, Asia/Dhaka; কোহর্ট = সব ইতিহাস)। এই পেজে কোনো AI মডেল ব্যবহৃত হয় না; সব হিসাব নিয়মভিত্তিক।",
+  note: "আসল অর্ডার ডেটা — সিস্টেম থেকে (গত ৩৬৫ দিন, Asia/Dhaka; কোহর্ট = সব ইতিহাস)। এই পেজে কোনো AI মডেল ব্যবহৃত হয় না; সব হিসাব নিয়মভিত্তিক।",
   overview: "ওভারভিউ",
   netRevenue: "নিট আয়",
   orders: "অর্ডার",
@@ -10,13 +10,13 @@ const bn = {
   aov: "গড় অর্ডার মূল্য",
   funnelTitle: "সেলস ফানেল (শেষ ৩০ দিন)",
   funnelNotCollecting:
-    "তথ্য সংগ্রহ শুরু হয়নি — স্টোরফ্রন্ট ট্র্যাকিং ইভেন্ট এখনো ডাটাবেসে সংরক্ষিত হয় না (শুধু Meta CAPI-তে পাঠানো হয়)। ইভেন্ট-স্টোর টেবিল তৈরি হলেই এই ফানেল আসল সংখ্যা দেখাবে; ততক্ষণ কোনো অনুমান দেখানো হচ্ছে না।",
+    "তথ্য সংগ্রহ শুরু হয়নি — স্টোরফ্রন্ট ট্র্যাকিং ইভেন্ট এখনো সিস্টেমে সংরক্ষিত হয় না (শুধু Meta Cসিস্টেমে পাঠানো হয়)। ইভেন্ট-স্টোর টেবিল তৈরি হলেই এই ফানেল আসল সংখ্যা দেখাবে; ততক্ষণ কোনো অনুমান দেখানো হচ্ছে না।",
   funnelFromPrev: "আগের ধাপ থেকে",
   funnelFromStart: "শুরু থেকে",
   unitEconomics: "ইউনিট ইকোনমিক্স",
   ltvLine: "LTV (গড় আয় / কাস্টমার): {amount} — {count} জন কাস্টমারের ওপর হিসাব করা",
   cacLine: "CAC: — (বিজ্ঞাপন খরচ ট্র্যাক করা হয় না, তাই হিসাব করা যায় না)",
-  ltvCacLine: "LTV : CAC: {value}",
+  ltvCacLine: "LTV: CAC: {value}",
   cacUnknown: "— (CAC অজানা)",
   roasLine: "ROAS: {value}",
   roasUnknown: "— (বিজ্ঞাপন খরচ ট্র্যাক করা হয় না)",
@@ -36,7 +36,7 @@ const bn = {
   cohortMonth: "মাস {n}",
   cohortNote: "প্রতিটি সেলে: সেই মাসে সক্রিয় কাস্টমার / কোহর্টের মোট কাস্টমার (শতকরা হার)। বাতিল অর্ডার ধরা হয়নি।",
   courierTitle: "কুরিয়ার কর্মদক্ষতা",
-  courierLine: "{provider} — স্কোর {score}/100 · ডেলিভারি {delivery} · রিটার্ন {returns}",
+  courierLine: "{সেবাদাতা} — স্কোর {score}/100 · ডেলিভারি {delivery} · রিটার্ন {returns}",
   courierEmpty: "এই সময়ে কোনো কুরিয়ার ডেটা নেই।",
   staffTitle: "স্টাফ ও কল সেন্টার কর্মদক্ষতা",
   staffEmpty: "কোনো স্টাফ হিস্টোরি পাওয়া যায়নি।",
@@ -50,14 +50,14 @@ const bn = {
   heatmapTitle: "জেলা হিটম্যাপ",
   heatmapEmpty: "এই সময়ে কোনো অর্ডার নেই।",
   heatmapOrders: "{count} অর্ডার · {share} · {revenue}",
-  heatmapNote: "বারের দৈর্ঘ্য ও রঙের গাঢ়ত্ব সবচেয়ে ব্যস্ত জেলার তুলনায় (শীর্ষ ১৫টি জেলা)। API: GET /api/v1/admin/analytics/districts?from=&to=",
+  heatmapNote: "বারের দৈর্ঘ্য ও রঙের গাঢ়ত্ব সবচেয়ে ব্যস্ত জেলার তুলনায় (শীর্ষ ১৫টি জেলা)। সিস্টেম:",
 };
 
 export type AnalyticsStrings = { [K in keyof typeof bn]: string };
 
 const en: AnalyticsStrings = {
   title: "Analytics",
-  note: "Real order data from the database (last 365 days, Asia/Dhaka; cohort = all history). No AI model is used on this page; all figures are rule-based calculations.",
+  note: "Real order data from the system (last 365 days, Asia/Dhaka; cohort = all history). No AI model is used on this page; all figures are rule-based calculations.",
   overview: "Overview",
   netRevenue: "Net revenue",
   orders: "Orders",
@@ -65,13 +65,13 @@ const en: AnalyticsStrings = {
   aov: "Average order value",
   funnelTitle: "Sales Funnel (last 30 days)",
   funnelNotCollecting:
-    "Not collecting yet — storefront tracking events are not stored in the database yet (they are only sent to Meta CAPI). Once the event-store table exists, this funnel will show real numbers; until then no estimates are shown.",
+    "Not collecting yet — storefront tracking events are not stored in the system yet (they are only sent to Meta CAPI). Once the event-store table exists, this funnel will show real numbers; until then no estimates are shown.",
   funnelFromPrev: "from previous step",
   funnelFromStart: "from start",
   unitEconomics: "Unit Economics",
   ltvLine: "LTV (average revenue / customer): {amount} — calculated over {count} customers",
   cacLine: "CAC: — (ad spend is not tracked, so it cannot be calculated)",
-  ltvCacLine: "LTV : CAC: {value}",
+  ltvCacLine: "LTV: CAC: {value}",
   cacUnknown: "— (CAC unknown)",
   roasLine: "ROAS: {value}",
   roasUnknown: "— (ad spend is not tracked)",
@@ -105,7 +105,7 @@ const en: AnalyticsStrings = {
   heatmapTitle: "District Heatmap",
   heatmapEmpty: "No orders in this period.",
   heatmapOrders: "{count} orders · {share} · {revenue}",
-  heatmapNote: "Bar length and colour intensity are relative to the busiest district (top 15 districts). API: GET /api/v1/admin/analytics/districts?from=&to=",
+  heatmapNote: "Bar length and colour intensity are relative to the busiest district (top 15 districts). system:",
 };
 
 export const ANALYTICS_STRINGS: Record<Locale, AnalyticsStrings> = { bn, en };

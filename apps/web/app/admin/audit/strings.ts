@@ -3,8 +3,8 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   title: "অডিট লগ",
   description:
-    "আসল অডিট রেকর্ড — AuditLog টেবিল থেকে। সংবেদনশীল কাজে কারণ বাধ্যতামূলক, আর গোপন তথ্য লগে কখনো থাকে না (লেখার সময়ই [REDACTED] হয়)। (Audit Log — audit.view)",
-  breadcrumb: "Admin / System",
+    "আসল অডিট রেকর্ড — কার্যকলাপের রেকর্ড টেবিল থেকে। সংবেদনশীল কাজে কারণ বাধ্যতামূলক, আর গোপন তথ্য লগে কখনো থাকে না (লেখার সময়ই [REDACTED] হয়)। (Audit Log — audit.view)",
+  breadcrumb: "অ্যাডমিন / System",
   statTotal: "মোট লগ এন্ট্রি",
   statTotalDelta: "আসল লগ",
   statSensitive: "সংবেদনশীল কাজ (এই পৃষ্ঠায়)",
@@ -18,7 +18,7 @@ const bn = {
   filterActor: "কর্মী (নাম / ইমেইল / ID)",
   filterActorPlaceholder: "যেমন: Rahim",
   filterAction: "কাজ (Action)",
-  filterActionPlaceholder: "যেমন: payments.refund",
+  filterActionPlaceholder: "যেমন: প্রয়োজনীয় অনুমতি",
   filterEntity: "এনটিটি (Entity type)",
   filterEntityPlaceholder: "যেমন: Order",
   filterFrom: "শুরুর তারিখ (From)",
@@ -31,7 +31,7 @@ const bn = {
   empty:
     "কোনো অডিট এন্ট্রি পাওয়া যায়নি — এই ফিল্টারে কোনো লগ নেই, অথবা এখনো কোনো লগ সংরক্ষিত হয়নি। সংবেদনশীল কাজ (দাম বদল, রিফান্ড, ফ্ল্যাগ বদল ইত্যাদি) হলেই এখানে এন্ট্রি আসে।",
   tableCaption:
-    "অডিট লগ — সংবেদনশীল কাজের কারণ হাইলাইট করা; গোপন তথ্য (পাসওয়ার্ড, টোকেন, OTP) লগে কখনো থাকে না — sanitizeAuditJson() সেগুলো [REDACTED] করে",
+    "অডিট লগ — সংবেদনশীল কাজের কারণ হাইলাইট করা; গোপন তথ্য (পাসওয়ার্ড, টোকেন, OTP) লগে কখনো থাকে না — যাচাই সেগুলো [REDACTED] করে",
   colTime: "সময় (Asia/Dhaka)",
   colActor: "কে করেছে",
   colAction: "কাজ (Action)",
@@ -55,7 +55,7 @@ const bn = {
   exportReasonRequired: "এক্সপোর্টের কারণ লিখুন — এটি অডিট লগে সংরক্ষিত থাকে।",
   exportDone: "এক্সপোর্ট তৈরি হয়েছে — {count}টি সারি। এই এক্সপোর্টটিও অডিট লগে রেকর্ড হয়েছে।",
   exportBusy: "এক্সপোর্ট তৈরি হচ্ছে…",
-  networkError: "নেটওয়ার্ক সমস্যা — API-তে পৌঁছানো যায়নি।",
+  networkError: "নেটওয়ার্ক সমস্যা — সার্ভারে পৌঁছানো যায়নি।",
 };
 
 export type AuditStrings = { [K in keyof typeof bn]: string };
@@ -63,7 +63,7 @@ export type AuditStrings = { [K in keyof typeof bn]: string };
 const en: AuditStrings = {
   title: "Audit Log",
   description:
-    "Real audit records — from the AuditLog table. A reason is mandatory for sensitive actions, and secrets never appear in the log (they are [REDACTED] at write time). (Audit Log — audit.view)",
+    "Real audit records — from the activity record table. A reason is mandatory for sensitive actions, and secrets never appear in the log (they are [REDACTED] at write time). (Audit Log — audit.view)",
   breadcrumb: "Admin / System",
   statTotal: "Total log entries",
   statTotalDelta: "Real log",
@@ -78,7 +78,7 @@ const en: AuditStrings = {
   filterActor: "Actor (name / email / ID)",
   filterActorPlaceholder: "e.g. Rahim",
   filterAction: "Action",
-  filterActionPlaceholder: "e.g. payments.refund",
+  filterActionPlaceholder: "e.g. the required permission",
   filterEntity: "Entity type",
   filterEntityPlaceholder: "e.g. Order",
   filterFrom: "From date",
@@ -91,7 +91,7 @@ const en: AuditStrings = {
   empty:
     "No audit entries found — there are no logs for this filter, or no log has been stored yet. Entries appear here whenever a sensitive action happens (price change, refund, flag change, etc.).",
   tableCaption:
-    "Audit log — reasons for sensitive actions are highlighted; secrets (passwords, tokens, OTPs) never appear in the log — sanitizeAuditJson() replaces them with [REDACTED]",
+    "Audit log — reasons for sensitive actions are highlighted; secrets (passwords, tokens, OTPs) never appear in the log — check replaces them with [REDACTED]",
   colTime: "Time (Asia/Dhaka)",
   colActor: "Actor",
   colAction: "Action",
@@ -115,7 +115,7 @@ const en: AuditStrings = {
   exportReasonRequired: "Write a reason for the export — it is stored in the audit log.",
   exportDone: "Export created — {count} rows. This export has also been recorded in the audit log.",
   exportBusy: "Creating export…",
-  networkError: "Network problem — could not reach the API.",
+  networkError: "Network problem — could not reach the system.",
 };
 
 export const AUDIT_STRINGS: Record<Locale, AuditStrings> = { bn, en };

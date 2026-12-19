@@ -220,34 +220,56 @@ export function PaperflyMark(props: MarkProps) {
 /* Rows                                                                */
 /* ------------------------------------------------------------------ */
 
-export function PaymentMarks({ variant = "color", className, locale }: MarkProps) {
+export function PaymentMarks({
+  variant = "color",
+  className,
+  locale,
+  only,
+}: MarkProps & {
+  /** Method keys to show (bkash/nagad/rocket/sslcommerz/upay/cod).
+   *  Undefined = all (legacy); footers pass the enabled set so the
+   *  store never advertises a method checkout cannot take. */
+  only?: readonly string[];
+}) {
+  const show = (key: string) => !only || only.includes(key);
   return (
     <div
       className={`flex flex-wrap items-center gap-2 ${className ?? ""}`}
       role="group"
       aria-label={locale === "en" ? "Accepted payment methods" : "গৃহীত পেমেন্ট মাধ্যম"}
     >
-      <BkashMark variant={variant} />
-      <NagadMark variant={variant} />
-      <RocketMark variant={variant} />
-      <SslCommerzMark variant={variant} />
-      <CodMark variant={variant} locale={locale} />
+      {show("bkash") ? <BkashMark variant={variant} /> : null}
+      {show("nagad") ? <NagadMark variant={variant} /> : null}
+      {show("rocket") ? <RocketMark variant={variant} /> : null}
+      {show("sslcommerz") ? <SslCommerzMark variant={variant} /> : null}
+      {show("upay") ? <UpayMark variant={variant} /> : null}
+      {show("cod") ? <CodMark variant={variant} locale={locale} /> : null}
     </div>
   );
 }
 
-export function CourierMarks({ variant = "color", className, locale }: MarkProps) {
+export function CourierMarks({
+  variant = "color",
+  className,
+  locale,
+  only,
+}: MarkProps & {
+  /** Courier keys to show (pathao/redx/steadfast/ecourier/paperfly).
+   *  Undefined = all (legacy); footers pass the enabled set. */
+  only?: readonly string[];
+}) {
+  const show = (key: string) => !only || only.includes(key);
   return (
     <div
       className={`flex flex-wrap items-center gap-2 ${className ?? ""}`}
       role="group"
       aria-label={locale === "en" ? "Delivery partners" : "ডেলিভারি পার্টনার"}
     >
-      <PathaoMark variant={variant} />
-      <RedxMark variant={variant} />
-      <SteadfastMark variant={variant} />
-      <EcourierMark variant={variant} />
-      <PaperflyMark variant={variant} />
+      {show("pathao") ? <PathaoMark variant={variant} /> : null}
+      {show("redx") ? <RedxMark variant={variant} /> : null}
+      {show("steadfast") ? <SteadfastMark variant={variant} /> : null}
+      {show("ecourier") ? <EcourierMark variant={variant} /> : null}
+      {show("paperfly") ? <PaperflyMark variant={variant} /> : null}
     </div>
   );
 }

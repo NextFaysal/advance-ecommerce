@@ -28,7 +28,7 @@
  * omitted when empty, never hardcoded in a theme.
  */
 import { usePathname } from "next/navigation";
-import { CourierMarks, PaymentMarks } from "@/components/brand-marks";
+import { EnabledCourierMarks, EnabledPaymentMarks } from "@/components/enabled-brand-marks";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
@@ -210,11 +210,17 @@ export default function BazaarFooter({
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-text-muted">{s.paymentLabel}</span>
-            <PaymentMarks locale={locale} />
+            <EnabledPaymentMarks locale={locale} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-text-muted">{s.deliveryPartnerLabel}</span>
-            <CourierMarks locale={locale} />
+            <EnabledCourierMarks
+              locale={locale}
+              label={
+                <span className="text-xs font-medium text-text-muted">
+                  {s.deliveryPartnerLabel}
+                </span>
+              }
+            />
           </div>
         </div>
 

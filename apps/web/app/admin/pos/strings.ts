@@ -12,7 +12,7 @@ const bn = {
   lockedDesc: "দোকান / আউটলেট কাউন্টারের অফলাইন-ফার্স্ট রেজিস্টার",
   lockedText: "🔒 এই মডিউলটি এই ইনস্টলে লক করা আছে। POS একটি পেইড অ্যাড-অন — আনলক করতে Admin > Settings > Feature Flags থেকে {flag} চালু করুন।",
   pageDescription:
-    "শিফট/বিক্রির ডেটা আসল ডাটাবেসে থাকে (src/pos/store.ts), পণ্যের ক্যাটালগও আসল ডাটাবেস থেকে আসে। POS বিক্রি এখানে ডাটাবেস রেকর্ড — আসল Order তৈরি হয় না।",
+    "শিফট/বিক্রির ডেটা সিস্টেমে থাকে, পণ্যের ক্যাটালগও সিস্টেম থেকে আসে। POS বিক্রি এখানে সিস্টেম রেকর্ড — আসল Order তৈরি হয় না।",
 
   payCash: "নগদ",
   payBkash: "বিকাশ",
@@ -95,11 +95,11 @@ const bn = {
   syncing: "সিঙ্ক হচ্ছে…",
   syncNow: "এখনই সিঙ্ক করুন",
   syncNote:
-    "অফলাইনে করা বিক্রি এই ব্রাউজারেই জমা থাকে (localStorage), প্রতিটির আলাদা idempotency key থাকে — সিঙ্ক আবার চালালেও একই বিক্রি দুবার রেকর্ড হয় না। সিঙ্ক মানে বিক্রিটি POS ডাটাবেসে রেকর্ড হওয়া; এটি অনলাইন Order তৈরি করে না।",
+    "অফলাইনে করা বিক্রি এই ব্রাউজারেই জমা থাকে, প্রতিটির আলাদা পুনরাবৃত্তি-রোধী কোড থাকে — সিঙ্ক আবার চালালেও একই বিক্রি দুবার রেকর্ড হয় না। সিঙ্ক মানে বিক্রিটি POS সিস্টেমে রেকর্ড হওয়া; এটি অনলাইন Order তৈরি করে না।",
   shiftSalesTitle: "এই শিফটের বিক্রি ({count})",
   noSalesTitle: "এখনো কোনো বিক্রি হয়নি",
   noSalesDesc: "বিক্রি সম্পন্ন হলে এই তালিকায় দেখা যাবে।",
-  salesCaption: "এই শিফটের POS বিক্রি — 'সিঙ্ক হয়েছে' মানে সার্ভার ডাটাবেসে রেকর্ড; 'সিঙ্ক বাকি' মানে এই ডিভাইসের কিউতে",
+  salesCaption: "এই শিফটের POS বিক্রি — 'সিঙ্ক হয়েছে' মানে সার্ভার সিস্টেমে রেকর্ড; 'সিঙ্ক বাকি' মানে এই ডিভাইসের কিউতে",
   colTime: "সময়",
   colItems: "আইটেম",
   colMethod: "মাধ্যম",
@@ -118,7 +118,7 @@ const en: PosStrings = {
   lockedDesc: "Offline-first register for the shop / outlet counter",
   lockedText: "🔒 This module is locked for this install. POS is a paid add-on — enable {flag} in Admin > Settings > Feature Flags to unlock it.",
   pageDescription:
-    "Shift/sales data lives in the real database (src/pos/store.ts), and the product catalogue also comes from the real database. A POS sale here is a database record — it does not create a real Order.",
+    "Shift/sales data lives in the real system, and the product catalogue also comes from the system. A POS sale here is a system record — it does not create a real Order.",
 
   payCash: "Cash",
   payBkash: "bKash",
@@ -195,17 +195,17 @@ const en: PosStrings = {
   syncTitle: "Sync status",
   online: "Online",
   offline: "Offline",
-  syncPending: "Awaiting sync: {count} sales are in this device's queue — they will be sent when the network returns.",
+  syncPending: "Awaiting sync: {count} sales are in this device's সারি — they will be sent when the network returns.",
   allSynced: "All sales have synced.",
   syncErrorPrefix: "Problem with the last sync: {error}",
   syncing: "Syncing…",
   syncNow: "Sync now",
   syncNote:
-    "Sales made offline stay in this browser (localStorage), each with its own idempotency key — re-running sync never records the same sale twice. Syncing means the sale is recorded in the POS database; it does not create an online Order.",
+    "Sales made offline stay in this browser, each with its own duplicate-protection code — re-running sync never records the same sale twice. Syncing means the sale is recorded in the POS system; it does not create an online Order.",
   shiftSalesTitle: "Sales on this shift ({count})",
   noSalesTitle: "No sales yet",
   noSalesDesc: "Completed sales will appear in this list.",
-  salesCaption: "POS sales on this shift — 'Synced' means recorded in the server database; 'Awaiting sync' means in this device's queue",
+  salesCaption: "POS sales on this shift — 'Synced' means recorded in the server system; 'Awaiting sync' means in this device's সারি",
   colTime: "Time",
   colItems: "Items",
   colMethod: "Method",

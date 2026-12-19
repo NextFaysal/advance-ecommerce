@@ -541,8 +541,7 @@ export default async function AdminHome() {
                       </p>
                       <p className="truncate text-caption text-text-muted">
                         {s.warehouseLabel}: {row.warehouseName} · {s.reservedLabel}: {row.quantityReserved}
-                        {row.variantSku ? <> · {row.variantSku}</> : null}
-                        <span className="font-mono text-text-subtle"> · {row.variantId}</span>
+                        {row.variantSku ? <> · SKU: {row.variantSku}</> : null}
                       </p>
                     </div>
                     <Badge tone={row.quantityAvailable === 0 ? "danger" : "warning"}>

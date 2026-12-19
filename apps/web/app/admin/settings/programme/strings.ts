@@ -9,7 +9,7 @@ const bn = {
   title: "প্রোগ্রাম (লয়্যালটি, রেফারেল, অ্যাফিলিয়েট ও মার্কেটপ্লেস)",
   desc: "পয়েন্ট, রেফারেল, অ্যাফিলিয়েট কমিশন ও মাল্টি-ভেন্ডর মার্কেটপ্লেসের সব হার ও নিয়ম এক জায়গায়। প্রতিটি অর্ডার তৈরির সময় এই মানগুলো অর্ডারে ফ্রিজ (snapshot) হয়ে যায় — পরে সেটিং বদলালে পুরনো অর্ডারের হিসাব বদলায় না।",
   breadcrumb: "অ্যাডমিন / সেটিংস / প্রোগ্রাম",
-  dbWarning: "সতর্কতা: ডাটাবেস থেকে বর্তমান মান পড়া যায়নি — নিচে বিল্ট-ইন ডিফল্ট দেখানো হচ্ছে, সংরক্ষিত মান নয়।",
+  dbWarning: "সতর্কতা: সিস্টেম থেকে বর্তমান মান পড়া যায়নি — নিচে বিল্ট-ইন ডিফল্ট দেখানো হচ্ছে, সংরক্ষিত মান নয়।",
   footerA: "সেভ প্রতিটি পরিবর্তিত কী আলাদাভাবে অডিটসহ লেখে (",
   footerB: ")। শতাংশের ঘরে % লিখুন, টাকার ঘরে টাকা — ভেতরে সব হিসাব integer পয়সা / basis point-এ সংরক্ষিত হয়।",
 
@@ -23,7 +23,7 @@ const bn = {
   flagsLink: "Feature Flags পেজে যান →",
 
   defaultsTitle: "ডিফল্ট কেন এমন",
-  defaultsBody: "ডিফল্টগুলো ইচ্ছাকৃতভাবে রক্ষণশীল: লয়্যালটি আয় মাত্র ~১% (পয়েন্টের মান ৫০ পয়সা স্থির রেখে আয়ের হারেই দায় নিয়ন্ত্রণ), রিডিম সর্বোচ্চ অর্ডারের ২০%, রেফারেলে মাসে সর্বোচ্চ ২০টি, অ্যাফিলিয়েট ৫%, ভেন্ডর কমিশন ১০%। ক্রেডিট ডিফল্টে শুধু টাকা সত্যিই সংগৃহীত (COLLECTED) হলেই হয়, যাতে COD ফেরত/প্রত্যাখ্যানে পয়েন্ট বা কমিশন না যায়।",
+  defaultsBody: "ডিফল্টগুলো ইচ্ছাকৃতভাবে রক্ষণশীল: লয়্যালটি আয় মাত্র ~১% (পয়েন্টের মান ৫০ পয়সা স্থির রেখে আয়ের হারেই দায় নিয়ন্ত্রণ), রিডিম সর্বোচ্চ অর্ডারের ২০%, রেফারেলে মাসে সর্বোচ্চ ২০টি, অ্যাফিলিয়েট ৫%, ভেন্ডর কমিশন ১০%। ক্রেডিট ডিফল্টে শুধু টাকা সত্যিই সংগৃহীত (সংগৃহীত) হলেই হয়, যাতে COD ফেরত/প্রত্যাখ্যানে পয়েন্ট বা কমিশন না যায়।",
 
   loyaltyTitle: "লয়্যালটি পয়েন্ট",
   loyaltyDesc: "কাস্টমার কেনাকাটায় পয়েন্ট আয় করেন, পরের অর্ডারে ছাড় হিসেবে খরচ করেন।",
@@ -49,9 +49,9 @@ const bn = {
   tierHint: "ডিফল্ট সিলভার ৫০০, গোল্ড ২০০০, প্লাটিনাম ৫০০০।",
   tierError: "টিয়ারের মান ঠিক নয়: প্রতিটি ১ বা তার বেশি পূর্ণসংখ্যা এবং সিলভার < গোল্ড < প্লাটিনাম হতে হবে।",
   creditBasisLabel: "পয়েন্ট/কমিশন কখন ক্রেডিট হবে",
-  creditCollected: "COLLECTED — টাকা সংগ্রহের পর (সুপারিশকৃত)",
+  creditCollected: "সংগৃহীত — টাকা সংগ্রহের পর (সুপারিশকৃত)",
   creditCollectedHint: "COD টাকা হাতে পৌঁছালে / অনলাইন পেমেন্ট সফল হলেই ক্রেডিট। ফেরত বা প্রত্যাখ্যাত অর্ডারে কখনো ক্রেডিট হয় না — সবচেয়ে নিরাপদ।",
-  creditDelivered: "DELIVERED — ডেলিভারির পর",
+  creditDelivered: "ডেলিভারি সম্পন্ন — ডেলিভারির পর",
   creditDeliveredHint: "পণ্য পৌঁছালেই ক্রেডিট, টাকা সংগ্রহ বাকি থাকলেও। কাস্টমার/ভেন্ডর খুশি, কিন্তু COD প্রত্যাখ্যানে ক্রেডিট ফেরত নেওয়ার ঝামেলা থাকে।",
 
   referralTitle: "রেফারেল",
@@ -135,7 +135,7 @@ const en: ProgrammeStrings = {
   title: "Programme (Loyalty, Referral, Affiliate & Marketplace)",
   desc: "Every rate and rule for points, referrals, affiliate commission and the multi-vendor marketplace in one place. These values are frozen (snapshotted) into each order at creation — editing settings later never rewrites an existing order's economics.",
   breadcrumb: "Admin / Settings / Programme",
-  dbWarning: "Warning: current values could not be read from the database — built-in defaults are shown below, not the stored values.",
+  dbWarning: "Warning: current values could not be read from the system — built-in defaults are shown below, not the stored values.",
   footerA: "Saving writes each changed key separately with an audit row (",
   footerB: "). Type % in percent fields and taka in taka fields — internally everything is stored as integer poisha / basis points.",
 
@@ -149,7 +149,7 @@ const en: ProgrammeStrings = {
   flagsLink: "Go to the Feature Flags page →",
 
   defaultsTitle: "Why the defaults are what they are",
-  defaultsBody: "The defaults are deliberately conservative: loyalty earn is only ~1% (the point keeps a stable 50-poisha value and the earn rate carries the liability decision), redemption is capped at 20% of an order, referrals cap at 20/month, affiliate is 5%, vendor commission 10%. Credit defaults to COLLECTED — only on money actually received — so refused/returned COD orders never credit points or commission.",
+  defaultsBody: "The defaults are deliberately conservative: loyalty earn is only ~1% (the point keeps a stable 50-poisha value and the earn rate carries the liability decision), redemption is capped at 20% of an order, referrals cap at 20/month, affiliate is 5%, vendor commission 10%. Credit defaults to Collected — only on money actually received — so refused/returned COD orders never credit points or commission.",
 
   loyaltyTitle: "Loyalty points",
   loyaltyDesc: "Customers earn points on purchases and spend them as a discount on a later order.",
@@ -175,9 +175,9 @@ const en: ProgrammeStrings = {
   tierHint: "Defaults: Silver 500, Gold 2000, Platinum 5000.",
   tierError: "Invalid tier thresholds: each must be a whole number of 1 or more, with Silver < Gold < Platinum.",
   creditBasisLabel: "When points/commission are credited",
-  creditCollected: "COLLECTED — after money is received (recommended)",
+  creditCollected: "Collected — after money is received (recommended)",
   creditCollectedHint: "Credit only once COD cash is in hand / online payment succeeded. Returned or refused orders never credit — the safest option.",
-  creditDelivered: "DELIVERED — after delivery",
+  creditDelivered: "Delivered — after delivery",
   creditDeliveredHint: "Credit as soon as the parcel arrives, even before cash is collected. Happier customers/vendors, but refused COD means clawing credit back.",
 
   referralTitle: "Referral",

@@ -213,7 +213,13 @@ export function TeamClient() {
           </label>
         </div>
         {error !== "" && <p className="text-small font-medium text-rose-600">{error}</p>}
-        {data !== null && error === "" && (
+        {data === null && error === "" && (
+          <p className="py-6 text-center text-small text-text-muted">{s.attendanceLoading}</p>
+        )}
+        {data !== null && error === "" && data.staff.length === 0 && (
+          <p className="py-6 text-center text-small text-text-muted">{s.attendanceEmpty}</p>
+        )}
+        {data !== null && error === "" && data.staff.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-caption">
               <thead>

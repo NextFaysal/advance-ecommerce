@@ -2,9 +2,9 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   pageTitle: "ব্র্যান্ড",
-  pageDescription: "ব্র্যান্ড পরিচালনা — তৈরি, এডিট, লোগো ও মোছা। কোনো ব্র্যান্ডে পণ্য থাকলে তা মোছা যায় না। (Brands — products.view / products.create / products.edit / products.delete)",
-  pageBreadcrumb: "Admin / Catalog",
-  dbError: "ডাটাবেস থেকে ব্র্যান্ড পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
+  pageDescription: "ব্র্যান্ড পরিচালনা — তৈরি, এডিট, লোগো ও মোছা। কোনো ব্র্যান্ডে পণ্য থাকলে তা মোছা যায় না।",
+  pageBreadcrumb: "অ্যাডমিন / Catalog",
+  dbError: "সিস্টেম থেকে ব্র্যান্ড পড়া যায়নি — কোনো তালিকা দেখানো হচ্ছে না।",
   requestFailed: "অনুরোধ ব্যর্থ হয়েছে ({status})",
   updated: "ব্র্যান্ড আপডেট হয়েছে।",
   created: "নতুন ব্র্যান্ড তৈরি হয়েছে।",
@@ -46,9 +46,9 @@ export type BrandsStrings = { [K in keyof typeof bn]: string };
 
 const en: BrandsStrings = {
   pageTitle: "Brands",
-  pageDescription: "Manage brands — create, edit, logo and delete. A brand that still has products cannot be deleted. (Brands — products.view / products.create / products.edit / products.delete)",
+  pageDescription: "Manage brands — create, edit, logo and delete. A brand that still has products cannot be deleted.",
   pageBreadcrumb: "Admin / Catalog",
-  dbError: "Could not read brands from the database — no list is shown.",
+  dbError: "Could not read brands from the system — no list is shown.",
   requestFailed: "Request failed ({status})",
   updated: "Brand updated.",
   created: "New brand created.",

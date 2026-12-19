@@ -45,12 +45,12 @@ export function ChatBubble({
   )}`;
 
   return (
-    <div className="fixed bottom-20 right-4 z-40 lg:bottom-6 lg:right-6 font-sans">
+    <div className="fixed bottom-24 right-4 z-40 lg:bottom-6 lg:right-6 font-sans">
       {/* Expanded Chat Card */}
       {isOpen && (
-        <div className="mb-3 w-72 sm:w-80 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl transition-all duration-200 animate-in fade-in slide-in-from-bottom-4">
+        <div className="mb-3 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl transition-all duration-200 animate-in fade-in slide-in-from-bottom-4">
           {/* Header */}
-          <div className="bg-primary p-4 text-white">
+          <div className="bg-primary p-4 text-primary-foreground">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 {logoUrl ? (
@@ -108,7 +108,7 @@ export function ChatBubble({
               href={`tel:${supportPhone}`}
               className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-xs font-semibold text-text-main hover:bg-surface-2 transition shadow-xs"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 font-bold text-sm">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-sm">
                 📞
               </span>
               <div>
@@ -121,7 +121,7 @@ export function ChatBubble({
             {/* Track Order Shortcut */}
             <a
               href="/track"
-              className="flex items-center justify-between rounded-xl border border-border/70 bg-card px-3 py-2 text-xs font-medium text-text-muted hover:text-brand-700 hover:border-brand-300 transition"
+              className="flex items-center justify-between rounded-xl border border-border/70 bg-card px-3 py-2 text-xs font-medium text-text-muted hover:text-primary hover:border-primary/40 transition"
             >
               <span>🚚 {t.trackOrder}</span>
               <span className="text-[11px]">{s.chatOpenLink}</span>

@@ -70,6 +70,30 @@ const EMPTY_FORM: CategoryForm = {
   seoDescriptionEn: "",
 };
 
+/** Category thumbnail: external image URLs (e.g. demo picsum) can be
+ *  slow or fail — a broken <img> rendered as a blank box in the live
+ *  test. On error (or no URL) fall back to an initial-letter tile. */
+function CategoryThumb({ imageUrl, name }: { imageUrl: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!imageUrl || failed) {
+    return (
+      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft font-display text-base font-bold text-brand-600 ring-1 ring-brand-ink/10">
+        {(name.trim()[0] ?? "?").toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={imageUrl}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="h-11 w-11 shrink-0 rounded-xl bg-surface-2 object-cover ring-1 ring-border"
+    />
+  );
+}
+
 function buildTreeRows(categories: AdminCategory[]): { cat: AdminCategory; depth: number }[] {
   const ids = new Set(categories.map((c) => c.id));
   const byParent = new Map<string | null, AdminCategory[]>();
@@ -299,14 +323,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  {cat.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={cat.imageUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-border" />
-                  ) : (
-                    <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-500 ring-1 ring-brand-ink/10">
-                      <Icon name="grid" size={19} />
-                    </span>
-                  )}
+                  <CategoryThumb imageUrl={cat.imageUrl} name={cat.nameBn || cat.nameEn} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-text-main">{cat.nameBn}</span>
                     <span className="block truncate text-xs text-text-muted">{cat.nameEn}</span>

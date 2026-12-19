@@ -10,14 +10,14 @@ const bn = {
   // Page shell
   title: "মার্কেটিং",
   description:
-    "কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল আসল ডাটাবেস থেকে পরিচালিত হয়। ক্যাম্পেইন সম্মতিপ্রাপ্ত কাস্টমারদের কাছে আসলেই পাঠানো হয় (SMS/ইমেইল/WhatsApp/Push)। পরিত্যক্ত চেকআউট এখন ধরা পড়ে — ফলো-আপের কাজ হয় /admin/abandoned পেজে।",
+    "কুপন, ক্যাম্পেইন ও ফ্ল্যাশ সেল সিস্টেম থেকে পরিচালিত হয়। ক্যাম্পেইন সম্মতিপ্রাপ্ত কাস্টমারদের কাছে আসলেই পাঠানো হয় (SMS/ইমেইল/WhatsApp/Push)। পরিত্যক্ত চেকআউট এখন ধরা পড়ে — ফলো-আপের কাজ হয় সংশ্লিষ্ট পেজে।",
   statActiveCoupons: "সক্রিয় কুপন",
   statLiveFlash: "চলমান ফ্ল্যাশ সেল",
   statCampaigns: "ক্যাম্পেইন (খসড়া/নির্ধারিত)",
   statAbandonedFollowup: "পরিত্যক্ত কার্ট ফলো-আপ",
-  realData: "আসল ডেটা",
-  noDatabase: "ডাটাবেস নেই",
-  abandonedStatDelta: "/admin/abandoned পেজে",
+  realData: "ডেটা",
+  noDatabase: "সিস্টেম নেই",
+  abandonedStatDelta: "সংশ্লিষ্ট পেজে",
   couponsHeading: "কুপনসমূহ",
   flashHeading: "ফ্ল্যাশ সেল",
   campaignsHeading: "ক্যাম্পেইন",
@@ -36,7 +36,7 @@ const bn = {
   // Coupons
   couponDbTitle: "কুপন তালিকা পাওয়া যাচ্ছে না",
   couponDbText:
-    "ডাটাবেস থেকে কুপন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। ডাটাবেস চালু হলে আসল কুপনগুলো এখানে আসবে।",
+    "সিস্টেম থেকে কুপন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। সিস্টেম চালু হলে আসল কুপনগুলো এখানে আসবে।",
   couponTypePercent: "শতাংশ",
   couponTypeFixed: "নির্দিষ্ট টাকা",
   couponTypeFreeShipping: "ফ্রি শিপিং",
@@ -51,7 +51,7 @@ const bn = {
   couponTurnOn: "চালু করুন",
   couponFailedState: "ব্যর্থ হয়েছে ({status}) — অবস্থা বদলায়নি।",
   couponNetworkState: "নেটওয়ার্ক ত্রুটি — অবস্থা বদলায়নি।",
-  couponCaption: "কুপন তালিকা — আসল ডাটাবেস থেকে (Coupon টেবিল); ব্যবহারের সংখ্যা CouponUsage থেকে গণনা করা",
+  couponCaption: "কুপন তালিকা — সিস্টেম থেকে (Coupon টেবিল); ব্যবহারের সংখ্যা কুপন ব্যবহার থেকে গণনা করা",
   couponColCode: "কোড",
   couponColType: "ধরন",
   couponColDiscount: "ছাড়",
@@ -64,7 +64,7 @@ const bn = {
   // Coupon form
   couponFormTitle: "নতুন কুপন তৈরি",
   couponFormIntro:
-    "ফর্মটি Coupons API-তে পাঠায় — কুপনটি ডাটাবেসে (Coupon টেবিল) সংরক্ষিত হয় এবং চেকআউটে সঙ্গে সঙ্গে ব্যবহারযোগ্য। API-র উত্তরই এখানে দেখানো হয় — নিজে থেকে সফল বলা হয় না।",
+    "ফর্মটি Coupons সিস্টেমে পাঠায় — কুপনটি সিস্টেমে (Coupon টেবিল) সংরক্ষিত হয় এবং চেকআউটে সঙ্গে সঙ্গে ব্যবহারযোগ্য। সিস্টেমের উত্তরই এখানে দেখানো হয় — নিজে থেকে সফল বলা হয় না।",
   couponCodeLabel: "কুপন কোড",
   couponCodePlaceholder: "যেমন: NEWYEAR15",
   couponTypeLabel: "ধরন",
@@ -78,7 +78,7 @@ const bn = {
   couponAffiliateLabel: "অ্যাফিলিয়েট পার্টনার কোড (ঐচ্ছিক)",
   couponAffiliatePlaceholder: "যেমন: AFF-RAHIM10",
   couponAffiliateNote: "দিলে এই কুপন ব্যবহারের অর্ডার ওই পার্টনারের নামে অ্যাট্রিবিউট হবে (কমিশন পাবেন)।",
-  couponCreated: "তৈরি হয়েছে: {code} — ডাটাবেসে সংরক্ষিত, তালিকা হালনাগাদ হচ্ছে।",
+  couponCreated: "তৈরি হয়েছে: {code} — সিস্টেমে সংরক্ষিত, তালিকা হালনাগাদ হচ্ছে।",
   couponSending: "পাঠানো হচ্ছে…",
   couponSubmit: "কুপন তৈরি করুন",
 
@@ -92,9 +92,9 @@ const bn = {
   campaignStatusCancelled: "বাতিল",
   campaignDbTitle: "ক্যাম্পেইন তালিকা পাওয়া যাচ্ছে না",
   campaignDbText:
-    "ডাটাবেস থেকে ক্যাম্পেইন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। ডাটাবেস চালু হলে আসল ক্যাম্পেইনগুলো এখানে আসবে।",
+    "সিস্টেম থেকে ক্যাম্পেইন পড়া যায়নি — কোনো নমুনা সারি দেখানো হচ্ছে না। সিস্টেম চালু হলে আসল ক্যাম্পেইনগুলো এখানে আসবে।",
   campaignCaption:
-    "ক্যাম্পেইন তালিকা — আসল ডাটাবেস থেকে। পাঠানো মানে প্রোভাইডার গ্রহণ করেছে (ডেলিভারি রিপোর্ট যুক্ত নয়)। প্রাপক ও কাউন্টার CampaignRecipient সারি থেকে গণনা করা।",
+    "ক্যাম্পেইন তালিকা — সিস্টেম থেকে। পাঠানো মানে সেবাদাতা গ্রহণ করেছে (ডেলিভারি রিপোর্ট যুক্ত নয়)। প্রাপক ও কাউন্টার CampaignRecipient সারি থেকে গণনা করা।",
   campaignColChannel: "চ্যানেল",
   campaignColSegment: "অডিয়েন্স",
   campaignColRecipients: "প্রাপক",
@@ -106,7 +106,7 @@ const bn = {
   campaignEmpty: "এখনো কোনো ক্যাম্পেইন নেই — নিচের ফর্ম থেকে প্রথমটি তৈরি করুন।",
   campaignFormTitle: "নতুন ক্যাম্পেইন",
   campaignFormIntro:
-    "শুধু যারা এই চ্যানেলে সম্মতি দিয়েছেন তারাই পাবেন; সম্মতি না থাকলে বা পৌঁছানো না গেলে কারণসহ বাদ (skipped) হিসেবে রেকর্ড হবে। প্রোভাইডার কনফিগার না থাকলে পাঠানো ব্যর্থ হিসেবে দেখাবে — ভুয়া সফল কখনো নয়।",
+    "শুধু যারা এই চ্যানেলে সম্মতি দিয়েছেন তারাই পাবেন; সম্মতি না থাকলে বা পৌঁছানো না গেলে কারণসহ বাদ (skipped) হিসেবে রেকর্ড হবে। সেবাদাতা সেট না থাকলে পাঠানো ব্যর্থ হিসেবে দেখাবে — ভুয়া সফল কখনো নয়।",
   campaignChannelLabel: "চ্যানেল",
   campaignChannelSms: "SMS",
   campaignChannelEmail: "ইমেইল",
@@ -139,8 +139,8 @@ const bn = {
   campaignConfirmSend: "{count} জনকে {channel} পাঠানো হবে। নিশ্চিত?",
   campaignCreating: "তৈরি হচ্ছে…",
   campaignCreatedQueued: "ক্যাম্পেইন তৈরি হয়েছে — {reachable} জন কিউতে, {skipped} জন বাদ (কারণসহ রেকর্ড)।",
-  campaignDispatchLine: "পাঠানোর চেষ্টা {attempted} — সফল {sent}, ব্যর্থ {failed}, কিউতে বাকি {queued}।",
-  campaignProviderMissing: "প্রোভাইডার কনফিগার করা নেই: {reason}",
+  campaignDispatchLine: "পাঠানোর চেষ্টা {attempted} — সফল {sent}, ব্যর্থ {failed}, কিউতে বাকি {Queued}।",
+  campaignProviderMissing: "সেবাদাতা সেট করা নেই: {reason}",
   campaignSendBtn: "পাঠান / চালিয়ে যান",
   campaignRetryBtn: "ব্যর্থগুলো আবার পাঠান",
   campaignDetailBtn: "বিস্তারিত",
@@ -157,8 +157,8 @@ const bn = {
   campaignLoadFailed: "লোড ব্যর্থ হয়েছে ({status})।",
   campaignActionFailed: "কাজটি ব্যর্থ হয়েছে ({status})।",
   campaignQueuedWord: "কিউতে {count}",
-  campaignProviderReady: "প্রোভাইডার প্রস্তুত",
-  campaignProviderNotReady: "প্রোভাইডার কনফিগার করা নেই",
+  campaignProviderReady: "সেবাদাতা প্রস্তুত",
+  campaignProviderNotReady: "সেবাদাতা সেট করা নেই",
   campaignPreviewTitle: "মেসেজ প্রিভিউ (লাইভ)",
   campaignPreviewWithCustomer: "প্রথম সম্মতিপ্রাপ্ত কাস্টমার {name}-এর নাম দিয়ে দেখানো হচ্ছে — প্রত্যেকে নিজের নাম পাবেন।",
   campaignPreviewWithSample: "অডিয়েন্সে এখনো পৌঁছানো যায় এমন কাস্টমার নেই — নমুনা নাম দিয়ে দেখানো হচ্ছে।",
@@ -191,7 +191,7 @@ const bn = {
   estimateIntroBefore: "এই প্যানেল শুধু সেগমেন্ট ও খরচের হিসাব দেখায় — ",
   estimateIntroStrong: "কোনো SMS পাঠানো হয় না।",
   estimateIntroAfter:
-    " বাংলা (Unicode) মেসেজে প্রতি সেগমেন্ট ৭০ অক্ষর, দীর্ঘ মেসেজে ৬৭ অক্ষর করে ভাগ হয়; ইংরেজি (GSM) হলে ১৬০/১৫৩। আসল পাঠানো অ্যাডমিন-কনফিগার করা SMS প্রোভাইডার দিয়ে হয়।",
+    " বাংলা (Unicode) মেসেজে প্রতি সেগমেন্ট ৭০ অক্ষর, দীর্ঘ মেসেজে ৬৭ অক্ষর করে ভাগ হয়; ইংরেজি (GSM) হলে ১৬০/১৫৩। আসল পাঠানো অ্যাডমিনে সেট করা SMS সেবাদাতা দিয়ে হয়।",
   estimateSampleMessage: "অফার! আজ সব পণ্যে ১০% ছাড়। WELCOME10 কোড ব্যবহার করুন। অর্ডার: example.com",
   estimatePriceLabel: "প্রতি সেগমেন্টের দাম (পয়সা, ডেমো রেট)",
   estimateEncodingLabel: "এনকোডিং",
@@ -215,7 +215,7 @@ const bn = {
   flashDeleted: "ফ্ল্যাশ সেল মুছে ফেলা হয়েছে।",
   flashDbTitle: "ফ্ল্যাশ সেল",
   flashDbText:
-    "ডাটাবেস পাওয়া যাচ্ছে না — ফ্ল্যাশ সেলের তালিকা লোড হয়নি। ডাটাবেস চালু হলে এই অংশে আসল তালিকা ও ফর্ম দেখা যাবে।",
+    "সিস্টেম পাওয়া যাচ্ছে না — ফ্ল্যাশ সেলের তালিকা লোড হয়নি। সিস্টেম চালু হলে এই অংশে আসল তালিকা ও ফর্ম দেখা যাবে।",
   flashNew: "নতুন ফ্ল্যাশ সেল",
   flashEditTitle: "ফ্ল্যাশ সেল সম্পাদনা",
   flashEdit: "সম্পাদনা",
@@ -257,14 +257,14 @@ export type MarketingStrings = { [K in keyof typeof bn]: string };
 const en: MarketingStrings = {
   title: "Marketing",
   description:
-    "Coupons, campaigns and flash sales are managed from the real database. Campaigns really send to consented customers (SMS/email/WhatsApp/push). Abandoned checkouts are now captured — follow-up work happens on the /admin/abandoned page.",
+    "Coupons, campaigns and flash sales are managed from the system. Campaigns really send to consented customers (SMS/email/WhatsApp/push). Abandoned checkouts are now captured — follow-up work happens on the the related page.",
   statActiveCoupons: "Active coupons",
   statLiveFlash: "Live flash sales",
   statCampaigns: "Campaigns (draft/scheduled)",
   statAbandonedFollowup: "Abandoned cart follow-up",
   realData: "Real data",
-  noDatabase: "No database",
-  abandonedStatDelta: "On the /admin/abandoned page",
+  noDatabase: "No system",
+  abandonedStatDelta: "On the the related page",
   couponsHeading: "Coupons",
   flashHeading: "Flash Sales",
   campaignsHeading: "Campaigns",
@@ -281,7 +281,7 @@ const en: MarketingStrings = {
 
   couponDbTitle: "Coupon list unavailable",
   couponDbText:
-    "Coupons could not be read from the database — no sample rows are shown. Real coupons will appear here once the database is up.",
+    "Coupons could not be read from the system — no sample rows are shown. Real coupons will appear here once the system is up.",
   couponTypePercent: "Percent",
   couponTypeFixed: "Fixed amount",
   couponTypeFreeShipping: "Free shipping",
@@ -296,7 +296,7 @@ const en: MarketingStrings = {
   couponTurnOn: "Turn on",
   couponFailedState: "Failed ({status}) — the state did not change.",
   couponNetworkState: "Network error — the state did not change.",
-  couponCaption: "Coupon list — from the real database (Coupon table); usage counts are computed from CouponUsage",
+  couponCaption: "Coupon list — from the system (Coupon table); usage counts are computed from coupon usage",
   couponColCode: "Code",
   couponColType: "Type",
   couponColDiscount: "Discount",
@@ -308,7 +308,7 @@ const en: MarketingStrings = {
 
   couponFormTitle: "Create a new coupon",
   couponFormIntro:
-    "The form posts to the Coupons API — the coupon is saved to the database (Coupon table) and is usable at checkout immediately. The API's answer is what is shown here — success is never claimed on its own.",
+    "The form posts to the Coupons system — the coupon is saved to the system (Coupon table) and is usable at checkout immediately. The system's answer is what is shown here — success is never claimed on its own.",
   couponCodeLabel: "Coupon code",
   couponCodePlaceholder: "e.g. NEWYEAR15",
   couponTypeLabel: "Type",
@@ -322,7 +322,7 @@ const en: MarketingStrings = {
   couponAffiliateLabel: "Affiliate partner code (optional)",
   couponAffiliatePlaceholder: "e.g. AFF-RAHIM10",
   couponAffiliateNote: "When set, orders using this coupon attribute to that partner (they earn commission).",
-  couponCreated: "Created: {code} — saved to the database, refreshing the list.",
+  couponCreated: "Created: {code} — saved to the system, refreshing the list.",
   couponSending: "Sending…",
   couponSubmit: "Create coupon",
 
@@ -335,9 +335,9 @@ const en: MarketingStrings = {
   campaignStatusCancelled: "Cancelled",
   campaignDbTitle: "Campaign list unavailable",
   campaignDbText:
-    "Campaigns could not be read from the database — no sample rows are shown. Real campaigns will appear here once the database is up.",
+    "Campaigns could not be read from the system — no sample rows are shown. Real campaigns will appear here once the system is up.",
   campaignCaption:
-    "Campaign list — from the real database. Sent means the provider accepted it (no delivery report joined). Recipients and counters are folds of CampaignRecipient rows.",
+    "Campaign list — from the system. Sent means the provider accepted it (no delivery report joined). Recipients and counters are folds of CampaignRecipient rows.",
   campaignColChannel: "Channel",
   campaignColSegment: "Audience",
   campaignColRecipients: "Recipients",
@@ -381,8 +381,8 @@ const en: MarketingStrings = {
   campaignSaveDraft: "Save as draft/scheduled",
   campaignConfirmSend: "Send {channel} to {count} people. Confirm?",
   campaignCreating: "Creating…",
-  campaignCreatedQueued: "Campaign created — {reachable} queued, {skipped} skipped (recorded with reasons).",
-  campaignDispatchLine: "Attempted {attempted} — sent {sent}, failed {failed}, {queued} still queued.",
+  campaignCreatedQueued: "Campaign created — {reachable} Queued, {skipped} skipped (recorded with reasons).",
+  campaignDispatchLine: "Attempted {attempted} — sent {sent}, failed {failed}, {Queued} still Queued.",
   campaignProviderMissing: "Provider not configured: {reason}",
   campaignSendBtn: "Send / continue",
   campaignRetryBtn: "Retry failed",
@@ -399,7 +399,7 @@ const en: MarketingStrings = {
   campaignTestFail: "Test failed: {error}",
   campaignLoadFailed: "Load failed ({status}).",
   campaignActionFailed: "Action failed ({status}).",
-  campaignQueuedWord: "{count} queued",
+  campaignQueuedWord: "{count} Queued",
   campaignProviderReady: "Provider ready",
   campaignProviderNotReady: "Provider not configured",
   campaignPreviewTitle: "Message preview (live)",
@@ -455,7 +455,7 @@ const en: MarketingStrings = {
   flashDeleted: "Flash sale deleted.",
   flashDbTitle: "Flash Sale",
   flashDbText:
-    "The database is unavailable — the flash sale list did not load. The real list and form will appear here once the database is up.",
+    "The system is unavailable — the flash sale list did not load. The real list and form will appear here once the system is up.",
   flashNew: "New flash sale",
   flashEditTitle: "Edit flash sale",
   flashEdit: "Edit",

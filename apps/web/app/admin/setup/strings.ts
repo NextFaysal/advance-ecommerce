@@ -11,8 +11,8 @@ import type { Locale } from "@/i18n/locale";
 const bn = {
   pageTitle: "সেটআপ উইজার্ড",
   pageDescription:
-    "প্রথমবারের সেটআপ — দোকানের তথ্য, পেমেন্ট ও কুরিয়ার চালু করুন। অগ্রগতি শুধু এই ব্রাউজারে (localStorage) সংরক্ষিত থাকে।",
-  pageBreadcrumb: "Admin / Setup",
+    "প্রথমবারের সেটআপ — দোকানের তথ্য, পেমেন্ট ও কুরিয়ার চালু করুন। অগ্রগতি শুধু এই ব্রাউজারে সংরক্ষিত থাকে।",
+  pageBreadcrumb: "অ্যাডমিন / Setup",
   on: "চালু",
   off: "বন্ধ",
   storeInfo: "দোকানের তথ্য",
@@ -31,19 +31,19 @@ const bn = {
   timezone: "সময় অঞ্চল",
   paymentsTitle: "পেমেন্ট পদ্ধতি চালু করুন",
   paymentsText:
-    "এখানে শুধু কোন পদ্ধতি চালু থাকবে তা বেছে নিন। API key / মার্চেন্ট তথ্য পরে সেটিংস থেকে দিতে হবে — উইজার্ডে কোনো key চাওয়া হয় না।",
-  adapterNotBuiltSuffix: " (অ্যাডাপ্টার তৈরি হয়নি)",
+    "এখানে শুধু কোন পদ্ধতি চালু থাকবে তা বেছে নিন। API কী / মার্চেন্ট তথ্য পরে সেটিংস থেকে দিতে হবে — উইজার্ডে কোনো key চাওয়া হয় না।",
+  adapterNotBuiltSuffix: " (সংযোগ তৈরি হয়নি)",
   defaultOn: "ডিফল্ট চালু",
-  adapterHint: "অ্যাডাপ্টার তৈরি না হওয়া পর্যন্ত checkout-এ দেখাবে না",
+  adapterHint: "সংযোগ তৈরি না হওয়া পর্যন্ত checkout-এ দেখাবে না",
   couriersTitle: "কুরিয়ার চালু করুন",
   couriersText: "কমপক্ষে একটি কুরিয়ার চালু করুন। অ্যাকাউন্টের credential পরে সেটিংস থেকে দিতে হবে।",
-  integrationsTitle: "ইন্টিগ্রেশন ও API key",
-  integrationsText1: "পেমেন্ট, কুরিয়ার, SMS, ইমেইল ও স্টোরেজের API key বা credential ",
+  integrationsTitle: "ইন্টিগ্রেশন ও API কী",
+  integrationsText1: "পেমেন্ট, কুরিয়ার, SMS, ইমেইল ও স্টোরেজের API কী বা credential ",
   integrationsTextStrong: "কখনোই এই উইজার্ডে দেওয়া হয় না",
   integrationsText2: "। সেটআপ শেষে ",
   integrationsLink: "অ্যাডমিন → সেটিংস",
   integrationsText3:
-    " থেকে প্রতিটি প্রোভাইডারের তথ্য দিন — সেগুলো এনক্রিপ্ট করে সংরক্ষণ করা হয় এবং env শুধু ডিফল্ট/fallback হিসেবে থাকে।",
+    " থেকে প্রতিটি সেবাদাতাের তথ্য দিন — সেগুলো এনক্রিপ্ট করে সংরক্ষণ করা হয় এবং env শুধু ডিফল্ট/fallback হিসেবে থাকে।",
   integrationsBadge: "Key ছাড়াই উইজার্ড শেষ করা যাবে",
   finishTitle: "সারসংক্ষেপ ও শেষ করুন",
   sumStore: "দোকান",
@@ -54,8 +54,8 @@ const bn = {
   sumSettings: "সেটিংস এন্ট্রি",
   sumSettingsValue: "{count}টি (key, value, category আকারে)",
   finishNote:
-    "জমা দিলে তথ্য ডাটাবেসের Settings টেবিলে সংরক্ষিত হবে (অডিটসহ)। API key/secret এখানে নেওয়া হয় না — সেগুলো Settings পেজে এনক্রিপ্ট করে রাখতে হয়।",
-  savedFallback: "সেটআপ সংরক্ষিত হয়েছে (ডাটাবেসে, persisted: true)।",
+    "জমা দিলে তথ্য সিস্টেমের Settings টেবিলে সংরক্ষিত হবে (অডিটসহ)। API কী/secret এখানে নেওয়া হয় না — সেগুলো Settings পেজে এনক্রিপ্ট করে রাখতে হয়।",
+  savedFallback: "সেটআপ সংরক্ষিত হয়েছে (সিস্টেমে, persisted: true)।",
   submitFailed: "জমা ব্যর্থ হয়েছে (HTTP {status})।",
   networkError: "নেটওয়ার্ক ত্রুটি — আবার চেষ্টা করুন।",
   back: "পেছনে",
@@ -83,7 +83,7 @@ export type SetupStrings = { [K in keyof typeof bn]: string };
 const en: SetupStrings = {
   pageTitle: "Setup Wizard",
   pageDescription:
-    "First-time setup — add your store info and enable payments and couriers. Progress is saved only in this browser (localStorage).",
+    "First-time setup — add your store info and enable payments and couriers. Progress is saved only in this browser.",
   pageBreadcrumb: "Admin / Setup",
   on: "On",
   off: "Off",
@@ -126,8 +126,8 @@ const en: SetupStrings = {
   sumSettings: "Settings entries",
   sumSettingsValue: "{count} (as key, value, category)",
   finishNote:
-    "On submit, the information is saved to the Settings table in the database (with audit). API keys/secrets are not taken here — they are kept encrypted on the Settings page.",
-  savedFallback: "Setup saved (in the database, persisted: true).",
+    "On submit, the information is saved to the Settings table in the system (with audit). API keys/secrets are not taken here — they are kept encrypted on the Settings page.",
+  savedFallback: "Setup saved (in the system, persisted: true).",
   submitFailed: "Submission failed (HTTP {status}).",
   networkError: "Network error — please try again.",
   back: "Back",

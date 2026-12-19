@@ -2,7 +2,7 @@ import type { Locale } from "@/i18n/locale";
 
 const bn = {
   title: "পেমেন্ট",
-  description: "আসল ডেটা — পেমেন্ট প্রচেষ্টা, ম্যানুয়াল TrxID জমা ও ডেলিভারি হওয়া শিপমেন্টের COD হিসাব ডাটাবেস থেকে। গেটওয়ে বর্তমানে স্যান্ডবক্স মোডে চলে (লাইভ প্রোভাইডার অ্যাকাউন্ট যুক্ত হলে একই রেকর্ডে লাইভ লেনদেন আসবে)।",
+  description: "ডেটা — পেমেন্ট প্রচেষ্টা, ম্যানুয়াল TrxID জমা ও ডেলিভারি হওয়া শিপমেন্টের COD হিসাব সিস্টেম থেকে। গেটওয়ে বর্তমানে টেস্ট মোড মোডে চলে (লাইভ সেবাদাতা অ্যাকাউন্ট যুক্ত হলে একই রেকর্ডে লাইভ লেনদেন আসবে)।",
   collectedToday: "আজ সংগৃহীত",
   todayDhaka: "আজ, Asia/Dhaka",
   manualPending: "ম্যানুয়াল যাচাই বাকি",
@@ -45,11 +45,11 @@ const bn = {
   statusFailed: "ব্যর্থ",
   statusRefunded: "ফেরত দেওয়া",
   statusPartiallyRefunded: "আংশিক ফেরত",
-  // review queue
+  // review সারি
   rqEmpty: "কোনো ম্যানুয়াল TrxID জমা নেই — গ্রাহক TrxID জমা দিলেই এখানে আসবে।",
   rqEmptyTitle: "কোনো ম্যানুয়াল TrxID জমা নেই",
   rqEmptyDesc: "গ্রাহক TrxID জমা দিলেই তা যাচাইয়ের জন্য এখানে আসবে।",
-  rqIntro: "সিদ্ধান্ত এখান থেকে নিলে তা ডাটাবেসে সংরক্ষিত হয় এবং অডিট লগে থাকে (কারণ বাধ্যতামূলক)। অনুমোদনে অর্ডারের পেমেন্ট PAID হয়, বাতিলে FAILED হয়।",
+  rqIntro: "সিদ্ধান্ত এখান থেকে নিলে তা সিস্টেমে সংরক্ষিত হয় এবং অডিট লগে থাকে (কারণ বাধ্যতামূলক)। অনুমোদনে অর্ডারের পেমেন্ট পরিশোধিত হয়, বাতিলে ব্যর্থ হয়।",
   rqPending: "অপেক্ষমাণ",
   rqApproved: "অনুমোদিত",
   rqRejected: "বাতিল",
@@ -79,11 +79,11 @@ export type PaymentsStrings = { [K in keyof typeof bn]: string };
 
 const en: PaymentsStrings = {
   title: "Payments",
-  description: "Real data — payment attempts, manual TrxID submissions and COD accounts for delivered shipments, from the database. Gateways currently run in sandbox mode (live transactions will appear in the same records once live provider accounts are connected).",
+  description: "Real data — payment attempts, manual TrxID submissions and COD accounts for delivered shipments, from the system. Gateways currently run in test mode mode (live transactions will appear in the same records once live provider accounts are connected).",
   collectedToday: "Collected today",
   todayDhaka: "Today, Asia/Dhaka",
   manualPending: "Manual verifications pending",
-  trxQueue: "TrxID queue",
+  trxQueue: "TrxID সারি",
   codOutstanding: "COD outstanding (with courier)",
   pendingSettlement: "Pending settlement",
   refundedToday: "Refunded today",
@@ -98,7 +98,7 @@ const en: PaymentsStrings = {
   noAttempts: "No payment attempt has been recorded yet — the first order's payment will appear here.",
   txEmptyTitle: "No payment attempts yet",
   txEmptyDesc: "The first order's payment will appear here as soon as it is recorded.",
-  manualQueueTitle: "Manual TrxID verification queue",
+  manualQueueTitle: "Manual TrxID verification সারি",
   codTitle: "COD settlement — by courier",
   codCaption: "Calculated from delivered shipments — disputed amounts are shown separately and are never mixed into outstanding or settled totals. Settlement status is stored on the shipment record; rows with invoice mismatches become disputed in BD Tools reconciliation.",
   colCourier: "Courier",
@@ -125,7 +125,7 @@ const en: PaymentsStrings = {
   rqEmpty: "No manual TrxID submissions — they will appear here as soon as a customer submits a TrxID.",
   rqEmptyTitle: "No manual TrxID submissions",
   rqEmptyDesc: "Submissions will appear here for review as soon as a customer submits a TrxID.",
-  rqIntro: "Decisions made here are saved to the database and kept in the audit log (a reason is required). Approving sets the order payment to PAID; rejecting sets it to FAILED.",
+  rqIntro: "Decisions made here are saved to the system and kept in the audit log (a reason is required). Approving sets the order payment to Paid; rejecting sets it to Failed.",
   rqPending: "Pending",
   rqApproved: "Approved",
   rqRejected: "Rejected",

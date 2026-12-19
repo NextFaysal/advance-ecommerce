@@ -72,7 +72,7 @@ export default function BazaarHomeTopSelling({
 
       <div
         ref={trackRef}
-        className={`scrollbar-none -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 ${RAIL_FADE_CLASS}`}
+        className={`scrollbar-none -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-1 sm:pr-4 ${RAIL_FADE_CLASS}`}
       >
         {products.map((p) => (
           /* Bundle B fix: fluid width on phones (~82vw, capped at

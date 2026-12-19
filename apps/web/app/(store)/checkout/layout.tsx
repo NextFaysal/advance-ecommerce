@@ -8,10 +8,17 @@
  * and changes nothing about the page's behaviour.
  */
 import type { Metadata } from "next";
+import { pick } from "@/i18n/locale";
+import { getStoreDefaultLocale } from "@/i18n/server";
+import { STORE_STRINGS } from "../store-strings";
 
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const s = pick(await getStoreDefaultLocale(), STORE_STRINGS);
+  return {
+    title: s.checkoutMetaTitle,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default function CheckoutLayout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

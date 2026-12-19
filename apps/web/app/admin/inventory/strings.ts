@@ -13,7 +13,7 @@ const bn = {
   // ---- Page (server) ----
   title: "ইনভেন্টরি",
   description:
-    "স্টক লেজার থেকে আসল ডেটা — মোট {count}টি আইটেম (ভ্যারিয়েন্ট × গুদাম)। সরাসরি সংখ্যা বদলানো যায় না; স্টক বদলায় শুধু মুভমেন্টে।",
+    "স্টক লেজার থেকে ডেটা — মোট {count}টি আইটেম (ভ্যারিয়েন্ট × গুদাম)। সরাসরি সংখ্যা বদলানো যায় না; স্টক বদলায় শুধু মুভমেন্টে।",
   totalValueCost: "মোট মূল্য (কস্ট)",
   missingCostNote: "{count}টি আইটেমের কস্ট নেই — মূল্যায়নে ধরা হয়নি",
   totalItems: "মোট আইটেম",
@@ -46,12 +46,12 @@ const bn = {
   availableBadge: "উপলব্ধ {count}",
   poSectionTitle: "ক্রয় আদেশ ও পণ্য গ্রহণ",
   poSectionBody:
-    "সাপ্লায়ারের চালান এলে এখান থেকে রিসিভ করুন — প্রতিটি রিসিভ স্টক লেজারে PURCHASE_RECEIVE মুভমেন্ট হিসেবে জমা হয় (অর্ডারের রেফারেন্সসহ), আংশিক রিসিভ বারবার করা যায়, আর অর্ডারের বেশি রিসিভ সিস্টেম নেবে না। অর্ডার সম্পূর্ণ রিসিভ হলে ERP জার্নালে ক্রয়-প্রাপ্তির পোস্টিং হয় (module.erp_lite চালু থাকলে)।",
+    "সাপ্লায়ারের চালান এলে এখান থেকে রিসিভ করুন — প্রতিটি রিসিভ স্টক লেজারে ক্রয় গ্রহণ মুভমেন্ট হিসেবে জমা হয় (অর্ডারের রেফারেন্সসহ), আংশিক রিসিভ বারবার করা যায়, আর অর্ডারের বেশি রিসিভ সিস্টেম নেবে না। অর্ডার সম্পূর্ণ রিসিভ হলে ERP জার্নালে ক্রয়-প্রাপ্তির পোস্টিং হয় (module.erp_lite চালু থাকলে)।",
   depthSectionTitle: "গভীর বিশ্লেষণ",
   depthSectionBody:
     "ব্যাচ/লট ও মেয়াদ, সিরিয়াল/IMEI হিসাব, ABC আয়-বিশ্লেষণ, ডেড স্টক এবং অটো রি-অর্ডার — সব সংখ্যা আসল রেকর্ড থেকে হিসাব করা। ব্যাচ ছাড়া রিসিভ করা স্টক এই বিশ্লেষণে আসে না (অনট্র্যাকড — শূন্য ধরা হয় না)।",
   footerNote:
-    "ডাটাবেস থেকে পড়া হয়। Adjustment-এর জন্য কারণ লাগে; স্টক বদলায় শুধু মুভমেন্টে।",
+    "সিস্টেম থেকে পড়া হয়। Adjustment-এর জন্য কারণ লাগে; স্টক বদলায় শুধু মুভমেন্টে।",
 
   // ---- Depth panel (client) ----
   reportLoadFailed: "রিপোর্ট লোড করা যায়নি",
@@ -84,7 +84,7 @@ const bn = {
   noExpiryBadge: "মেয়াদ নেই",
   deadTitle: "ডেড স্টক ({days} দিনে বিক্রি হয়নি, তবু স্টক আছে)",
   deadCostMasked:
-    "কস্ট প্রাইস আপনার অনুমতিতে নেই (products.edit_cost_price লাগে) — তাই আটকে থাকা মূল্য \"—\" দেখাচ্ছে।",
+    "কস্ট প্রাইস আপনার অনুমতিতে নেই — তাই আটকে থাকা মূল্য \"—\" দেখাচ্ছে।",
   deadEmptyTitle: "ডেড স্টক নেই",
   deadEmptyDesc: "স্টক থাকা সব ভ্যারিয়েন্টের সাম্প্রতিক বিক্রি আছে।",
   colStock: "স্টক",
@@ -102,7 +102,7 @@ const bn = {
   noExpiryRecord: "মেয়াদ রেকর্ড নেই",
   reorderTitle: "অটো রি-অর্ডার",
   reorderNote:
-    "রি-অর্ডার পয়েন্টে পৌঁছানো ভ্যারিয়েন্টের জন্য শুধু খসড়া (DRAFT) ক্রয় আদেশ তৈরি হয় — সাপ্লায়ারের কাছে কিছুই পাঠানো হয় না। রুল: সেটিংস inventory.reorder.*",
+    "রি-অর্ডার পয়েন্টে পৌঁছানো ভ্যারিয়েন্টের জন্য শুধু খসড়া (খসড়া) ক্রয় আদেশ তৈরি হয় — সাপ্লায়ারের কাছে কিছুই পাঠানো হয় না। রুল: সেটিংস প্রয়োজনীয় অনুমতি.*",
   reorderRunFailed: "রি-অর্ডার চালানো যায়নি",
   runNow: "এখন চালান",
   reorderSummary:
@@ -135,7 +135,7 @@ const bn = {
   warehouseText: "গুদাম:",
   defaultWarehouseNote: "(ডিফল্ট গুদাম — এই অর্ডারে গুদাম নির্দিষ্ট করা নেই)",
   receivedValueText: "এখন পর্যন্ত গৃহীত মূল্য:",
-  costMaskedNote: "(কস্ট প্রাইস আপনার অনুমতিতে নেই — products.edit_cost_price লাগে)",
+  costMaskedNote: "",
   colOrdered: "অর্ডার",
   colReceived: "গৃহীত",
   colRemaining: "বাকি",
@@ -160,7 +160,7 @@ const bn = {
   erpNotPosted: " ERP পোস্টিং হয়নি ({status}{reason}) — স্টক ঠিকই জমা হয়েছে।",
   erpReasonPrefix: ": {reason}",
   networkError:
-    "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন। একই বোতামে আবার চাপ দিলে একই রিসিভ দুবার জমা হবে না (idempotency key সক্রিয়)।",
+    "নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন। একই বোতামে আবার চাপ দিলে একই রিসিভ দুবার জমা হবে না।",
   depthToggle: "ব্যাচ / সিরিয়াল (ঐচ্ছিক) — {name}",
   batchPlaceholder: "ব্যাচ / লট কোড (যেমন LOT-2026-01)",
   batchAria: "ব্যাচ কোড",
@@ -172,7 +172,7 @@ const bn = {
   serialsAria: "সিরিয়াল / IMEI তালিকা",
   submitReceive: "রিসিভ জমা দিন",
   submitNote:
-    "জমা দিলেই স্টক লেজারে PURCHASE_RECEIVE মুভমেন্ট যুক্ত হবে — সংখ্যা শুধু এখানে যা লিখবেন তাই।",
+    "জমা দিলেই স্টক লেজারে ক্রয় গ্রহণ মুভমেন্ট যুক্ত হবে — সংখ্যা শুধু এখানে যা লিখবেন তাই।",
   historyTitle: "রিসিভ ইতিহাস",
   historyEmptyTitle: "এখনো কোনো রিসিভ হয়নি",
   historyEmptyDesc: "এই ক্রয় আদেশে পণ্য রিসিভ হলেই এখানে ইতিহাস দেখা যাবে।",
@@ -225,12 +225,12 @@ const en: InventoryStrings = {
   availableBadge: "Available {count}",
   poSectionTitle: "Purchase orders & goods receiving",
   poSectionBody:
-    "When a supplier delivery arrives, receive it here — every receive is booked into the stock ledger as a PURCHASE_RECEIVE movement (with the order reference), partial receives can be repeated, and the system will not accept receiving more than was ordered. When an order is fully received, a purchase-receipt posting goes to the ERP journal (when module.erp_lite is on).",
+    "When a supplier delivery arrives, receive it here — every receive is booked into the stock ledger as a Purchase Receive movement (with the order reference), partial receives can be repeated, and the system will not accept receiving more than was ordered. When an order is fully received, a purchase-receipt posting goes to the ERP journal.",
   depthSectionTitle: "In-depth analysis",
   depthSectionBody:
     "Batches/lots and expiry, serial/IMEI accounting, ABC revenue analysis, dead stock and auto-reorder — every figure computed from real records. Stock received without a batch does not enter this analysis (untracked — not counted as zero).",
   footerNote:
-    "Read from the database. Adjustments require a reason; stock changes only through movements.",
+    "Read from the system. Adjustments require a reason; stock changes only through movements.",
 
   reportLoadFailed: "Could not load the report",
   depthLoadFailed: "Could not load the in-depth analysis: {error}",
@@ -262,7 +262,7 @@ const en: InventoryStrings = {
   noExpiryBadge: "No expiry",
   deadTitle: "Dead stock (not sold in {days} days, but still in stock)",
   deadCostMasked:
-    "Cost prices are outside your permission (products.edit_cost_price required) — so the tied-up value shows \"—\".",
+    "Cost prices are outside your permission — so the tied-up value shows \"—\".",
   deadEmptyTitle: "No dead stock",
   deadEmptyDesc: "Every stocked variant has a recent sale.",
   colStock: "Stock",
@@ -280,7 +280,7 @@ const en: InventoryStrings = {
   noExpiryRecord: "No expiry recorded",
   reorderTitle: "Auto-reorder",
   reorderNote:
-    "For variants that have reached their reorder point, only DRAFT purchase orders are created — nothing is sent to the supplier. Rules: settings inventory.reorder.*",
+    "For variants that have reached their reorder point, only Draft purchase orders are created — nothing is sent to the supplier. Rules: settings the required permission.*",
   reorderRunFailed: "Could not run the reorder",
   runNow: "Run now",
   reorderSummary:
@@ -312,7 +312,7 @@ const en: InventoryStrings = {
   warehouseText: "Warehouse:",
   defaultWarehouseNote: "(default warehouse — this order names no warehouse)",
   receivedValueText: "Value received so far:",
-  costMaskedNote: "(cost prices are outside your permission — products.edit_cost_price required)",
+  costMaskedNote: "",
   colOrdered: "Ordered",
   colReceived: "Received",
   colRemaining: "Remaining",
@@ -337,7 +337,7 @@ const en: InventoryStrings = {
   erpNotPosted: " The ERP posting did not happen ({status}{reason}) — the stock was still booked.",
   erpReasonPrefix: ": {reason}",
   networkError:
-    "Network problem — please try again. Pressing the same button again will not book the same receive twice (the idempotency key is active).",
+    "Network problem — please try again. Pressing the same button again will not book the same receive twice.",
   depthToggle: "Batch / serial (optional) — {name}",
   batchPlaceholder: "Batch / lot code (e.g. LOT-2026-01)",
   batchAria: "Batch code",
@@ -348,7 +348,7 @@ const en: InventoryStrings = {
   serialsAria: "Serial / IMEI list",
   submitReceive: "Submit receive",
   submitNote:
-    "Submitting adds a PURCHASE_RECEIVE movement to the stock ledger — only the quantities you type here.",
+    "Submitting adds a Purchase Receive movement to the stock ledger — only the quantities you type here.",
   historyTitle: "Receive history",
   historyEmptyTitle: "No receives yet",
   historyEmptyDesc: "Receives against this purchase order will appear here as history.",
