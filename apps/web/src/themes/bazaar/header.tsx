@@ -339,15 +339,63 @@ export default function BazaarHeader({
                 carries them, as before. */}
             <div className="hidden shrink-0 items-center md:flex">
               <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-nav-foreground/20" />
-              {menu.map((item) => (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/10 hover:text-nav-foreground lg:min-h-0"
-                >
-                  {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
-                </Link>
-              ))}
+              {menu.map((item) => {
+                const external = /^https?:\/\//.test(item.href);
+                const linkClass =
+                  "flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/10 hover:text-nav-foreground lg:min-h-0";
+                const label = locale === "bn" ? item.labelBn : item.labelEn || item.labelBn;
+                if (item.children.length === 0) {
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                      className={linkClass}
+                    >
+                      {label}
+                    </Link>
+                  );
+                }
+                // Merchant-added sub-menu (Admin → Content): a real
+                // desktop dropdown — hover or keyboard focus opens
+                // it. Before this, children only rendered in the
+                // mobile drawer, so an added sub-menu silently
+                // never appeared on desktop (2026-12-19).
+                return (
+                  <div key={item.id} className="group relative shrink-0">
+                    <Link
+                      href={item.href}
+                      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                      aria-haspopup="true"
+                      className={linkClass}
+                    >
+                      {label}
+                      <Icon
+                        name="chevron-down"
+                        size={14}
+                        className="transition-transform duration-200 group-hover:rotate-180"
+                      />
+                    </Link>
+                    <div className="invisible absolute right-0 top-full z-50 min-w-52 translate-y-1 rounded-b-lg border border-border bg-card py-1.5 opacity-0 shadow-pop transition duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                      {item.children.map((child) => {
+                        const childExternal = /^https?:\/\//.test(child.href);
+                        return (
+                          <Link
+                            key={child.id}
+                            href={child.href}
+                            {...(childExternal
+                              ? { target: "_blank", rel: "noopener noreferrer" }
+                              : {})}
+                            className="flex min-h-[44px] items-center whitespace-nowrap px-4 py-2.5 text-sm font-medium text-text-main transition hover:bg-muted hover:text-primary"
+                          >
+                            {locale === "bn" ? child.labelBn : child.labelEn || child.labelBn}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
       </nav>
