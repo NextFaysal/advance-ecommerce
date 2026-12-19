@@ -45,7 +45,6 @@ import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { openCartDrawer } from "../cart-drawer-events";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
-import { BAZAAR_COLORS } from "./tokens";
 import { BAZAAR_STRINGS } from "./strings";
 import BazaarPdpActions from "./pdp-actions";
 
@@ -230,8 +229,7 @@ export default function BazaarPdpBuySection({
               {digits(formatBdt(selected.compareAtPoisha!))}
             </span>
             <span
-              className="rounded-full px-2.5 py-1 text-xs font-bold text-white"
-              style={{ backgroundColor: BAZAAR_COLORS.savingGreen }}
+              className="rounded-full bg-success px-2.5 py-1 text-xs font-bold text-white"
             >
               {digits(interpolate(s.savePill, { amount: formatBdt(savePoisha), pct: savePct }))}
             </span>

@@ -342,7 +342,7 @@ export default async function BazaarPdpComposition({
                     </p>
                     <Link
                       href="/contact"
-                      className="mt-3 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-white shadow-sm transition hover:opacity-90"
+                      className="mt-3 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90"
                     >
                       {s.contactButton}
                     </Link>

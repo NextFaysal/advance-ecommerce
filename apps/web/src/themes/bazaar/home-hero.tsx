@@ -88,7 +88,7 @@ function SlidePanel({
           </span>
         ) : null}
         {slide.ctaLabelBn ? (
-          <span className="mt-4 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-white shadow-md transition hover:opacity-90">
+          <span className="mt-4 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-primary-foreground shadow-md transition hover:opacity-90">
             {slide.ctaLabelBn}
           </span>
         ) : null}
@@ -127,7 +127,7 @@ function StaticPanel() {
         </span>
         <Link
           href="/shop"
-          className="mt-4 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-white shadow-md transition hover:opacity-90"
+          className="mt-4 inline-flex h-11 items-center rounded-md bg-primary px-5 text-sm font-bold text-primary-foreground shadow-md transition hover:opacity-90"
         >
           {s.startShopping}
         </Link>
@@ -279,7 +279,7 @@ export default function BazaarHomeHero({
               type="button"
               onClick={() => goTo(index - 1)}
               aria-label={s.prevBannerAria}
-              className="absolute left-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90 sm:top-1/2"
+              className="absolute left-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90 sm:top-1/2"
             >
               <Icon name="chevron-right" size={18} className="rotate-180" />
             </button>
@@ -287,7 +287,7 @@ export default function BazaarHomeHero({
               type="button"
               onClick={() => goTo(index + 1)}
               aria-label={s.nextBannerAria}
-              className="absolute right-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90 sm:top-1/2"
+              className="absolute right-3 top-[calc((100vw-2rem)*9/32)] z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90 sm:top-1/2"
             >
               <Icon name="chevron-right" size={18} />
             </button>

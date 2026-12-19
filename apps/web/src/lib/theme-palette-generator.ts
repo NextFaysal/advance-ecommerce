@@ -127,6 +127,9 @@ export function generateSmartPalette(primaryHex: string): {
     "--primary-foreground": "0 0% 100%",
     "--accent": accentLightHsl,
     "--accent-foreground": "0 0% 100%",
+    // Deep shade of the brand hue for the navigation bar surface.
+    "--nav": fmtHsl(h, Math.min(Math.max(s, 35), 55), 14),
+    "--nav-foreground": "0 0% 100%",
 
     // Backgrounds & Surfaces
     "--background": fmtHsl(h, 25, 98),
@@ -175,6 +178,8 @@ export function generateSmartPalette(primaryHex: string): {
     "--primary-foreground": fmtHsl(h, 30, 10),
     "--accent": accentDarkHsl,
     "--accent-foreground": fmtHsl(accentH, 30, 10),
+    "--nav": fmtHsl(h, 40, 10),
+    "--nav-foreground": "0 0% 100%",
 
     // Backgrounds & Surfaces
     "--background": fmtHsl(h, 28, 8),

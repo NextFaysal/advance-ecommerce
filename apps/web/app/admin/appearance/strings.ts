@@ -115,6 +115,15 @@ const bn = {
   offWord: "বন্ধ",
   lightLabel: "লাইট",
   darkLabel: "ডার্ক",
+  quickColorsTitle: "🎨 কুইক কালার — ক্লিক করেই রঙ বদলান",
+  quickColorsDesc:
+    "প্রধান রঙগুলো এখান থেকে বদলান; সংরক্ষণের পর স্টোরফ্রন্টে প্রয়োগ হবে। প্রাইমারি/অ্যাকসেন্ট বদলালে রিং ও গ্রেডিয়েন্ট, ব্যাকগ্রাউন্ড বদলালে অ্যাপ ব্যাকগ্রাউন্ডও সাথে সাথে মিলিয়ে যাবে। বিস্তারিত সব রঙ নিচের CSS ভ্যারিয়েবল অংশে পিকারসহ আছে।",
+  quickPrimary: "প্রাইমারি (বাটন/দাম)",
+  quickNav: "নেভিগেশন বার",
+  quickAccent: "অ্যাকসেন্ট",
+  quickBackground: "ব্যাকগ্রাউন্ড",
+  quickSuccess: "সাকসেস / সাশ্রয় ব্যাজ",
+  quickDestructive: "সেল / ডেস্ট্রাক্টিভ",
 };
 
 export type AppearanceStrings = { [K in keyof typeof bn]: string };
@@ -230,6 +239,15 @@ const en: AppearanceStrings = {
   offWord: "Off",
   lightLabel: "Light",
   darkLabel: "Dark",
+  quickColorsTitle: "🎨 Quick colours — click to recolour",
+  quickColorsDesc:
+    "Change the main colours here; they apply to the storefront after saving. Primary/accent also refresh the ring and gradient, and background also refreshes the app background. Every colour is also in the CSS variables section below, with a picker.",
+  quickPrimary: "Primary (buttons/prices)",
+  quickNav: "Navigation bar",
+  quickAccent: "Accent",
+  quickBackground: "Background",
+  quickSuccess: "Success / savings badge",
+  quickDestructive: "Sale / destructive",
 };
 
 export const APPEARANCE_STRINGS: Record<Locale, AppearanceStrings> = { bn, en };
@@ -265,6 +283,8 @@ export const TOKEN_META_LABELS: Record<Locale, Record<string, string>> = {
     "Primary Foreground": "প্রাইমারি ফোরগ্রাউন্ড",
     Accent: "অ্যাকসেন্ট",
     "Accent Foreground": "অ্যাকসেন্ট ফোরগ্রাউন্ড",
+    "Navigation Bar": "নেভিগেশন বার",
+    "Navigation Bar Foreground": "নেভিগেশন বার ফোরগ্রাউন্ড",
     Background: "ব্যাকগ্রাউন্ড",
     Foreground: "ফোরগ্রাউন্ড",
     Card: "কার্ড",
@@ -303,6 +323,8 @@ export const TOKEN_META_LABELS: Record<Locale, Record<string, string>> = {
     "Primary Foreground": "Primary Foreground",
     Accent: "Accent",
     "Accent Foreground": "Accent Foreground",
+    "Navigation Bar": "Navigation Bar",
+    "Navigation Bar Foreground": "Navigation Bar Foreground",
     Background: "Background",
     Foreground: "Foreground",
     Card: "Card",

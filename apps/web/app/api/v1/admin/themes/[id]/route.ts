@@ -6,6 +6,7 @@
  * DELETE → { data: { id } }   — requires settings.edit
  */
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
@@ -55,6 +56,16 @@ export async function PATCH(req: Request, { params }: RouteParams) {
   try {
     const input = body as Partial<Omit<AppTheme, "id" | "createdAt">>;
     const updated = await updateTheme(id, input);
+    // A colour/token edit must reach the storefront on the next
+    // request, not at the next ISR window (same discipline as
+    // store-default activation). Best-effort: the save already
+    // persisted, and visitors' versioned CSS cache (id@updatedAt)
+    // refreshes from /api/v1/themes regardless.
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Ignore — ISR windows remain the backstop.
+    }
     return NextResponse.json({ data: updated });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Failed to update theme.";

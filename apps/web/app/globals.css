@@ -29,6 +29,8 @@
   --muted-foreground: 233 14% 42%;
   --accent: 258 90% 66%;
   --accent-foreground: 0 0% 100%;
+  --nav: 172 48% 12%;
+  --nav-foreground: 0 0% 100%;
   --destructive: 347 77% 50%;
   --destructive-foreground: 0 0% 100%;
   --success: 161 94% 30%;
@@ -121,6 +123,8 @@
   --muted-foreground: 234 25% 70%;
   --accent: 258 90% 70%;
   --accent-foreground: 236 37% 9%;
+  --nav: 172 48% 10%;
+  --nav-foreground: 0 0% 100%;
   --destructive: 349 90% 62%;
   --border: 236 31% 24%;
   --input: 236 31% 24%;

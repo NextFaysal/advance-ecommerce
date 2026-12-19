@@ -67,14 +67,13 @@ import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale"
 import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
 import { openCartDrawer } from "../cart-drawer-events";
-import { BAZAAR_COLORS } from "./tokens";
 import type { ThemeHeaderProps } from "../slots";
 import { BrandLogo } from "../identity";
 
 function OrangeBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white shadow-sm">
+    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground shadow-sm">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -209,7 +208,7 @@ export default function BazaarHeader({
               headerMenu={headerMenu}
               categories={categories}
               footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
-              triggerClassName="rounded-full text-[#102E2A]"
+              triggerClassName="rounded-full text-nav"
               panelClassName="border-r-4 border-primary"
             />
             <Link
@@ -228,8 +227,7 @@ export default function BazaarHeader({
               <BrandLogo
                 brandName={brandName}
                 logoUrl={logoUrl}
-                monogramClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg font-bold text-white min-[420px]:h-10 min-[420px]:w-10"
-                monogramStyle={{ backgroundColor: BAZAAR_COLORS.navGreen }}
+                monogramClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-nav text-lg font-bold text-nav-foreground min-[420px]:h-10 min-[420px]:w-10"
                 nameClassName="min-w-0 text-base font-bold leading-tight text-text-main [overflow-wrap:anywhere] min-[420px]:text-lg lg:truncate"
               />
             </Link>
@@ -251,7 +249,7 @@ export default function BazaarHeader({
                 <button
                   type="submit"
                   aria-label={s.searchButtonAria}
-                  className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white transition hover:opacity-90"
+                  className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:opacity-90"
                 >
                   <Icon name="search" size={18} />
                 </button>
@@ -309,8 +307,7 @@ export default function BazaarHeader({
           the header used to cast below it. */}
       <nav
         aria-label={s.categoriesAria}
-        className="text-white lg:sticky lg:top-[68px] lg:z-30 lg:shadow-card"
-        style={{ backgroundColor: BAZAAR_COLORS.navGreen }}
+        className="bg-nav text-nav-foreground lg:sticky lg:top-[68px] lg:z-30 lg:shadow-card"
       >
           <div className="mx-auto flex max-w-[1440px] items-stretch px-4 sm:px-6">
             {/* Category scroller — categories only. Bundle A: every
@@ -319,7 +316,7 @@ export default function BazaarHeader({
             <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
               <Link
                 href="/shop"
-                className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-bold transition hover:bg-white/10 lg:min-h-0"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-bold transition hover:bg-nav-foreground/10 lg:min-h-0"
               >
                 <Icon name="grid" size={16} />
                 {s.allCategories}
@@ -328,7 +325,7 @@ export default function BazaarHeader({
                 <Link
                   key={c.slug}
                   href={`/shop?category=${c.slug}`}
-                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white lg:min-h-0"
+                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/10 hover:text-nav-foreground lg:min-h-0"
                 >
                   {c.name[locale] || c.name.bn}
                 </Link>
@@ -341,12 +338,12 @@ export default function BazaarHeader({
                 Below md they stay hidden here; the MobileMenuDrawer
                 carries them, as before. */}
             <div className="hidden shrink-0 items-center md:flex">
-              <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-white/20" />
+              <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-nav-foreground/20" />
               {menu.map((item) => (
                 <Link
                   key={item.id}
                   href={item.href}
-                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white lg:min-h-0"
+                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/10 hover:text-nav-foreground lg:min-h-0"
                 >
                   {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
                 </Link>
@@ -368,7 +365,7 @@ export default function BazaarHeader({
           type="button"
           onClick={openCartDrawer}
           aria-label={interpolate(s.floatingCartAria, { count: effectiveCartCount, total: formatBdt(cartTotalPoisha) })}
-          className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-lg bg-primary px-2.5 py-3 text-white shadow-pop transition hover:opacity-95"
+          className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-lg bg-primary px-2.5 py-3 text-primary-foreground shadow-pop transition hover:opacity-95"
         >
           <Icon name="cart" size={20} />
           <span className="text-[11px] font-bold leading-tight">
@@ -388,16 +385,14 @@ export default function BazaarHeader({
           <Link
             href="/contact"
             aria-label={s.chatContactAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-white shadow-pop transition hover:opacity-90"
-            style={{ backgroundColor: BAZAAR_COLORS.whatsappGreen }}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-success text-white shadow-pop transition hover:opacity-90"
           >
             <Icon name="info" size={20} />
           </Link>
           <Link
             href="/contact"
             aria-label={s.callOrderAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-white shadow-pop transition hover:opacity-90"
-            style={{ backgroundColor: BAZAAR_COLORS.callNavy }}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-info text-white shadow-pop transition hover:opacity-90"
           >
             <Icon name="phone" size={20} />
           </Link>
@@ -406,7 +401,7 @@ export default function BazaarHeader({
               type="button"
               aria-label={s.backToTopAria}
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-pop transition hover:opacity-90"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-pop transition hover:opacity-90"
             >
               <Icon name="chevron-down" size={20} className="rotate-180" />
             </button>

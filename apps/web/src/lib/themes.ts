@@ -58,7 +58,14 @@ export interface AppTheme {
 export const THEME_TOKEN_GROUPS = [
   {
     label: "Brand Colors",
-    tokens: ["--primary", "--primary-foreground", "--accent", "--accent-foreground"],
+    tokens: [
+      "--primary",
+      "--primary-foreground",
+      "--nav",
+      "--nav-foreground",
+      "--accent",
+      "--accent-foreground",
+    ],
   },
   {
     label: "Backgrounds",
@@ -190,6 +197,22 @@ export const THEME_TOKEN_META: Record<
     type: "hsl",
     lightDefault: "0 0% 100%",
     darkDefault: "236 37% 9%",
+  },
+  // Navigation bar surface (Bazaar category bar / Buy Now). The
+  // light default is Bazaar's shipped deep green so an existing
+  // Bazaar instance saved before this token existed keeps its exact
+  // look via globals.css; new/generated palettes override it.
+  "--nav": {
+    label: "Navigation Bar",
+    type: "hsl",
+    lightDefault: "172 48% 12%",
+    darkDefault: "172 48% 10%",
+  },
+  "--nav-foreground": {
+    label: "Navigation Bar Foreground",
+    type: "hsl",
+    lightDefault: "0 0% 100%",
+    darkDefault: "0 0% 100%",
   },
 
   // --- Backgrounds ---

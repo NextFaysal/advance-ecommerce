@@ -30,6 +30,7 @@ import {
   applyStoreDefaultThemeCss,
   clearThemeCss,
   storeAndApplyThemeCss,
+  themeCacheKey,
   THEME_CHANGE_EVENT,
 } from "@/components/ui/theme-style-sync";
 
@@ -108,7 +109,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         // cookie on the next page load instead.
         const theme = themes.find((t) => t.id === id);
         if (theme) {
-          storeAndApplyThemeCss(id, themeToFullStyleString(theme));
+          storeAndApplyThemeCss(themeCacheKey(theme), themeToFullStyleString(theme));
         }
       }
       // Notify same-tab listeners (account preference sync, doc 36

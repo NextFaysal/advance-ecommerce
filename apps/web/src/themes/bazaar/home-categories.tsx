@@ -24,14 +24,16 @@ import { BAZAAR_STRINGS } from "./strings";
 import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { RAIL_FADE_CLASS } from "@/storefront-ux/responsive";
 
-/* Warm tile tints for image-less categories (our own palette). */
+/* Tile tints for image-less categories — derived from the theme
+   tokens so a merchant colour change re-tints the tiles too
+   (full dynamic colour, 2026-12-19). */
 const TILE_TINTS: ReadonlyArray<string> = [
-  "bg-[#FDEBD7] text-[#B25B00]",
-  "bg-[#E3F2E6] text-[#1E7A46]",
-  "bg-[#FDF1E3] text-[#9A6A00]",
-  "bg-[#FDE8E4] text-[#B3372B]",
-  "bg-[#E8F0FE] text-[#1E3A8A]",
-  "bg-[#FFF3D6] text-[#8A6100]",
+  "bg-primary/15 text-primary",
+  "bg-success/15 text-success",
+  "bg-accent/20 text-accent-foreground",
+  "bg-destructive/10 text-destructive",
+  "bg-info/10 text-info",
+  "bg-warning/15 text-warning",
 ];
 
 export default function BazaarHomeCategories({
@@ -63,7 +65,7 @@ export default function BazaarHomeCategories({
             type="button"
             onClick={() => scrollBy(-1)}
             aria-label={s.prevCategoriesAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90"
           >
             <Icon name="chevron-right" size={18} className="rotate-180" />
           </button>
@@ -71,7 +73,7 @@ export default function BazaarHomeCategories({
             type="button"
             onClick={() => scrollBy(1)}
             aria-label={s.nextCategoriesAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90"
           >
             <Icon name="chevron-right" size={18} />
           </button>

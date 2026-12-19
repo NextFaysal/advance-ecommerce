@@ -32,21 +32,6 @@
  */
 import type { ThemeTokens } from "@/lib/themes";
 
-/** Signature hexes for the few places a token class cannot land the
- *  exact colour (the deep-green nav bar — `--foreground` is the text
- *  colour #1E2A32, not the nav green — and SVG-free badge chips).
- *  Everything else in the package uses token utilities. */
-export const BAZAAR_COLORS = {
-  primary: "#F5801F",
-  navGreen: "#102E2A",
-  cream: "#FFFBF5",
-  listing: "#F0F4F7",
-  savingGreen: "#2EBE7A",
-  saleRed: "#EE3B2E",
-  whatsappGreen: "#1FA855",
-  callNavy: "#1E3A8A",
-} as const;
-
 export const BAZAAR_TOKENS: ThemeTokens = {
   light: {
     /* Brand Colors */
@@ -54,6 +39,11 @@ export const BAZAAR_TOKENS: ThemeTokens = {
     "--primary-foreground": "0 0% 100%",
     "--accent": "39 100% 56%", // #FFB020 warm amber
     "--accent-foreground": "172 48% 12%", // #102E2A on amber
+    // Navigation-bar surface: category bar, monogram, Buy Now.
+    // A real catalogue token (merchant-editable in Admin), not a
+    // hard-coded hex — full dynamic colour (2026-12-19).
+    "--nav": "172 48% 12%", // #102E2A deep green
+    "--nav-foreground": "0 0% 100%",
 
     /* Backgrounds */
     "--background": "36 100% 98%", // #FFFBF5 cream

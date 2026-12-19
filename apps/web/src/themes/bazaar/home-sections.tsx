@@ -208,7 +208,7 @@ export default async function BazaarHomeSections({
           <div className="mt-6 text-center">
             <Link
               href="/shop"
-              className="inline-flex h-12 items-center rounded-md border border-primary bg-card px-8 text-sm font-bold text-primary shadow-card transition hover:bg-primary hover:text-white"
+              className="inline-flex h-12 items-center rounded-md border border-primary bg-card px-8 text-sm font-bold text-primary shadow-card transition hover:bg-primary hover:text-primary-foreground"
             >
               {s.loadMore}
             </Link>

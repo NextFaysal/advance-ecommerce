@@ -86,6 +86,16 @@ export function ThemeLivePreview({ tokens, themeName }: Props) {
           </div>
         </div>
 
+        {/* Mock navigation bar — the --nav token surface (Bazaar
+            category bar), so nav colour edits preview live. */}
+        <div className="mb-4 flex items-center gap-3 rounded-lg bg-nav px-3 py-2 text-[11px] font-semibold text-nav-foreground shadow-sm">
+          <span>{locale === "bn" ? "সব ক্যাটাগরি" : "All categories"}</span>
+          <span className="text-nav-foreground/90">{locale === "bn" ? "অফার" : "Offers"}</span>
+          <span className="text-nav-foreground/90">
+            {locale === "bn" ? "অর্ডার ট্র্যাক" : "Track order"}
+          </span>
+        </div>
+
         {/* Mock Hero Banner */}
         <div
           className="mb-4 rounded-xl p-4 text-center text-primary-foreground shadow-sm"

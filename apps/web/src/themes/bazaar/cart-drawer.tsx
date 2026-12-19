@@ -230,7 +230,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
             <Link
               href="/checkout"
               onClick={onClose}
-              className="mt-3 flex h-12 items-center justify-center rounded-md bg-primary text-sm font-bold uppercase tracking-wide text-white shadow-sm transition hover:opacity-90 focus-ring"
+              className="mt-3 flex h-12 items-center justify-center rounded-md bg-primary text-sm font-bold uppercase tracking-wide text-primary-foreground shadow-sm transition hover:opacity-90 focus-ring"
             >
               {s.checkoutButton}
             </Link>
@@ -260,7 +260,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
           <Link
             href="/shop"
             onClick={onClose}
-            className="mt-5 inline-flex h-11 items-center rounded-md bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90 focus-ring"
+            className="mt-5 inline-flex h-11 items-center rounded-md bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90 focus-ring"
           >
             {s.startShopping}
           </Link>
@@ -374,7 +374,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                         type="button"
                         onClick={() => addSuggestion(p)}
                         disabled={!addable}
-                        className="mt-1.5 flex min-h-[44px] w-full focus-ring items-center justify-center gap-1 rounded-full bg-primary text-xs font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-1.5 flex min-h-[44px] w-full focus-ring items-center justify-center gap-1 rounded-full bg-primary text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Icon name="plus" size={13} />
                         {addable ? s.addButton : s.outOfStock}

@@ -46,6 +46,13 @@ module.exports = {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",
         },
+        /* Navigation-bar surface token (--nav): Bazaar's category
+           bar / Buy Now. Merchant-editable like every other token;
+           globals.css carries the shipped deep-green default. */
+        nav: {
+          DEFAULT: "hsl(var(--nav))",
+          foreground: "hsl(var(--nav-foreground))",
+        },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",

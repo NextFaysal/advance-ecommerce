@@ -123,7 +123,7 @@ function CheckLink({
       <span
         aria-hidden="true"
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border text-[11px] leading-none transition duration-200 ${
-          active ? "border-primary bg-primary text-white" : "border-input bg-card"
+          active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"
         }`}
       >
         {active ? "✓" : ""}

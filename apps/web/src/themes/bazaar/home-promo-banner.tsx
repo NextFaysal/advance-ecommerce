@@ -59,7 +59,7 @@ export default function BazaarHomePromoBanner({ slide }: { slide: HeroSlide }) {
             </span>
           ) : null}
           {slide.ctaLabelBn ? (
-            <span className="mt-3 inline-flex h-11 w-fit items-center rounded-md bg-primary px-4 text-sm font-bold text-white shadow-md">
+            <span className="mt-3 inline-flex h-11 w-fit items-center rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground shadow-md">
               {slide.ctaLabelBn}
             </span>
           ) : null}

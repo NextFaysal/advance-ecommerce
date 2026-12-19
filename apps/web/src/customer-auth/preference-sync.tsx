@@ -38,6 +38,7 @@ import {
   clearThemeCss,
   readSelectedThemeId,
   storeAndApplyThemeCss,
+  themeCacheKey,
   THEME_CHANGE_EVENT,
 } from "@/components/ui/theme-style-sync";
 
@@ -86,7 +87,7 @@ async function applyThemePick(themeId: string | null): Promise<void> {
     const theme =
       (json.data ?? []).find((t) => t.id === themeId) ??
       (json.meta?.storeDefaultTheme?.id === themeId ? json.meta.storeDefaultTheme : null);
-    if (theme) storeAndApplyThemeCss(themeId, themeToFullStyleString(theme));
+    if (theme) storeAndApplyThemeCss(themeCacheKey(theme), themeToFullStyleString(theme));
   } catch {
     // Cookie is set — ThemeStyleSync resolves it on the next load.
   }

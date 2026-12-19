@@ -5,9 +5,9 @@
  * reference PDP's 2×2 button grid, as a client component:
  *
  *   ADD TO CART      (solid primary orange)
- *   BUY NOW          (solid deep green — this package's nav green)
- *   Order On WhatsApp (solid WhatsApp green) — only with a number
- *   Call For Order    (solid navy)           — only with a number
+ *   BUY NOW          (solid nav token — merchant-editable)
+ *   Order On WhatsApp (solid success token) — only with a number
+ *   Call For Order    (solid info token)           — only with a number
  *
  * The grid is a pure presentation of callbacks owned by
  * pdp-buy-section.tsx (the variant/quantity state machine, which
@@ -28,7 +28,6 @@
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick } from "@/i18n/locale";
-import { BAZAAR_COLORS } from "./tokens";
 import { BAZAAR_STRINGS } from "./strings";
 
 export interface BazaarPdpActionsProps {
@@ -58,7 +57,7 @@ export interface BazaarPdpActionsProps {
    fixed 48px cell (~119px wide at 320px). Single-line labels keep
    the original h-12 look; uppercase/tracking return at sm+. */
 const BTN =
-  "flex min-h-12 items-center justify-center gap-2 rounded-md px-2 py-2 text-center text-[13px] font-bold leading-snug text-white shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-sm sm:uppercase sm:tracking-wide";
+  "flex min-h-12 items-center justify-center gap-2 rounded-md px-2 py-2 text-center text-[13px] font-bold leading-snug shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-sm sm:uppercase sm:tracking-wide";
 
 export default function BazaarPdpActions({
   onAdd,
@@ -84,7 +83,7 @@ export default function BazaarPdpActions({
         type="button"
         onClick={onAdd}
         disabled={outOfStock}
-        className={`${BTN} bg-primary hover:opacity-90`}
+        className={`${BTN} bg-primary text-primary-foreground hover:opacity-90`}
       >
         <Icon name="cart" size={18} className="shrink-0" />
         {outOfStock ? (unavailableLabel ?? s.outOfStock) : (ctaLabel ?? s.addToCartButton)}
@@ -93,8 +92,7 @@ export default function BazaarPdpActions({
         type="button"
         onClick={onBuyNow}
         disabled={outOfStock}
-        className={`${BTN} hover:opacity-90`}
-        style={{ backgroundColor: BAZAAR_COLORS.navGreen }}
+        className={`${BTN} bg-nav text-nav-foreground hover:opacity-90`}
       >
         {buyNowLabel ?? s.buyNowButton}
       </button>
@@ -103,8 +101,7 @@ export default function BazaarPdpActions({
           href={`https://wa.me/${waDigits}?text=${waText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className={`${BTN} hover:opacity-90`}
-          style={{ backgroundColor: BAZAAR_COLORS.whatsappGreen }}
+          className={`${BTN} bg-success text-white hover:opacity-90`}
         >
           <Icon name="info" size={18} className="shrink-0" />
           {s.orderOnWhatsapp}
@@ -113,8 +110,7 @@ export default function BazaarPdpActions({
       {callNumber ? (
         <a
           href={`tel:${callNumber.replace(/[^0-9+]/g, "")}`}
-          className={`${BTN} hover:opacity-90`}
-          style={{ backgroundColor: BAZAAR_COLORS.callNavy }}
+          className={`${BTN} bg-info text-white hover:opacity-90`}
         >
           <Icon name="phone" size={18} className="shrink-0" />
           {s.callForOrder}

@@ -12,6 +12,12 @@ import type { ThemeTokens } from "@/lib/themes";
 import { THEME_PRESETS } from "@/lib/theme-presets";
 import { generateSmartPalette } from "@/lib/theme-palette-generator";
 import { ThemeLivePreview } from "@/components/admin/theme-live-preview";
+import {
+  QuickColorsPanel,
+  TokenColorPicker,
+  previewFromTokens,
+  tokenToHex,
+} from "@/components/admin/theme-color-controls";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { APPEARANCE_STRINGS, TOKEN_GROUP_LABELS, TOKEN_META_LABELS } from "../../strings";
 import { PageHeader } from "@/components/ui/page-header";
@@ -87,11 +93,7 @@ export default function NewThemePage() {
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
-          preview: [
-            tokens.light["--brand-gradient"] ? "#4f46e5" : "#6366f1",
-            "#8b5cf6",
-            "#ec4899",
-          ],
+          preview: previewFromTokens(tokens),
           isActive: false,
           tokens,
         }),
@@ -195,6 +197,21 @@ export default function NewThemePage() {
               </div>
             </div>
 
+            <QuickColorsPanel
+              tokens={tokens}
+              onTokensChange={setTokens}
+              labels={{
+                title: t.quickColorsTitle,
+                desc: t.quickColorsDesc,
+                primary: t.quickPrimary,
+                nav: t.quickNav,
+                accent: t.quickAccent,
+                background: t.quickBackground,
+                success: t.quickSuccess,
+                destructive: t.quickDestructive,
+              }}
+            />
+
             {/* Smart 1-Click Palette Generator */}
             <div className="rounded-3xl border border-primary/20 bg-primary/5 p-5 shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -242,23 +259,45 @@ export default function NewThemePage() {
                           </div>
                           <div className="sm:col-span-4">
                             <span className="mb-0.5 block text-[10px] text-text-muted font-medium">{t.lightLabel}</span>
-                            <input
-                              type="text"
-                              value={tokens.light[tokenKey] ?? ""}
-                              onChange={(e) => updateLightToken(tokenKey, e.target.value)}
-                              placeholder={meta?.lightDefault ?? ""}
-                              className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-xs text-text-main shadow-sm focus:border-ring focus:outline-none"
-                            />
+                            <div className="flex items-center gap-2">
+                              {meta && (meta.type === "hsl" || meta.type === "rgb") && (
+                                <TokenColorPicker
+                                  value={tokens.light[tokenKey]}
+                                  type={meta.type}
+                                  fallbackValue={meta.lightDefault}
+                                  label={`${meta.label} — ${t.lightLabel}`}
+                                  onChange={(v) => updateLightToken(tokenKey, v)}
+                                />
+                              )}
+                              <input
+                                type="text"
+                                value={tokens.light[tokenKey] ?? ""}
+                                onChange={(e) => updateLightToken(tokenKey, e.target.value)}
+                                placeholder={meta?.lightDefault ?? ""}
+                                className="min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-xs text-text-main shadow-sm focus:border-ring focus:outline-none"
+                              />
+                            </div>
                           </div>
                           <div className="sm:col-span-4">
                             <span className="mb-0.5 block text-[10px] text-text-muted font-medium">{t.darkLabel}</span>
-                            <input
-                              type="text"
-                              value={tokens.dark[tokenKey] ?? ""}
-                              onChange={(e) => updateDarkToken(tokenKey, e.target.value)}
-                              placeholder={meta?.darkDefault ?? ""}
-                              className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-xs text-text-main shadow-sm focus:border-ring focus:outline-none"
-                            />
+                            <div className="flex items-center gap-2">
+                              {meta && (meta.type === "hsl" || meta.type === "rgb") && (
+                                <TokenColorPicker
+                                  value={tokens.dark[tokenKey]}
+                                  type={meta.type}
+                                  fallbackValue={tokens.light[tokenKey] ?? meta.darkDefault}
+                                  label={`${meta.label} — ${t.darkLabel}`}
+                                  onChange={(v) => updateDarkToken(tokenKey, v)}
+                                />
+                              )}
+                              <input
+                                type="text"
+                                value={tokens.dark[tokenKey] ?? ""}
+                                onChange={(e) => updateDarkToken(tokenKey, e.target.value)}
+                                placeholder={meta?.darkDefault ?? ""}
+                                className="min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-xs text-text-main shadow-sm focus:border-ring focus:outline-none"
+                              />
+                            </div>
                           </div>
                         </div>
                       );

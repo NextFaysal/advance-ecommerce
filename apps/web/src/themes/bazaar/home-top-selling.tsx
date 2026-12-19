@@ -55,7 +55,7 @@ export default function BazaarHomeTopSelling({
             type="button"
             onClick={() => scrollBy(-1)}
             aria-label={s.prevProductsAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90"
           >
             <Icon name="chevron-right" size={18} className="rotate-180" />
           </button>
@@ -63,7 +63,7 @@ export default function BazaarHomeTopSelling({
             type="button"
             onClick={() => scrollBy(1)}
             aria-label={s.nextProductsAria}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-card transition hover:opacity-90"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-card transition hover:opacity-90"
           >
             <Icon name="chevron-right" size={18} />
           </button>

@@ -20,7 +20,8 @@
  *        c. no override — globals.css defaults.
  *      Whichever wins, its CSS is computed with
  *      themeToFullStyleString, cached in localStorage ("ae-theme-css"
- *      + "ae-theme-css-for" = the theme id it belongs to) and swapped
+ *      + "ae-theme-css-for" = "<id>@<updatedAt>", so an admin edit
+ *      to the same theme invalidates returning visitors' cache) and swapped
  *      into the injected <style> element.
  *   3. ThemeProvider.setTheme uses the same helpers so a switch applies
  *      instantly without a server round-trip; clearing a personal pick
@@ -65,11 +66,25 @@ export function removeThemeStyleElement(): void {
   document.head.querySelector(STYLE_SELECTOR)?.remove();
 }
 
-/** Cache a theme's computed CSS in localStorage and apply it immediately. */
-export function storeAndApplyThemeCss(themeId: string, css: string): void {
+/**
+ * Versioned cache identity for a theme's computed CSS:
+ * "<id>@<updatedAt>". Keying the cache by id alone meant an admin
+ * colour edit to the SAME theme never reached returning visitors —
+ * their cached CSS matched the id and was kept forever. Including
+ * updatedAt makes every save a new cache entry (full dynamic
+ * colour, 2026-12-19); pre-fix caches (bare id) simply miss once
+ * and are rewritten in the new format.
+ */
+export function themeCacheKey(theme: Pick<AppTheme, "id" | "updatedAt">): string {
+  return `${theme.id}@${theme.updatedAt}`;
+}
+
+/** Cache a theme's computed CSS in localStorage and apply it immediately.
+ *  `cacheKey` is themeCacheKey(theme), not the bare theme id. */
+export function storeAndApplyThemeCss(cacheKey: string, css: string): void {
   try {
     localStorage.setItem(THEME_CSS_STORAGE_KEY, css);
-    localStorage.setItem(THEME_CSS_FOR_STORAGE_KEY, themeId);
+    localStorage.setItem(THEME_CSS_FOR_STORAGE_KEY, cacheKey);
   } catch {
     // Storage full/blocked — the style element below still applies it
     // for this page view; the next load just re-resolves via fetch.
@@ -120,11 +135,14 @@ export async function applyStoreDefaultThemeCss(): Promise<boolean> {
       (json.data ?? []).find((t) => t.isStoreDefault) ??
       null;
     if (!theme) return false;
-    if (readCache(THEME_CSS_FOR_STORAGE_KEY) === theme.id && readCache(THEME_CSS_STORAGE_KEY)) {
+    if (
+      readCache(THEME_CSS_FOR_STORAGE_KEY) === themeCacheKey(theme) &&
+      readCache(THEME_CSS_STORAGE_KEY)
+    ) {
       // Bootstrap already applied exactly this CSS before first paint.
       return true;
     }
-    storeAndApplyThemeCss(theme.id, themeToFullStyleString(theme));
+    storeAndApplyThemeCss(themeCacheKey(theme), themeToFullStyleString(theme));
     return true;
   } catch {
     return false;
@@ -166,13 +184,9 @@ export default function ThemeStyleSync() {
           return;
         }
 
-        const cachedCss = readCache(THEME_CSS_STORAGE_KEY);
-        const cachedFor = readCache(THEME_CSS_FOR_STORAGE_KEY);
-        if (cachedCss && cachedFor === themeId) {
-          // Bootstrap already applied exactly this CSS before first paint.
-          return;
-        }
-
+        // No id-only cache shortcut here: the cached CSS is only
+        // current if it was computed from the theme's latest
+        // updatedAt, which needs the catalog fetch below.
         const res = await fetch("/api/v1/themes");
         const json = (await res.json()) as ThemesApiPayload;
         if (cancelled) return;
@@ -181,7 +195,13 @@ export default function ThemeStyleSync() {
           (json.data ?? []).find((t) => t.id === themeId) ??
           (storeDefault && storeDefault.id === themeId ? storeDefault : undefined);
         if (!theme) return; // Unknown id — leave bootstrap CSS as-is.
-        storeAndApplyThemeCss(themeId, themeToFullStyleString(theme));
+        if (
+          readCache(THEME_CSS_FOR_STORAGE_KEY) === themeCacheKey(theme) &&
+          readCache(THEME_CSS_STORAGE_KEY)
+        ) {
+          return; // Bootstrap already applied exactly this CSS.
+        }
+        storeAndApplyThemeCss(themeCacheKey(theme), themeToFullStyleString(theme));
       } catch {
         // Defensive: theme sync must never break the page; whatever
         // the bootstrap applied stays in place.

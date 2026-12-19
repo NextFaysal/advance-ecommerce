@@ -76,7 +76,6 @@ import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useThemeView } from "../theme-view";
 import { BAZAAR_STRINGS } from "./strings";
 import { openCartDrawer } from "../cart-drawer-events";
-import { BAZAAR_COLORS } from "./tokens";
 import type { ThemeProductCardProps } from "../slots";
 
 /** The display values both card variants share (Aurora's derivations). */
@@ -136,8 +135,7 @@ function SavingBadge({ amount, digits }: { amount: number; digits: (t: string) =
   const s = pick(locale, BAZAAR_STRINGS);
   return (
     <span
-      className="rounded-sm px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
-      style={{ backgroundColor: BAZAAR_COLORS.savingGreen }}
+      className="rounded-sm bg-success px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
     >
       {digits(interpolate(s.saveAmount, { amount: formatBdt(amount) }))}
     </span>
@@ -146,7 +144,7 @@ function SavingBadge({ amount, digits }: { amount: number; digits: (t: string) =
 
 function TypeFlag({ label }: { label: string }) {
   return (
-    <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
+    <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
       {label}
     </span>
   );
@@ -220,7 +218,7 @@ function BazaarAddButton({
       aria-live="polite"
       className={`flex min-h-[44px] w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-2 text-xs font-bold leading-tight transition active:scale-[0.98] xs:gap-1.5 xs:px-3 xs:text-sm ${
         inStock
-          ? "border-primary bg-card text-primary hover:bg-primary hover:text-white"
+          ? "border-primary bg-card text-primary hover:bg-primary hover:text-primary-foreground"
           : "cursor-not-allowed border-border bg-muted text-text-subtle"
       } ${className}`}
     >

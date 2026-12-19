@@ -145,7 +145,7 @@ export default function BazaarFooter({
               <BrandLogo
                 brandName={brandName}
                 logoUrl={logoUrl}
-                monogramClassName="brand-gradient flex h-10 w-10 items-center justify-center rounded-md text-lg font-bold text-white shadow-sm"
+                monogramClassName="brand-gradient flex h-10 w-10 items-center justify-center rounded-md text-lg font-bold text-primary-foreground shadow-sm"
                 nameClassName="text-base font-bold text-text-main min-w-0 break-words"
                 logoBoxClassName="h-10 w-[160px] max-w-[60vw]"
               />
