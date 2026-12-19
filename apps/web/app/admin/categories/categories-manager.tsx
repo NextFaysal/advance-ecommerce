@@ -30,6 +30,9 @@ interface ApiErrorBody {
 async function api<T>(url: string, init: RequestInit | undefined, locale: Locale, fallback?: (status: number) => string): Promise<T> {
   const res = await fetch(url, {
     ...init,
+    // W5: admin lists must never come from HTTP cache — a cached GET
+    // after a mutation showed the pre-edit list until manual reload.
+    cache: "no-store",
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as ApiErrorBody & { data?: T };
@@ -113,6 +116,11 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [form, setForm] = useState<CategoryForm>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
+  // W5: pending states — saves/deletes take seconds (cross-region DB);
+  // without these the drawer/dialog looked frozen and invited
+  // duplicate clicks (second delete errored "not found").
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const rows = useMemo(() => buildTreeRows(categories), [categories]);
 
@@ -123,9 +131,16 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
     return categories.filter((c) => !blocked.has(c.id));
   }, [categories, editing]);
 
+  // Background reconcile after a mutation: the list is already updated
+  // from the mutation response, so a slow/failed refetch must not
+  // clobber the success notice or resurrect stale rows.
   async function refresh() {
-    const data = await apiL<{ categories: AdminCategory[] }>("/api/v1/admin/categories");
-    setCategories(data.categories);
+    try {
+      const data = await apiL<{ categories: AdminCategory[] }>("/api/v1/admin/categories");
+      setCategories(data.categories);
+    } catch {
+      /* keep the response-updated list */
+    }
   }
 
   function openCreate() {
@@ -153,6 +168,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
   }
 
   async function submitForm() {
+    if (saving) return;
     const payload: Record<string, unknown> = {
       nameBn: form.nameBn.trim(),
       nameEn: form.nameEn.trim(),
@@ -169,37 +185,45 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
     };
     if (form.slug.trim() !== "") payload.slug = form.slug.trim();
     setBusyId(editing?.id ?? "new");
+    setSaving(true);
     try {
       if (editing) {
-        await apiL(`/api/v1/admin/categories/${editing.id}`, {
+        const { category } = await apiL<{ category: AdminCategory }>(`/api/v1/admin/categories/${editing.id}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
+        // W5: apply the server's row immediately — waiting on a second
+        // refetch round-trip left the old name on screen.
+        setCategories((prev) => prev.map((c) => (c.id === category.id ? category : c)));
         setNotice({ tone: "success", text: s.updated });
       } else {
-        await apiL("/api/v1/admin/categories", {
+        const { category } = await apiL<{ category: AdminCategory }>("/api/v1/admin/categories", {
           method: "POST",
           body: JSON.stringify(payload),
         });
+        setCategories((prev) => [...prev.filter((c) => c.id !== category.id), category]);
         setNotice({ tone: "success", text: s.created });
       }
       setFormOpen(false);
-      await refresh();
+      void refresh();
     } catch (e) {
       setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed)});
     } finally {
       setBusyId(null);
+      setSaving(false);
     }
   }
 
   async function toggleActive(cat: AdminCategory) {
+    if (busyId !== null) return;
     setBusyId(cat.id);
     try {
-      await apiL(`/api/v1/admin/categories/${cat.id}`, {
+      const { category } = await apiL<{ category: AdminCategory }>(`/api/v1/admin/categories/${cat.id}`, {
         method: "PATCH",
         body: JSON.stringify({ isActive: !cat.isActive }),
       });
-      await refresh();
+      setCategories((prev) => prev.map((c) => (c.id === category.id ? category : c)));
+      void refresh();
     } catch (e) {
       setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.statusFailed)});
     } finally {
@@ -208,13 +232,17 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
-    setBusyId(deleteTarget.id);
+    if (!deleteTarget || deleting) return;
+    const target = deleteTarget;
+    setBusyId(target.id);
+    setDeleting(true);
     try {
-      await apiL(`/api/v1/admin/categories/${deleteTarget.id}`, { method: "DELETE" });
+      await apiL(`/api/v1/admin/categories/${target.id}`, { method: "DELETE" });
+      // W5: remove the row at once; the refetch only reconciles counts.
+      setCategories((prev) => prev.filter((c) => c.id !== target.id));
       setNotice({ tone: "success", text: s.deleted });
       setDeleteTarget(null);
-      await refresh();
+      void refresh();
     } catch (e) {
       // 409 refusals (has products / children) land here with the API's
       // own explanation — show it, keep the row.
@@ -222,6 +250,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
       setDeleteTarget(null);
     } finally {
       setBusyId(null);
+      setDeleting(false);
     }
   }
 
@@ -303,10 +332,10 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                   <Button size="sm" variant="secondary" loading={busyId === cat.id} onClick={() => toggleActive(cat)}>
                     {cat.isActive ? s.deactivate : s.activate}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => openEdit(cat)}>
+                  <Button size="sm" variant="outline" disabled={busyId === cat.id} onClick={() => openEdit(cat)}>
                     {s.edit}
                   </Button>
-                  <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(cat)}>
+                  <Button size="sm" variant="destructive" disabled={busyId === cat.id} onClick={() => setDeleteTarget(cat)}>
                     {s.deleteBtn}
                   </Button>
                 </div>
@@ -318,12 +347,12 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
 
       <Drawer
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => { if (!saving) setFormOpen(false); }}
         title={editing ? s.editTitle : s.createTitle}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setFormOpen(false)}>{common.cancel}</Button>
-            <Button variant="gradient" onClick={submitForm}>{s.confirm}</Button>
+            <Button variant="outline" disabled={saving} onClick={() => setFormOpen(false)}>{common.cancel}</Button>
+            <Button variant="gradient" loading={saving} onClick={submitForm}>{saving ? s.saving : s.confirm}</Button>
           </div>
         }
       >
@@ -452,9 +481,11 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
 
       <Modal
         open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => { if (!deleting) setDeleteTarget(null); }}
         title={s.deleteTitle}
         onConfirm={confirmDelete}
+        confirmLoading={deleting}
+        confirmLabel={s.deleting}
       >
         <div className="flex gap-3">
           <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger ring-1 ring-inset ring-danger/20">

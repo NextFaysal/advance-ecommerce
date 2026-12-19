@@ -84,7 +84,11 @@ const TRANSFER_STATUS_META: Record<TransferStatus, { labelKey: keyof AdvancedOrd
 };
 function useStrings(): AdvancedOrdersStrings & { locale: Locale } {
   const { locale } = useLocale();
-  return { ...pick(locale, ADVANCED_ORDERS_STRINGS), locale };
+  // MUST be memoised: a fresh object every render changed the identity
+  // of every useCallback/useEffect depending on `t` (loadAll, runPlan,
+  // useOrderDetail), so loadAll re-fired on every render and the page
+  // sat on its skeleton forever (live bug 2026-12-19).
+  return useMemo(() => ({ ...pick(locale, ADVANCED_ORDERS_STRINGS), locale }), [locale]);
 }
 
 interface OrderRow {
@@ -129,7 +133,7 @@ interface ProductHit {
 }
 
 async function getJson<T>(locale: Locale, url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   const body = (await res.json().catch(() => null)) as { data?: T; error?: { message?: string } } | null;
   if (!res.ok || body?.data === undefined) {
     throw new Error(apiErrorText(body?.error, locale, `GET ${url} failed (${res.status})`));
@@ -1321,26 +1325,31 @@ export function AdvancedOrdersClient() {
         return fallback;
       }
     };
-    await attempt(t.feedPreorders, () => loadAdvanced(), undefined);
-    setOrders(
-      await attempt(t.feedOrders, () => getJson<OrderRow[]>(t.locale, "/api/v1/admin/orders?page=1&pageSize=50"), []),
-    );
-    setInventory(
-      await attempt(
-        t.feedInventory,
-        async () => (await getJson<{ items: InventoryRow[] }>(t.locale, "/api/v1/admin/inventory")).items ?? [],
-        [],
-      ),
-    );
-    setProducts(
-      await attempt(
-        t.feedCatalog,
-        () => getJson<ProductHit[]>(t.locale, "/api/v1/admin/products?status=ALL&page=1&pageSize=50"),
-        [],
-      ),
-    );
-    setFailedFeeds(failed);
-    setLoading(false);
+    // Feeds are independent — run them in parallel. Sequential awaits
+    // over a cross-region DB stacked four slow round-trips and kept
+    // the skeleton up far beyond any single feed's latency.
+    try {
+      const [, orders, inventory, products] = await Promise.all([
+        attempt(t.feedPreorders, () => loadAdvanced(), undefined),
+        attempt(t.feedOrders, () => getJson<OrderRow[]>(t.locale, "/api/v1/admin/orders?page=1&pageSize=50"), []),
+        attempt(
+          t.feedInventory,
+          async () => (await getJson<{ items: InventoryRow[] }>(t.locale, "/api/v1/admin/inventory")).items ?? [],
+          [],
+        ),
+        attempt(
+          t.feedCatalog,
+          () => getJson<ProductHit[]>(t.locale, "/api/v1/admin/products?status=ALL&page=1&pageSize=50"),
+          [],
+        ),
+      ]);
+      setOrders(orders);
+      setInventory(inventory);
+      setProducts(products);
+      setFailedFeeds(failed);
+    } finally {
+      setLoading(false);
+    }
   }, [loadAdvanced, t]);
 
   useEffect(() => {

@@ -1049,13 +1049,17 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     badge: null,
   },
   {
+    // Developer-only showcase (fake data + test-order button): gated
+    // on the developer-only permission so it never appears in a
+    // client/Owner sidebar or command palette (W6, 2026-12-19). The
+    // page itself stays reachable by URL for the developer.
     id: "design-system",
     path: "/admin/design-system",
     labelBn: "ডিজাইন সিস্টেম (dev)",
     labelEn: "Design System (dev)",
     icon: "Palette",
     section: "system",
-    permission: "settings.view",
+    permission: "feature_flags.activate",
     featureFlag: null,
     badge: null,
   },

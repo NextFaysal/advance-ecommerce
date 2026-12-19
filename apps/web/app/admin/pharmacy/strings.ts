@@ -11,9 +11,6 @@ const bn = {
   title: "প্রেসক্রিপশন যাচাই",
   description:
     "প্রেসক্রিপশন-আবশ্যক পণ্যের অর্ডারগুলো এখানে ফার্মাসিস্টের সিদ্ধান্তের অপেক্ষায় থাকে — অনুমোদন ছাড়া এই অর্ডার নিশ্চিত (CONFIRMED) করা যায় না। গ্রাহকের দেওয়া তথ্য একটি রেকর্ড মাত্র; যাচাইয়ের সিদ্ধান্ত এখানেই নথিভুক্ত হয়।",
-  lockedTitle: "এই মডিউলটি লক করা আছে",
-  lockedPrefix: "ফার্মেসি প্যাক একটি পেইড অ্যাড-অন (ADV-22)। চালু করতে Admin → Feature Flags থেকে",
-  lockedSuffix: "সক্রিয় করুন।",
 
   // Queue panel
   loadFailed: "কিউ লোড করা যায়নি।",
@@ -48,9 +45,6 @@ const en: PharmacyStrings = {
   title: "Prescription Verification",
   description:
     "Orders for prescription-required products wait here for the pharmacist's decision — without approval such an order cannot be confirmed (CONFIRMED). The information the customer provided is only a record; the verification decision is documented here.",
-  lockedTitle: "This module is locked",
-  lockedPrefix: "The pharmacy pack is a paid add-on (ADV-22). To enable it, activate",
-  lockedSuffix: "from Admin → Feature Flags.",
 
   loadFailed: "Could not load the queue.",
   networkError: "Network problem — please try again.",

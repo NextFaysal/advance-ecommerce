@@ -89,7 +89,18 @@ export async function generateMetadata({
       title: displayStoreName(seo.storeName, locale),
       description: seo.defaultDescription || seo.tagline || s.homeOgDescription,
       type: "website",
-      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+      // No SEO image / hero slide / logo → dynamic store-name card
+      // (app/opengraph-image.tsx) so shares are never blank (W4).
+      images: [
+        ogImage
+          ? { url: ogImage }
+          : {
+              url: "/opengraph-image",
+              width: 1200,
+              height: 630,
+              alt: displayStoreName(seo.storeName, locale),
+            },
+      ],
     },
   };
 }

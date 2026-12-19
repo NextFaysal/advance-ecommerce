@@ -12,9 +12,6 @@ const bn = {
   // Page shell
   title: "মার্কেটিং মেকানিক্স",
   subtitle: "স্পিন হুইল, A/B এক্সপেরিমেন্ট, EMI ডিসপ্লে ও WhatsApp ব্রডকাস্ট — সব সেটিংস ডাটাবেসে থাকে, কোডে নয়।",
-  lockedTitle: "এই মডিউলটি লক করা আছে",
-  lockedBefore: "মার্কেটিং মেকানিক্স একটি পেইড অ্যাড-অন (ADV-18)। চালু করতে Admin → Feature Flags থেকে ",
-  lockedAfter: " সক্রিয় করুন।",
 
   // Generic feedback
   loadFailed: "লোড করা যায়নি",
@@ -180,9 +177,6 @@ export type MechanicsStrings = { [K in keyof typeof bn]: string };
 const en: MechanicsStrings = {
   title: "Marketing Mechanics",
   subtitle: "Spin wheel, A/B experiments, EMI display and WhatsApp broadcast — all settings live in the database, not in code.",
-  lockedTitle: "This module is locked",
-  lockedBefore: "Marketing Mechanics is a paid add-on (ADV-18). To enable it, activate ",
-  lockedAfter: " from Admin → Feature Flags.",
 
   loadFailed: "Could not load",
   saveFailed: "Could not save",

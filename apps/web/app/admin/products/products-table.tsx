@@ -325,7 +325,9 @@ export function ProductsTable({
       });
       if (debouncedSearch) params.set("q", debouncedSearch);
       if (category) params.set("category", category);
-      const res = await fetch(`/api/v1/admin/products?${params.toString()}`, { signal: ctrl.signal });
+      // W5: no-store — a cached list GET after delete/edit showed the
+      // stale row until manual reload.
+      const res = await fetch(`/api/v1/admin/products?${params.toString()}`, { signal: ctrl.signal, cache: "no-store" });
       const body = (await res.json().catch(() => null)) as
         | { data?: SlimListProduct[]; meta?: { total: number }; error?: { code: string; message: string } }
         | null;
@@ -375,7 +377,7 @@ export function ProductsTable({
         const params = new URLSearchParams({ counts: "1" });
         if (debouncedSearch) params.set("q", debouncedSearch);
         if (category) params.set("category", category);
-        const res = await fetch(`/api/v1/admin/products?${params.toString()}`);
+        const res = await fetch(`/api/v1/admin/products?${params.toString()}`, { cache: "no-store" });
         const body = (await res.json().catch(() => null)) as
           | { data?: Record<StatusFilter, number> }
           | null;
@@ -403,7 +405,7 @@ export function ProductsTable({
     let alive = true;
     void (async () => {
       try {
-        const res = await fetch("/api/v1/admin/categories");
+        const res = await fetch("/api/v1/admin/categories", { cache: "no-store" });
         const body = (await res.json().catch(() => null)) as
           | { data?: { categories?: { slug: string; nameBn: string }[] } }
           | null;
@@ -628,7 +630,7 @@ export function ProductsTable({
 
   async function fetchFullProduct(id: string): Promise<CatalogProduct | null> {
     try {
-      const res = await fetch(`/api/v1/admin/products/${encodeURIComponent(id)}`);
+      const res = await fetch(`/api/v1/admin/products/${encodeURIComponent(id)}`, { cache: "no-store" });
       const body = (await res.json().catch(() => null)) as { data?: CatalogProduct } | null;
       return res.ok && body?.data ? body.data : null;
     } catch {
@@ -1448,6 +1450,8 @@ export function ProductsTable({
         }}
         title={s.bulkPriceTitle}
         onConfirm={confirmBulkPrice}
+        confirmLoading={bulkBusy}
+        confirmLabel={s.saving}
       >
         <p className="text-small leading-relaxed">
           {interpolate(s.bulkPriceBody, { count: selected.size })}
@@ -1488,6 +1492,8 @@ export function ProductsTable({
         }}
         title={s.bulkDeleteTitle}
         onConfirm={confirmBulkDelete}
+        confirmLoading={bulkBusy}
+        confirmLabel={s.deleting}
       >
         <p className="text-small leading-relaxed">
           {interpolate(s.bulkDeleteBody, { count: selected.size })}

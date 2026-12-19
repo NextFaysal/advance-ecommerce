@@ -28,6 +28,9 @@ interface ApiErrorBody {
 async function api<T>(url: string, init: RequestInit | undefined, locale: Locale, fallback?: (status: number) => string): Promise<T> {
   const res = await fetch(url, {
     ...init,
+    // W5: admin lists must never come from HTTP cache — a cached GET
+    // after a mutation showed the pre-edit list until manual reload.
+    cache: "no-store",
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = (await res.json().catch(() => ({}))) as ApiErrorBody & { data?: T };
@@ -69,10 +72,22 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
   const [editing, setEditing] = useState<AdminAttributeSet | null>(null);
   const [form, setForm] = useState<AttributeForm>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminAttributeSet | null>(null);
+  // W5: pending states — saves/deletes take seconds (cross-region DB);
+  // without these the drawer/dialog looked frozen and invited
+  // duplicate clicks (second delete errored "not found").
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
+  // Background reconcile after a mutation: the list is already updated
+  // from the mutation response, so a slow/failed refetch must not
+  // clobber the success notice or resurrect stale rows.
   async function refresh() {
-    const data = await apiL<{ attributes: AdminAttributeSet[] }>("/api/v1/admin/attributes");
-    setSets(data.attributes);
+    try {
+      const data = await apiL<{ attributes: AdminAttributeSet[] }>("/api/v1/admin/attributes");
+      setSets(data.attributes);
+    } catch {
+      /* keep the response-updated list */
+    }
   }
 
   function openCreate() {
@@ -93,43 +108,57 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
   }
 
   async function submitForm() {
+    if (saving) return;
     const payload: Record<string, unknown> = {
       key: form.key.trim(),
       labelBn: form.labelBn.trim(),
       labelEn: form.labelEn.trim(),
       values: parseValues(form.valuesText),
     };
+    setSaving(true);
     try {
       if (editing) {
-        await apiL(`/api/v1/admin/attributes/${editing.id}`, {
+        const { attribute } = await apiL<{ attribute: AdminAttributeSet }>(`/api/v1/admin/attributes/${editing.id}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
+        // W5: apply the server's row immediately — waiting on a second
+        // refetch round-trip left the old label on screen.
+        setSets((prev) => prev.map((x) => (x.id === attribute.id ? attribute : x)));
         setNotice({ tone: "success", text: s.updated });
       } else {
-        await apiL("/api/v1/admin/attributes", {
+        const { attribute } = await apiL<{ attribute: AdminAttributeSet }>("/api/v1/admin/attributes", {
           method: "POST",
           body: JSON.stringify(payload),
         });
+        setSets((prev) => [...prev.filter((x) => x.id !== attribute.id), attribute]);
         setNotice({ tone: "success", text: s.created });
       }
       setFormOpen(false);
-      await refresh();
+      void refresh();
     } catch (e) {
       setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.saveFailed)});
+    } finally {
+      setSaving(false);
     }
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    const target = deleteTarget;
+    setDeleting(true);
     try {
-      await apiL(`/api/v1/admin/attributes/${deleteTarget.id}`, { method: "DELETE" });
+      await apiL(`/api/v1/admin/attributes/${target.id}`, { method: "DELETE" });
+      // W5: remove the row at once; the refetch only reconciles counts.
+      setSets((prev) => prev.filter((x) => x.id !== target.id));
       setNotice({ tone: "success", text: s.deleted });
       setDeleteTarget(null);
-      await refresh();
+      void refresh();
     } catch (e) {
       setNotice({ tone: "error", text: apiErrorText(e instanceof Error ? e : undefined, locale, s.deleteFailed)});
       setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -250,12 +279,12 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
 
       <Drawer
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => { if (!saving) setFormOpen(false); }}
         title={editing ? s.editTitle : s.createTitle}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setFormOpen(false)}>{common.cancel}</Button>
-            <Button variant="gradient" onClick={submitForm}>{s.confirm}</Button>
+            <Button variant="outline" disabled={saving} onClick={() => setFormOpen(false)}>{common.cancel}</Button>
+            <Button variant="gradient" loading={saving} onClick={submitForm}>{saving ? s.saving : s.confirm}</Button>
           </div>
         }
       >
@@ -302,9 +331,11 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
 
       <Modal
         open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => { if (!deleting) setDeleteTarget(null); }}
         title={s.deleteTitle}
         onConfirm={confirmDelete}
+        confirmLoading={deleting}
+        confirmLabel={s.deleting}
       >
         <div className="flex gap-3">
           <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger ring-1 ring-inset ring-danger/20">

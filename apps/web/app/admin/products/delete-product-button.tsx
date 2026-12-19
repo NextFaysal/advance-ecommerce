@@ -46,6 +46,7 @@ export function DeleteProductButton({
     try {
       const res = await fetch(`/api/v1/admin/products/${encodeURIComponent(productId)}`, {
         method: "DELETE",
+        cache: "no-store",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ reason: reason.trim() }),
       });
@@ -83,6 +84,8 @@ export function DeleteProductButton({
         }}
         title={s.deleteTitle}
         onConfirm={() => void confirmDelete()}
+        confirmLoading={busy}
+        confirmLabel={s.deleting}
       >
         <p className="text-small leading-relaxed">
           <span className="font-medium">{productTitle}</span>{s.deleteBodySuffix}
@@ -92,6 +95,7 @@ export function DeleteProductButton({
         </label>
         <input
           id={`del-reason-${productId}`}
+          disabled={busy}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder={s.deleteReasonPh}

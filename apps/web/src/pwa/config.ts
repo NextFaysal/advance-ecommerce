@@ -12,9 +12,9 @@
 
 export const STORE_MANIFEST_PATH = "/api/pwa-manifest/store";
 export const PWA_LANG = "bn";
-/** Design token brand-600 / neutral bg from the design system. */
-export const PWA_THEME_COLOR = "#4F46E5";
-export const PWA_BACKGROUND_COLOR = "#F8F9FD";
+/** Neutral chrome (W4) — merchant themes vary, no platform colour. */
+export const PWA_THEME_COLOR = "#FFFFFF";
+export const PWA_BACKGROUND_COLOR = "#FFFFFF";
 
 export const PWA_START_URL = "/";
 export const PWA_SCOPE = "/";

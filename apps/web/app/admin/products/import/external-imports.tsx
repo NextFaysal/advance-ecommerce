@@ -741,9 +741,6 @@ export default function ExternalImports() {
     <div className="mt-6">
       <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="font-display text-lg font-bold">{s.extSectionTitle}</h2>
-        <span className="rounded-full bg-brand-50 px-2.5 py-1 font-mono text-[11px] font-bold text-brand-700 ring-1 ring-inset ring-brand-100">
-          ADV-25
-        </span>
       </div>
       <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-text-muted">
         {s.extSectionDescA} <strong>{s.extSectionDescStrong}</strong> {s.extSectionDescB}

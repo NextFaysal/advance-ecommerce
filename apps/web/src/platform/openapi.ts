@@ -763,12 +763,28 @@ export interface OpenApiDocument {
   };
 }
 
-export function buildOpenApiDocument(storeName = ""): OpenApiDocument {
+export function buildOpenApiDocument(
+  storeName = "",
+  options: { includeAdmin?: boolean } = {},
+): OpenApiDocument {
   const paths: Record<string, Record<string, OpenApiOperation>> = {};
   const tags = new Set<string>();
 
   for (const entry of API_ROUTE_REGISTRY) {
     if (!entry.includeInSpec) continue;
+    // W4 (2026-12-19): the public document must not map the admin
+    // surface. Default = public + partner operations only; admin
+    // operations (and the admin auth endpoints, whose registry
+    // auth is "public" because they are pre-login) appear only
+    // when a caller explicitly asks for the full internal spec.
+    // The registry itself is untouched — filesystem/consistency
+    // checks keep seeing every route.
+    if (
+      !options.includeAdmin &&
+      (entry.auth === "admin" || entry.path.startsWith("/api/v1/admin/"))
+    ) {
+      continue;
+    }
     const tag = tagForPath(entry.path);
     tags.add(tag);
     const operation: OpenApiOperation = {
@@ -802,10 +818,16 @@ export function buildOpenApiDocument(storeName = ""): OpenApiDocument {
     paths,
     components: {
       securitySchemes: {
-        adminSessionCookie: {
-          type: "apiKey",
-          description: "HttpOnly admin session cookie issued by POST /api/v1/admin/auth/login (plus the 2FA step when enabled). Every admin operation also enforces a per-route permission server-side.",
-        },
+        // Only advertised when admin operations are in the document.
+        ...(options.includeAdmin
+          ? {
+              adminSessionCookie: {
+                type: "apiKey",
+                description:
+                  "HttpOnly admin session cookie issued by POST /api/v1/admin/auth/login (plus the 2FA step when enabled). Every admin operation also enforces a per-route permission server-side.",
+              },
+            }
+          : {}),
         partnerApiKey: {
           type: "http",
           scheme: "bearer",

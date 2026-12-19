@@ -148,7 +148,8 @@ async function fetchDefaultLocale(origin: string): Promise<Locale> {
 /* Locale-prefixed storefront (SEO wave 2, 2026-12-06)                 */
 /*                                                                     */
 /* The indexable "v1" surfaces — home, PDP, category landings,       */
-/* brand landings + /brands index (2026-12-09), blog, CMS pages,     */
+/* brand landings + /brands index (2026-12-09), shop (2026-12-19),
+* blog, CMS pages,     */
 /* FAQ, stores — also live under /bn/... and /en/... so              */
 /* each language version is crawlable with its own canonical +       */
 /* hreflang cluster. The rules, applied AFTER the admin branches     */
@@ -173,6 +174,7 @@ function isV1Surface(path: string): boolean {
     path === "/faq" ||
     path === "/stores" ||
     path === "/brands" ||
+    path === "/shop" ||
     path.startsWith("/product/") ||
     path.startsWith("/category/") ||
     path.startsWith("/brand/") ||
@@ -286,6 +288,23 @@ export async function middleware(req: NextRequest) {
     }
     return res;
   };
+
+  // Auth aliases (2026-12-19): customer auth lives at /account
+  // (OTP + password); /login, /register, /forgot-password 404'd.
+  // Redirect permanently, preserving query; a locale-prefixed alias
+  // (/en/login) also pins the locale cookie like rule (b) below.
+  const AUTH_ALIASES = ["/login", "/register", "/forgot-password"];
+  const aliasPrefix = matchLocalePrefix(pathname);
+  const aliasPath = aliasPrefix !== null ? stripLocalePrefix(pathname) : pathname;
+  if (AUTH_ALIASES.includes(aliasPath)) {
+    const target = req.nextUrl.clone();
+    target.pathname = "/account";
+    const res = NextResponse.redirect(target, 308);
+    if (aliasPrefix !== null) {
+      res.cookies.set(LOCALE_COOKIE, aliasPrefix, LOCALE_COOKIE_ATTRS);
+    }
+    return finish(res);
+  }
 
   // Locale handling — LAST, after every decision above was made on
   // the original pathname.

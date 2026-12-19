@@ -4,8 +4,8 @@
 // panel (the resellers pattern); the manager mounts only when on.
 // Every API behind it re-checks marketing.campaign + the flag.
 import { PageHeader } from "@/components/ui/page-header";
-import { Card } from "@/components/ui/card";
-import { marketingMechanicsEnabled } from "@/marketing/docs";
+import { marketingMechanicsEnabled, MARKETING_MECHANICS_FLAG } from "@/marketing/docs";
+import { LockedModulePanel } from "@/admin-shell/LockedModulePanel";
 import { getRequestLocale } from "@/i18n/server";
 import { checkPagePermission } from "@/lib/page-auth";
 import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
@@ -37,17 +37,7 @@ export default async function MarketingMechanicsPage() {
           <CampaignsCard />
         </>
       ) : (
-        <Card className="mt-6 text-center">
-          <p className="text-4xl" aria-hidden>
-            🔒
-          </p>
-          <h2 className="mt-3 text-lg font-bold text-text-main">{s.lockedTitle}</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">
-            {s.lockedBefore}
-            <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text-main">module.marketing_mechanics</code>
-            {s.lockedAfter}
-          </p>
-        </Card>
+        <LockedModulePanel locale={locale} flagKey={MARKETING_MECHANICS_FLAG} moduleLabel={s.title} />
       )}
     </main>
   );

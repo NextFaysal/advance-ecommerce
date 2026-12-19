@@ -25,14 +25,19 @@ const splitPreviewSchema = z.object({
   })).min(1),
 });
 
+// Cross-region DB: give the loaders explicit headroom instead of the
+// platform default cap (same lesson as the orders route, 2026-12-19).
+export const maxDuration = 60;
+
 export async function GET() {
   const guard = await requireAdmin("orders.view");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
+  const [preOrders, transfers] = await Promise.all([
+    advancedOrderStore.listPreOrders(guard.permissions),
+    advancedOrderStore.listTransfers(),
+  ]);
   return NextResponse.json({
-    data: {
-      preOrders: await advancedOrderStore.listPreOrders(guard.permissions),
-      transfers: await advancedOrderStore.listTransfers(),
-    },
+    data: { preOrders, transfers },
     meta: { persistence: "database" },
   });
 }

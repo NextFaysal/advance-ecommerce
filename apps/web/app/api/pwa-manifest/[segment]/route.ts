@@ -113,8 +113,10 @@ export async function GET(
       orientation: "portrait",
       scope: segment.scope,
       start_url: segment.startUrl,
-      theme_color: "#4F46E5",
-      background_color: "#F8F9FD",
+      // Neutral chrome (W4): merchant themes vary; the old indigo
+      // platform default clashed with e.g. Bazaar orange/green.
+      theme_color: "#FFFFFF",
+      background_color: "#FFFFFF",
       categories: segment.categories,
       icons: logoUrl
         ? [{ purpose: "any", sizes: "any", src: logoUrl }, ...ICONS]

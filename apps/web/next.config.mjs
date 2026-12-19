@@ -39,6 +39,8 @@ const storagePublicPattern = (() => {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // W4 (2026-12-19): never advertise the framework.
+  poweredByHeader: false,
   transpilePackages: ["@advance-ecommerce/db", "@advance-ecommerce/validators"],
   // instrumentation.ts (server-start DB wiring for feature flags +
   // coupon snapshot) needs the hook enabled on Next 14.
@@ -70,6 +72,27 @@ const nextConfig = {
   // every load so updates ship promptly.
   async headers() {
     return [
+      {
+        // Security headers on every route (W4, 2026-12-19 — live
+        // test found none of these). CSP is frame-ancestors ONLY:
+        // a full script-src policy would break the inline bootstrap
+        // scripts (locale/theme) and merchant tracking pixels.
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self'",
+          },
+          {
+            key: "Permissions-Policy",
+            value:
+              "camera=(), microphone=(), geolocation=(), payment=(self), interest-cohort=()",
+          },
+        ],
+      },
       {
         source: "/icons/:path*",
         headers: [

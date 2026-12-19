@@ -17,6 +17,7 @@ import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { getStoreDefaultLocale } from "@/i18n/server";
 import { getStoreSeoDefaults, fallbackDescription } from "@/seo/store";
 import { displayStoreName } from "@/identity/types";
+import { getBusinessIdentity } from "@/identity/business-identity";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 
@@ -58,7 +59,17 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       type: "website",
       locale: seo.locale === "en" ? "en_US" : "bn_BD",
-      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+      // Share-image fallback (W4, 2026-12-19): with no SEO OG image
+      // and no logo configured the homepage shipped NO og:image, so
+      // Facebook/WhatsApp shares were blank. /opengraph-image is a
+      // dynamic next/og route (app/opengraph-image.tsx) rendering
+      // the store name — no binary asset needed (snapshot pushes
+      // are text-only, a new PNG would never reach production).
+      images: [
+        ogImage
+          ? { url: ogImage }
+          : { url: "/opengraph-image", width: 1200, height: 630, alt: storeName },
+      ],
     },
     ...(seo.gscVerification ? { verification: { google: seo.gscVerification } } : {}),
     // iOS "Add to Home Screen" behaviour: launch standalone (no Safari
@@ -73,12 +84,15 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Browser chrome colour for the PWA / mobile browser UI. Matches the
-// web manifest theme_color (#4F46E5) in light mode; brand-900 in dark.
+// Browser chrome colour for the PWA / mobile browser UI. Neutral
+// (W4, 2026-12-19): the old indigo #4F46E5 was a platform default
+// that clashed with merchant themes (e.g. Bazaar orange/green);
+// white/black chrome matches every theme. Matches the dynamic
+// manifest theme_color (app/api/pwa-manifest/[segment]).
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#4F46E5" },
-    { media: "(prefers-color-scheme: dark)", color: "#312E81" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#111111" },
   ],
 };
 
@@ -97,6 +111,27 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // below for <html lang>), so this layout still never calls cookies()
   // and pages stay eligible for static rendering / ISR.
   const defaultLocale = await getStoreDefaultLocale();
+
+  // Public identity for the storefront shell's first paint: without
+  // it the client shell rendered the fallback store name
+  // ("আমার দোকান") in header/footer until its settings fetch
+  // resolved. getBusinessIdentity is fail-soft per key ("" when
+  // unconfigured/unreachable) and its reads ride the settings memo,
+  // so this adds no uncached DB work on a warm isolate. storeBin is
+  // deliberately NOT forwarded — it is non-public (admin/invoice).
+  const identity = await getBusinessIdentity();
+  const initialSettings = {
+    storeName: identity.storeName || undefined,
+    logoUrl: identity.logoUrl || undefined,
+    faviconUrl: identity.faviconUrl || undefined,
+    supportPhone: identity.supportPhone || undefined,
+    supportEmail: identity.supportEmail || undefined,
+    storeAddress: identity.storeAddress || undefined,
+    tagline: identity.tagline || undefined,
+    whatsappNumber: identity.whatsappNumber || undefined,
+    tradeLicence: identity.tradeLicence || undefined,
+    socialLinks: identity.socialLinks,
+  };
 
   // Selected-theme CSS is applied entirely on the client (bootstrap
   // script below + ThemeStyleSync) so this layout never calls cookies()
@@ -129,7 +164,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script
           dangerouslySetInnerHTML={{
             __html:
-              '(function(){try{var l=localStorage.getItem("advance-ecommerce:locale");if(l!=="bn"&&l!=="en"){var m=document.cookie.match(/(?:^|; )ae-locale=([^;]*)/);l=m?decodeURIComponent(m[1]):null}if(l==="bn"||l==="en"){document.documentElement.lang=l}}catch(e){}})();',
+              // URL locale prefix wins (2026-12-19): /en/... must not
+              // paint with the SSR default lang="bn" — the root layout
+              // cannot see the [locale] param, so the prefix is read
+              // from location before the stored-choice fallback.
+              '(function(){try{var p=location.pathname;var l=(p==="/en"||p.indexOf("/en/")===0)?"en":(p==="/bn"||p.indexOf("/bn/")===0)?"bn":null;if(!l){l=localStorage.getItem("advance-ecommerce:locale");if(l!=="bn"&&l!=="en"){var m=document.cookie.match(/(?:^|; )ae-locale=([^;]*)/);l=m?decodeURIComponent(m[1]):null}}if(l==="bn"||l==="en"){document.documentElement.lang=l}}catch(e){}})();',
           }}
         />
         {/* Theme bootstrap (Design v3): apply the stored/system dark-mode
@@ -165,7 +204,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LocaleProvider defaultLocale={defaultLocale}>
           <CustomerPreferenceSync />
           <ThemeShell>
-            <StorefrontShell>
+            <StorefrontShell initialSettings={initialSettings}>
               <TrackingShell>{children}</TrackingShell>
             </StorefrontShell>
           </ThemeShell>

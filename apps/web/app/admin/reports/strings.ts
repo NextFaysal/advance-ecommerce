@@ -23,7 +23,7 @@ const bn = {
   apiNote:
     "ডাটাবেস থেকে হিসাব করা — API: GET /api/v1/admin/reports?from=&to=&compare=1, CSV: GET /api/v1/admin/reports/export?from=&to=&reason= (RBAC reports.export, কারণ আবশ্যক — CSV-তে watermark থাকে ও audit-লগ হয়)।",
   builderLink: "কাস্টম রিপোর্ট বিল্ডার →",
-  builderLinkDesc: " — ডেটাসেট/কলাম/ফিল্টার বেছে নিজের রিপোর্ট, সংরক্ষণ ও ইমেইল সময়সূচি (ADV-8)।",
+  builderLinkDesc: " — ডেটাসেট/কলাম/ফিল্টার বেছে নিজের রিপোর্ট, সংরক্ষণ ও ইমেইল সময়সূচি।",
 
   builderTitle: "রিপোর্ট বিল্ডার",
   builderDesc:
@@ -127,7 +127,7 @@ const en: ReportsStrings = {
   apiNote:
     "Calculated from the database — API: GET /api/v1/admin/reports?from=&to=&compare=1, CSV: GET /api/v1/admin/reports/export?from=&to=&reason= (RBAC reports.export, reason required — the CSV is watermarked and audit-logged).",
   builderLink: "Custom Report Builder →",
-  builderLinkDesc: " — build your own report by choosing a dataset/columns/filters, save it and schedule email delivery (ADV-8).",
+  builderLinkDesc: " — build your own report by choosing a dataset/columns/filters, save it and schedule email delivery.",
 
   builderTitle: "Report Builder",
   builderDesc:

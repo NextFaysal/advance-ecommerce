@@ -108,10 +108,16 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      type: "website",
+      // og:type "product" is not in Next 14's OpenGraphType union,
+      // so it is emitted via `other` below instead of type:
+      // "website" (W4 — crawlers saw product pages as websites).
       locale: locale === "en" ? "en_US" : "bn_BD",
       url: canonicalPath,
-      ...(shareImage ? { images: [{ url: shareImage, alt: product.title.bn }] } : {}),
+      images: [
+        shareImage
+          ? { url: shareImage, alt: product.title.bn }
+          : { url: "/opengraph-image", width: 1200, height: 630, alt: product.title.bn },
+      ],
     },
     twitter: {
       card: shareImage ? "summary_large_image" : "summary",
@@ -119,15 +125,16 @@ export async function generateMetadata({
       description,
       ...(shareImage ? { images: [shareImage] } : {}),
     },
-    ...(priced
-      ? {
-          other: {
+    other: {
+      "og:type": "product",
+      ...(priced
+        ? {
             "product:price:amount": fromPoisha(minPrice).toFixed(2),
             "product:price:currency": "BDT",
             "product:availability": anyInStock ? "in stock" : "out of stock",
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
   };
 }
 

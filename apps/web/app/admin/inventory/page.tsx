@@ -311,7 +311,6 @@ export default async function AdminInventoryPage() {
               <Icon name="chart" size={20} />
             </span>
             <h2 className="font-display text-h3 font-semibold">{s.depthSectionTitle}</h2>
-            <Badge tone="brand">ADV-20</Badge>
           </div>
           <p className="mt-2 max-w-3xl text-small leading-relaxed text-text-muted">
             {s.depthSectionBody}

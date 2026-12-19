@@ -113,7 +113,26 @@ interface PublicSettings {
   socialLinks?: SocialLinks;
 }
 
-export default function StorefrontShell({ children }: { children: ReactNode }) {
+export default function StorefrontShell({
+  children,
+  initialSettings,
+}: {
+  children: ReactNode;
+  /**
+   * Server-resolved public identity (app/layout.tsx via
+   * getBusinessIdentity), so the FIRST paint — and the SSR HTML
+   * crawlers/no-JS visitors get — already carries the merchant's
+   * real store name/logo/tagline. Without it the shell started
+   * with settings=undefined and every theme header/footer rendered
+   * the neutral fallback ("আমার দোকান" / "My Store") until the
+   * client fetch below resolved, then swapped — a visible
+   * wrong-brand flash on every cold load (observed live on bice
+   * 2026-12-15: title KIRON, header/footer fallback). The client
+   * fetch still runs and refreshes this state, so an admin edit
+   * shows up without waiting for a fresh SSR.
+   */
+  initialSettings?: PublicSettings;
+}) {
   const pathname = usePathname();
   // Theme slots (S3a): Header/Footer are resolved from the active
   // package (ThemeView context, mounted server-side by ThemeShell)
@@ -147,7 +166,7 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
   useEffect(() => subscribeCartDrawerOpen(() => setCartDrawerOpen(true)), []);
   const [categories, setCategories] = useState<ReadonlyArray<PublicCategoryNode> | undefined>(undefined);
   const [siteContent, setSiteContent] = useState<SiteContentResponse | undefined>(undefined);
-  const [settings, setSettings] = useState<PublicSettings | undefined>(undefined);
+  const [settings, setSettings] = useState<PublicSettings | undefined>(initialSettings);
 
   // Speed wave S3: the hidden check moves ABOVE the data fetches so
   // they can gate on it — on /admin (and /offline) this shell renders
@@ -165,7 +184,28 @@ export default function StorefrontShell({ children }: { children: ReactNode }) {
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { success?: boolean; data?: PublicSettings } | null) => {
         if (live && json?.data) {
-          setSettings(json.data);
+          // Merge, never blank out: the server-resolved identity
+          // (initialSettings) must survive a public-settings payload
+          // whose identity fields come back empty (stale CDN copy /
+          // transient read failure) — otherwise header/footer revert
+          // to the "আমার দোকান" fallback after first paint.
+          const fetched = json.data;
+          setSettings((prev) => {
+            if (!prev) return fetched;
+            const merged: PublicSettings = { ...prev };
+            for (const [key, value] of Object.entries(fetched)) {
+              const empty =
+                value === "" ||
+                value === undefined ||
+                (value !== null &&
+                  typeof value === "object" &&
+                  Object.values(value).every((v) => !v));
+              if (!empty) {
+                (merged as Record<string, unknown>)[key] = value;
+              }
+            }
+            return merged;
+          });
           // No client favicon swap: app/layout.tsx emits
           // branding.favicon_url in the server metadata, so the
           // tab icon is correct at first paint and never stale.
