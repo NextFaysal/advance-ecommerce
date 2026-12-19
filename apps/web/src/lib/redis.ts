@@ -61,6 +61,7 @@ function createClient(): Redis | null {
     const RedisClass = RedisConstructor.default || RedisConstructor;
     const client = new RedisClass(url, {
       maxRetriesPerRequest: null,
+      connectTimeout: 1_500,
       enableReadyCheck: false,
       lazyConnect: true,
       retryStrategy(times: number) {

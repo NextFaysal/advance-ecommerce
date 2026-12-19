@@ -98,8 +98,8 @@ interface RedisLike {
 }
 
 interface IoRedisShape {
-  default?: new (url: string, options: { maxRetriesPerRequest: null }) => RedisLike;
-  Redis?: new (url: string, options: { maxRetriesPerRequest: null }) => RedisLike;
+  default?: new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }) => RedisLike;
+  Redis?: new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }) => RedisLike;
 }
 
 let redisPromise: Promise<RedisLike> | null = null;
@@ -112,7 +112,7 @@ function getRedis(): Promise<RedisLike> {
       const ioredis = (await import("ioredis")) as unknown as IoRedisShape;
       const Ctor = ioredis.default ?? ioredis.Redis;
       if (typeof Ctor !== "function") throw new Error("ioredis constructor missing");
-      return new Ctor(url, { maxRetriesPerRequest: null });
+      return new Ctor(url, { maxRetriesPerRequest: null, connectTimeout: 2_000 });
     })();
     // A failed construction must not poison the process.
     redisPromise.catch(() => {
@@ -355,7 +355,7 @@ interface BullMqProducerShape {
 }
 
 interface RedisConstructorLike {
-  new (url: string, options: { maxRetriesPerRequest: null }): unknown;
+  new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }): unknown;
 }
 
 interface IoRedisCtorShape {
@@ -376,7 +376,7 @@ function getSmsQueue(): Promise<VendorSmsQueueLike> {
       const ioredis = (await import("ioredis")) as unknown as IoRedisCtorShape;
       const RedisCtor = ioredis.default ?? ioredis.Redis;
       if (typeof RedisCtor !== "function") throw new Error("ioredis constructor missing");
-      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null });
+      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null, connectTimeout: 2_000 });
       return new bullmq.Queue(QUEUE_NAMES.sms, { connection });
     })();
     smsQueuePromise.catch(() => {

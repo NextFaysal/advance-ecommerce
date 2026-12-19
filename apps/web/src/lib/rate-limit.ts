@@ -57,7 +57,17 @@ function getRedis(): Promise<RedisLike | null> {
       const ioredis = await loadIoRedis();
       const Ctor = ioredis.default ?? ioredis.Redis;
       if (typeof Ctor !== "function") return null;
-      const client = new Ctor(url, { maxRetriesPerRequest: 2 });
+      const client = new Ctor(url, {
+        maxRetriesPerRequest: 2,
+        // Live incident 2026-12-19: a set-but-unreachable REDIS_URL
+        // hung the incr in ioredis' offline queue for the default
+        // 10s connectTimeout, the platform killed the function, and
+        // checkout 500'd with no order. Fail fast into the existing
+        // memory fallback instead.
+        connectTimeout: 1_000,
+        enableOfflineQueue: false,
+        retryStrategy: () => null,
+      });
       // Without an error listener an unreachable Redis crashes the
       // process via EventEmitter; failures surface through the awaited
       // commands instead, which checkRateLimit turns into the fallback.

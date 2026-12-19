@@ -42,7 +42,7 @@ interface BullMqProducerShape {
 }
 
 interface RedisConstructorLike {
-  new (url: string, options: { maxRetriesPerRequest: null }): unknown;
+  new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }): unknown;
 }
 
 interface IoRedisShape {
@@ -61,7 +61,7 @@ function getWebhookQueue(): Promise<WebhookQueueLike> {
       const ioredis = (await import("ioredis")) as unknown as IoRedisShape;
       const RedisCtor = ioredis.default ?? ioredis.Redis;
       if (typeof RedisCtor !== "function") throw new Error("ioredis constructor missing");
-      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null });
+      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null, connectTimeout: 2_000 });
       return new bullmq.Queue(QUEUE_NAMES.webhook, { connection });
     })();
     webhookQueuePromise.catch(() => {

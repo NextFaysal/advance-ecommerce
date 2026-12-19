@@ -36,7 +36,7 @@
   "name": "web",
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/generate-pwa-icons.mjs && next build && node ../../scripts/patch-prisma-engine.mjs && node ../../scripts/bootstrap.mjs",
+    "build": "node scripts/fetch-fonts.mjs && node ../../scripts/generate-pwa-icons.mjs && next build && node ../../scripts/patch-prisma-engine.mjs && node ../../scripts/bootstrap.mjs",
     "dev": "next dev",
     "lint": "next lint",
     "start": "next start",

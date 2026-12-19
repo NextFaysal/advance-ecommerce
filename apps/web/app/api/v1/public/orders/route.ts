@@ -721,6 +721,12 @@ async function enforceCheckoutFields(
 const idempotencyStore = new InMemoryIdempotencyStore();
 const enrichmentByOrderId = new Map<string, EnrichedOrder>();
 
+// Order create runs many sequential DB reads (pricing, fraud,
+// attribution) against a possibly cross-region database; the
+// platform default cap killed it at ~10s live (2026-12-19) with an
+// empty-body 500 and no order. Give it explicit headroom.
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   await ensureDbFeatureFlags().catch(() => {});
   const body = await req.json().catch(() => null);

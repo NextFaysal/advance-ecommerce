@@ -280,7 +280,7 @@ function getBulkRedis(): Promise<BulkRedisLike | null> {
       const ioredis = (await import("ioredis")) as unknown as BulkIoRedisShape;
       const Ctor = ioredis.default ?? ioredis.Redis;
       if (typeof Ctor !== "function") return null;
-      const client = new Ctor(url, { maxRetriesPerRequest: 2 });
+      const client = new Ctor(url, { maxRetriesPerRequest: 2, connectTimeout: 1_000, enableOfflineQueue: false, retryStrategy: () => null });
       client.on("error", () => {});
       return client;
     })();
@@ -718,8 +718,8 @@ interface BulkBullMqShape {
 }
 
 interface BulkIoRedisCtorShape {
-  default?: new (url: string, options: { maxRetriesPerRequest: null }) => unknown;
-  Redis?: new (url: string, options: { maxRetriesPerRequest: null }) => unknown;
+  default?: new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }) => unknown;
+  Redis?: new (url: string, options: { maxRetriesPerRequest: null; connectTimeout: number }) => unknown;
 }
 
 let bulkQueuePromise: Promise<BulkQueueLike> | null = null;
@@ -736,7 +736,7 @@ function getBulkActionsQueue(): Promise<BulkQueueLike> {
       const ioredis = (await import("ioredis")) as unknown as BulkIoRedisCtorShape;
       const RedisCtor = ioredis.default ?? ioredis.Redis;
       if (typeof RedisCtor !== "function") throw new Error("ioredis constructor missing");
-      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null });
+      const connection = new RedisCtor(redisUrl, { maxRetriesPerRequest: null, connectTimeout: 2_000 });
       return new bullmq.Queue(QUEUE_NAMES.bulkActions, { connection });
     })();
     bulkQueuePromise.catch(() => {

@@ -176,7 +176,7 @@ export function getMarketingRedis(): Promise<MarketingRedis | null> {
       const ioredis = (await import("ioredis")) as unknown as IoRedisShape;
       const Ctor = ioredis.default ?? ioredis.Redis;
       if (typeof Ctor !== "function") return null;
-      const client = new Ctor(url, { maxRetriesPerRequest: 2 });
+      const client = new Ctor(url, { maxRetriesPerRequest: 2, connectTimeout: 1_000, enableOfflineQueue: false, retryStrategy: () => null });
       client.on("error", () => {});
       return client;
     })();
