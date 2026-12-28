@@ -21,7 +21,7 @@ import { Card } from "@/components/ui/card";
 import type { CmsPage } from "@/reports/cms";
 import { apiErrorText } from "@/admin/api-error";
 
-const inputCls = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
+const inputCls = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring";
 
 /** datetime-local value (Dhaka wall-clock) -> ISO instant. Dhaka is
  *  UTC+6 year-round (no DST) — same helper as the campaign manager. */

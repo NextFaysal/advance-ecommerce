@@ -29,6 +29,7 @@ import {
   startAuthentication,
 } from "@simplewebauthn/browser";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { pick } from "@/i18n/locale";
@@ -205,7 +206,8 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
           {/* Language switcher — top of the login card, visible
               before sign-in at every width (staff pick their own
               language here; it persists via the ae-locale cookie). */}
-          <div className="mb-5 flex justify-end">
+          <div className="mb-5 flex items-center justify-end gap-2">
+            <ThemeToggle />
             <LanguageSwitcher />
           </div>
           <div className="mb-6 lg:hidden">

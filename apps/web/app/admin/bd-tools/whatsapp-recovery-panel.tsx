@@ -162,7 +162,7 @@ export function WhatsAppRecoveryPanel() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="017XXXXXXXX"
-                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs font-mono outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs font-mono outline-none focus:border-ring"
               />
             </div>
             <div>
@@ -171,7 +171,7 @@ export function WhatsAppRecoveryPanel() {
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-ring"
               />
             </div>
           </div>
@@ -212,7 +212,7 @@ export function WhatsAppRecoveryPanel() {
               rows={6}
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
-              className="w-full rounded-[10px] border border-border bg-card p-3 text-xs leading-relaxed outline-none focus:border-brand-500"
+              className="w-full rounded-[10px] border border-border bg-card p-3 text-xs leading-relaxed outline-none focus:border-ring"
             />
           </div>
         </Card>

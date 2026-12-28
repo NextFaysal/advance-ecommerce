@@ -175,7 +175,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           straight to <main id="main-content"> below. */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-brand-600 focus:px-4 focus:py-2.5 focus:text-small focus:font-semibold focus:text-white focus:shadow-lift focus:outline-none focus:ring-2 focus:ring-brand-300"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-primary-strong focus:px-4 focus:py-2.5 focus:text-small focus:font-semibold focus:text-white focus:shadow-lift focus:outline-none focus:ring-2 focus:ring-ring/30"
       >
         {locale === "bn" ? "মূল কন্টেন্টে যান" : "Skip to main content"}
       </a>

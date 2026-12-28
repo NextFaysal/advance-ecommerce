@@ -124,7 +124,7 @@ function FileTile({ asset, large }: { asset: MediaLibraryAsset; large?: boolean 
       aria-hidden="true"
       className={`flex ${large ? "h-14 w-14 shrink-0 rounded-xl" : "aspect-[4/3] w-full"} flex-col items-center justify-center gap-1.5 bg-surface-2 text-text-muted`}
     >
-      <span className="rounded bg-brand-soft px-2 py-1 font-mono text-xs font-bold uppercase text-brand-600">
+      <span className="rounded bg-brand-soft px-2 py-1 font-mono text-xs font-bold uppercase text-primary-strong">
         {(asset.mimeType.split("/")[1] ?? "file").slice(0, 8)}
       </span>
     </span>
@@ -803,7 +803,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                   {row.state === "uploading" ? (
                     <>
                       <span className="h-2 w-32 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={row.percent} aria-valuemin={0} aria-valuemax={100} aria-label={row.filename}>
-                        <span className="block h-full bg-brand-500 transition-all" style={{ width: `${row.percent}%` }} />
+                        <span className="block h-full bg-primary-strong transition-all" style={{ width: `${row.percent}%` }} />
                       </span>
                       <span className="tnum w-10 text-right text-xs text-text-muted">{row.percent}%</span>
                     </>
@@ -900,7 +900,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
 
       {/* Library body (dropzone) */}
       <div
-        className={`relative rounded-2xl ${dragOver ? "outline-dashed outline-2 outline-offset-4 outline-brand-500" : ""}`}
+        className={`relative rounded-2xl ${dragOver ? "outline-dashed outline-2 outline-offset-4 outline-primary" : ""}`}
         onDragOver={(e) => {
           if (!canManage || libraryView === "trash") return;
           e.preventDefault();
@@ -911,7 +911,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
       >
         {dragOver ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-brand-soft/80">
-            <p className="text-base font-semibold text-brand-600">{s.dropActive}</p>
+            <p className="text-base font-semibold text-primary-strong">{s.dropActive}</p>
           </div>
         ) : null}
 
@@ -948,7 +948,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                 <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text-main">
                   <input
                     type="checkbox"
-                    className="h-5 w-5 accent-brand-600"
+                    className="h-5 w-5 accent-primary"
                     checked={allVisibleSelected}
                     onChange={toggleSelectAll}
                   />
@@ -961,14 +961,14 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                 <li
                   key={asset.id}
                   className={`group relative overflow-hidden rounded-2xl border bg-card shadow-xs transition hover:shadow-sm ${
-                    selected.has(asset.id) ? "border-brand-500 ring-2 ring-brand-500/40" : "border-border/60"
+                    selected.has(asset.id) ? "border-primary ring-2 ring-primary/40" : "border-border/60"
                   }`}
                 >
                   {canManage ? (
                     <label className="absolute left-2 top-2 z-10 flex h-11 w-11 cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
-                        className="h-5 w-5 accent-brand-600"
+                        className="h-5 w-5 accent-primary"
                         checked={selected.has(asset.id)}
                         onChange={() => toggleSelected(asset.id)}
                         aria-label={interpolate(s.selectAria, { name: asset.filename })}
@@ -1014,7 +1014,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                     <th className="px-3 py-3">
                       <input
                         type="checkbox"
-                        className="h-5 w-5 accent-brand-600"
+                        className="h-5 w-5 accent-primary"
                         checked={allVisibleSelected}
                         onChange={toggleSelectAll}
                         aria-label={s.selectAll}
@@ -1035,7 +1035,7 @@ export function MediaLibrary({ canManage }: { canManage: boolean }) {
                       <td className="px-3 py-2.5">
                         <input
                           type="checkbox"
-                          className="h-5 w-5 accent-brand-600"
+                          className="h-5 w-5 accent-primary"
                           checked={selected.has(asset.id)}
                           onChange={() => toggleSelected(asset.id)}
                           aria-label={interpolate(s.selectAria, { name: asset.filename })}

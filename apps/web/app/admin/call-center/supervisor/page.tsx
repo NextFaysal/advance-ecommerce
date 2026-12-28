@@ -110,7 +110,7 @@ function AgentLoadCard({ load, maxActive, locale }: { load: SupervisorAgentLoad;
           role="img"
           aria-label={interpolate(s.ariaActiveTasks, { active, max: maxActive })}
         >
-          <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${loadPct}%` }} />
+          <div className="h-full rounded-full bg-primary-strong transition-all" style={{ width: `${loadPct}%` }} />
         </div>
         <p className="mt-1.5 text-xs text-text-muted">
           {s.inCallWord} <span className="font-medium text-text-main">{load.inCall}</span> · {s.queuedAssignedWord}{" "}

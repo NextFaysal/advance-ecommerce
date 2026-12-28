@@ -50,7 +50,7 @@ export interface FunnelPickerProduct {
 type OfferStep = Extract<FunnelStep, { kind: "upsell" | "downsell" }>;
 
 const inputCls =
-  "min-h-10 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+  "min-h-10 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const labelCls = "mb-1 block text-xs font-semibold uppercase tracking-wide text-text-muted";
 
 function clone<T>(value: T): T {
@@ -414,7 +414,7 @@ export default function FunnelBuilder({
                   setNotice(null);
                 }}
                 className={`w-full rounded-xl border p-3 text-left transition ${
-                  f.id === selectedId ? "border-brand-500 bg-brand-50" : "border-border hover:border-brand-300"
+                  f.id === selectedId ? "border-primary bg-secondary" : "border-border hover:border-primary"
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
@@ -475,7 +475,7 @@ export default function FunnelBuilder({
                 <span className={labelCls}>{s.statusLabel}:</span>
                 <Badge>{statusText(selected.status)}</Badge>
                 {selected.status === "PUBLISHED" ? (
-                  <a className="text-sm text-brand-600 underline dark:text-brand-300" href={`/f/${selected.slug}`} target="_blank" rel="noreferrer">
+                  <a className="text-sm text-primary-strong underline" href={`/f/${selected.slug}`} target="_blank" rel="noreferrer">
                     {s.publicLinkLabel}: /f/{selected.slug}
                   </a>
                 ) : null}

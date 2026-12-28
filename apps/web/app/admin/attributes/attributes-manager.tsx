@@ -181,7 +181,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2.5 text-sm text-text-muted">
-          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-brand-600">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-primary-strong">
             <Icon name="package" size={17} />
           </span>
           {interpolate(s.totalLabel, { count: sets.length })}
@@ -221,7 +221,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                     <td className="px-4 py-3">
                       <span className="flex max-w-md flex-wrap gap-1.5">
                         {set.values.map((v) => (
-                          <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-ink/10">
+                          <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-primary-strong ring-1 ring-inset ring-brand-ink/10">
                             {v}
                           </span>
                         ))}
@@ -258,7 +258,7 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                 </div>
                 <span className="mt-2.5 flex flex-wrap gap-1.5">
                   {set.values.map((v) => (
-                    <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-ink/10">
+                    <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-primary-strong ring-1 ring-inset ring-brand-ink/10">
                       {v}
                     </span>
                   ))}

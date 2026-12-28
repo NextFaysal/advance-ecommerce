@@ -55,11 +55,11 @@ const BOOLEAN_FIELDS: SegmentField[] = ["blocked", "hasEmail", "hasPhone"];
 const TIERS = ["BRONZE", "SILVER", "GOLD", "PLATINUM"];
 
 const INPUT_CLASS =
-  "min-h-11 w-full min-w-0 rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-brand-500";
+  "min-h-11 w-full min-w-0 rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-ring";
 const BUTTON_CLASS =
   "inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2 disabled:opacity-50";
 const PRIMARY_CLASS =
-  "inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-strong px-4 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50";
 
 function rowFromCondition(c: SegmentCondition): ConditionRow {
   return {

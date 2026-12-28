@@ -113,7 +113,7 @@ export function PhoneFraudCheckPanel() {
   return (
     <div className="space-y-6">
       {/* Header & Search */}
-      <div className="rounded-xl border border-brand-200 bg-brand-50/25 p-5">
+      <div className="rounded-xl border border-primary bg-secondary/25 p-5">
         <h2 className="text-base font-semibold text-text-main">{s.pfTitle}</h2>
         <p className="mt-1 text-xs text-text-muted">{s.pfIntro}</p>
 
@@ -130,7 +130,7 @@ export function PhoneFraudCheckPanel() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="017XXXXXXXX"
-              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm font-mono outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm font-mono outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
             />
           </div>
           <Button type="submit" disabled={loading}>
@@ -195,7 +195,7 @@ export function PhoneFraudCheckPanel() {
                 ) : (
                   <>
                     <div className="text-center">
-                      <span className="block text-2xl font-black text-brand-600 dark:text-brand-300">
+                      <span className="block text-2xl font-black text-primary-strong">
                         {result.successRatePercent}%
                       </span>
                       <span className="text-[11px] font-medium text-text-muted">{s.pfSuccessRate}</span>

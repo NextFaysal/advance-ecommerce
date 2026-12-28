@@ -586,7 +586,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
                       transform: "translate(-50%, -50%)",
                     }}
                   >
-                    <span className="block h-4 w-4 rounded-full border-2 border-white bg-brand-600 shadow ring-1 ring-black/30" />
+                    <span className="block h-4 w-4 rounded-full border-2 border-white bg-primary-strong shadow ring-1 ring-black/30" />
                   </span>
                 ) : null}
               </span>
@@ -603,7 +603,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
             </div>
           ) : (
             <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl bg-surface-2 ring-1 ring-border">
-              <span className="rounded-md bg-brand-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-brand-600">
+              <span className="rounded-md bg-brand-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-primary-strong">
                 {current.mimeType.split("/")[1] ?? current.mimeType}
               </span>
               <span className="max-w-full truncate px-4 text-sm text-text-muted">{current.filename}</span>
@@ -612,7 +612,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
                 target="_blank"
                 rel="noreferrer"
                 download={current.filename}
-                className="text-sm font-medium text-brand-600 hover:underline"
+                className="text-sm font-medium text-primary-strong hover:underline"
               >
                 {s.openFile}
               </a>
@@ -703,7 +703,7 @@ export function MediaDetailDrawer({ asset, folders, canManage, trashed, onClose,
                       {u.label}
                     </span>
                     {u.href ? (
-                      <a href={u.href} className="shrink-0 text-xs font-medium text-brand-600 hover:underline">
+                      <a href={u.href} className="shrink-0 text-xs font-medium text-primary-strong hover:underline">
                         {s.usageOpen}
                       </a>
                     ) : null}

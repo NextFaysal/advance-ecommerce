@@ -130,13 +130,13 @@ export function BookingsBoard() {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 md:min-h-0"
+            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:min-h-0"
           />
         </label>
         <button
           type="button"
           onClick={() => setDate(todayDhakaYmd())}
-          className="min-h-11 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 md:min-h-0"
+          className="min-h-11 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:min-h-0"
         >
           {s.today}
         </button>
@@ -194,7 +194,7 @@ export function BookingsBoard() {
                     </div>
                     <p className="mt-1 text-xs text-text-muted">
                       {row.customerFirstName} · {row.customerPhoneMasked} · {s.orderWord}{" "}
-                      <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-brand-700 dark:text-brand-300 hover:underline">
+                      <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-primary-strong hover:underline">
                         {row.orderNo}
                       </Link>{" "}
                       ({row.orderStatus})
@@ -206,7 +206,7 @@ export function BookingsBoard() {
                         type="button"
                         disabled={busyId === row.id}
                         onClick={() => void advance(row, "COMPLETED")}
-                        className="min-h-11 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:opacity-50 md:min-h-0"
+                        className="min-h-11 rounded-lg bg-primary-strong px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 md:min-h-0"
                       >
                         {s.completeBtn}
                       </button>
@@ -214,7 +214,7 @@ export function BookingsBoard() {
                         type="button"
                         disabled={busyId === row.id}
                         onClick={() => void advance(row, "NO_SHOW")}
-                        className="min-h-11 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:opacity-50 md:min-h-0"
+                        className="min-h-11 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 md:min-h-0"
                       >
                         {s.noShowBtn}
                       </button>

@@ -18,9 +18,9 @@ import { apiErrorText } from "@/admin/api-error";
 import type { LegalEditorPageState, LegalPageKey } from "@/legal/pages";
 
 const inputCls =
-  "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main shadow-xs outline-none transition focus:border-brand-500";
+  "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main shadow-xs outline-none transition focus:border-ring";
 const textareaCls =
-  "w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-6 text-text-main shadow-xs outline-none transition focus:border-brand-500";
+  "w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-6 text-text-main shadow-xs outline-none transition focus:border-ring";
 
 type Action = "save_draft" | "publish" | "unpublish" | "revert";
 
@@ -171,7 +171,7 @@ export default function LegalPagesEditor({ initial }: { initial: LegalEditorPage
                     href={page.route}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="focus-ring inline-flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"
+                    className="focus-ring inline-flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold text-primary-strong underline-offset-2 transition hover:underline"
                   >
                     {s.legalViewPage}
                   </a>

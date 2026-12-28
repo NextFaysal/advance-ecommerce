@@ -425,7 +425,7 @@ export default function AdminThemesPage() {
                 theme.isStoreDefault
                   ? "border-warning-solid/50 ring-2 ring-warning-solid/40"
                   : theme.isActive
-                    ? "border-brand-300 ring-1 ring-brand-300/60"
+                    ? "border-primary ring-1 ring-primary/60"
                     : "border-border/60"
               }`}
             >

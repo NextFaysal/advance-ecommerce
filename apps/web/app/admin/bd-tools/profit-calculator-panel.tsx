@@ -57,7 +57,7 @@ export function ProfitCalculatorPanel() {
                 type="number"
                 value={sellingPrice}
                 onChange={(e) => setSellingPrice(Number(e.target.value))}
-                className="h-9 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold outline-none focus:border-ring"
               />
             </div>
             <div>
@@ -66,7 +66,7 @@ export function ProfitCalculatorPanel() {
                 type="number"
                 value={costPrice}
                 onChange={(e) => setCostPrice(Number(e.target.value))}
-                className="h-9 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold outline-none focus:border-ring"
               />
             </div>
           </div>
@@ -89,7 +89,7 @@ export function ProfitCalculatorPanel() {
                     setReturnCharge(80);
                   }
                 }}
-                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-ring"
               >
                 <option value="inside_dhaka">{s.pcZoneInside}</option>
                 <option value="outside_dhaka">{s.pcZoneOutside}</option>
@@ -147,7 +147,7 @@ export function ProfitCalculatorPanel() {
         </Card>
 
         {/* Real Profit Result Card (1 col) */}
-        <Card className="p-5 bg-surface-2 flex flex-col justify-between border-brand-200">
+        <Card className="p-5 bg-surface-2 flex flex-col justify-between border-primary">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <span className="text-xs font-semibold uppercase text-text-muted">{s.pcAnalysisTitle}</span>
@@ -159,7 +159,7 @@ export function ProfitCalculatorPanel() {
             <div className="mt-4 space-y-3">
               <div className="rounded-xl bg-card p-3 border border-border">
                 <span className="block text-xs text-text-muted">{s.pcNetProfitLabel}</span>
-                <span className="text-2xl font-black text-brand-600 dark:text-brand-300">
+                <span className="text-2xl font-black text-primary-strong">
                   ৳ {netProfitOnDelivery.toLocaleString(numFmt)}
                 </span>
               </div>

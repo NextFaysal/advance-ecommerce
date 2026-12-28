@@ -172,7 +172,7 @@ export default async function AdminCallCenterReportsPage({
     <Link
       key={d}
       href={`/admin/call-center/reports?days=${d}`}
-      className={`rounded-md border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
+      className={`rounded-md border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
         activeDays === d ? "border-primary bg-primary/10 font-semibold" : "border-border"
       }`}
     >
@@ -216,7 +216,7 @@ export default async function AdminCallCenterReportsPage({
                 </>
               }
               icon={<Icon name="phone" size={22} />}
-              accent="bg-brand-50 text-brand-600"
+              accent="bg-secondary text-primary-strong"
             />
             <RateCard
               label={s.rateContact}
@@ -298,7 +298,7 @@ export default async function AdminCallCenterReportsPage({
                     aria-label={interpolate(s.bySourceAria, { created: src.created, total: totalCreated })}
                   >
                     <div
-                      className="h-full rounded-full bg-brand-500"
+                      className="h-full rounded-full bg-primary-strong"
                       style={{ width: `${sharePct(src.created, totalCreated)}%` }}
                     />
                   </div>
@@ -333,13 +333,13 @@ export default async function AdminCallCenterReportsPage({
                     <div
                       className="flex h-12 w-full items-center justify-center rounded-md text-sm font-semibold tabular-nums"
                       style={{
-                        // brand-600 (#4F46E5) as an alpha ramp — a data-viz
+                        // primary token as an alpha ramp — a data-viz
                         // tint, like the badge tone fills; 0-volume cells
                         // stay on the neutral surface tint.
                         backgroundColor:
                           b.attempts === 0
                             ? "rgb(var(--c-surface-2))"
-                            : `rgba(79, 70, 229, ${(0.12 + 0.88 * ratio).toFixed(3)})`,
+                            : `hsl(var(--primary) / ${(0.12 + 0.88 * ratio).toFixed(3)})`,
                         color: ratio > 0.55 ? "#ffffff" : undefined,
                       }}
                     >
@@ -413,7 +413,7 @@ export default async function AdminCallCenterReportsPage({
                     <span className="w-16 shrink-0 text-[11px] text-text-muted">{s.totalTimeLabel}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
                       <div
-                        className="h-full rounded-full bg-brand-500"
+                        className="h-full rounded-full bg-primary-strong"
                         style={{ width: `${sharePct(a.totalTalkSeconds, maxTalk)}%` }}
                       />
                     </div>

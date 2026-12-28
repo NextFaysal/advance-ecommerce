@@ -153,7 +153,7 @@ interface DraftGlobalRow {
 }
 
 const inputCls =
-  "tnum h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-brand-500";
+  "tnum h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-ring";
 
 function toDraft(doc: TiersDoc): {
   variantRows: Record<string, DraftTierRow[]>;

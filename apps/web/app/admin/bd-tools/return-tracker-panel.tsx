@@ -153,7 +153,7 @@ export function ReturnTrackerPanel() {
       </div>
 
       {/* Receive Return Form */}
-      <Card className="p-5 border border-brand-200 bg-brand-50/15">
+      <Card className="p-5 border border-primary bg-secondary/15">
         <form onSubmit={handleReceiveReturn} className="space-y-4">
           <h3 className="text-sm font-semibold text-text-main">{s.rtFormTitle}</h3>
 
@@ -166,7 +166,7 @@ export function ReturnTrackerPanel() {
                 value={trackingInput}
                 onChange={(e) => setTrackingInput(e.target.value)}
                 placeholder={s.rtTrackingPlaceholder}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm font-mono outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm font-mono outline-none focus:border-ring"
               />
             </div>
             <div>
@@ -174,7 +174,7 @@ export function ReturnTrackerPanel() {
               <select
                 value={courier}
                 onChange={(e) => setCourier(e.target.value)}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
               >
                 <option value="Steadfast Courier">Steadfast Courier</option>
                 <option value="Pathao Courier">Pathao Courier</option>
@@ -188,7 +188,7 @@ export function ReturnTrackerPanel() {
                 type="number"
                 value={returnCharge}
                 onChange={(e) => setReturnCharge(Number(e.target.value))}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
               />
             </div>
           </div>
@@ -201,7 +201,7 @@ export function ReturnTrackerPanel() {
                 value={productTitle}
                 onChange={(e) => setProductTitle(e.target.value)}
                 placeholder={s.rtProductPlaceholder}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
               />
             </div>
             <div>
@@ -209,7 +209,7 @@ export function ReturnTrackerPanel() {
               <select
                 value={condition}
                 onChange={(e) => setCondition(e.target.value as "intact" | "damaged")}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
               >
                 <option value="intact">{s.rtConditionIntact}</option>
                 <option value="damaged">{s.rtConditionDamaged}</option>
@@ -220,7 +220,7 @@ export function ReturnTrackerPanel() {
               <select
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
               >
                 {REASON_VALUES.map((value) => (
                   <option key={value} value={value}>

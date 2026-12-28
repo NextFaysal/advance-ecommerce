@@ -158,7 +158,7 @@ export function QueueRail({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-9 rounded-md bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-main hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 xl:hidden"
+            className="min-h-9 rounded-md bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-main hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 xl:hidden"
           >
             {s.closeButton}
           </button>
@@ -175,7 +175,7 @@ export function QueueRail({
               type="button"
               disabled={busy}
               onClick={onClaimNext}
-              className="brand-gradient w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="brand-gradient w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.claimNext}
             </button>
@@ -190,7 +190,7 @@ export function QueueRail({
                       type="button"
                       disabled={busy}
                       onClick={() => onClaimTask(upNext.id)}
-                      className="brand-gradient min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="brand-gradient min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {s.claimThisCall}
                     </button>
@@ -273,7 +273,7 @@ export function MobileQueueRow({
           type="button"
           disabled={busy}
           onClick={onClaimNext}
-          className="brand-gradient mt-2.5 min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="brand-gradient mt-2.5 min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {s.claimNext}
         </button>
@@ -289,7 +289,7 @@ export function MobileQueueRow({
                 type="button"
                 disabled={busy}
                 onClick={() => onClaimTask(upNext.id)}
-                className="brand-gradient min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="brand-gradient min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.claimThisCall}
               </button>
@@ -316,7 +316,7 @@ export function MobileQueueRow({
       <button
         type="button"
         onClick={onOpenQueue}
-        className="flex min-h-11 w-44 shrink-0 snap-start flex-col items-start justify-center gap-1.5 rounded-2xl border border-dashed border-border bg-surface-2 p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+        className="flex min-h-11 w-44 shrink-0 snap-start flex-col items-start justify-center gap-1.5 rounded-2xl border border-dashed border-border bg-surface-2 p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
       >
         <Icon name="plus" size={18} className="text-text-muted" />
         <span className="text-sm font-medium text-text-main">{s.manualTitle}</span>

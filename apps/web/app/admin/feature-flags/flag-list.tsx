@@ -102,7 +102,7 @@ export function FlagList({
                 <p className="font-mono text-sm font-medium text-text-main">{item.key}</p>
                 <p className="mt-0.5 text-sm text-text-muted">{item.description}</p>
                 {item.linkPath ? (
-                  <Link href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline">
+                  <Link href={item.linkPath} className="mt-1 inline-block text-sm font-medium text-primary-strong hover:underline">
                     {interpolate(t.modulePage, { label: item.linkLabel ?? "" })}
                   </Link>
                 ) : (
@@ -125,7 +125,7 @@ export function FlagList({
                   setReason("");
                   setPending({ key: item.key, target: !on });
                 }}
-                className={`relative h-7 w-12 shrink-0 rounded-full shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${on ? "bg-brand-600" : "border border-border bg-surface-2"} ${enableLocked ? "cursor-not-allowed opacity-50" : ""}`}
+                className={`relative h-7 w-12 shrink-0 rounded-full shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${on ? "bg-primary-strong" : "border border-border bg-surface-2"} ${enableLocked ? "cursor-not-allowed opacity-50" : ""}`}
               >
                 <span
                   className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-card transition-all ${on ? "left-[22px]" : "left-0.5"}`}
@@ -157,7 +157,7 @@ export function FlagList({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder={t.reasonPlaceholder}
-          className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
         />
         {error && (
           <p role="alert" className="mt-3 rounded-md bg-danger-soft px-3 py-2 text-small text-danger">

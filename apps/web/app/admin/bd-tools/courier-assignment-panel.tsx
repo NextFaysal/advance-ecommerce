@@ -57,7 +57,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 const inputClass =
-  "w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+  "w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 
 export function CourierAssignmentPanel({ stats, shipmentCount, providersWithHistory }: CourierAssignmentPanelProps) {
   const { locale } = useLocale();

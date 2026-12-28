@@ -66,7 +66,7 @@ export function ReportsExportButton({ from, to }: { from: string; to: string }) 
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={s.exportReasonPlaceholder}
-            className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm shadow-xs sm:w-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm shadow-xs sm:w-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             aria-label={s.exportReasonAria}
           />
           <Button

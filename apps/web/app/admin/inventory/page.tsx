@@ -281,7 +281,7 @@ export default async function AdminInventoryPage() {
                     {r.productId ? (
                       <Link
                         href={`/admin/products/${r.productId}`}
-                        className="block truncate text-small font-semibold text-text-main underline-offset-2 hover:text-brand-700 dark:hover:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="block truncate text-small font-semibold text-text-main underline-offset-2 hover:text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       >
                         {(locale === "bn" ? r.productTitleBn : r.productTitleEn) ?? r.productTitleBn ?? r.variantId}
                       </Link>

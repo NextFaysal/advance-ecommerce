@@ -69,7 +69,7 @@ interface GroupsResponse {
 
 const EMPTY_DOC: GroupsDoc = { groups: [], assignments: {}, overrides: {} };
 const inputCls =
-  "tnum h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-brand-500";
+  "tnum h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-ring";
 const selectCls = inputCls;
 
 function percentLabel(bps: number): string {

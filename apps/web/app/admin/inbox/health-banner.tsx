@@ -141,7 +141,7 @@ export default function HealthBanner({
           ) : null}
           <Link
             href="/admin/settings/integrations"
-            className="inline-flex min-h-[44px] items-center rounded-lg px-1 text-xs font-semibold underline hover:text-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 dark:hover:text-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-1 text-xs font-semibold underline hover:text-primary-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
           >
             {s.liveSettingsLink}
           </Link>

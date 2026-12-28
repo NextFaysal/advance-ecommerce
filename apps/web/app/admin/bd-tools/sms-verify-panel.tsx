@@ -54,7 +54,7 @@ export function SmsVerifyPanel() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
-          className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+          className="w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
           placeholder={s.smsPlaceholder}
         />
       </label>
@@ -64,7 +64,7 @@ export function SmsVerifyPanel() {
           <select
             value={hint}
             onChange={(e) => setHint(e.target.value as "" | MerchantProvider)}
-            className="h-10 rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+            className="h-10 rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
           >
             <option value="">{s.smsHintAuto}</option>
             <option value="bkash">bKash</option>

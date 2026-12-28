@@ -185,25 +185,25 @@ export function ScriptsEditor({ initialScripts }: { initialScripts: ScriptSource
                     <span className="inline-flex items-center gap-2 text-sm font-medium">
                       <span
                         aria-hidden="true"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 font-mono text-xs font-bold text-brand-700"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-xs font-bold text-primary-strong"
                       >
                         {idx + 1}
                       </span>
                       {s.stepWord}
                     </span>
                     <input
-                      className="h-9 w-44 rounded-xl border border-border bg-surface px-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="h-9 w-44 rounded-xl border border-border bg-surface px-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       value={step.key}
                       onChange={(e) => patchStep(script.source, idx, "key", e.target.value)}
                       placeholder="step-key"
                       aria-label={s.stepKeyAria}
                     />
                     <span className="ml-auto flex gap-1">
-                      <button type="button" className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" onClick={() => moveStep(script.source, idx, -1)} disabled={idx === 0} aria-label={s.moveUpAria}>↑</button>
-                      <button type="button" className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" onClick={() => moveStep(script.source, idx, 1)} disabled={idx === script.steps.length - 1} aria-label={s.moveDownAria}>↓</button>
+                      <button type="button" className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onClick={() => moveStep(script.source, idx, -1)} disabled={idx === 0} aria-label={s.moveUpAria}>↑</button>
+                      <button type="button" className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onClick={() => moveStep(script.source, idx, 1)} disabled={idx === script.steps.length - 1} aria-label={s.moveDownAria}>↓</button>
                       <button
                         type="button"
-                        className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm text-danger shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="rounded-lg border border-border/60 bg-card px-2 py-1 text-sm text-danger shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         onClick={() => patch(script.source, script.steps.filter((_, i) => i !== idx))}
                         disabled={script.steps.length <= 1}
                         aria-label={s.removeStepAria}
@@ -213,7 +213,7 @@ export function ScriptsEditor({ initialScripts }: { initialScripts: ScriptSource
                     </span>
                   </div>
                   <textarea
-                    className="mb-2 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="mb-2 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     rows={2}
                     value={step.promptBn}
                     onChange={(e) => patchStep(script.source, idx, "promptBn", e.target.value)}
@@ -221,7 +221,7 @@ export function ScriptsEditor({ initialScripts }: { initialScripts: ScriptSource
                     aria-label={s.banglaPromptAria}
                   />
                   <input
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     value={step.promptEn}
                     onChange={(e) => patchStep(script.source, idx, "promptEn", e.target.value)}
                     placeholder={s.englishPromptPlaceholder}
@@ -234,14 +234,14 @@ export function ScriptsEditor({ initialScripts }: { initialScripts: ScriptSource
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm shadow-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                 onClick={() => patch(script.source, [...script.steps, { key: "", promptBn: "", promptEn: "" }])}
               >
                 {s.addStepBtn}
               </button>
               <button
                 type="button"
-                className="brand-gradient rounded-xl px-4 py-2 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="brand-gradient rounded-xl px-4 py-2 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                 onClick={() => save(script)}
                 disabled={savingSource === script.source || script.steps.some((st) => !st.promptBn.trim())}
               >

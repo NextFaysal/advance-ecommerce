@@ -461,7 +461,7 @@ export default function FlashSaleManager({
                 </ul>
 
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-                  <div className="h-full bg-brand-500" style={{ width: `${pct}%` }} />
+                  <div className="h-full bg-primary-strong" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="tnum mt-1 text-xs text-text-muted">
                   {interpolate(s.flashTotalSold, { sold: soldTotal, cap: capTotal })}

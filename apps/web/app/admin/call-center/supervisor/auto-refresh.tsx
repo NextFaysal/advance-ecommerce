@@ -60,12 +60,12 @@ export function AutoRefresh({ generatedAt }: { generatedAt: string }) {
 
   return (
     <p role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
-      <Icon name="refresh-ccw" size={13} className="text-brand-600" />
+      <Icon name="refresh-ccw" size={13} className="text-primary-strong" />
       <span>
         {interpolate(s.lastUpdatedLine, { time: updatedAt, sec: secondsLeft }).split(updatedAt)[0]}
         <span
           className={`rounded px-1 font-mono tabular-nums transition-colors duration-700 ${
-            justUpdated ? "bg-brand-100 text-brand-700" : ""
+            justUpdated ? "bg-secondary text-primary-strong" : ""
           }`}
         >
           {updatedAt}

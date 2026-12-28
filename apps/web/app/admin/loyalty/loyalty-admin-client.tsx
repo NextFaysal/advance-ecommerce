@@ -25,12 +25,12 @@ import type {
 } from "./server-data";
 
 const inputCls =
-  "mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main shadow-xs outline-none transition focus:border-brand-500";
+  "mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main shadow-xs outline-none transition focus:border-ring";
 const labelCls = "block text-sm font-medium text-text-main";
 const btnCls =
   "inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-3 text-sm font-semibold text-text-main shadow-xs transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60";
 const primaryBtnCls =
-  "inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white shadow-xs transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60";
 const dangerBtnCls =
   "inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-300 bg-card px-3 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950";
 const thCls = "whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-text-muted";

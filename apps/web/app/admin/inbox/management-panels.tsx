@@ -739,7 +739,7 @@ function AutoReplyPanel({ s, locale }: { s: InboxStrings; locale: Locale }) {
                   key={c}
                   type="button"
                   aria-pressed={active}
-                  className={`${chipClass} ${active ? "border-brand-400 bg-brand-soft font-semibold" : ""}`}
+                  className={`${chipClass} ${active ? "border-primary bg-brand-soft font-semibold" : ""}`}
                   onClick={() =>
                     setForm((f) => ({
                       ...f,

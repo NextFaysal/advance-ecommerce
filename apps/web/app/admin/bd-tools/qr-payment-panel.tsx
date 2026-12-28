@@ -73,7 +73,7 @@ export function QrPaymentPanel() {
               <select
                 value={accountType}
                 onChange={(e) => setAccountType(e.target.value as any)}
-                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-brand-500"
+                className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs outline-none focus:border-ring"
               >
                 <option value="merchant">{s.qrMerchantOption}</option>
                 <option value="personal">{s.qrPersonalOption}</option>

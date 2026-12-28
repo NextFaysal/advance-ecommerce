@@ -169,7 +169,7 @@ export function KitchenBoard() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Link
                           href={`/admin/orders/${ticket.orderId}`}
-                          className="font-display text-sm font-bold text-brand-700 dark:text-brand-300 hover:underline"
+                          className="font-display text-sm font-bold text-primary-strong hover:underline"
                         >
                           {ticket.orderNo}
                         </Link>
@@ -202,7 +202,7 @@ export function KitchenBoard() {
                           type="button"
                           disabled={busyId === ticket.id}
                           onClick={() => void advance(ticket)}
-                          className="min-h-11 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:opacity-50 md:min-h-0"
+                          className="min-h-11 rounded-lg bg-primary-strong px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 md:min-h-0"
                         >
                           {col.advanceLabel}
                         </button>

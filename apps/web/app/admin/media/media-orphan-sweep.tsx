@@ -162,7 +162,7 @@ export function MediaOrphanSweep({ open, onClose }: { open: boolean; onClose: ()
                           <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-surface-2">
                             <input
                               type="checkbox"
-                              className="h-5 w-5 shrink-0 accent-brand-600"
+                              className="h-5 w-5 shrink-0 accent-primary"
                               checked={checked.has(o.key)}
                               onChange={() => toggle(o.key)}
                               aria-label={o.key}

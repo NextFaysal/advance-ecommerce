@@ -305,7 +305,7 @@ export function MediaImageEditor({ asset, onClose, onCreated }: {
     "inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40";
   const handleCls =
     "absolute z-20 flex h-11 w-11 items-center justify-center touch-none";
-  const handleDot = "block h-4 w-4 rounded-full border-2 border-white bg-brand-600 shadow";
+  const handleDot = "block h-4 w-4 rounded-full border-2 border-white bg-primary-strong shadow";
 
   return (
     <Modal
@@ -381,7 +381,7 @@ export function MediaImageEditor({ asset, onClose, onCreated }: {
                 <button
                   key={a.key}
                   type="button"
-                  className={`${toolBtn} ${aspect === a.ratio ? "border-brand-500 bg-brand-soft text-brand-600" : ""}`}
+                  className={`${toolBtn} ${aspect === a.ratio ? "border-primary bg-brand-soft text-primary-strong" : ""}`}
                   aria-pressed={aspect === a.ratio}
                   onClick={() => applyAspect(a.ratio)}
                 >
@@ -407,7 +407,7 @@ export function MediaImageEditor({ asset, onClose, onCreated }: {
               </button>
               <button
                 type="button"
-                className={`${toolBtn} ${flipH ? "border-brand-500 bg-brand-soft text-brand-600" : ""}`}
+                className={`${toolBtn} ${flipH ? "border-primary bg-brand-soft text-primary-strong" : ""}`}
                 aria-pressed={flipH}
                 onClick={() => setFlipH((v) => !v)}
               >
@@ -415,7 +415,7 @@ export function MediaImageEditor({ asset, onClose, onCreated }: {
               </button>
               <button
                 type="button"
-                className={`${toolBtn} ${flipV ? "border-brand-500 bg-brand-soft text-brand-600" : ""}`}
+                className={`${toolBtn} ${flipV ? "border-primary bg-brand-soft text-primary-strong" : ""}`}
                 aria-pressed={flipV}
                 onClick={() => setFlipV((v) => !v)}
               >

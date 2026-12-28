@@ -7,6 +7,8 @@ import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { ADMIN_STRINGS } from "@/admin/strings";
 import { CATEGORIES_STRINGS } from "./strings";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/categories");
 
 // Categories admin (Wave P2a) — the first management surface for
 // categories at all: before this they existed only via seed. Server

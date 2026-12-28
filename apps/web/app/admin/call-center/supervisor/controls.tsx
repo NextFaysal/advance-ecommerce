@@ -34,7 +34,7 @@ type ActionBody =
 const inputCls =
   "min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main shadow-xs outline-none transition focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 disabled:opacity-50 sm:min-h-[38px]";
 const btnBase =
-  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
+  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
 
 export function SupervisorControls({ tasks, agents }: Props) {
   const router = useRouter();
@@ -138,7 +138,7 @@ export function SupervisorControls({ tasks, agents }: Props) {
                   type="button"
                   disabled={busy || chosenAgent === "" || chosenAgent === t.assignedAgentId}
                   onClick={() => run({ action: "reassign", taskId: t.id, agentId: chosenAgent })}
-                  className={`${btnBase} bg-brand-600 text-white hover:bg-brand-700`}
+                  className={`${btnBase} bg-primary-strong text-white hover:brightness-110`}
                 >
                   <Icon name="users" size={15} />
                   {s.reassignBtn}

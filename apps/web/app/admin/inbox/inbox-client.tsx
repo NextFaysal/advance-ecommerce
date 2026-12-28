@@ -939,7 +939,7 @@ export default function InboxClient({
                 <p className="mt-3">
                   <Link
                     href="/admin/orders"
-                    className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                    className="inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-4 text-sm font-medium text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
                   >
                     {s.manualOrderCta}
                   </Link>{" "}
@@ -1106,7 +1106,7 @@ export default function InboxClient({
                   {s.convOrderNoLabel}{" "}
                   <Link
                     href={`/admin/orders/${convResult.orderId}`}
-                    className="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                    className="font-mono font-semibold text-primary-strong hover:underline"
                   >
                     {convResult.orderNo}
                   </Link>
@@ -1226,7 +1226,7 @@ export default function InboxClient({
           )}
           <Link
             href="/admin/settings/integrations"
-            className="ml-2 font-semibold underline hover:text-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 dark:hover:text-brand-300"
+            className="ml-2 font-semibold underline hover:text-primary-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
           >
             {anyChannelLive ? s.liveSettingsLink : s.demoSettingsLink}
           </Link>
@@ -1287,7 +1287,7 @@ export default function InboxClient({
                       onClick={() => setChannelFilter(f.id)}
                       className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[11px] font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 min-[400px]:text-xs ${
                         active
-                          ? "border-brand-600 bg-brand-600 font-semibold text-white"
+                          ? "border-primary bg-primary-strong font-semibold text-white"
                           : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
                       }`}
                     >
@@ -1302,13 +1302,13 @@ export default function InboxClient({
                   onClick={() => setFiltersOpen((p) => !p)}
                   className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[11px] font-medium transition duration-fast focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 min-[400px]:text-xs ${
                     filtersOpen || filtersActive
-                      ? "border-brand-400 bg-brand-soft font-semibold text-text-main"
+                      ? "border-primary bg-brand-soft font-semibold text-text-main"
                       : "border-border bg-card text-text-muted hover:bg-surface-2 hover:text-text-main"
                   }`}
                 >
                   {s.filtersToggle}
                   {filtersActive ? (
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-600" />
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary-strong" />
                   ) : null}
                 </button>
               </div>
@@ -1385,7 +1385,7 @@ export default function InboxClient({
                     {!anyChannelLive && !filtersActive ? (
                       <Link
                         href="/admin/settings/integrations"
-                        className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition duration-fast hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                        className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white transition duration-fast hover:brightness-110 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
                       >
                         {s.setupCta}
                       </Link>
@@ -1433,7 +1433,7 @@ export default function InboxClient({
                           {isActive ? (
                             <span
                               aria-hidden="true"
-                              className="absolute inset-y-0 left-0 w-[3px] bg-brand-600"
+                              className="absolute inset-y-0 left-0 w-[3px] bg-primary-strong"
                             />
                           ) : null}
                           <Avatar
@@ -1467,7 +1467,7 @@ export default function InboxClient({
                                 {messagePreview(last, s)}
                               </span>
                               {unread ? (
-                                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold tabular-nums text-white">
+                                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary-strong px-1.5 text-[11px] font-bold tabular-nums text-white">
                                   {v.unreadCount}
                                   <span className="sr-only">
                                     {interpolate(s.unreadBadge, { n: v.unreadCount })}
@@ -1625,7 +1625,7 @@ export default function InboxClient({
                                 ? "bg-success-solid font-semibold text-white shadow-xs"
                                 : st === "PENDING"
                                   ? "bg-warning-solid font-semibold text-white shadow-xs"
-                                  : "bg-brand-600 font-semibold text-white shadow-xs"
+                                  : "bg-primary-strong font-semibold text-white shadow-xs"
                               : "text-text-muted hover:bg-card hover:text-text-main"
                           }`}
                         >
@@ -1644,7 +1644,7 @@ export default function InboxClient({
                           })
                         }
                         disabled={statusUpdating}
-                        className="min-h-[44px] max-w-[180px] rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-ring/30"
+                        className="min-h-[44px] max-w-[180px] rounded-lg border border-border bg-card px-2 py-1 text-xs text-text-main outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
                       >
                         <option value="">{s.unassignedOption}</option>
                         {staffList.map((m) => (
@@ -1716,7 +1716,7 @@ export default function InboxClient({
                                 failed
                                   ? "rounded-2xl rounded-br-md border-2 border-danger bg-danger-soft text-text-main"
                                   : outbound
-                                    ? "rounded-2xl rounded-br-md bg-brand-600 text-white"
+                                    ? "rounded-2xl rounded-br-md bg-primary-strong text-white"
                                     : isComment
                                       ? "rounded-2xl rounded-bl-md border border-warning-solid/40 bg-warning-soft text-text-main"
                                       : "rounded-2xl rounded-bl-md bg-card text-text-main ring-1 ring-border"
@@ -1827,7 +1827,7 @@ export default function InboxClient({
                             onClick={() => setCommentMode(mode.id)}
                             className={`${chipClass} ${
                               commentMode === mode.id
-                                ? "border-brand-400 bg-brand-soft font-semibold"
+                                ? "border-primary bg-brand-soft font-semibold"
                                 : ""
                             }`}
                           >

@@ -380,7 +380,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
           <div className="mt-5">
             <Link
               href="/admin/orders"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-semibold shadow-xs transition duration-fast ease-smooth hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-semibold shadow-xs transition duration-fast ease-smooth hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.dtBackBtn}
             </Link>
@@ -418,7 +418,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
 
   return (
     <main>
-      <Link href="/admin/orders" className="mb-4 inline-flex items-center gap-1.5 rounded text-small font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+      <Link href="/admin/orders" className="mb-4 inline-flex items-center gap-1.5 rounded text-small font-medium text-text-muted transition duration-fast ease-smooth hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
           <path d="m15 18-6-6 6-6" />
         </svg>
@@ -499,7 +499,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                 aria-label={s.dtShortcutsAria}
                 aria-expanded={showShortcuts}
                 onClick={() => setShowShortcuts((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-caption font-medium text-text-muted transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex items-center gap-1.5 text-caption font-medium text-text-muted transition duration-fast ease-smooth hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-border font-mono text-[11px] font-bold">?</span>
                 {s.dtShortcuts}
@@ -578,7 +578,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
               <p className="mt-3 text-caption leading-relaxed text-text-subtle">
                 <Link
                   href={`/admin/customers?search=${encodeURIComponent(order.customerName)}`}
-                  className="font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                  className="font-medium text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   {s.dtProfileLink}
                 </Link>
@@ -737,7 +737,7 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                       <ul className="divide-y divide-border">
                         {order.items.map((i) => (
                           <li key={i.variantId} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-brand-500">
+                            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-primary-strong">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                                 <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
                                 <path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" />

@@ -98,7 +98,7 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
   return { ok: res.ok, status: res.status, data: body?.data, error: body?.error };
 }
 
-const SELECT_CLASS = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
+const SELECT_CLASS = "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring";
 
 interface ListsData {
   bands: { low: string; medium: string; high: string };

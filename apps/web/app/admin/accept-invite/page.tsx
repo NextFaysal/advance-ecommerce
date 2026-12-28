@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 function BrandPanel({ welcome, text, brand, locale }: { welcome: string; text: string; brand: ShellBrand; locale: Locale }) {
   return (
-    <aside className="bg-brand-600 relative hidden w-[44%] flex-col justify-between overflow-hidden p-10 text-white lg:flex">
+    <aside className="bg-primary-strong relative hidden w-[44%] flex-col justify-between overflow-hidden p-10 text-white lg:flex">
       <BrandLockup storeName={brand.storeName} logoUrl={brand.logoUrl} locale={locale} size="lg" tone="gradient" />
       <div>
         <h2 className="max-w-md text-4xl font-extrabold leading-snug">{welcome}</h2>
@@ -75,7 +75,7 @@ export default async function AcceptInvitePage({
               </p>
               <Link
                 href="/admin/login"
-                className="mt-6 block text-center text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline"
+                className="mt-6 block text-center text-sm font-medium text-primary-strong hover:underline"
               >
                 {s.goToLogin}
               </Link>

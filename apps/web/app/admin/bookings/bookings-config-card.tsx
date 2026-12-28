@@ -220,7 +220,7 @@ export function BookingsConfigCard() {
                 type="checkbox"
                 checked={closedWeekdays.includes(day)}
                 onChange={() => toggleWeekday(day)}
-                className="h-4 w-4 accent-brand-600"
+                className="h-4 w-4 accent-primary"
               />
               {label}
             </label>
@@ -262,7 +262,7 @@ export function BookingsConfigCard() {
           type="button"
           disabled={busy}
           onClick={() => void save()}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+          className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
         >
           {busy ? s.saving : s.saveConfig}
         </button>

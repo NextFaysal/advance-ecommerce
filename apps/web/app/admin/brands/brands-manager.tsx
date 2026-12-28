@@ -164,7 +164,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2.5 text-sm text-text-muted">
-          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-brand-600">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-primary-strong">
             <Icon name="tag" size={17} />
           </span>
           {interpolate(s.totalLabel, { count: brands.length })}
@@ -198,7 +198,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={brand.logoUrl} alt="" className="h-11 w-11 rounded-xl bg-surface-2 object-contain ring-1 ring-border" />
                         ) : (
-                          <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-500 ring-1 ring-brand-ink/10">
+                          <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-primary-strong ring-1 ring-brand-ink/10">
                             <Icon name="tag" size={19} />
                           </span>
                         )}
@@ -237,7 +237,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={brand.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-surface-2 object-contain ring-1 ring-border" />
                   ) : (
-                    <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-500 ring-1 ring-brand-ink/10">
+                    <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-primary-strong ring-1 ring-brand-ink/10">
                       <Icon name="tag" size={19} />
                     </span>
                   )}

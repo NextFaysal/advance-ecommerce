@@ -182,7 +182,7 @@ function SortTh({
         type="button"
         onClick={() => onSort(sortKey)}
         aria-label={interpolate(s.sortByAria, { label })}
-        className={`flex items-center gap-1 transition motion-fast hover:text-brand-700 dark:hover:text-brand-300 ${active ? "text-brand-700 dark:text-brand-300" : ""}`}
+        className={`flex items-center gap-1 transition motion-fast hover:text-primary-strong ${active ? "text-primary-strong" : ""}`}
       >
         {label}
         <svg
@@ -938,7 +938,7 @@ export default function AdminCustomersPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={s.searchPlaceholder2}
             aria-label={s.searchAria}
-            className="h-11 w-full rounded-xl border border-border/60 bg-card pl-9 pr-3 text-sm shadow-xs outline-none transition duration-fast ease-smooth focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+            className="h-11 w-full rounded-xl border border-border/60 bg-card pl-9 pr-3 text-sm shadow-xs outline-none transition duration-fast ease-smooth focus:border-ring focus:ring-2 focus:ring-ring/30"
           />
         </div>
         {/* CRM W2 server filters */}
@@ -948,7 +948,7 @@ export default function AdminCustomersPage() {
             <input
               value={draftFilters.tag}
               onChange={(e) => setDraftFilters({ ...draftFilters, tag: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
           <label className="block text-caption text-text-muted">
@@ -956,7 +956,7 @@ export default function AdminCustomersPage() {
             <select
               value={draftFilters.blocked}
               onChange={(e) => setDraftFilters({ ...draftFilters, blocked: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             >
               <option value="">{s.filterAll}</option>
               <option value="true">{s.filterBlockedOnly}</option>
@@ -968,7 +968,7 @@ export default function AdminCustomersPage() {
             <select
               value={draftFilters.hasOrders}
               onChange={(e) => setDraftFilters({ ...draftFilters, hasOrders: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             >
               <option value="">{s.filterAll}</option>
               <option value="true">{s.filterHasOrdersYes}</option>
@@ -980,7 +980,7 @@ export default function AdminCustomersPage() {
             <input
               value={draftFilters.district}
               onChange={(e) => setDraftFilters({ ...draftFilters, district: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
           <label className="block text-caption text-text-muted">
@@ -989,7 +989,7 @@ export default function AdminCustomersPage() {
               value={draftFilters.minSpendBdt}
               onChange={(e) => setDraftFilters({ ...draftFilters, minSpendBdt: e.target.value.replace(/[^0-9.]/g, "") })}
               inputMode="decimal"
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
           <label className="block text-caption text-text-muted">
@@ -998,7 +998,7 @@ export default function AdminCustomersPage() {
               type="date"
               value={draftFilters.createdFrom}
               onChange={(e) => setDraftFilters({ ...draftFilters, createdFrom: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
           <label className="block text-caption text-text-muted">
@@ -1007,7 +1007,7 @@ export default function AdminCustomersPage() {
               type="date"
               value={draftFilters.createdTo}
               onChange={(e) => setDraftFilters({ ...draftFilters, createdTo: e.target.value })}
-              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
         </div>
@@ -1170,7 +1170,7 @@ export default function AdminCustomersPage() {
                 key={c.id}
                 onClick={() => setSelectedId(c.id)}
                 aria-current={isSelected || undefined}
-                className={`cursor-pointer rounded-2xl border border-border/60 bg-card p-4 shadow-xs transition duration-fast ease-smooth ${isSelected ? "bg-brand-soft ring-1 ring-brand-300" : ""}`}
+                className={`cursor-pointer rounded-2xl border border-border/60 bg-card p-4 shadow-xs transition duration-fast ease-smooth ${isSelected ? "bg-brand-soft ring-1 ring-primary/30" : ""}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate font-medium leading-snug">{c.name}</p>
@@ -1227,7 +1227,7 @@ export default function AdminCustomersPage() {
                 setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className="h-10 rounded-lg border border-border/60 bg-card px-2 text-sm outline-none focus:border-brand-500"
+              className="h-10 rounded-lg border border-border/60 bg-card px-2 text-sm outline-none focus:border-ring"
             >
               {[10, 20, 50, 100].map((n) => (
                 <option key={n} value={n}>
@@ -1350,7 +1350,7 @@ export default function AdminCustomersPage() {
                   placeholder={s.smsPlaceholder}
                   rows={3}
                   maxLength={1000}
-                  className="mt-2 w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  className="mt-2 w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
                 <div className="mt-2 flex items-center gap-2">
                   <Button size="sm" onClick={() => void handleSendSms()} disabled={smsBusy || smsText.trim() === ""}>
@@ -1368,7 +1368,7 @@ export default function AdminCustomersPage() {
                   onChange={(e) => setBlockReason(e.target.value)}
                   placeholder={s.blockReasonPrompt}
                   maxLength={500}
-                  className="h-10 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  className="h-10 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" variant="destructive" onClick={() => void handleBlockToggle()} disabled={blockBusy || blockReason.trim() === ""}>
@@ -1401,7 +1401,7 @@ export default function AdminCustomersPage() {
                 onChange={(e) => setTagText(e.target.value)}
                 placeholder={s.tagPlaceholder}
                 maxLength={40}
-                className="h-9 w-40 rounded-lg border border-border/60 bg-card px-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="h-9 w-40 rounded-lg border border-border/60 bg-card px-2.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
               />
               <Button size="sm" variant="outline" onClick={() => void handleAddTag()} disabled={tagBusy || tagText.trim() === ""}>
                 {s.tagAdd}
@@ -1424,7 +1424,7 @@ export default function AdminCustomersPage() {
                   onClick={() => setActiveTab(tab.key)}
                   className={`min-h-[44px] rounded-full px-3 py-1.5 text-caption font-medium transition ${
                     activeTab === tab.key
-                      ? "bg-brand-600 text-white"
+                      ? "bg-primary-strong text-white"
                       : "border border-border/60 text-text-muted hover:bg-surface-2"
                   }`}
                 >
@@ -1450,7 +1450,7 @@ export default function AdminCustomersPage() {
                   <ul className="divide-y divide-border/60">
                     {detailOrders.slice(0, 20).map((o) => (
                       <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                        <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 dark:text-brand-300 hover:underline">{o.orderNo}</Link>
+                        <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-primary-strong hover:underline">{o.orderNo}</Link>
                         <Badge tone="neutral">{o.status}</Badge>
                         <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
                         <span className="text-text-subtle">{o.createdAt.slice(0, 10)}</span>
@@ -1502,7 +1502,7 @@ export default function AdminCustomersPage() {
                           onChange={(e) => setCreditAmount(e.target.value)}
                           inputMode="decimal"
                           placeholder="+100 / -50"
-                          className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                          className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                         />
                       </label>
                       <label className="block min-w-48 flex-1 text-caption text-text-muted">
@@ -1511,7 +1511,7 @@ export default function AdminCustomersPage() {
                           value={creditReason}
                           onChange={(e) => setCreditReason(e.target.value)}
                           maxLength={500}
-                          className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                          className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                         />
                       </label>
                       <Button size="sm" onClick={() => void handleAdjustStoreCredit()} disabled={creditBusy || creditAmount.trim() === "" || creditReason.trim().length < 3}>
@@ -1565,7 +1565,7 @@ export default function AdminCustomersPage() {
                               onChange={(e) => setAdjustPoints(e.target.value)}
                               inputMode="numeric"
                               placeholder="+100 / -50"
-                              className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                              className="mt-1 block h-11 w-32 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                             />
                           </label>
                           <label className="block min-w-48 flex-1 text-caption text-text-muted">
@@ -1574,7 +1574,7 @@ export default function AdminCustomersPage() {
                               value={adjustReason}
                               onChange={(e) => setAdjustReason(e.target.value)}
                               maxLength={500}
-                              className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                              className="mt-1 block h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                             />
                           </label>
                           <Button size="sm" onClick={() => void handleAdjustPoints()} disabled={adjustBusy || adjustPoints.trim() === "" || adjustReason.trim().length < 3}>
@@ -1613,7 +1613,7 @@ export default function AdminCustomersPage() {
                   placeholder={s.notePlaceholder}
                   rows={3}
                   maxLength={2000}
-                  className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
                 <Button size="sm" className="mt-2" onClick={() => void handleAddNote()} disabled={noteBusy || noteText.trim() === ""}>
                   {noteBusy ? s.noteSaving : s.noteAdd}
@@ -1631,7 +1631,7 @@ export default function AdminCustomersPage() {
                               onChange={(e) => setEditingNoteText(e.target.value)}
                               rows={3}
                               maxLength={2000}
-                              className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-brand-500"
+                              className="w-full rounded-lg border border-border/60 bg-card px-3 py-2 text-sm outline-none focus:border-ring"
                             />
                             <span className="mt-2 flex gap-2">
                               <Button size="sm" onClick={() => void handleNotePatch(n.id, { text: editingNoteText.trim() })} disabled={noteBusy || editingNoteText.trim() === ""}>{s.noteSave}</Button>
@@ -1746,7 +1746,7 @@ export default function AdminCustomersPage() {
                     {profile.risk.flaggedOrders.map((o) => (
                       <li key={o.id} className="py-2 text-small">
                         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-brand-700 dark:text-brand-300 hover:underline">{o.orderNo}</Link>
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono font-medium text-primary-strong hover:underline">{o.orderNo}</Link>
                           <Badge tone="neutral">{o.status}</Badge>
                           <span className="font-mono tabular-nums">{interpolate(s.riskScoreLabel, { score: o.riskScore })}</span>
                           <span className="font-mono tabular-nums">{formatBdt(o.totalPoisha)}</span>
@@ -1773,7 +1773,7 @@ export default function AdminCustomersPage() {
             {/* CRM W3 inbox tab. */}
             {activeTab === "inbox" && profileState === "ready" && profile && (
               <div className="mt-4">
-                <Link href="/admin/inbox" className="text-small font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.inboxOpen}</Link>
+                <Link href="/admin/inbox" className="text-small font-medium text-primary-strong hover:underline">{s.inboxOpen}</Link>
                 {profile.inbox.length === 0 ? (
                   <p className="mt-2 text-small text-text-muted">{s.inboxEmpty}</p>
                 ) : (
@@ -1795,7 +1795,7 @@ export default function AdminCustomersPage() {
             {/* CRM W3 call-history tab. */}
             {activeTab === "calls" && profileState === "ready" && profile && (
               <div className="mt-4">
-                <Link href="/admin/call-center" className="text-small font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.callsOpen}</Link>
+                <Link href="/admin/call-center" className="text-small font-medium text-primary-strong hover:underline">{s.callsOpen}</Link>
                 {profile.callTasks.length === 0 ? (
                   <p className="mt-2 text-small text-text-muted">{s.callsEmpty}</p>
                 ) : (
@@ -1820,7 +1820,7 @@ export default function AdminCustomersPage() {
               <div className="mt-4">
                 <p className="flex flex-wrap items-center gap-3 text-small font-medium">
                   {s.ticketsTitle}
-                  <Link href="/admin/tickets" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.ticketsOpen}</Link>
+                  <Link href="/admin/tickets" className="font-medium text-primary-strong hover:underline">{s.ticketsOpen}</Link>
                 </p>
                 {profile.tickets.length === 0 ? (
                   <p className="mt-1 text-small text-text-muted">{s.ticketsEmpty}</p>
@@ -1837,7 +1837,7 @@ export default function AdminCustomersPage() {
                 )}
                 <p className="mt-4 flex flex-wrap items-center gap-3 text-small font-medium">
                   {s.reviewsTitle}
-                  <Link href="/admin/reviews" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.reviewsOpen}</Link>
+                  <Link href="/admin/reviews" className="font-medium text-primary-strong hover:underline">{s.reviewsOpen}</Link>
                 </p>
                 {profile.reviews.length === 0 ? (
                   <p className="mt-1 text-small text-text-muted">{s.reviewsEmpty}</p>
@@ -1914,7 +1914,7 @@ export default function AdminCustomersPage() {
               <div className="mt-4">
                 <p className="flex flex-wrap items-center gap-3 text-small font-medium">
                   {s.consentTitle}
-                  <Link href="/admin/customers/segments" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">{s.consentSegmentsLink}</Link>
+                  <Link href="/admin/customers/segments" className="font-medium text-primary-strong hover:underline">{s.consentSegmentsLink}</Link>
                 </p>
                 <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {([
@@ -1969,7 +1969,7 @@ export default function AdminCustomersPage() {
                         {item.kind === "audit" ? (
                           <span className="font-mono">{item.action}</span>
                         ) : (
-                          <Link href={`/admin/orders/${item.orderId}`} className="text-brand-700 dark:text-brand-300 hover:underline">
+                          <Link href={`/admin/orders/${item.orderId}`} className="text-primary-strong hover:underline">
                             {interpolate(s.activityOrderStatus, { orderNo: item.orderNo, from: item.from ?? "—", to: item.to })}
                           </Link>
                         )}
@@ -2012,7 +2012,7 @@ export default function AdminCustomersPage() {
                       value={form.name}
                       onChange={(e) => setForm({ ...form, name: e.target.value })}
                       maxLength={120}
-                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                     />
                   </label>
                   <label className="block text-small">
@@ -2022,7 +2022,7 @@ export default function AdminCustomersPage() {
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                       placeholder={dialog === "edit" && selected ? displayPhone(selected.phone, false) : "01XXXXXXXXX"}
                       inputMode="tel"
-                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                     />
                   </label>
                   {dialog === "edit" && form.phone.trim() !== "" && (
@@ -2034,7 +2034,7 @@ export default function AdminCustomersPage() {
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       type="email"
-                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                     />
                   </label>
                   <label className="block text-small">
@@ -2042,7 +2042,7 @@ export default function AdminCustomersPage() {
                     <input
                       value={form.tags}
                       onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                     />
                   </label>
                   <label className="block text-small">
@@ -2051,7 +2051,7 @@ export default function AdminCustomersPage() {
                       type="date"
                       value={form.birthDate}
                       onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                     />
                   </label>
                 </div>
@@ -2085,7 +2085,7 @@ export default function AdminCustomersPage() {
                   value={mergeSearch}
                   onChange={(e) => void searchMergeCandidates(e.target.value)}
                   placeholder={s.mergeSearchPlaceholder}
-                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                 />
                 <ul className="mt-2 divide-y divide-border/60">
                   {mergeCandidates.map((c) => (
@@ -2133,7 +2133,7 @@ export default function AdminCustomersPage() {
                   onChange={(e) => setAnonymizeReason(e.target.value)}
                   placeholder={s.anonymizeReason}
                   maxLength={500}
-                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-brand-500"
+                  className="mt-3 h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-ring"
                 />
                 {formError && (
                   <p role="alert" className="mt-3 text-small text-danger">

@@ -142,7 +142,7 @@ export function PaymentLinksPanel({ initialLinks }: { initialLinks: PaymentLinkL
           <select
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
-            className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+            className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
           >
             {paymentLinkPurposes(locale).map((p) => (
               <option key={p.value} value={p.value}>{p.label}</option>

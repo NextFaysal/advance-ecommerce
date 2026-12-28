@@ -111,14 +111,14 @@ export function BoxesList() {
           type="button"
           disabled={sweeping}
           onClick={handleRunSweep}
-          className="inline-flex min-h-10 items-center justify-center rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary-strong px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {sweeping ? s.sweepRunning : s.sweepNow}
         </button>
       </div>
 
       {sweepResult ? (
-        <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs font-medium text-brand-900 dark:border-brand-500/30 dark:bg-brand-950/40 dark:text-brand-200">
+        <div className="mt-3 rounded-xl border border-primary bg-secondary/70 p-3 text-xs font-medium text-primary-strong dark:bg-secondary">
           {sweepResult}
         </div>
       ) : null}
@@ -202,7 +202,7 @@ export function BoxesList() {
                     {v.lastOrderId ? (
                       <Link
                         href={`/admin/orders/${v.lastOrderId}`}
-                        className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline"
+                        className="text-xs font-semibold text-primary-strong hover:underline"
                       >
                         {s.viewLastOrder}
                       </Link>
@@ -270,7 +270,7 @@ export function BoxesList() {
                       {v.lastOrderId ? (
                         <Link
                           href={`/admin/orders/${v.lastOrderId}`}
-                          className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline"
+                          className="text-xs font-semibold text-primary-strong hover:underline"
                         >
                           {s.viewLastOrder}
                         </Link>

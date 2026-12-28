@@ -13,6 +13,8 @@ import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { pick } from "@/i18n/locale";
 import { FEATURE_FLAGS_STRINGS, type FeatureFlagsStrings } from "./strings";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/feature-flags");
 
 export const dynamic = "force-dynamic";
 

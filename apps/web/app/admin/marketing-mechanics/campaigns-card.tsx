@@ -384,7 +384,7 @@ export function CampaignsCard() {
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-5 py-2 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
             >
               {saving ? s.saving : s.saveAll}
             </button>

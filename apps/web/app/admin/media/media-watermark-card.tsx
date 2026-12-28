@@ -111,7 +111,7 @@ export function MediaWatermarkCard({
         <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text-main">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-brand-600"
+            className="h-5 w-5 accent-primary"
             checked={enabled}
             disabled={disabled}
             onChange={(e) => setEnabled(e.target.checked)}
@@ -130,7 +130,7 @@ export function MediaWatermarkCard({
             value={opacityPercent}
             disabled={disabled}
             onChange={(e) => setOpacityPercent(Number(e.target.value))}
-            className="h-11 w-44 accent-brand-600"
+            className="h-11 w-44 accent-primary"
             aria-label={s.watermarkOpacity}
           />
         </label>

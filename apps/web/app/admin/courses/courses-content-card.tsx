@@ -58,7 +58,7 @@ interface StoredLesson {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const SMALL_BUTTON =
   "rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-text-main shadow-xs transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -390,7 +390,7 @@ export function CoursesContentCard() {
                 type="button"
                 disabled={busy || loadingDoc || reason.trim() === ""}
                 onClick={save}
-                className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center rounded-xl bg-primary-strong px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? s.saving : s.saveContent}
               </button>

@@ -11,6 +11,8 @@ import { MEDIA_STRINGS } from "./strings";
 import { MediaLibrary } from "./media-library";
 import { MediaWatermarkCard, type MediaWatermarkInitial } from "./media-watermark-card";
 import { MediaAiCard, type MediaAiInitial } from "./media-ai-card";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/media");
 
 // Media Library admin (wave W2) — WordPress-style browser over the
 // W1 media API. The page only resolves the viewer's permissions

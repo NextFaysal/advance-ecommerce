@@ -83,7 +83,7 @@ export default async function FunnelAnalyticsPage({
               href={`/admin/marketing-mechanics/funnels?funnel=${encodeURIComponent(funnel.id)}`}
               className={
                 funnel.id === selected.id
-                  ? "rounded-full bg-brand-600 px-3 py-1.5 text-xs font-bold text-white"
+                  ? "rounded-full bg-primary-strong px-3 py-1.5 text-xs font-bold text-white"
                   : "rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text-main hover:bg-brand-soft"
               }
             >

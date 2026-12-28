@@ -77,7 +77,7 @@ function CategoryThumb({ imageUrl, name }: { imageUrl: string | null; name: stri
   const [failed, setFailed] = useState(false);
   if (!imageUrl || failed) {
     return (
-      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft font-display text-base font-bold text-brand-600 ring-1 ring-brand-ink/10">
+      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft font-display text-base font-bold text-primary-strong ring-1 ring-brand-ink/10">
         {(name.trim()[0] ?? "?").toUpperCase()}
       </span>
     );
@@ -288,7 +288,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2.5 text-sm text-text-muted">
-          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-brand-600">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-primary-strong">
             <Icon name="grid" size={17} />
           </span>
           {interpolate(s.totalLabel, { count: categories.length })}
@@ -313,8 +313,8 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                   {/* Indent guides: vertical rail in the gutter + a
                       horizontal tick into the card, so the tree reads
                       at a glance even on a narrow phone screen. */}
-                  <span aria-hidden="true" className="absolute -left-3.5 top-0 h-full w-px bg-brand-200/80" />
-                  <span aria-hidden="true" className="absolute -left-3.5 top-1/2 h-px w-3.5 bg-brand-200/80" />
+                  <span aria-hidden="true" className="absolute -left-3.5 top-0 h-full w-px bg-primary/40" />
+                  <span aria-hidden="true" className="absolute -left-3.5 top-1/2 h-px w-3.5 bg-primary/40" />
                 </>
               ) : null}
               <div
@@ -405,7 +405,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                 <select
                   value={form.parentId}
                   onChange={(e) => setForm({ ...form, parentId: e.target.value })}
-                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main transition duration-fast ease-smooth focus:border-brand-500 focus:outline-none focus:ring-[3px] focus:ring-brand-100"
+                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main transition duration-fast ease-smooth focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/30"
                 >
                   <option value="">{s.parentNone}</option>
                   {parentOptions.map((c) => (
@@ -438,7 +438,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                     type="checkbox"
                     checked={form.isActive}
                     onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="h-5 w-5 shrink-0 accent-brand-600"
+                    className="h-5 w-5 shrink-0 accent-primary"
                   />
                   <span className="text-sm text-text-main">{s.activeInStore}</span>
                 </label>
@@ -448,7 +448,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
 
           <section className="rounded-2xl border border-border/60 bg-brand-soft/40 p-4">
             <p className="flex items-center gap-2 font-display text-sm font-semibold text-text-main">
-              <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand-700 dark:text-brand-300">
+              <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-primary-strong">
                 <Icon name="search" size={14} />
               </span>
               {s.seoHeading}

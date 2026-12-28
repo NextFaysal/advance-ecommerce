@@ -47,7 +47,7 @@ interface DeliveryCostsData {
 }
 
 const inputClass =
-  "tnum rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand-500";
+  "tnum rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-ring";
 
 export function DeliveryCostsPanel() {
   const { locale } = useLocale();
@@ -83,7 +83,7 @@ export function DeliveryCostsPanel() {
   const costRows = data
     ? data.rows.map((r) => ({
         order: (
-          <Link href={`/admin/orders/${r.orderId}`} className="tnum font-mono text-xs text-brand-600 hover:underline dark:text-brand-300">
+          <Link href={`/admin/orders/${r.orderId}`} className="tnum font-mono text-xs text-primary-strong hover:underline">
             {r.orderNo}
           </Link>
         ),

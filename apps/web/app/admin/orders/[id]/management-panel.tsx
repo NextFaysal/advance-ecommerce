@@ -70,7 +70,7 @@ const PRIORITY_TONE: Record<Priority, "success" | "warning" | "danger" | "info" 
 };
 
 const inputCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 export function ManagementPanel({ orderId }: { orderId: string }) {
   const { locale, t } = useLocale();
@@ -331,7 +331,7 @@ export function ManagementPanel({ orderId }: { orderId: string }) {
       <div className="mt-4 border-t border-border pt-3">
         <p className="text-small font-medium">{s.mgNotesTitle}</p>
         <textarea
-          className="mt-2 min-h-[72px] w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          className="mt-2 min-h-[72px] w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
           value={noteText}
           onChange={(e) => setNoteText(e.target.value)}
           placeholder={s.mgNotePlaceholder}

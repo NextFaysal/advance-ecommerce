@@ -252,7 +252,7 @@ export function QaTable() {
         <label className="text-sm">
           {s.agentFilterLabel}{" "}
           <select
-            className="h-11 rounded-xl border border-border bg-surface px-2.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="h-11 rounded-xl border border-border bg-surface px-2.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
           >
@@ -265,7 +265,7 @@ export function QaTable() {
         <label className="text-sm">
           {s.minScoreLabel}{" "}
           <select
-            className="h-11 rounded-xl border border-border bg-surface px-2.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="h-11 rounded-xl border border-border bg-surface px-2.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             value={minScoreFilter}
             onChange={(e) => setMinScoreFilter(e.target.value)}
           >
@@ -369,13 +369,13 @@ export function QaTable() {
                           min={0}
                           max={5}
                           step={1}
-                          className="h-11 w-16 rounded-xl border border-border bg-surface px-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                          className="h-11 w-16 rounded-xl border border-border bg-surface px-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                           value={draft.score}
                           onChange={(e) => setDrafts((p) => ({ ...p, [log.id]: { ...draft, score: e.target.value } }))}
                           aria-label={s.qaScoreAria}
                         />
                         <input
-                          className="h-11 w-full rounded-xl border border-border bg-surface px-2 shadow-xs sm:w-48 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                          className="h-11 w-full rounded-xl border border-border bg-surface px-2 shadow-xs sm:w-48 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                           value={draft.comment}
                           onChange={(e) => setDrafts((p) => ({ ...p, [log.id]: { ...draft, comment: e.target.value } }))}
                           placeholder={s.qaCommentPlaceholder}
@@ -393,7 +393,7 @@ export function QaTable() {
                     <td className="py-2 max-lg:block max-lg:py-1">
                       <button
                         type="button"
-                        className="brand-gradient rounded-xl px-3 py-2 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="brand-gradient rounded-xl px-3 py-2 text-sm font-medium text-white shadow-glow hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         onClick={() => saveScore(log)}
                         disabled={savingId === log.id}
                       >

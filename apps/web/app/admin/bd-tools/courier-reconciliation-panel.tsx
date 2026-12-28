@@ -218,7 +218,7 @@ export function CourierReconciliationPanel({
 
       {/* CSV Upload Form Box */}
       {showUploadForm && (
-        <Card className="border border-brand-200 bg-brand-50/20 p-4 sm:p-5">
+        <Card className="border border-primary bg-secondary/20 p-4 sm:p-5">
           <form onSubmit={handleUpload} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
@@ -228,7 +228,7 @@ export function CourierReconciliationPanel({
                 <select
                   value={courierKey}
                   onChange={(e) => setCourierKey(e.target.value)}
-                  className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500"
+                  className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring"
                 >
                   {COURIER_OPTIONS.map((c) => (
                     <option key={c.key} value={c.key}>
@@ -248,7 +248,7 @@ export function CourierReconciliationPanel({
                     type="file"
                     accept=".csv"
                     onChange={handleFileChange}
-                    className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-brand-500 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-600"
+                    className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary-strong file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:brightness-90"
                   />
                   <Button
                     type="submit"

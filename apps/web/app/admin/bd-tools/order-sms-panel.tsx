@@ -118,7 +118,7 @@ export function OrderSmsPanel() {
             onClick={() => handleSelectTemplate(t)}
             className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
               selectedTemplate.id === t.id
-                ? "border-brand-500 bg-brand-50 text-brand-700 shadow-sm"
+                ? "border-primary bg-secondary text-primary-strong shadow-sm"
                 : "border-border bg-card text-text-main hover:bg-surface-2"
             }`}
           >
@@ -141,7 +141,7 @@ export function OrderSmsPanel() {
             value={smsText}
             onChange={(e) => setSmsText(e.target.value)}
             rows={5}
-            className="w-full rounded-[10px] border border-border bg-card p-3 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+            className="w-full rounded-[10px] border border-border bg-card p-3 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
           />
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-xs">
@@ -215,8 +215,8 @@ export function OrderSmsPanel() {
             </div>
 
             {/* Simulated Phone Message Bubble */}
-            <div className="my-4 rounded-2xl border border-brand-200 bg-card p-4 shadow-sm">
-              <p className="text-xs text-brand-600 font-semibold mb-1 dark:text-brand-300">
+            <div className="my-4 rounded-2xl border border-primary bg-card p-4 shadow-sm">
+              <p className="text-xs text-primary-strong font-semibold mb-1">
                 {storeName} {s.osPreviewFrom}
               </p>
               <p className="text-sm text-text-main leading-relaxed select-all">
@@ -233,7 +233,7 @@ export function OrderSmsPanel() {
               </div>
               <div>
                 <span className="text-text-muted">{s.osCountLabel} </span>
-                <span className="font-bold text-brand-600 dark:text-brand-300">{smsCount} SMS</span>
+                <span className="font-bold text-primary-strong">{smsCount} SMS</span>
               </div>
             </div>
           </div>

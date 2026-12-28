@@ -150,7 +150,7 @@ export function Customer360Panel({
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
-            className="bg-brand-600 mt-2 rounded-xl px-3 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="bg-primary-strong mt-2 rounded-xl px-3 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.tryAgain}
           </button>
@@ -251,7 +251,7 @@ export function Customer360Panel({
                       value={reason}
                       maxLength={500}
                       onChange={(e) => setReason(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-danger/50 bg-surface px-3 py-1.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="mt-1 w-full rounded-xl border border-danger/50 bg-surface px-3 py-1.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       placeholder={s.cancelReasonPlaceholder}
                     />
                   </label>
@@ -262,7 +262,7 @@ export function Customer360Panel({
                       type="button"
                       disabled={orderBusy}
                       onClick={() => void orderAction("CONFIRMED")}
-                      className="rounded-xl bg-success-solid px-3 py-1.5 text-sm font-medium text-white dark:bg-emerald-700 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="rounded-xl bg-success-solid px-3 py-1.5 text-sm font-medium text-white dark:bg-emerald-700 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {s.confirmOrderBtn}
                     </button>
@@ -272,7 +272,7 @@ export function Customer360Panel({
                       type="button"
                       disabled={orderBusy}
                       onClick={() => void orderAction("CANCELLED")}
-                      className="rounded-xl bg-danger px-3 py-1.5 text-sm font-medium text-white dark:bg-rose-600 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="rounded-xl bg-danger px-3 py-1.5 text-sm font-medium text-white dark:bg-rose-600 hover:brightness-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {cancelArmed ? s.cancelConfirmBtn : s.cancelOrderBtn}
                     </button>
@@ -318,7 +318,7 @@ export function Customer360Panel({
                         <td className="py-1 pr-2">
                           {o.orderNo}
                           {order && o.id === order.id ? (
-                            <span className="ml-1 text-xs text-brand-700 dark:text-brand-300">{s.thisOrderTag}</span>
+                            <span className="ml-1 text-xs text-primary-strong">{s.thisOrderTag}</span>
                           ) : null}
                         </td>
                         <td className="py-1 pr-2">{bnDateTime(o.createdAt, locale)}</td>

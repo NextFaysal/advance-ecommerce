@@ -80,7 +80,7 @@ export function OutcomeControls({
             disabled={busy}
             aria-keyshortcuts={String(i + 1)}
             onClick={() => onRecordOutcome(b.key)}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
+            className={`flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${b.className} ${
               b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-inset ring-sky-200" : ""
             } ${armedOutcome === b.key ? "ring-2 ring-inset ring-white" : ""}`}
           >
@@ -111,7 +111,7 @@ export function OutcomeControls({
           value={note}
           maxLength={500}
           onChange={(e) => onNoteChange(e.target.value)}
-          className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           placeholder={s.notePlaceholder}
         />
       </label>
@@ -123,7 +123,7 @@ export function OutcomeControls({
             type="datetime-local"
             value={callbackAt}
             onChange={(e) => onCallbackAtChange(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded-xl border border-warning-solid bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-warning-solid bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           />
         </label>
       ) : null}
@@ -134,7 +134,7 @@ export function OutcomeControls({
           <select
             value={disposition}
             onChange={(e) => onDispositionChange(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             <option value="">{s.dispositionPlaceholder}</option>
             {DISPOSITIONS.map((d) => (
@@ -157,7 +157,7 @@ export function OutcomeControls({
             disabled={busy}
             aria-keyshortcuts={String(i + 1)}
             onClick={() => onRecordOutcome(b.key)}
-            className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${b.className} ${
+            className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${b.className} ${
               b.key === "CALLBACK" && callbackOpen ? "ring-2 ring-inset ring-sky-200" : ""
             } ${armedOutcome === b.key ? "ring-2 ring-inset ring-white" : ""} ${
               b.key === "CONFIRMED" ? "sm:col-span-2" : ""
@@ -272,7 +272,7 @@ export function CallStage({
           <p className="mt-1 truncate text-3xl font-bold tracking-tight">{current.customerName}</p>
           <p className="mt-0.5 text-lg font-medium">
             {current.phoneFull ? (
-              <a className="rounded-sm text-brand-700 dark:text-brand-300 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" href={`tel:${current.phoneFull}`}>
+              <a className="rounded-sm text-primary-strong underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30" href={`tel:${current.phoneFull}`}>
                 {current.phoneFull}
               </a>
             ) : (
@@ -366,7 +366,7 @@ export function CallStage({
           href={wa}
           target="_blank"
           rel="noreferrer"
-          className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {s.whatsappSend}
         </a>
@@ -375,7 +375,7 @@ export function CallStage({
       {/* Script card */}
       {(current.script?.steps ?? script).length > 0 ? (
         <details className="mt-3 rounded-xl border border-border/60 bg-card p-3 shadow-xs" open>
-          <summary className="cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+          <summary className="cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
             {s.scriptCardTitle}{current.script ? ` — ${current.script.version}` : ""}
           </summary>
           <ol className="mt-2.5 space-y-2">

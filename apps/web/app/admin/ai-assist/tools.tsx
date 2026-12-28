@@ -206,7 +206,7 @@ function DescriptionTool({ samples }: { samples: SampleProductOption[] }) {
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
           >
             {samples.map((s) => (
               <option key={s.id} value={s.id}>
@@ -234,7 +234,7 @@ function DescriptionTool({ samples }: { samples: SampleProductOption[] }) {
                 value={attributesRaw}
                 onChange={(e) => setAttributesRaw(e.target.value)}
                 rows={3}
-                className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-ring"
               />
             </label>
           </div>
@@ -356,7 +356,7 @@ function ReviewTool() {
             onChange={(e) => setText(e.target.value)}
             rows={4}
             placeholder={s.reviewPlaceholder}
-            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-brand-500"
+            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-ring"
           />
         </label>
         <Button type="button" variant="gradient" onClick={run} disabled={text.trim() === ""}>

@@ -100,7 +100,7 @@ function filters(s: DownloadsStrings): { key: string; label: string }[] {
 }
 
 const inputCls =
-  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 export default function AdminDownloadsPage() {
   const { locale } = useLocale();
@@ -289,9 +289,9 @@ export default function AdminDownloadsPage() {
             }}
             className={`rounded-full border px-3.5 py-1.5 text-small font-medium transition ${
               status === f.key
-                ? "border-brand-500 bg-brand-50 text-brand-700"
+                ? "border-primary bg-secondary text-primary-strong"
                 : "border-border bg-card text-text-muted hover:text-text-main"
-            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
           >
             {f.label}
             {f.key === "" ? (
@@ -335,7 +335,7 @@ export default function AdminDownloadsPage() {
                       {s.orderLabel}{" "}
                       <Link
                         href={`/admin/orders/${row.orderId}`}
-                        className="font-semibold text-brand-700 dark:text-brand-300 hover:underline"
+                        className="font-semibold text-primary-strong hover:underline"
                       >
                         {row.orderNo}
                       </Link>{" "}

@@ -64,7 +64,7 @@ import { apiErrorText } from "@/admin/api-error";
  */
 
 const selectClass =
-  "h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none transition duration-fast ease-smooth focus:border-brand-500";
+  "h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none transition duration-fast ease-smooth focus:border-ring";
 
 type Tone = "brand" | "success" | "warning" | "danger" | "info" | "neutral";
 const PAYMENT_STATUS_KEY: Record<DerivedPaymentStatus, keyof AdvancedOrdersStrings> = {
@@ -595,7 +595,7 @@ function PaymentPanel({ orders }: { orders: OrderRow[] }) {
               </p>
               {selectedId ? (
                 <p className="mt-4 text-sm">
-                  <Link href={`/admin/orders/${selectedId}`} className="text-brand-600 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:text-brand-300">
+                  <Link href={`/admin/orders/${selectedId}`} className="text-primary-strong underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                     {t.openWorkspace}
                   </Link>
                 </p>
@@ -1370,7 +1370,7 @@ export function AdvancedOrdersClient() {
       {failedFeeds.length > 0 ? (
         <div className="rounded-2xl border border-warning-solid/30 bg-warning-soft px-4 py-3 text-sm text-text-main">
           <strong>{t.feedsFailedPrefix}</strong> {failedFeeds.join(", ")}{t.feedsFailedSuffix}{" "}
-          <button type="button" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300" onClick={() => void loadAll()}>
+          <button type="button" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onClick={() => void loadAll()}>
             {t.retry}
           </button>
         </div>

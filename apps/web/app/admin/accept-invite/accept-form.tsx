@@ -79,7 +79,7 @@ export function AcceptInviteForm({
   }
 
   const inputClass =
-    "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+    "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
   const labelClass = "mb-1.5 block text-sm font-medium text-text-main";
 
   return (

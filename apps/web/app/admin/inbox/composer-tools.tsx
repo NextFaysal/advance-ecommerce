@@ -330,7 +330,7 @@ export default function ComposerTools({
             aria-expanded={tool === t.id}
             onClick={() => setTool((prev) => (prev === t.id ? null : t.id))}
             className={`${chipClass} ${
-              tool === t.id ? "border-brand-400 bg-brand-soft font-semibold" : ""
+              tool === t.id ? "border-primary bg-brand-soft font-semibold" : ""
             }`}
           >
             {t.label}

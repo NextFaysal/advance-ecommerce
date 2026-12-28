@@ -32,14 +32,14 @@ export function CallCenterTabs({ active }: { active: CallCenterTabId }) {
             key={t.id}
             href={t.href}
             aria-current={isActive ? "page" : undefined}
-            className={`relative flex min-h-[44px] shrink-0 items-center rounded-sm px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
-              isActive ? "text-brand-700 dark:text-brand-300" : "text-text-muted hover:text-text-main"
+            className={`relative flex min-h-[44px] shrink-0 items-center rounded-sm px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+              isActive ? "text-primary-strong" : "text-text-muted hover:text-text-main"
             }`}
           >
             {t.label}
             <span
               aria-hidden="true"
-              className={`absolute inset-x-3 -bottom-px h-[2.5px] rounded-full bg-brand-600 transition ${
+              className={`absolute inset-x-3 -bottom-px h-[2.5px] rounded-full bg-primary-strong transition ${
                 isActive ? "opacity-100" : "opacity-0"
               }`}
             />

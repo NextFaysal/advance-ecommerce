@@ -181,7 +181,7 @@ function SpinSection() {
           {s.spinExcludedPrefix} {data.display.excludedPrizeSegments.map((x) => `${x.couponCode} (${x.reason})`).join(", ")}
         </p>
       ) : null}
-      <button type="button" onClick={() => void save()} className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700">
+      <button type="button" onClick={() => void save()} className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-5 py-2 text-sm font-bold text-white transition hover:brightness-110">
         {s.spinSave}
       </button>
       {data !== null && data.recentSpins.length > 0 ? (
@@ -516,7 +516,7 @@ function ExperimentsSection() {
           </>
         )}
         <div>
-          <button type="button" onClick={() => void create()} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700">
+          <button type="button" onClick={() => void create()} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-5 py-2 text-sm font-bold text-white transition hover:brightness-110">
             {s.expCreateDraft}
           </button>
         </div>
@@ -744,7 +744,7 @@ function BroadcastSection() {
           <textarea className={inputCls} rows={3} value={messageText} onChange={(e) => setMessageText(e.target.value)} />
         </label>
         <div>
-          <button type="button" onClick={() => void create()} disabled={title.trim() === "" || messageText.trim() === ""} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-50">
+          <button type="button" onClick={() => void create()} disabled={title.trim() === "" || messageText.trim() === ""} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-5 py-2 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50">
             {s.bcCreateDraft}
           </button>
         </div>

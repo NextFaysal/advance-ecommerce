@@ -80,7 +80,7 @@ function TextField({ label, value, onChange, placeholder }: { label: string; val
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+        className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
       />
     </label>
   );
@@ -94,7 +94,7 @@ function TextArea({ label, value, onChange, rows = 2 }: { label: string; value: 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         rows={rows}
-        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-brand-500"
+        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-xs outline-none transition focus:border-ring"
       />
     </label>
   );
@@ -307,7 +307,7 @@ function SectionDesignPanel({
   ];
   const visValue = design.hiddenOn ?? "";
   const segClass = (active: boolean) =>
-    `flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 text-xs shadow-xs transition ${active ? "border-brand-500 bg-brand-soft" : "border-border bg-card hover:bg-surface-2"}`;
+    `flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 text-xs shadow-xs transition ${active ? "border-primary bg-brand-soft" : "border-border bg-card hover:bg-surface-2"}`;
 
   return (
     <div className="mt-4 border-t border-border/60 pt-2">
@@ -755,7 +755,7 @@ export default function LandingBuilder({
                   <button
                     type="button"
                     onClick={() => setSelectedId(p.id)}
-                    className={`flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm shadow-xs transition ${p.id === selectedId ? "border-brand-500 bg-brand-soft" : "border-border bg-card hover:bg-surface-2"}`}
+                    className={`flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm shadow-xs transition ${p.id === selectedId ? "border-primary bg-brand-soft" : "border-border bg-card hover:bg-surface-2"}`}
                   >
                     <span>
                       <span className="font-medium">{locale === "bn" ? p.titleBn : p.titleEn}</span>
@@ -828,7 +828,7 @@ export default function LandingBuilder({
                       type="datetime-local"
                       value={isoToLocalInput(selected.schedule?.publishAt)}
                       onChange={(e) => updateSchedule({ publishAt: localInputToIso(e.target.value) })}
-                      className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                      className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
                     />
                   </label>
                   <label className="block">
@@ -837,7 +837,7 @@ export default function LandingBuilder({
                       type="datetime-local"
                       value={isoToLocalInput(selected.schedule?.expiresAt)}
                       onChange={(e) => updateSchedule({ expiresAt: localInputToIso(e.target.value) })}
-                      className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                      className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
                     />
                   </label>
                 </div>
@@ -1068,7 +1068,7 @@ export default function LandingBuilder({
                               max={20}
                               value={section.limit}
                               onChange={(e) => updateSection(section.id, (s) => (s.type === "reviews" ? { ...s, limit: Math.min(20, Math.max(1, Number(e.target.value) || 1)) } : s))}
-                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
                             />
                           </label>
                           <label className="block">
@@ -1217,7 +1217,7 @@ export default function LandingBuilder({
                             max={24}
                             value={section.limit}
                             onChange={(e) => updateSection(section.id, (sec) => (sec.type === "product_grid" ? { ...sec, limit: Math.min(24, Math.max(4, Number(e.target.value) || 4)) } : sec))}
-                            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
                           />
                         </label>
                         <div className="grid grid-cols-2 gap-3">
@@ -1274,7 +1274,7 @@ export default function LandingBuilder({
                             max={24}
                             value={section.limit}
                             onChange={(e) => updateSection(section.id, (sec) => (sec.type === "product_carousel" ? { ...sec, limit: Math.min(24, Math.max(4, Number(e.target.value) || 4)) } : sec))}
-                            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+                            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
                           />
                         </label>
                         <div className="flex flex-col gap-2">

@@ -66,7 +66,7 @@ const focusRing =
 export const chipClass = `inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-text-main shadow-2xs transition duration-fast hover:bg-surface-2 disabled:opacity-50 ${focusRing}`;
 export const smallButtonClass = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main shadow-2xs transition duration-fast hover:bg-surface-2 disabled:opacity-50 ${focusRing}`;
 export const inputClass =
-  "min-h-[44px] w-full rounded-[10px] border border-border bg-card px-3 py-2 text-base text-text-main outline-none transition duration-fast placeholder:text-text-subtle focus:border-brand-500 focus:ring-[3px] focus:ring-ring/30 sm:text-sm";
+  "min-h-[44px] w-full rounded-[10px] border border-border bg-card px-3 py-2 text-base text-text-main outline-none transition duration-fast placeholder:text-text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30 sm:text-sm";
 export const labelClass = "mb-1 block text-xs font-medium text-text-muted";
 
 /* ------------------------------------------------------------------ */

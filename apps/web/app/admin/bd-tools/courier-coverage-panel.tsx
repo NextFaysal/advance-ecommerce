@@ -95,7 +95,7 @@ export function CourierCoveragePanel() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={s.covSearchPlaceholder}
-              className="h-10 w-full rounded-lg border border-border bg-card px-3 text-xs outline-none focus:border-brand-500"
+              className="h-10 w-full rounded-lg border border-border bg-card px-3 text-xs outline-none focus:border-ring"
             />
           </div>
           <select

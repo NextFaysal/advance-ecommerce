@@ -230,7 +230,7 @@ export default function ConversationMeta({
           ))}
           <input
             aria-label={s.tagsAddPh}
-            className="min-h-[44px] w-44 rounded-[10px] border border-border bg-card px-3 py-2 text-sm text-text-main outline-none focus:border-brand-500"
+            className="min-h-[44px] w-44 rounded-[10px] border border-border bg-card px-3 py-2 text-sm text-text-main outline-none focus:border-ring"
             placeholder={s.tagsAddPh}
             value={tagDraft}
             onChange={(e) => setTagDraft(e.target.value)}

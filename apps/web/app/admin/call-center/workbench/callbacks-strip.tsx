@@ -60,7 +60,7 @@ function CallbackRow({
               type="button"
               disabled={busy}
               onClick={() => onClaimTask(task.id)}
-              className={`min-h-11 rounded-xl px-3.5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
+              className={`min-h-11 rounded-xl px-3.5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
                 accent === "amber"
                   ? "bg-amber-700 hover:bg-amber-800"
                   : "bg-sky-700 hover:bg-sky-800"

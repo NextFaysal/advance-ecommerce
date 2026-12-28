@@ -325,7 +325,7 @@ export default function BotDraftPanel({
           disabled={busy || confirmBlockedReason !== null}
           title={confirmBlockedReason ?? undefined}
           onClick={() => void act("confirm", () => undefined)}
-          className="inline-flex min-h-[44px] items-center rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center rounded-lg bg-primary-strong px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {s.botConfirm}
         </button>

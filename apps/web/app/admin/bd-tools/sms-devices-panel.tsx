@@ -167,7 +167,7 @@ export function SmsDevicesPanel() {
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               maxLength={80}
-              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
               placeholder={s.devNamePlaceholder}
             />
           </label>
@@ -176,7 +176,7 @@ export function SmsDevicesPanel() {
             <input
               value={createReason}
               onChange={(e) => setCreateReason(e.target.value)}
-              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
               placeholder={s.devReasonPlaceholder}
             />
           </label>
@@ -231,7 +231,7 @@ export function SmsDevicesPanel() {
                           onChange={(e) =>
                             setRevokeReason((prev) => ({ ...prev, [device.id]: e.target.value }))
                           }
-                          className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                          className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30"
                           placeholder={s.devRevokeReasonPlaceholder}
                         />
                       </label>

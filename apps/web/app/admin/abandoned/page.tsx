@@ -317,7 +317,7 @@ export default function AdminAbandonedPage() {
                       type="button"
                       disabled={busyId === row.id || row.hasCallTask}
                       onClick={() => void act(row.id, "call-task")}
-                      className="min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-small font-medium text-text-main transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-small font-medium text-text-main transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {row.hasCallTask ? s.callTaskExists : s.createCallTask}
                     </button>
@@ -325,7 +325,7 @@ export default function AdminAbandonedPage() {
                       type="button"
                       disabled={busyId === row.id}
                       onClick={() => void act(row.id, "convert")}
-                      className="min-h-11 w-full rounded-xl bg-brand-600 px-3 py-1.5 text-small font-medium text-white transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="min-h-11 w-full rounded-xl bg-primary-strong px-3 py-1.5 text-small font-medium text-white transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {s.convertBtn}
                     </button>
@@ -333,13 +333,13 @@ export default function AdminAbandonedPage() {
                       type="button"
                       disabled={busyId === row.id}
                       onClick={() => void act(row.id, "dismiss")}
-                      className="min-h-11 w-full rounded-xl border border-danger/30 bg-surface px-3 py-1.5 text-small font-medium text-danger transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="min-h-11 w-full rounded-xl border border-danger/30 bg-surface px-3 py-1.5 text-small font-medium text-danger transition duration-fast ease-smooth disabled:opacity-50 sm:min-h-0 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {s.dismissBtn}
                     </button>
                     <Link
                       href="/admin/call-center"
-                      className="self-center rounded text-small font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:ml-auto"
+                      className="self-center rounded text-small font-medium text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:ml-auto"
                     >
                       {s.goCallCenter}
                     </Link>

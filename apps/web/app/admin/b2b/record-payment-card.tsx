@@ -129,7 +129,7 @@ const METHODS = [
 ] as const;
 
 const inputCls =
-  "tnum min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-brand-500";
+  "tnum min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-ring";
 
 /** Taka text -> integer poisha, exactly (no float money). Null when
  *  the text is not a positive amount with at most 2 decimal places. */

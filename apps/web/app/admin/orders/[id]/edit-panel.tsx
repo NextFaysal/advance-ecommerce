@@ -92,7 +92,7 @@ interface PendingAdd {
 }
 
 const inputCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 function variantLabel(attrs: Record<string, string>, locale: Locale): string {
   const parts = Object.values(attrs ?? {}).filter(Boolean);

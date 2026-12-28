@@ -59,7 +59,7 @@ export function WeightedSyncPanel() {
         type="button"
         onClick={() => void run()}
         disabled={busy}
-        className="mt-3 h-11 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+        className="mt-3 h-11 rounded-xl bg-primary-strong px-5 text-sm font-semibold text-white shadow-xs transition hover:brightness-110 disabled:opacity-60"
       >
         {busy ? s.syncing : s.syncBtn}
       </button>

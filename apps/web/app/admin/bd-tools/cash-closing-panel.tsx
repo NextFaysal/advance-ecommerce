@@ -69,7 +69,7 @@ function poishaToTaka(poisha: number): string {
 }
 
 const inputClass =
-  "w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-500";
+  "w-full rounded-[10px] border border-border bg-card px-3 py-2 text-sm outline-none focus:border-ring";
 
 /* ------------------------------------------------------------------ */
 /* OD4 (doc 19 §3-S4) — visual form of the derived drawer breakdown.  */
@@ -155,7 +155,7 @@ function DrawerBreakdownVisual({
           <div className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-xs text-text-muted">{s.cashExpectedShort}</span>
             <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-card">
-              <div className="h-full bg-brand-500" style={{ width: `${pctOf(expectedPoisha, scale)}%` }} />
+              <div className="h-full bg-primary-strong" style={{ width: `${pctOf(expectedPoisha, scale)}%` }} />
             </div>
             <span className="shrink-0 text-xs font-medium"><Money poisha={expectedPoisha} /></span>
           </div>

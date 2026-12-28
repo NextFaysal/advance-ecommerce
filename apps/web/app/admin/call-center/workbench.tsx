@@ -550,7 +550,7 @@ export function CallCenterWorkbench() {
         <button
           type="button"
           onClick={() => void load()}
-          className="bg-brand-600 mt-3 min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="bg-primary-strong mt-3 min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {s.tryAgain}
         </button>
@@ -565,7 +565,7 @@ export function CallCenterWorkbench() {
         <button
           type="button"
           onClick={() => setQueueOpen(true)}
-          className="bg-brand-600 min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 xl:hidden"
+          className="bg-primary-strong min-h-11 rounded-xl px-3.5 py-1.5 text-sm font-medium text-white shadow-md hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 xl:hidden"
         >
           {interpolate(s.queueButton, { count: unassignedCount })}
         </button>

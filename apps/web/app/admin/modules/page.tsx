@@ -16,6 +16,8 @@ import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, pick } from "@/i18n/locale";
 import { MODULES_STRINGS } from "./strings";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/modules");
 
 // Admin > Modules — catalogue view (flags wired to the DB, 2026-10-25).
 // Packs are LISTED with their lock state, never hidden and never runnable
@@ -116,7 +118,7 @@ export default async function AdminModulesPage() {
             )}
           </div>
           <div className="mt-4">
-            <Link href="/admin/erp" className="text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline">
+            <Link href="/admin/erp" className="text-sm font-medium text-primary-strong hover:underline">
               {s.erpOpen}
             </Link>
           </div>

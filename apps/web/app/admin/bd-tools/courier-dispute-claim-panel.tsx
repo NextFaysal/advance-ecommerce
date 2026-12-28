@@ -142,7 +142,7 @@ export function CourierDisputeClaimPanel() {
       </div>
 
       {/* New Claim Form */}
-      <Card className="p-5 border border-brand-200 bg-brand-50/15">
+      <Card className="p-5 border border-primary bg-secondary/15">
         <form onSubmit={handleSubmitClaim} className="space-y-4">
           <h3 className="text-sm font-semibold text-text-main">{s.dcFormTitle}</h3>
 
