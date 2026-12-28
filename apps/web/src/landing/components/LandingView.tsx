@@ -72,6 +72,7 @@ function OfferBuy({
       <AddToCartButton
         productId={offer.productId}
         productTitleBn={offer.productTitleBn}
+        productTitleEn={offer.productTitleEn}
         variant={{
           variantId: offer.variantId,
           sku: offer.sku,

@@ -228,7 +228,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
-                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                   placeholder="owner@example.com"
                 />
               </div>
@@ -245,7 +245,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={8}
-                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                   placeholder="••••••••"
                 />
               </div>
@@ -279,7 +279,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
                     onClick={() => void handlePasskey()}
                     disabled={passkeyBusy}
                     aria-busy={passkeyBusy || undefined}
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg-app text-sm font-semibold text-text-main transition hover:border-brand-500 disabled:opacity-60"
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg-app text-sm font-semibold text-text-main transition hover:border-primary disabled:opacity-60"
                   >
                     {passkeyBusy ? <Icon name="spinner" size={16} className="motion-safe:animate-spin" /> : null}
                     {passkeyBusy ? s.passkeyBusy : s.passkeyLogin}
@@ -304,7 +304,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   required
-                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-center text-lg tracking-[0.5em] text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+                  className="h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-center text-lg tracking-[0.5em] text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
               <button
@@ -328,7 +328,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
             <button
               type="button"
               onClick={() => setStep("login")}
-              className="mt-3 text-sm font-medium text-brand-600 hover:underline dark:text-brand-300"
+              className="mt-3 text-sm font-medium text-primary hover:underline dark:text-primary"
             >
               {s.backToLogin}
             </button>
@@ -337,7 +337,7 @@ export default function AdminLoginForm({ brand }: { brand: ShellBrand }) {
             {s.securityNote}
           </p>
           <p className="mt-3 text-xs text-text-subtle">
-            <Link href="/" className="font-medium text-brand-600 hover:underline dark:text-brand-300">
+            <Link href="/" className="font-medium text-primary hover:underline dark:text-primary">
               {s.backToStore}
             </Link>
           </p>

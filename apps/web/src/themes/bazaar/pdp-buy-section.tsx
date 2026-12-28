@@ -44,6 +44,7 @@ import type { BuyBoxActionsProps } from "@/cart/components/BuyBoxActions";
 import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { openCartDrawer } from "../cart-drawer-events";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { specKeyLabel } from "@/catalog/spec-labels";
 import { interpolate, pick } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
 import BazaarPdpActions from "./pdp-actions";
@@ -59,6 +60,7 @@ export interface BazaarPdpBuySectionProps extends BuyBoxActionsProps {
 export default function BazaarPdpBuySection({
   productId,
   productTitleBn,
+  productTitleEn,
   imageUrl,
   variants,
   ctaLabel,
@@ -133,6 +135,7 @@ export default function BazaarPdpBuySection({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant: {
         variantId: selected.id,
         sku: selected.sku,
@@ -167,7 +170,7 @@ export default function BazaarPdpBuySection({
                  the chips hanging beside/under it); the original
                  label-left row returns at sm+. */
               <div key={key} className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{key}:</span>
+                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{specKeyLabel(key, locale)}:</span>
                 {values.map((value) => {
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
                   if (!candidate) return null;
@@ -181,7 +184,7 @@ export default function BazaarPdpBuySection({
                       aria-pressed={isActive}
                       className={`min-h-[44px] rounded-md border px-3.5 text-sm font-semibold transition duration-200 active:scale-[0.97] ${
                         isActive
-                          ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                          ? "border-primary-strong bg-primary/10 text-primary-strong ring-1 ring-primary-strong"
                           : "border-input bg-card text-text-main hover:border-primary/60"
                       } ${soldOut ? "opacity-55" : ""}`}
                     >
@@ -206,7 +209,7 @@ export default function BazaarPdpBuySection({
                 aria-pressed={isActive}
                 className={`min-h-[44px] rounded-md border px-3.5 text-sm font-semibold transition duration-200 active:scale-[0.97] ${
                   isActive
-                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                    ? "border-primary-strong bg-primary/10 text-primary-strong ring-1 ring-primary-strong"
                     : "border-input bg-card text-text-main hover:border-primary/60"
                 } ${!v.inStock ? "opacity-55" : ""}`}
               >
@@ -220,7 +223,7 @@ export default function BazaarPdpBuySection({
 
       {/* Price row — from the SELECTED variant */}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="font-display text-[28px] font-extrabold leading-none text-primary sm:text-[32px]">
+        <span className="font-display text-[28px] font-extrabold leading-none text-primary-strong sm:text-[32px]">
           {digits(formatBdt(selected.pricePoisha))}
         </span>
         {hasDiscount ? (
@@ -229,7 +232,7 @@ export default function BazaarPdpBuySection({
               {digits(formatBdt(selected.compareAtPoisha!))}
             </span>
             <span
-              className="rounded-full bg-success px-2.5 py-1 text-xs font-bold text-white"
+              className="rounded-full bg-success-strong px-2.5 py-1 text-xs font-bold text-white"
             >
               {digits(interpolate(s.savePill, { amount: formatBdt(savePoisha), pct: savePct }))}
             </span>

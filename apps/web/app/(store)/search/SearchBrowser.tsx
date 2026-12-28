@@ -25,7 +25,7 @@ import { SearchResultsSkeleton } from "./SearchSkeleton";
 /** Primary CTA link style shared by the search state panels (kit
  *  Button language: brand gradient, glow, 44px target, focus ring). */
 const STATE_CTA_CLASS =
-  "brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2";
+  "brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 
 /** One Banglish mapping the server applied (wave 57B, meta.banglish). */
 interface BanglishMapped {
@@ -121,11 +121,11 @@ export function SearchBrowser() {
           name="q"
           defaultValue={q}
           placeholder={s.searchPlaceholder}
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3.5 text-sm shadow-xs transition-shadow duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3.5 text-sm shadow-xs transition-shadow duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <button
           type="submit"
-          className="brand-gradient min-h-11 shrink-0 rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2"
+          className="brand-gradient min-h-11 shrink-0 rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           {t.search}
         </button>

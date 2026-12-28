@@ -10,6 +10,13 @@ export type CartItem = {
   variantId: string;
   productId: string;
   name: string;
+  /** Bilingual display names (wave D1, 2026-12-29): snapshot of both
+   *  product titles at add time so cart surfaces render the ACTIVE
+   *  locale. Optional — carts stored before this wave have only the
+   *  single `name` snapshot and keep showing it (see
+   *  cartItemDisplayName). Display only; checkout payload unchanged. */
+  nameBn?: string;
+  nameEn?: string;
   /** Snapshot of the name/SKU at add time; server re-validates on checkout. */
   sku: string;
   /** Unit price in integer poisha. */
@@ -28,6 +35,22 @@ export type Cart = {
   couponCode?: string;
   updatedAt: string;
 };
+
+/**
+ * Display name for a cart line in the active locale. Prefers the
+ * bilingual snapshot, falls back across languages when one title was
+ * never entered, and finally to the legacy single `name` snapshot
+ * (pre-wave-D1 stored carts). Variant attribute values are merchant
+ * data stored single-language in the DB, so they are not part of
+ * this — callers render them as entered.
+ */
+export function cartItemDisplayName(
+  item: Pick<CartItem, "name" | "nameBn" | "nameEn">,
+  locale: "bn" | "en",
+): string {
+  if (locale === "en") return item.nameEn || item.nameBn || item.name;
+  return item.nameBn || item.nameEn || item.name;
+}
 
 export function cartSubtotalPoisha(cart: Cart): number {
   // Money pilot P1: the sum runs through the Money value object;

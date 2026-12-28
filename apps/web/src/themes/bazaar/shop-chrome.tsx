@@ -334,10 +334,10 @@ export default function BazaarShopChrome({
         <div className="shrink-0 pt-1">{breadcrumb}</div>
       </div>
 
-      {/* Pale listing area — full-bleed within the page container:
+      {/* Listing area on the unified page background — full-bleed within the page container:
           the negative margins cancel the page's own padding so the
           listing background runs edge to edge like the reference. */}
-      <div className="-mx-4 mt-5 bg-surface-2 px-4 py-5 sm:-mx-6 sm:px-6 lg:-mx-6">
+      <div className="-mx-4 mt-5 bg-background px-4 py-5 sm:-mx-6 sm:px-6 lg:-mx-6">
         <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* ---------- Filter sidebar (desktop) ---------- */}
           <aside className="hidden min-w-0 lg:block">

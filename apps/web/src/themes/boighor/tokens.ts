@@ -16,10 +16,14 @@
  * - Offer red       #D93A36 — discount badge, sale accents.
  * - Text            #1F2D3A.
  *
- * Dark map is EMPTY by design: the engine merges the light map
- * under the dark delta, so the light look holds in dark mode. The
- * manifest's `supportsDark: false` (registry.ts) is the honest
- * declaration of that — this package is light-first.
+ * Dark map is a full authored delta (wave E6a, 2026-12-29): deep
+ * ink-blue surfaces (the page grey-blue identity after dark), the
+ * primary blue brightened so prices/links read on dark cards,
+ * amber accent unchanged. The manifest declares
+ * `supportsDark: true` (registry.ts). NOTE: these are STARTER
+ * tokens — a catalog instance copies them at creation (Admin >
+ * Appearance > Themes), so an existing instance keeps its stored
+ * tokens until edited/re-added there.
  *
  * Font tokens reference the shared brand stacks defined once in
  * app/globals.css (--font-brand-sans / --font-brand-display, perf
@@ -81,10 +85,31 @@ export const BOIGHOR_TOKENS: ThemeTokens = {
     "--c-bg-app": "244 246 248", // #F4F6F8
     "--c-text-main": "31 45 58", // #1F2D3A
     "--c-text-muted": "90 107 122", // #5A6B7A
-    "--c-text-subtle": "122 136 150", // #7A8896
+    "--c-text-subtle": "90 107 122" /* contrast wave: subtle raised to muted for >=4.5:1 */, // #7A8896
+    /* Brand/semantic RGB tokens (wave E6a, 2026-12-29): these were
+       missing, so `brand-ink`/`brand-soft`/semantic-soft surfaces
+       fell back to the platform indigo ramp. Values follow this
+       palette (primary blue, pale blue, offer red, amber). */
+    "--c-surface-raised": "255 255 255",
+    "--c-border-strong": "185 203 221", // #B9CBDD = --input
+    "--c-brand": "22 104 180", // #1668B4 = --primary
+    "--c-brand-soft": "220 235 248", // #DCEBF8 = --secondary
+    "--c-success": "43 150 104", // stock green = --success
+    "--c-success-soft": "227 245 236",
+    "--c-warning": "232 147 12", // #E8930C
+    "--c-warning-soft": "253 243 224",
+    "--c-danger": "217 58 54", // #D93A36
+    "--c-danger-soft": "253 236 234",
+    "--c-info": "22 104 180", // #1668B4 = --info
+    "--c-info-soft": "234 242 251", // #EAF2FB pale blue
+    "--c-chart-1": "22 104 180",
+    "--c-chart-2": "245 166 35",
+    "--c-chart-3": "43 150 104",
+    "--c-chart-4": "11 79 140", // #0B4F8C utility blue
+    "--c-chart-5": "217 58 54",
 
     /* Gradients & Radius */
-    "--brand-gradient": "linear-gradient(135deg, #1668b4 0%, #2f8fd6 100%)",
+    "--brand-gradient": "linear-gradient(135deg, hsl(var(--primary)) 0%, color-mix(in srgb, hsl(var(--primary)) 68%, white) 100%)",
     "--brand-soft-gradient": "linear-gradient(135deg, #eaf2fb 0%, #f4f6f8 100%)",
     // 0.5rem at the platform's radius scale: this catalogue layout's
     // cards and buttons are medium-radius rectangles.
@@ -97,6 +122,8 @@ export const BOIGHOR_TOKENS: ThemeTokens = {
       "0 2px 4px rgba(31, 45, 58, 0.06), 0 10px 20px -10px rgba(31, 45, 58, 0.14)",
     "--shadow-pop":
       "0 4px 12px rgba(31, 45, 58, 0.08), 0 20px 40px -12px rgba(31, 45, 58, 0.2)",
+    "--shadow-glow":
+      "0 0 0 1px rgba(22, 104, 180, 0.22), 0 10px 28px -8px rgba(22, 104, 180, 0.45)",
 
     /* Typography — the shared brand stacks by reference (perf wave
        item 5): the literal stacks live once in app/globals.css as
@@ -105,6 +132,84 @@ export const BOIGHOR_TOKENS: ThemeTokens = {
     "--font-sans": "var(--font-brand-sans)",
     "--font-display": "var(--font-brand-display)",
   },
-  // Light-first package: no dark delta (see header comment).
-  dark: {},
+  /* Real dark delta (supportsDark: true, wave E6a 2026-12-29):
+     deep ink-blue surfaces (the page grey-blue identity after
+     dark), primary blue brightened so prices/links read on dark
+     cards, amber accent unchanged. Contrast verified
+     numerically: foreground 15.9:1 on background / 14.2:1 on
+     card, muted-foreground 8.8:1 on card, subtle 7.0:1 on card,
+     primary 6.1:1 on card, on-primary 6.6:1. Keys omitted
+     (radius, fonts) inherit light via merge. */
+  dark: {
+    /* Brand Colors */
+    "--primary": "207 77% 61%", // #4DA3E8 brightened blue
+    // Deep ink-blue on bright blue (6.6:1) instead of white:
+    "--primary-foreground": "212 72% 10%", // #07182B
+    "--accent": "37 91% 55%", // #F5A623 warm amber (unchanged)
+    "--accent-foreground": "209 73% 16%", // #0B2A47 deep blue on amber
+
+    /* Backgrounds */
+    "--background": "212 44% 8%", // #0C151F deep ink-blue
+    "--foreground": "210 44% 94%", // #E8EFF6 pale ink-white text
+    "--card": "210 41% 13%", // #13202D
+    "--card-foreground": "210 44% 94%",
+    "--muted": "209 40% 16%", // #192A3A
+    "--muted-foreground": "207 29% 75%", // #ABC0D1 (8.8:1 on card)
+    "--popover": "210 41% 13%", // #13202D
+    "--popover-foreground": "210 44% 94%",
+
+    /* UI Elements */
+    "--secondary": "211 48% 21%", // #1C3550 deep pale-blue
+    "--secondary-foreground": "210 44% 94%", // ink-white on secondary
+    "--border": "210 34% 23%", // #263A4E
+    "--input": "209 32% 28%", // #31495F
+    "--ring": "207 77% 61%", // primary blue
+
+    /* Semantic — brightened so they read as text on dark cards */
+    "--destructive": "4 85% 62%", // #F0564A (4.8:1 on card)
+    "--destructive-foreground": "0 0% 100%",
+    "--success": "153 60% 53%", // #3ECF8E
+    "--warning": "37 91% 55%", // #F5A623
+    "--info": "207 77% 61%", // #4DA3E8 = --primary
+
+    /* Surfaces (RGB triplets) */
+    "--c-surface": "19 32 45", // #13202D = card
+    "--c-surface-2": "25 42 58", // #192A3A = muted
+    "--c-bg-app": "12 21 31", // #0C151F = background
+    "--c-text-main": "232 239 246", // #E8EFF6
+    "--c-text-muted": "171 192 209", // #ABC0D1
+    "--c-text-subtle": "149 171 189", // #95ABBD (7.0:1 on card)
+    "--c-surface-raised": "25 42 58", // #192A3A one step above card
+    "--c-border-strong": "49 73 95", // #31495F = --input
+    "--c-brand": "77 163 232", // #4DA3E8 = --primary
+    "--c-brand-soft": "28 53 80", // #1C3550 = --secondary
+    "--c-success": "62 207 142", // #3ECF8E
+    "--c-success-soft": "20 53 42", // #14352A
+    "--c-warning": "245 166 35", // #F5A623
+    "--c-warning-soft": "58 42 18", // #3A2A12
+    "--c-danger": "240 86 74", // #F0564A
+    "--c-danger-soft": "61 29 26", // #3D1D1A
+    "--c-info": "77 163 232", // #4DA3E8
+    "--c-info-soft": "24 45 72", // #182D48
+    "--c-chart-1": "77 163 232",
+    "--c-chart-2": "245 166 35",
+    "--c-chart-3": "62 207 142",
+    "--c-chart-4": "122 165 245", // lifted blue (utility blue vanishes on dark)
+    "--c-chart-5": "240 86 74",
+
+    /* Gradients — CTA gradient holds; soft gradient goes
+       ink-dark so hero fallbacks stay dark. */
+    "--brand-gradient": "linear-gradient(135deg, hsl(var(--primary)) 0%, color-mix(in srgb, hsl(var(--primary)) 68%, white) 100%)",
+    "--brand-soft-gradient": "linear-gradient(135deg, #1c3550 0%, #0c151f 100%)",
+
+    /* Shadows — true-black depth on dark surfaces. */
+    "--shadow-card":
+      "0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -8px rgba(0, 0, 0, 0.5)",
+    "--shadow-lift":
+      "0 2px 6px rgba(0, 0, 0, 0.45), 0 14px 28px -12px rgba(0, 0, 0, 0.55)",
+    "--shadow-pop":
+      "0 6px 16px rgba(0, 0, 0, 0.5), 0 24px 48px -12px rgba(0, 0, 0, 0.6)",
+    "--shadow-glow":
+      "0 0 0 1px rgba(77, 163, 232, 0.3), 0 10px 28px -8px rgba(77, 163, 232, 0.4)",
+  },
 };

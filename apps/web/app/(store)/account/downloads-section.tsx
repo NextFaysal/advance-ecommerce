@@ -105,7 +105,7 @@ function ReissueForm({
           type="button"
           disabled={busy}
           onClick={submit}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {busy ? s.downloadsSending : s.downloadsSendRequest}
         </button>
@@ -147,7 +147,7 @@ export default function DownloadsSection() {
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="box" size={18} />
         </span>
@@ -158,7 +158,7 @@ export default function DownloadsSection() {
       </p>
 
       {flash !== null ? (
-        <p className="mt-3 rounded-lg bg-brand-50 px-3.5 py-2.5 text-sm leading-6 text-brand-700">
+        <p className="mt-3 rounded-lg bg-secondary px-3.5 py-2.5 text-sm leading-6 text-primary-strong">
           {flash}
         </p>
       ) : null}
@@ -169,7 +169,7 @@ export default function DownloadsSection() {
             <div className="flex items-start gap-3">
               <span
                 aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary-strong"
               >
                 <Icon name="box" size={16} />
               </span>
@@ -181,7 +181,7 @@ export default function DownloadsSection() {
                     {s.orderLabel}{" "}
                     <a
                       href={`/track?orderNo=${encodeURIComponent(d.orderNo)}`}
-                      className="font-semibold text-brand-700 hover:underline"
+                      className="font-semibold text-primary-strong hover:underline"
                     >
                       {d.orderNo}
                     </a>{" "}
@@ -206,7 +206,7 @@ export default function DownloadsSection() {
                 >
                   <button
                     type="submit"
-                    className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {s.downloadsDownload}
                   </button>
@@ -221,7 +221,7 @@ export default function DownloadsSection() {
                   <button
                     type="button"
                     onClick={() => setOpenGrantId(openGrantId === d.grantId ? null : d.grantId)}
-                    className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-primary-strong hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {s.downloadsRequestNewLink}
                   </button>

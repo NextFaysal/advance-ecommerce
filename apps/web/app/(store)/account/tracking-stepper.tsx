@@ -66,7 +66,7 @@ export function customerTrackingState(status: string): CustomerTrackingState {
  *  values are the tokens-v4 semantic solid/soft pairs (they flip in
  *  Aurora/Circuit dark; raw palette classes did not). */
 const TONE_BANNER_CLASS: Record<StatusTone, string> = {
-  brand: "border-brand-500/30 bg-brand-soft text-brand-ink",
+  brand: "border-primary/30 bg-brand-soft text-brand-ink",
   success: "border-success-solid/30 bg-success-soft text-success-solid",
   warning: "border-warning-solid/30 bg-warning-soft text-warning-solid",
   danger: "border-danger/30 bg-danger-soft text-danger",
@@ -123,7 +123,7 @@ export default async function CustomerTrackingStepper({ status }: { status: stri
                   done
                     ? "bg-success-solid text-white"
                     : active
-                      ? "bg-brand-600 text-white ring-4 ring-brand-100"
+                      ? "bg-primary-strong text-white ring-4 ring-primary/20"
                       : "bg-surface-2 text-text-subtle"
                 }`}
               >

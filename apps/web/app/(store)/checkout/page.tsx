@@ -45,7 +45,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Cart } from "../../../src/cart/types";
-import { cartSubtotalPoisha } from "../../../src/cart/types";
+import { cartItemDisplayName, cartSubtotalPoisha } from "../../../src/cart/types";
 import { clearGuestCart, loadGuestCart } from "../../../src/cart/persistence";
 import { readStoredResellerRef } from "../../../src/reseller/attribution";
 import {
@@ -2505,7 +2505,7 @@ export default function CheckoutPage() {
       <main className="mx-auto w-full max-w-[760px] px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
         <h1 className="font-display text-h1">{s.pageTitle}</h1>
         <section className="mt-6 rounded-[28px] border border-border bg-card px-5 py-12 text-center shadow-card sm:px-8" aria-label={s.emptyCartAria}>
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[20px] bg-brand-50 text-brand-600">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[20px] bg-secondary text-primary">
             <Icon name="cart" size={28} />
           </span>
           <p className="mt-4 text-base font-semibold text-text-main">{s.emptyCartTitle}</p>
@@ -2527,9 +2527,9 @@ export default function CheckoutPage() {
     <main className="relative mx-auto w-full max-w-[720px] px-4 pb-36 pt-5 sm:px-6 lg:max-w-[1180px] lg:pb-16 lg:pt-8">
       <header className="relative overflow-hidden rounded-[28px] border border-border bg-card px-5 pb-6 pt-7 shadow-card sm:px-7">
         <div aria-hidden="true" className="brand-gradient absolute inset-x-0 top-0 h-1.5" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full bg-brand-100/60 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full bg-secondary/60 blur-3xl" />
         <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-primary">
             <Icon name="shield" size={14} />
             {s.heroBadge}
           </span>
@@ -2539,11 +2539,11 @@ export default function CheckoutPage() {
           </p>
           <ul className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-text-main">
             <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5">
-              <Icon name="sparkles" size={13} className="text-brand-600" />
+              <Icon name="sparkles" size={13} className="text-primary" />
               {s.heroOnePage}
             </li>
             <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5">
-              <Icon name="banknote" size={13} className="text-brand-600" />
+              <Icon name="banknote" size={13} className="text-primary" />
               {s.heroCod}
             </li>
           </ul>
@@ -2567,11 +2567,11 @@ export default function CheckoutPage() {
             ] as const
           ).map((step) => (
             <li key={step.n} className="flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-sm">
-              <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white shadow-sm">
+              <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-xs font-bold text-white shadow-sm">
                 {digits(step.n)}
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-text-main">
-                <Icon name={step.icon} size={15} className="shrink-0 text-brand-600" />
+                <Icon name={step.icon} size={15} className="shrink-0 text-primary" />
                 <span className="truncate">{step.label}</span>
               </span>
             </li>
@@ -2586,12 +2586,12 @@ export default function CheckoutPage() {
       <section className={`${SUMMARY_PANEL_CLASS} lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1`} aria-label={s.yourCart}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+            <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
               <Icon name="cart" size={17} />
             </span>
             {s.yourCart}
           </h2>
-          <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700">
+          <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
             {interpolate(s.stickyItemsCount, { count: totalQuantity })}
           </span>
         </div>
@@ -2599,7 +2599,7 @@ export default function CheckoutPage() {
           {items.map((item) => (
             <li key={item.variantId} className="flex items-baseline justify-between gap-3 py-3 text-sm">
               <span className="min-w-0 leading-5">
-                {item.name} <span className="text-text-muted">({item.sku})</span>
+                {cartItemDisplayName(item, locale)} <span className="text-text-muted">({item.sku})</span>
                 <span className="ml-1 inline-flex translate-y-[-1px] rounded-full bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-text-muted">× {item.quantity}</span>
               </span>
               <span className="shrink-0 font-semibold tabular-nums">{digits(formatBdt(item.unitPricePoisha * item.quantity))}</span>
@@ -2674,8 +2674,8 @@ export default function CheckoutPage() {
         <p className="mt-3 text-xs leading-5 text-text-subtle">
           {s.shippingNote}
         </p>
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-brand-50 px-3.5 py-3 text-[13px] leading-5 text-text-main">
-          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-brand-600" />
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-secondary px-3.5 py-3 text-[13px] leading-5 text-text-main">
+          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-primary" />
           <span>{s.summarySecureNote}</span>
         </p>
         {/* EMI note (ADV-18B legacy display-only; renders nothing
@@ -2703,7 +2703,7 @@ export default function CheckoutPage() {
         {/* Step ১ — তথ্য */}
         <section aria-label={s.step1Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("1")}</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-white shadow-md">{digits("1")}</span>
             {s.step1Title}
           </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -2713,7 +2713,7 @@ export default function CheckoutPage() {
         {/* Step ২ — ঠিকানা */}
         <section aria-label={s.step2Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("2")}</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-white shadow-md">{digits("2")}</span>
             {t.address}
           </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -2733,7 +2733,7 @@ export default function CheckoutPage() {
         {suggestion ? (
           <div
             role="status"
-            className="flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-text-main sm:col-span-2"
+            className="flex flex-wrap items-center gap-2 rounded-2xl bg-secondary px-4 py-3 text-sm text-text-main sm:col-span-2"
           >
             <span>
               {interpolate(s.suggestionPrompt, { label: suggestionLabel })}
@@ -2741,7 +2741,7 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={applySuggestion}
-              className="inline-flex h-11 items-center rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700"
+              className="inline-flex h-11 items-center rounded-lg bg-primary px-3 text-sm font-semibold text-white transition hover:bg-primary/90"
             >
               {s.yesUseIt}
             </button>
@@ -2760,7 +2760,7 @@ export default function CheckoutPage() {
         {/* Step ৩ — ডেলিভারি */}
         <section aria-label={s.step3Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("3")}</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-white shadow-md">{digits("3")}</span>
             {s.stepDelivery}
           </h2>
           <div className="mt-5 grid gap-4">
@@ -2918,7 +2918,7 @@ export default function CheckoutPage() {
                         onClick={() => setBookingSlotStart(slot.start)}
                         className={`min-h-[44px] rounded-lg border px-2 py-2 text-sm font-semibold transition ${
                           bookingSlotStart === slot.start
-                            ? "border-brand-600 bg-brand-600 text-white"
+                            ? "border-primary bg-primary text-white"
                             : slot.available
                               ? "border-border bg-card text-text-main hover:bg-surface-2"
                               : "cursor-not-allowed border-border bg-surface-2 text-text-subtle opacity-60"
@@ -3070,7 +3070,7 @@ export default function CheckoutPage() {
                     onClick={() => setPodColor("")}
                     className={`min-h-[44px] rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                       podColor === ""
-                        ? "border-brand-600 bg-brand-50 text-brand-700"
+                        ? "border-primary bg-secondary text-primary"
                         : "border-border bg-card text-text-main hover:bg-surface-2"
                     }`}
                   >
@@ -3083,7 +3083,7 @@ export default function CheckoutPage() {
                       onClick={() => setPodColor(color)}
                       className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                         podColor === color
-                          ? "border-brand-600 bg-brand-50 text-brand-700"
+                          ? "border-primary bg-secondary text-primary"
                           : "border-border bg-card text-text-main hover:bg-surface-2"
                       }`}
                     >
@@ -3188,7 +3188,7 @@ export default function CheckoutPage() {
         {/* Step ৪ — পেমেন্ট */}
         <section aria-label={s.step4Aria} className={`${SECTION_CARD_CLASS} scroll-mt-24`}>
           <h2 className="flex items-center gap-3 text-lg font-bold text-text-main">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white shadow-md">{digits("4")}</span>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-white shadow-md">{digits("4")}</span>
             {s.stepPayment}
           </h2>
           <div className="mt-5 grid gap-4">

@@ -80,11 +80,11 @@ function trustRows(s: BazaarStrings) {
 
 function StarRow({ rating }: { rating: number }) {
   return (
-    <span aria-hidden="true" className="text-amber-500">
+    <span aria-hidden="true" className="text-amber-600 dark:text-amber-400">
       {Array.from({ length: 5 }, (_, i) => (
         <svg
           key={i}
-          className={`inline h-4 w-4 ${i < Math.round(rating) ? "opacity-100" : "opacity-25"}`}
+          className={`inline h-4 w-4 ${i < Math.round(rating) ? "opacity-100" : "opacity-40"}`}
           viewBox="0 0 24 24"
           fill="currentColor"
           aria-hidden="true"
@@ -138,7 +138,7 @@ export default async function BazaarPdpComposition({
   const titleAlt = locale === "bn" ? product.title.en : product.title.bn;
   const TRUST_ROWS = trustRows(s);
   return (
-    <main className="bg-surface-2">
+    <main className="bg-background">
       <RecordRecentlyViewedLazy entry={recentlyViewedEntry} />
       <script
         type="application/ld+json"
@@ -151,13 +151,13 @@ export default async function BazaarPdpComposition({
           aria-label={s.breadcrumbAria}
           className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle"
         >
-          <Link href={localePath(locale, "/")} className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]">{s.homeCrumb}</Link>
+          <Link href={localePath(locale, "/")} className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary-strong lg:min-h-[32px]">{s.homeCrumb}</Link>
           <span aria-hidden="true" className="text-border">/</span>
-          <Link href="/shop" className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]">{s.shopCrumb}</Link>
+          <Link href="/shop" className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary-strong lg:min-h-[32px]">{s.shopCrumb}</Link>
           <span aria-hidden="true" className="text-border">/</span>
           <Link
             href={`/shop?category=${product.categorySlug}`}
-            className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary lg:min-h-[32px]"
+            className="inline-flex min-h-[44px] items-center py-1 transition hover:text-primary-strong lg:min-h-[32px]"
           >
             {product.categoryName[locale] || product.categoryName.bn}
           </Link>
@@ -352,6 +352,7 @@ export default async function BazaarPdpComposition({
                     <BazaarPdpBuySection
                       productId={product.id}
                       productTitleBn={product.title.bn}
+                      productTitleEn={product.title.en}
                       imageUrl={product.images[0]?.url ?? null}
                       variants={
                         bundleAvailable !== null
@@ -606,7 +607,7 @@ export default async function BazaarPdpComposition({
                       {component.productSlug && title ? (
                         <Link
                           href={localePath(locale, `/product/${component.productSlug}`)}
-                          className="font-semibold text-text-main transition hover:text-primary"
+                          className="font-semibold text-text-main transition hover:text-primary-strong"
                         >
                           {title}
                         </Link>

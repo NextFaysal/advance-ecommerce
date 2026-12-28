@@ -161,14 +161,26 @@ export async function searchPublicProducts(
           hydrated.push(toPublicProduct(product));
         }
       }
-      return {
-        products: hydrated,
-        total: outcome.total,
-        page,
-        pageSize,
-        engine: "meilisearch",
-        ...(banglishMeta ? { banglish: banglishMeta } : {}),
-      };
+      // Wave D3 (2026-12-29): a configured-but-empty/stale index
+      // answers ok with zero hits, and previously that empty answer
+      // was trusted — every search on such an install returned
+      // nothing even though Postgres had matches (the live "honey"
+      // report class). Zero hits on page 1 — or hits that ALL fail
+      // hydration's live re-checks — now fall through to the
+      // Postgres path below, which is the source of truth anyway.
+      // Cost: one extra query on a genuine no-results search.
+      // Later pages keep the engine answer (an empty page 2 of a
+      // non-empty result set is not an index-health signal).
+      if (page > 1 || hydrated.length > 0) {
+        return {
+          products: hydrated,
+          total: outcome.total,
+          page,
+          pageSize,
+          engine: "meilisearch",
+          ...(banglishMeta ? { banglish: banglishMeta } : {}),
+        };
+      }
     }
     // Fall through to Postgres on any Meilisearch failure — search
     // availability never depends on the search engine being up.

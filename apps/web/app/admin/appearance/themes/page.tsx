@@ -7,12 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { AppTheme } from "@/lib/themes";
 import { listThemePackages } from "@/themes/registry";
-import { BAZAAR_TOKENS } from "@/themes/bazaar/tokens";
-import { HAAT_TOKENS } from "@/themes/haat/tokens";
-import { SHOBJI_TOKENS } from "@/themes/shobji/tokens";
-import { BOIGHOR_TOKENS } from "@/themes/boighor/tokens";
-import { CIRCUIT_TOKENS } from "@/themes/circuit/tokens";
-import { NEEL_TOKENS } from "@/themes/neel/tokens";
+import { PACKAGE_STARTER_TOKENS } from "@/themes/starter-tokens";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate } from "@/i18n/locale";
 import { APPEARANCE_STRINGS } from "../strings";
@@ -22,19 +17,13 @@ import { apiErrorText } from "@/admin/api-error";
 
 /**
  * Packages that ship a ready-made starter instance (hand-authored
- * token set in code). The gallery card for such a package offers
- * "থিম হিসেবে যোগ করুন", which creates a catalog instance through
- * the standard POST /api/v1/admin/themes — no separate API. The
- * merchant then applies it with the usual "স্টোরে প্রয়োগ করুন".
+ * token set in code, src/themes/starter-tokens.ts — shared with the
+ * repository's read-time fallback merge). The gallery card for such
+ * a package offers "থিম হিসেবে যোগ করুন", which creates a catalog
+ * instance through the standard POST /api/v1/admin/themes — no
+ * separate API. The merchant then applies it with the usual
+ * "স্টোরে প্রয়োগ করুন".
  */
-const PACKAGE_STARTER_TOKENS: Record<string, typeof BAZAAR_TOKENS> = {
-  bazaar: BAZAAR_TOKENS,
-  haat: HAAT_TOKENS,
-  shobji: SHOBJI_TOKENS,
-  boighor: BOIGHOR_TOKENS,
-  circuit: CIRCUIT_TOKENS,
-  neel: NEEL_TOKENS,
-};
 
 
 const FALLBACK_PREVIEW = ["#6366f1", "#8b5cf6", "#ec4899"];

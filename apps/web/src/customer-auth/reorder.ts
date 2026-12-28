@@ -28,6 +28,8 @@ export interface ReorderAddedItem {
   productSlug: string;
   /** Product title (Bangla) — the cart snapshot name, as AddToCartButton stores it. */
   name: string;
+  /** English title for the bilingual cart snapshot (wave D1). */
+  nameEn?: string;
   sku: string;
   /** Quantity that can be re-added: the ordered quantity capped at current stock. */
   quantity: number;
@@ -51,6 +53,8 @@ export interface ReorderSkippedItem {
   variantId: string;
   /** Product name snapshot from the original order. */
   name: string;
+  /** English title for the bilingual cart snapshot (wave D1). */
+  nameEn?: string;
   sku: string;
   requestedQuantity: number;
   reason: ReorderSkipReason;
@@ -120,6 +124,7 @@ export async function resolveReorder(
         select: {
           slug: true,
           titleBn: true,
+          titleEn: true,
           status: true,
           deletedAt: true,
           publishAt: true,
@@ -181,6 +186,7 @@ export async function resolveReorder(
       productId: variant.productId,
       productSlug: variant.product.slug,
       name: variant.product.titleBn,
+      nameEn: variant.product.titleEn || undefined,
       sku: variant.sku,
       quantity: Math.min(orderedQty, variant.stock),
       requestedQuantity: orderedQty,

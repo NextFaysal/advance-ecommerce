@@ -52,7 +52,7 @@ export default async function AccountTicketDetailPage({
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10 lg:max-w-5xl">
       <p className="text-sm">
-        <a href="/account/tickets" className="font-semibold text-brand-700 hover:underline">
+        <a href="/account/tickets" className="font-semibold text-primary-strong hover:underline">
           {s.backToAllTickets}
         </a>
       </p>

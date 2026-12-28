@@ -70,7 +70,7 @@ export default async function AccountCoursesPage() {
       {courses.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-text-muted shadow-card">
           {s.coursesNoneBefore}{" "}
-          <a href="/shop" className="font-semibold text-brand-700 hover:underline">
+          <a href="/shop" className="font-semibold text-primary-strong hover:underline">
             {s.coursesGoShop}
           </a>{" "}
           {s.coursesNoneAfter}
@@ -85,7 +85,7 @@ export default async function AccountCoursesPage() {
               <div className="flex items-start gap-3">
                 <span
                   aria-hidden="true"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-700"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-primary-strong"
                 >
                   <span className="text-base" aria-hidden="true">▶</span>
                 </span>

@@ -36,6 +36,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { specKeyLabel } from "@/catalog/spec-labels";
 import { interpolate, pick } from "@/i18n/locale";
 import { BOIGHOR_STRINGS } from "./strings";
 import { useRouter } from "next/navigation";
@@ -60,6 +61,7 @@ export interface BoighorPdpBuySectionProps extends BuyBoxActionsProps {
 export default function BoighorPdpBuySection({
   productId,
   productTitleBn,
+  productTitleEn,
   imageUrl,
   variants,
   ctaLabel,
@@ -134,6 +136,7 @@ export default function BoighorPdpBuySection({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant: {
         variantId: selected.id,
         sku: selected.sku,
@@ -168,7 +171,7 @@ export default function BoighorPdpBuySection({
             );
             return (
               <div key={key} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{key}:</span>
+                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{specKeyLabel(key, locale)}:</span>
                 {values.map((value) => {
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
                   if (!candidate) return null;

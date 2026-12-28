@@ -38,7 +38,7 @@ export default function LanguagePreference() {
               onClick={() => setLocale(option)}
               className={`min-h-11 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
                 selected
-                  ? "border-brand-500 bg-brand-soft text-brand-ink ring-1 ring-brand-500"
+                  ? "border-primary bg-brand-soft text-brand-ink ring-1 ring-primary"
                   : "border-border text-text-main hover:bg-surface-2"
               }`}
             >

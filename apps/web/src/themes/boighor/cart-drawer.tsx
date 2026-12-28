@@ -60,7 +60,7 @@ import {
   CART_UPDATED_EVENT,
 } from "@/cart/components/AddToCartButton";
 import { loadGuestCart, saveGuestCart } from "@/cart/persistence";
-import { cartItemCount, cartSubtotalPoisha, type Cart } from "@/cart/types";
+import { cartItemCount, cartItemDisplayName, cartSubtotalPoisha, type Cart } from "@/cart/types";
 import { minVariantPricePoisha, type PublicProduct } from "@/catalog/types";
 import type { ThemeCartDrawerProps } from "../slots";
 
@@ -196,6 +196,7 @@ export default function BoighorCartDrawer({ open, onClose }: ThemeCartDrawerProp
     const result = addItemToGuestCart({
       productId: p.id,
       productTitleBn: p.title.bn,
+      productTitleEn: p.title.en,
       variant: {
         variantId: variant.id,
         sku: variant.sku,
@@ -284,10 +285,10 @@ export default function BoighorCartDrawer({ open, onClose }: ThemeCartDrawerProp
                           onClick={onClose}
                           className="transition hover:text-primary"
                         >
-                          {item.name}
+                          {cartItemDisplayName(item, locale)}
                         </Link>
                       ) : (
-                        item.name
+                        cartItemDisplayName(item, locale)
                       )
                     }
                     meta={
@@ -318,7 +319,7 @@ export default function BoighorCartDrawer({ open, onClose }: ThemeCartDrawerProp
                       </p>
                     }
                     onRemove={() => removeLine(item.variantId)}
-                    removeLabel={interpolate(s.removeItemAria, { name: item.name })}
+                    removeLabel={interpolate(s.removeItemAria, { name: cartItemDisplayName(item, locale) })}
                   />
                 </li>
               );

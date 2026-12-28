@@ -25,6 +25,7 @@ function BundleCard({ bundle }: { bundle: BundleBuild }) {
     const result = addItemToGuestCart({
       productId: bundle.productId,
       productTitleBn: bundle.titleBn,
+      productTitleEn: bundle.titleEn,
       variant: {
         variantId: bundle.variantId,
         sku: bundle.variantSku,

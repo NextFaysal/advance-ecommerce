@@ -55,7 +55,7 @@ export default async function LoyaltySection({ data }: { data: AccountLoyalty })
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="sparkles" size={18} />
         </span>
@@ -71,7 +71,7 @@ export default async function LoyaltySection({ data }: { data: AccountLoyalty })
       {/* Tier — the one and only customer-facing tier. */}
       <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-sm text-text-muted">{s.loyaltyTierLabel}</span>
-        <span className="text-lg font-bold text-brand-700">{tierLabel}</span>
+        <span className="text-lg font-bold text-primary-strong">{tierLabel}</span>
         <span className="text-sm text-text-muted">
           {interpolate(s.loyaltyLifetime, { points: data.lifetimePoints })}
         </span>
@@ -182,7 +182,7 @@ export default async function LoyaltySection({ data }: { data: AccountLoyalty })
                           {" · "}
                           <a
                             href={`/track?orderNo=${encodeURIComponent(item.orderNo)}`}
-                            className="text-brand-700 hover:underline"
+                            className="text-primary-strong hover:underline"
                           >
                             {item.orderNo}
                           </a>

@@ -371,14 +371,14 @@ export const THEME_TOKEN_META: Record<
   "--brand-gradient": {
     label: "Brand Gradient",
     type: "gradient",
-    lightDefault: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%)",
-    darkDefault: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%)",
+    lightDefault: "linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%)",
+    darkDefault: "linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%)",
   },
   "--brand-soft-gradient": {
     label: "Brand Soft Gradient",
     type: "gradient",
-    lightDefault: "linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%)",
-    darkDefault: "linear-gradient(135deg, #1e1b4b 0%, #2e1065 100%)",
+    lightDefault: "linear-gradient(135deg, hsl(var(--secondary)) 0%, hsl(var(--background)) 100%)",
+    darkDefault: "linear-gradient(135deg, hsl(var(--secondary)) 0%, hsl(var(--background)) 100%)",
   },
   "--radius": {
     label: "Border Radius",

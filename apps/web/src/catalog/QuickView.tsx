@@ -24,8 +24,8 @@ function StarIcon({ filled }: { filled: boolean }) {
       width="14"
       height="14"
       viewBox="0 0 24 24"
-      fill={filled ? "#F59E0B" : "none"}
-      stroke="#F59E0B"
+      fill={filled ? "#B45309" : "none"}
+      stroke="#B45309"
       strokeWidth="1.8"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -126,7 +126,7 @@ export function QuickView({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-50 via-surface-2 to-violet-500/10 text-brand-300">
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-secondary via-surface-2 to-primary/10 text-primary/40">
               <BagIcon />
             </div>
           )}
@@ -158,10 +158,10 @@ export function QuickView({
 
         {/* Price — or the price-on-request label (schema wave 2) */}
         {product.priceOnRequest ? (
-          <p className="mt-3 text-2xl font-extrabold text-brand-700">{s.priceOnRequest}</p>
+          <p className="mt-3 text-2xl font-extrabold text-primary-strong">{s.priceOnRequest}</p>
         ) : (
         <p className="mt-3 flex flex-wrap items-baseline gap-x-2.5">
-          <span className="text-2xl font-extrabold tabular-nums text-brand-700">{digits(formatBdt(price))}</span>
+          <span className="text-2xl font-extrabold tabular-nums text-primary-strong">{digits(formatBdt(price))}</span>
           {compareAt !== null && compareAt > price ? (
             <span className="text-sm tabular-nums text-text-subtle line-through">{digits(formatBdt(compareAt))}</span>
           ) : null}
@@ -190,8 +190,8 @@ export function QuickView({
                       soldOut
                         ? "cursor-not-allowed border-border bg-surface-2 text-text-subtle"
                         : active
-                          ? "border-brand-600 bg-brand-50 font-semibold text-brand-700"
-                          : "border-border bg-surface text-text-main hover:border-brand-300"
+                          ? "border-primary bg-secondary font-semibold text-primary-strong"
+                          : "border-border bg-surface text-text-main hover:border-primary/50"
                     }`}
                   >
                     {variantLabel(v, s.standardVariant)}
@@ -230,6 +230,7 @@ export function QuickView({
               className="flex-1"
               productId={product.id}
               productTitleBn={product.title.bn}
+              productTitleEn={product.title.en}
               variant={{
                 variantId: selected.id,
                 sku: selected.sku,

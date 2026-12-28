@@ -40,8 +40,11 @@
   --input: 230 35% 90%;
   --ring: 239 84% 67%;
   --radius: 0.75rem;
-  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%);
-  --brand-soft-gradient: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+  /* Derived from the merchant primary/accent tokens (wave E7): the old
+     hard-coded indigo->violet->pink default leaked onto themed
+     storefronts wherever an instance lacked its own gradient token. */
+  --brand-gradient: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%);
+  --brand-soft-gradient: linear-gradient(135deg, hsl(var(--secondary)) 0%, hsl(var(--background)) 100%);
   /* Elevation system v2 — soft, indigo-tinted shadows (see tailwind shadow-card/lift/pop). */
   --shadow-card: 0 1px 2px rgba(49, 46, 129, 0.05), 0 8px 24px -12px rgba(79, 70, 229, 0.14);
   --shadow-lift: 0 2px 4px rgba(49, 46, 129, 0.06), 0 16px 32px -12px rgba(79, 70, 229, 0.22);
@@ -138,7 +141,7 @@
   --c-bg-app: 13 14 26;
   --c-text-main: 237 237 247;
   --c-text-muted: 166 169 196;
-  --c-text-subtle: 138 142 168;
+  --c-text-subtle: 163 167 195; /* contrast wave: >=4.5:1 on dark raised surfaces */
   /* Design tokens v4 (doc 31, D1) — dark pairs: raised sits one step
      above surface-2; semantic solids brighten for dark contrast while
      the soft pairs become deep tints of the same hue. */
@@ -319,7 +322,20 @@
      enters from the left; the cart drawers keep the right-edge one. */
   .anim-drawer-in-left { animation: ds-drawer-in-left 280ms cubic-bezier(0.32, 0.72, 0.24, 1) both; }
   .anim-rise { animation: ds-rise 320ms ease-out both; }
+
+  /* Contrast wave (2026-12-29): merchant primary/success can be bright
+     (Bazaar orange #F5801F = 2.63:1 with white). Small text on those
+     colours uses a darkened mix of the SAME token, so dynamic merchant
+     colour still drives it; primary-coloured text on light surfaces
+     darkens, on dark surfaces it lightens. */
+  .bg-primary-strong { background-color: color-mix(in srgb, hsl(var(--primary)) 68%, black); }
+  .bg-success-strong { background-color: color-mix(in srgb, hsl(var(--success, 152 61% 46%)) 66%, black); }
+  .text-primary-strong { color: color-mix(in srgb, hsl(var(--primary)) 68%, black); }
+  .border-primary-strong { border-color: color-mix(in srgb, hsl(var(--primary)) 72%, black); }
+  .ring-primary-strong { --tw-ring-color: color-mix(in srgb, hsl(var(--primary)) 72%, black); }
 }
+.dark .text-primary-strong { color: color-mix(in srgb, hsl(var(--primary)) 62%, white); }
+.dark .border-primary-strong { border-color: color-mix(in srgb, hsl(var(--primary)) 70%, white); }
 
 .dark .cat-tint-1 { background-color: rgba(99, 102, 241, 0.16); color: #a5b4fc; }
 .dark .cat-tint-2 { background-color: rgba(139, 92, 246, 0.16); color: #c4b5fd; }
@@ -353,7 +369,9 @@
   to { transform: translateX(0); }
 }
 @keyframes ds-rise {
-  from { opacity: 0; transform: translateY(8px); }
+  /* Contrast wave: start readable (>=0.85) — empty states must never
+     paint near-invisible text on first frame. */
+  from { opacity: 0.85; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -483,11 +501,11 @@
   box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.55);
 }
 
-/* The soft brand gradient is a near-white wash in light mode; in dark mode
-   it becomes a deep indigo panel (text on it flips light via the tokens). */
-.dark .brand-soft-gradient {
-  background-image: linear-gradient(135deg, #1b1c3a 0%, #241b45 100%);
-}
+/* No .dark override for .brand-soft-gradient (wave E7): the old rule
+   hard-coded a deep-indigo panel with higher specificity than the
+   utility, so every theme's authored dark soft gradient was ignored.
+   The token itself now derives from --secondary/--background, which
+   flip in .dark, and theme-injected dark tokens win as intended. */
 
 @keyframes aurora-drift {
   from { transform: translate3d(-5%, -3%, 0) scale(1); }

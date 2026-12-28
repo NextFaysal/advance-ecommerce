@@ -91,7 +91,7 @@ export default async function BlogIndexPage({ params }: { params: { locale: stri
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-text-muted">
           <a
             href="/blog/feed.xml"
-            className="focus-ring inline-flex min-h-[44px] items-center rounded-lg font-medium text-brand-700 underline-offset-2 hover:underline"
+            className="focus-ring inline-flex min-h-[44px] items-center rounded-lg font-medium text-primary underline-offset-2 hover:underline"
           >
             {s.rssFeed}
           </a>

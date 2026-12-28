@@ -42,6 +42,8 @@ export interface BuyBoxVariant {
 export interface BuyBoxActionsProps {
   productId: string;
   productTitleBn: string;
+  /** English title for the bilingual cart snapshot (wave D1). */
+  productTitleEn?: string;
   /** Product-level fallback image when a variant has none. */
   imageUrl?: string | null;
   variants: BuyBoxVariant[];
@@ -84,6 +86,7 @@ function variantLabel(variant: BuyBoxVariant, fallback: string): string {
 export function BuyBoxActions({
   productId,
   productTitleBn,
+  productTitleEn,
   imageUrl,
   variants,
   ctaLabel,
@@ -138,6 +141,7 @@ export function BuyBoxActions({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant: {
         variantId: selected.id,
         sku: selected.sku,

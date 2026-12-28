@@ -33,8 +33,8 @@ function StarIcon({ filled }: { filled: boolean }) {
       width="13"
       height="13"
       viewBox="0 0 24 24"
-      fill={filled ? "#F59E0B" : "none"}
-      stroke="#F59E0B"
+      fill={filled ? "#B45309" : "none"}
+      stroke="#B45309"
       strokeWidth="1.8"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -144,7 +144,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
           ? s.badgePreorder
           : null;
   const typeBadgeCls =
-    cardType === "DIGITAL" ? "bg-violet-600" : cardType === "BUNDLE" ? "bg-amber-600" : "bg-sky-600";
+    cardType === "DIGITAL" ? "bg-violet-600" : cardType === "BUNDLE" ? "bg-amber-700" : "bg-sky-600";
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-lift">
@@ -236,10 +236,10 @@ export function ProductCard({ product }: { product: PublicProduct }) {
             </span>
           </p>
           {priceOnRequest ? (
-            <p className="mt-2 text-base font-extrabold text-primary">{s.priceOnRequest}</p>
+            <p className="mt-2 text-base font-extrabold text-primary-strong">{s.priceOnRequest}</p>
           ) : (
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-base font-extrabold tabular-nums text-primary">{digits(formatBdt(price))}</span>
+            <span className="text-base font-extrabold tabular-nums text-primary-strong">{digits(formatBdt(price))}</span>
             {compareAt !== null && compareAt > price ? (
               <span className="text-sm tabular-nums text-text-subtle line-through lg:text-[13px]">{digits(formatBdt(compareAt))}</span>
             ) : null}
@@ -257,6 +257,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
             className="flex-1"
             productId={product.id}
             productTitleBn={product.title.bn}
+            productTitleEn={product.title.en}
             variant={{
               variantId: defaultVariant.id,
               sku: defaultVariant.sku,

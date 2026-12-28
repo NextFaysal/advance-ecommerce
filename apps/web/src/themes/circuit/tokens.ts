@@ -87,10 +87,10 @@ export const CIRCUIT_TOKENS: ThemeTokens = {
     "--c-bg-app": "239 243 246", // #EFF3F6
     "--c-text-main": "27 42 54", // #1B2A36
     "--c-text-muted": "90 113 132", // #5A7184
-    "--c-text-subtle": "122 140 156", // #7A8C9C
+    "--c-text-subtle": "90 113 132" /* contrast wave: subtle raised to muted for >=4.5:1 */, // #7A8C9C
 
     /* Gradients & Radius */
-    "--brand-gradient": "linear-gradient(90deg, #2563eb 0%, #06b6d4 100%)",
+    "--brand-gradient": "linear-gradient(90deg, hsl(var(--accent)) 0%, color-mix(in srgb, hsl(var(--accent)) 62%, white) 100%)",
     "--brand-soft-gradient": "linear-gradient(135deg, #e3edf7 0%, #eff3f6 100%)",
     // 10px at the platform's radius scale (rounded-md ===
     // var(--radius)): spacious, softly-rounded tech-store cards.
@@ -153,11 +153,11 @@ export const CIRCUIT_TOKENS: ThemeTokens = {
     "--c-bg-app": "11 24 34", // #0B1822
     "--c-text-main": "230 237 243", // #E6EDF3
     "--c-text-muted": "147 167 184", // #93A7B8
-    "--c-text-subtle": "111 133 152", // #6F8598
+    "--c-text-subtle": "147 167 184" /* contrast wave: subtle raised to muted for >=4.5:1 */, // #6F8598
 
     /* Gradients — the CTA gradient holds; the soft gradient goes
        deep-navy so hero fallbacks stay dark. */
-    "--brand-gradient": "linear-gradient(90deg, #2563eb 0%, #06b6d4 100%)",
+    "--brand-gradient": "linear-gradient(90deg, hsl(var(--accent)) 0%, color-mix(in srgb, hsl(var(--accent)) 62%, white) 100%)",
     "--brand-soft-gradient": "linear-gradient(135deg, #12242f 0%, #0b1822 100%)",
 
     /* Shadows — true-black depth on dark surfaces. */

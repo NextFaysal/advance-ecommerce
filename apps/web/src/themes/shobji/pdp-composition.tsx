@@ -78,11 +78,11 @@ function trustRows(s: ShobjiStrings) {
 
 function StarRow({ rating }: { rating: number }) {
   return (
-    <span aria-hidden="true" className="text-accent">
+    <span aria-hidden="true" className="text-amber-600 dark:text-amber-400">
       {Array.from({ length: 5 }, (_, i) => (
         <svg
           key={i}
-          className={`inline h-4 w-4 ${i < Math.round(rating) ? "opacity-100" : "opacity-25"}`}
+          className={`inline h-4 w-4 ${i < Math.round(rating) ? "opacity-100" : "opacity-40"}`}
           viewBox="0 0 24 24"
           fill="currentColor"
           aria-hidden="true"
@@ -137,7 +137,7 @@ export default async function ShobjiPdpComposition({
   const TRUST_ROWS = trustRows(s);
   void bestDiscount;
   return (
-    <main className="bg-surface-2">
+    <main className="bg-background">
       <RecordRecentlyViewedLazy entry={recentlyViewedEntry} />
       <script
         type="application/ld+json"
@@ -345,6 +345,7 @@ export default async function ShobjiPdpComposition({
                     <ShobjiPdpBuySection
                       productId={product.id}
                       productTitleBn={product.title.bn}
+                      productTitleEn={product.title.en}
                       imageUrl={product.images[0]?.url ?? null}
                       variants={
                         bundleAvailable !== null

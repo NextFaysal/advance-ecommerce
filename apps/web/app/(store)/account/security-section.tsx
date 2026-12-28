@@ -86,7 +86,7 @@ export default function SecuritySection({ hasPassword }: SecuritySectionProps) {
   }
 
   const inputCls =
-    "mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+    "mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-[3px] focus:ring-primary/20";
 
   return (
     <section
@@ -96,7 +96,7 @@ export default function SecuritySection({ hasPassword }: SecuritySectionProps) {
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="shield" size={18} />
         </span>
@@ -148,7 +148,7 @@ export default function SecuritySection({ hasPassword }: SecuritySectionProps) {
           type="button"
           onClick={() => void handleSubmit()}
           disabled={busy}
-          className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-xl bg-primary-strong px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? common.saving : hasPassword ? s.securityChangeButton : s.securitySetButton}
         </button>

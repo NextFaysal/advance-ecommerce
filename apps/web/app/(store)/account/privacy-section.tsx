@@ -124,7 +124,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
   }
 
   const inputCls =
-    "mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+    "mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-[3px] focus:ring-primary/20";
 
   return (
     <section
@@ -134,7 +134,7 @@ export default function PrivacySection({ proofKind, phoneMasked, email }: Privac
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="shield" size={18} />
         </span>

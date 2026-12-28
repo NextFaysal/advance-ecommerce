@@ -86,7 +86,7 @@ export default function BirthDateField() {
             type="button"
             disabled={!loaded || busy || value === ""}
             onClick={() => void save(value === "" ? null : value)}
-            className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-primary-strong px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
           >
             {s.saveShort}
           </button>

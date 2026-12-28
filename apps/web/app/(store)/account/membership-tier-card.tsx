@@ -35,7 +35,7 @@ export default async function MembershipTierCard({ customerId }: { customerId: s
       <h2 className="text-base font-bold text-text-main">{s.membershipTier}</h2>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">{s.memberPricingNote}</p>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-lg font-bold text-brand-700">{tierLabel}</span>
+        <span className="text-lg font-bold text-primary-strong">{tierLabel}</span>
         <span className="text-sm text-text-muted">
           {interpolate(s.lifetimeSpend, { amount: formatBdt(state.lifetimeSpendPoisha) })}
         </span>

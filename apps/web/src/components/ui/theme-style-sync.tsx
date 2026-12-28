@@ -74,9 +74,21 @@ export function removeThemeStyleElement(): void {
  * updatedAt makes every save a new cache entry (full dynamic
  * colour, 2026-12-19); pre-fix caches (bare id) simply miss once
  * and are rewritten in the new format.
+ *
+ * The "#starter-merge-v1" suffix (wave E5, 2026-12-29) covers CSS
+ * changes that do NOT move updatedAt: the repository now merges
+ * package starter tokens under instance tokens at read time, so
+ * the computed CSS for an unchanged instance changed (e.g. Bazaar
+ * gained its dark delta). Without the suffix, returning visitors'
+ * cached CSS would match "<id>@<updatedAt>" and the pre-merge CSS
+ * would be kept forever. Bump the suffix whenever a future
+ * read-time transform changes computed CSS the same way. The
+ * layout bootstrap still paints the stale CSS pre-fetch on the
+ * first load after deploy; the sync then swaps in the merged CSS
+ * and re-caches under the new key.
  */
 export function themeCacheKey(theme: Pick<AppTheme, "id" | "updatedAt">): string {
-  return `${theme.id}@${theme.updatedAt}`;
+  return `${theme.id}@${theme.updatedAt}#starter-merge-v1`;
 }
 
 /** Cache a theme's computed CSS in localStorage and apply it immediately.

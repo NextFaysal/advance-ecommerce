@@ -47,6 +47,7 @@ import { useDigitText } from "@/components/ui/numerals";
 import { openCartDrawer } from "../cart-drawer-events";
 import { HAAT_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
@@ -203,6 +204,9 @@ export default function HaatHeader({
               footer slot, so the phone row is just brand + cart and
               the sticky tier stays within the 112px budget. */}
           <LanguageSwitcher className="order-2 ml-auto hidden self-center lg:order-3 lg:inline-flex lg:ml-0" />
+          {/* Dark/light toggle — always visible (44px), unlike the
+              switcher it stays in the phone row beside the cart. */}
+          <ThemeToggle className="order-2 ml-auto shrink-0 self-center lg:order-3 lg:ml-0" />
 
           {/* Cart — opens the drawer; badge carries the live count.
               Icon-only below lg (label returns at lg, unchanged). */}
@@ -214,7 +218,7 @@ export default function HaatHeader({
                 ? interpolate(s.cartAriaWithCount, { count: effectiveCartCount })
                 : s.cartAriaEmpty
             }
-            className="order-2 ml-auto flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 rounded px-2 py-1 text-white transition hover:bg-white/10 lg:order-3 lg:ml-0"
+            className="order-2 flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 rounded px-2 py-1 text-white transition hover:bg-white/10 lg:order-3 lg:ml-0"
           >
             <span className="relative">
               <Icon name="cart" size={24} />

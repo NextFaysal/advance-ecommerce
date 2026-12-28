@@ -28,6 +28,9 @@ export interface ResolvedCartLine {
   variant: PublicVariant | null;
   productSlug: string | null;
   titleBn: string;
+  /** English title (wave D1): catalog title when resolved, else the
+   *  cart snapshot's nameEn, else titleBn. */
+  titleEn: string;
   variantLabel: string | null;
   /** Effective stock cap for the quantity stepper. */
   stockCap: number;
@@ -52,7 +55,10 @@ export function resolveCartLine(item: CartItem, catalog: readonly PublicProduct[
     product,
     variant,
     productSlug: product?.slug ?? null,
-    titleBn: product ? product.title.bn : item.name,
+    titleBn: product ? product.title.bn : item.nameBn || item.name,
+    titleEn: product
+      ? product.title.en || product.title.bn
+      : item.nameEn || item.nameBn || item.name,
     variantLabel: variant
       ? Object.values(variant.attributes).join(" · ") || null
       : null,

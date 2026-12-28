@@ -182,12 +182,19 @@ export function applyProductFilter<T extends {
   ratingAverage: number | null;
   createdAt: string;
   title: { bn: string; en: string };
+  // Wave D3: optional so lean card shapes still satisfy the
+  // constraint; when present they join the search haystack, mirroring
+  // the SQL where + Meilisearch document fields.
+  description?: { bn: string; en: string };
+  tags?: string[];
 }>(products: T[], filter: ProductFilter): T[] {
   let out = [...products];
   if (filter.query) {
     const terms = expandQueryTokens(filter.query);
     out = out.filter((p) => {
-      const haystack = `${p.title.bn} ${p.title.en} ${p.slug}`.toLowerCase();
+      const haystack =
+        `${p.title.bn} ${p.title.en} ${p.description?.bn ?? ""} ${p.description?.en ?? ""} ` +
+        `${p.brandName ?? ""} ${(p.tags ?? []).join(" ")} ${p.slug}`.toLowerCase();
       return terms.some((t) => haystack.includes(t.toLowerCase()));
     });
   }

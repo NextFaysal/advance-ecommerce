@@ -58,9 +58,9 @@ const STRINGS = {
 };
 
 const inputClass =
-  "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-primary/20";
 const buttonClass =
-  "inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60";
+  "inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-60";
 
 export default function ProfileEditSection({
   initialName,

@@ -135,7 +135,7 @@ function SavingBadge({ amount, digits }: { amount: number; digits: (t: string) =
   const s = pick(locale, BAZAAR_STRINGS);
   return (
     <span
-      className="rounded-sm bg-success px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
+      className="rounded-sm bg-success-strong px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
     >
       {digits(interpolate(s.saveAmount, { amount: formatBdt(amount) }))}
     </span>
@@ -144,7 +144,7 @@ function SavingBadge({ amount, digits }: { amount: number; digits: (t: string) =
 
 function TypeFlag({ label }: { label: string }) {
   return (
-    <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
+    <span className="rounded-sm bg-primary-strong px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
       {label}
     </span>
   );
@@ -194,6 +194,7 @@ function BazaarAddButton({
     const result = addItemToGuestCart({
       productId: product.id,
       productTitleBn: product.title.bn,
+      productTitleEn: product.title.en,
       variant: {
         variantId: defaultVariant.id,
         sku: defaultVariant.sku,
@@ -218,7 +219,7 @@ function BazaarAddButton({
       aria-live="polite"
       className={`flex min-h-[44px] w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-2 text-xs font-bold leading-tight transition active:scale-[0.98] xs:gap-1.5 xs:px-3 xs:text-sm ${
         inStock
-          ? "border-primary bg-card text-primary hover:bg-primary hover:text-primary-foreground"
+          ? "border-primary-strong bg-card text-primary-strong hover:bg-primary-strong hover:text-primary-foreground"
           : "cursor-not-allowed border-border bg-muted text-text-subtle"
       } ${className}`}
     >
@@ -237,12 +238,12 @@ function PriceRow({ data, digits }: { data: CardData; digits: (t: string) => str
   const s = pick(locale, BAZAAR_STRINGS);
   if (data.priceOnRequest) {
     return (
-      <p className="text-[15px] font-extrabold text-primary">{s.priceOnRequest}</p>
+      <p className="text-[15px] font-extrabold text-primary-strong">{s.priceOnRequest}</p>
     );
   }
   return (
     <p className="flex flex-wrap items-baseline gap-x-2">
-      <span className="text-[17px] font-extrabold tabular-nums text-primary">
+      <span className="text-[17px] font-extrabold tabular-nums text-primary-strong">
         {digits(formatBdt(data.price))}
       </span>
       {data.compareAt !== null && data.compareAt > data.price ? (

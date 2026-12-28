@@ -83,7 +83,7 @@ export default function BazaarPdpActions({
         type="button"
         onClick={onAdd}
         disabled={outOfStock}
-        className={`${BTN} bg-primary text-primary-foreground hover:opacity-90`}
+        className={`${BTN} bg-primary-strong text-primary-foreground hover:opacity-90`}
       >
         <Icon name="cart" size={18} className="shrink-0" />
         {outOfStock ? (unavailableLabel ?? s.outOfStock) : (ctaLabel ?? s.addToCartButton)}
@@ -101,7 +101,7 @@ export default function BazaarPdpActions({
           href={`https://wa.me/${waDigits}?text=${waText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className={`${BTN} bg-success text-white hover:opacity-90`}
+          className={`${BTN} bg-success-strong text-white hover:opacity-90`}
         >
           <Icon name="info" size={18} className="shrink-0" />
           {s.orderOnWhatsapp}

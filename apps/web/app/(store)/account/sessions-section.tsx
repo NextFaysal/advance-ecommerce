@@ -84,7 +84,7 @@ export default function SessionsSection() {
                 {session.deviceName ?? session.userAgent ?? "—"}
               </span>
               {session.current ? (
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">
                   {s.sessionCurrent}
                 </span>
               ) : null}

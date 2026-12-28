@@ -47,7 +47,7 @@ function ThemeSelectorContent() {
             onClick={() => setTheme(null)}
             className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
               !themeId
-                ? "border-brand-500 bg-brand-soft ring-1 ring-brand-500"
+                ? "border-primary bg-brand-soft ring-1 ring-primary"
                 : "border-border hover:bg-surface-2"
             }`}
           >
@@ -89,7 +89,7 @@ function ThemeSelectorContent() {
               onClick={() => setTheme(theme.id)}
               className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                 themeId === theme.id
-                  ? "border-brand-500 bg-brand-soft ring-1 ring-brand-500"
+                  ? "border-primary bg-brand-soft ring-1 ring-primary"
                   : "border-border hover:bg-surface-2"
               }`}
             >

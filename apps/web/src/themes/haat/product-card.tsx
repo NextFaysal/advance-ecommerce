@@ -148,6 +148,7 @@ function HaatAddButton({
     const result = addItemToGuestCart({
       productId: product.id,
       productTitleBn: product.title.bn,
+      productTitleEn: product.title.en,
       variant: {
         variantId: defaultVariant.id,
         sku: defaultVariant.sku,

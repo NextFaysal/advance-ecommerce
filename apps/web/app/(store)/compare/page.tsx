@@ -79,7 +79,7 @@ export default function ComparePage() {
           >
             <Link
               href="/shop"
-              className="brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2"
+              className="brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {s.startShopping}
             </Link>
@@ -102,14 +102,14 @@ export default function ComparePage() {
                   <th key={p.id} className="min-w-36 bg-bg-app px-3 py-2 align-top">
                     <Link
                       href={`/product/${p.slug}`}
-                      className="inline-flex min-h-11 items-center break-words rounded-lg font-semibold text-brand-ink [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="inline-flex min-h-11 items-center break-words rounded-lg font-semibold text-primary [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {p.title[locale] || p.title.bn}
                     </Link>
                     <button
                       type="button"
                       onClick={() => remove(p.id)}
-                      className="-ml-2 inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-danger transition-colors duration-base hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="-ml-2 inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-danger transition-colors duration-base hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {s.removeShort}
                     </button>

@@ -9,6 +9,7 @@ import {
 import {
   LOCALE_COOKIE,
   isLocale,
+  isV1Surface,
   localePath,
   matchLocalePrefix,
   normalizeLocale,
@@ -175,23 +176,9 @@ async function fetchDefaultLocale(origin: string): Promise<Locale> {
 /* branches above).                                                  */
 /* ------------------------------------------------------------------ */
 
-function isV1Surface(path: string): boolean {
-  return (
-    path === "/" ||
-    path === "/blog" ||
-    path === "/faq" ||
-    path === "/stores" ||
-    path === "/brands" ||
-    path === "/shop" ||
-    path.startsWith("/product/") ||
-    path.startsWith("/category/") ||
-    path.startsWith("/brand/") ||
-    path.startsWith("/blog/") ||
-    path === "/kb" ||
-    path.startsWith("/kb/") ||
-    path.startsWith("/pages/")
-  );
-}
+/* isV1Surface lives in src/i18n/locale.ts — shared with the
+ * LanguageSwitcher, which pushes + prefetches the alternate-locale
+ * URL on exactly these surfaces (2026-12-29 switch-lag wave). */
 
 /** Cookie attributes mirroring setStoredLocale (src/i18n/locale.ts):
  *  1-year, path=/, samesite=lax, JS-readable (no httpOnly — the
@@ -299,6 +286,17 @@ export async function middleware(req: NextRequest) {
     return res;
   };
 
+  // Prefetch requests must NEVER pin the locale cookie (2026-12-29):
+  // the LanguageSwitcher prefetches the ALTERNATE locale's URL so a
+  // switch resolves from the router cache — if that prefetch's
+  // Set-Cookie landed, the cookie would flip to a language the
+  // visitor has not chosen yet, and their next unprefixed page would
+  // render in it around a shell in the old language. Real
+  // navigations (no prefetch header) pin exactly as before.
+  const isPrefetch =
+    req.headers.get("next-router-prefetch") === "1" ||
+    req.headers.get("purpose") === "prefetch";
+
   // Auth aliases (2026-12-19): customer auth lives at /account
   // (OTP + password); /login, /register, /forgot-password 404'd.
   // Redirect permanently, preserving query; a locale-prefixed alias
@@ -310,7 +308,7 @@ export async function middleware(req: NextRequest) {
     const target = req.nextUrl.clone();
     target.pathname = "/account";
     const res = NextResponse.redirect(target, 308);
-    if (aliasPrefix !== null) {
+    if (aliasPrefix !== null && !isPrefetch) {
       res.cookies.set(LOCALE_COOKIE, aliasPrefix, LOCALE_COOKIE_ATTRS);
     }
     return finish(res);
@@ -323,9 +321,10 @@ export async function middleware(req: NextRequest) {
     const unprefixed = stripLocalePrefix(pathname);
     if (isV1Surface(unprefixed)) {
       // (a) Prefixed v1 surface: render as-is; pin the visitor's
-      // locale cookie to the URL's language.
+      // locale cookie to the URL's language (not on prefetch — see
+      // isPrefetch above).
       const res = NextResponse.next({ request: { headers: requestHeaders } });
-      res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
+      if (!isPrefetch) res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
       return finish(res);
     }
     // (b) Prefixed non-v1 surface: the surface stays single-URL —
@@ -334,7 +333,7 @@ export async function middleware(req: NextRequest) {
     const target = req.nextUrl.clone();
     target.pathname = unprefixed;
     const res = NextResponse.redirect(target, 308);
-    res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
+    if (!isPrefetch) res.cookies.set(LOCALE_COOKIE, prefix, LOCALE_COOKIE_ATTRS);
     return finish(res);
   }
   if (isV1Surface(pathname)) {
@@ -342,9 +341,11 @@ export async function middleware(req: NextRequest) {
     // chosen locale segment (valid ae-locale cookie), else the store
     // default's. No cookie (crawlers, first visit) → the default
     // locale's page, byte-identical to what this URL served before.
-    // With a cookie, internal links that drop the /en|/bn prefix and
-    // the switcher's persist + router.refresh() both land on a body
-    // in the chosen language, matching the shell.
+    // With a cookie, internal links that drop the /en|/bn prefix land
+    // on a body in the chosen language, matching the shell. (The
+    // switcher itself now pushes to the prefixed URL on v1 surfaces
+    // — prefetched, so it feels instant; this rewrite is what makes
+    // every other unprefixed link agree.)
     const visitorLocale = normalizeLocale(req.cookies.get(LOCALE_COOKIE)?.value);
     const rewriteLocale = visitorLocale ?? (await fetchDefaultLocale(req.nextUrl.origin));
     const target = req.nextUrl.clone();

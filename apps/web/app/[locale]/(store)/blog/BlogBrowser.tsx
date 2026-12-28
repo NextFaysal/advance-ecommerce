@@ -46,13 +46,13 @@ function PostCard({ post }: { post: BlogPostSummary }) {
       {post.category ? (
         <Link
           href={`${localePath(locale, "/blog")}?category=${encodeURIComponent(post.category)}`}
-          className="w-fit rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
+          className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary transition hover:bg-secondary"
         >
           {post.category}
         </Link>
       ) : null}
       <h2 className="mt-3 font-display text-lg font-bold leading-snug text-text-main">
-        <Link href={localePath(locale, `/blog/${post.slug}`)} className="transition hover:text-brand-700">
+        <Link href={localePath(locale, `/blog/${post.slug}`)} className="transition hover:text-primary">
           {post.titleBn}
         </Link>
       </h2>
@@ -72,7 +72,7 @@ function PostCard({ post }: { post: BlogPostSummary }) {
       <div className="mt-auto pt-4">
         <Link
           href={localePath(locale, `/blog/${post.slug}`)}
-          className="text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"
+          className="text-sm font-semibold text-primary underline-offset-2 transition hover:underline"
         >
           {s.readMore}
         </Link>
@@ -110,7 +110,7 @@ export function BlogBrowser({
             href={localePath(locale, "/blog")}
             className={`focus-ring inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold transition ${
               category === null
-                ? "bg-brand-600 text-white shadow-sm"
+                ? "bg-primary text-white shadow-sm"
                 : "border border-border bg-card text-text-muted hover:text-text-main"
             }`}
           >
@@ -122,7 +122,7 @@ export function BlogBrowser({
               href={`${localePath(locale, "/blog")}?category=${encodeURIComponent(name)}`}
               className={`focus-ring inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold transition ${
                 category === name
-                  ? "bg-brand-600 text-white shadow-sm"
+                  ? "bg-primary text-white shadow-sm"
                   : "border border-border bg-card text-text-muted hover:text-text-main"
               }`}
             >
@@ -142,7 +142,7 @@ export function BlogBrowser({
           </p>
           <Link
             href={category ? localePath(locale, "/blog") : "/shop"}
-            className="mt-5 inline-flex min-h-[44px] items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
+            className="mt-5 inline-flex min-h-[44px] items-center rounded-full bg-primary px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary/90"
           >
             {category ? s.emptyCategoryCta : s.emptyCta}
           </Link>
@@ -172,7 +172,7 @@ export function BlogBrowser({
                   aria-current={n === page ? "page" : undefined}
                   className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-3 text-sm font-semibold transition ${
                     n === page
-                      ? "bg-brand-600 text-white shadow-sm"
+                      ? "bg-primary text-white shadow-sm"
                       : "border border-border bg-card text-text-muted hover:text-text-main"
                   }`}
                 >

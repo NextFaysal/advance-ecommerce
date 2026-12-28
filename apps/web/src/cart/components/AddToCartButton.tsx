@@ -47,6 +47,10 @@ export interface AddToCartInput {
   productId: string;
   /** Product title snapshot (Bangla display name) stored as item.name. */
   productTitleBn: string;
+  /** English title snapshot (wave D1) stored as item.nameEn so cart
+   *  surfaces can render the active locale. Optional for callers that
+   *  only have one language (reorder, legacy surfaces). */
+  productTitleEn?: string;
   variant: AddToCartVariantSnapshot;
   quantity: number;
   /** Wave 59: a grocery weighted variant may be added in fractional
@@ -108,6 +112,9 @@ export function addItemToGuestCart(input: AddToCartInput): AddToCartResult {
             ...i,
             quantity: milliToQty(alreadyMilli + addedMilli),
             // Refresh the snapshot to the latest add-time values.
+            name: input.productTitleBn,
+            nameBn: input.productTitleBn,
+            nameEn: input.productTitleEn ?? i.nameEn,
             sku: variant.sku,
             unitPricePoisha: variant.unitPricePoisha,
             availableStock: stockCap,
@@ -122,6 +129,8 @@ export function addItemToGuestCart(input: AddToCartInput): AddToCartResult {
         variantId: variant.variantId,
         productId: input.productId,
         name: input.productTitleBn,
+        nameBn: input.productTitleBn,
+        nameEn: input.productTitleEn,
         sku: variant.sku,
         unitPricePoisha: variant.unitPricePoisha,
         quantity: addedQuantity,
@@ -148,6 +157,7 @@ export function addItemToGuestCart(input: AddToCartInput): AddToCartResult {
 export interface AddToCartButtonProps {
   productId: string;
   productTitleBn: string;
+  productTitleEn?: string;
   variant: AddToCartVariantSnapshot;
   /** Units per click (default 1). */
   quantity?: number;
@@ -161,6 +171,7 @@ export interface AddToCartButtonProps {
 export function AddToCartButton({
   productId,
   productTitleBn,
+  productTitleEn,
   variant,
   quantity = 1,
   className = "",
@@ -185,6 +196,7 @@ export function AddToCartButton({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant,
       quantity,
     });

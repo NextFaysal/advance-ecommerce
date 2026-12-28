@@ -69,6 +69,7 @@ export function LandingProductCard({
             <AddToCartButton
               productId={card.productId}
               productTitleBn={card.productTitleBn}
+              productTitleEn={card.productTitleEn}
               variant={{
                 variantId: card.variantId,
                 sku: card.sku,

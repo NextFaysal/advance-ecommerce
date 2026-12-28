@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { fromPoisha } from "@advance-ecommerce/validators";
 import { getLivePublicProductBySlug } from "@/catalog/server-read";
 import { cmsStore } from "@/reports/cms";
-import { FALLBACK_LOCALE, localePath, normalizeLocale, type Locale } from "@/i18n/locale";
+import { FALLBACK_LOCALE, intlLocale, localePath, normalizeLocale, type Locale } from "@/i18n/locale";
+import { specKeyLabel } from "@/catalog/spec-labels";
 import { localeAlternates } from "@/seo/alternates";
 import { truncateMetaDescription } from "@/seo/store";
 import {
@@ -270,7 +271,7 @@ export default async function ProductPage({
         const d = new Date(preorder.expectedDate as string);
         return Number.isNaN(d.getTime())
           ? null
-          : d.toLocaleDateString("bn-BD", { day: "numeric", month: "long", year: "numeric" });
+          : d.toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", year: "numeric" });
       })()
     : null;
   // Component sum for the "buy separately vs bundle" line — only
@@ -308,7 +309,9 @@ export default async function ProductPage({
         byKey.set(key, list);
       }
     }
-    for (const [key, values] of byKey) specRows.push({ key, values });
+    // Key labels follow the page locale for known attribute names
+    // (color → রং); values are merchant data, untouched.
+    for (const [key, values] of byKey) specRows.push({ key: specKeyLabel(key, locale), values });
   }
   const outOfStockVariants = product.variants
     .filter((v) => v.isActive && !v.inStock)

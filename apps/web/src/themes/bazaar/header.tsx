@@ -31,9 +31,9 @@
  *   buttons — both gated by the package's merchant options
  *   (showFloatingCart / showSupportButtons). A back-to-top button
  *   appears after scrolling.
- * - No announcement bar and no dark-mode toggle in the header: the
- *   reference layout has neither, and this package is light-first
- *   (supportsDark: false).
+ * - No announcement bar (the reference layout has none). Dark-mode
+ *   toggle mounted wave E1 (2026-12-29); package supportsDark: true
+ *   since the wave E4 dark delta.
  *
  * Counts mirror SiteHeader's data path exactly: guest cart from
  * localStorage (@/cart/persistence + @/cart/types), wishlist from
@@ -60,6 +60,7 @@ import { Icon } from "@/components/ui/icon";
 import { useDigitText } from "@/components/ui/numerals";
 import { DEFAULT_HEADER_MENU } from "@/cms/site-content-types";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { MobileMenuDrawer } from "@/storefront-ux/components/MobileMenuDrawer";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
@@ -73,7 +74,7 @@ import { BrandLogo } from "../identity";
 function OrangeBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground shadow-sm">
+    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary-strong px-1 text-[11px] font-bold text-primary-foreground shadow-sm">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -270,6 +271,9 @@ export default function BazaarHeader({
                   pill's visual size or the 68px tier-1 height the
                   tier-2 sticky offset depends on. */}
               <LanguageSwitcher className="mr-1 hidden self-center lg:inline-flex [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />
+              {/* Dark/light toggle — always visible (44px) on phone
+                  and desktop, beside the language switcher. */}
+              <ThemeToggle className="shrink-0 self-center" />
               {actions.map((a) => (
                 <Link
                   key={a.href}
@@ -413,7 +417,7 @@ export default function BazaarHeader({
           type="button"
           onClick={openCartDrawer}
           aria-label={interpolate(effectiveCartCount === 1 ? s.floatingCartAriaOne : s.floatingCartAria, { count: effectiveCartCount, total: formatBdt(cartTotalPoisha) })}
-          className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-lg bg-primary px-2.5 py-3 text-primary-foreground shadow-pop transition hover:opacity-95"
+          className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-lg bg-primary-strong px-2.5 py-3 text-primary-foreground shadow-pop transition hover:opacity-95"
         >
           <Icon name="cart" size={20} />
           <span className="text-[11px] font-bold leading-tight">

@@ -169,7 +169,7 @@ export default async function BlogPostPage({
       />
       <Link
         href={localePath(locale, "/blog")}
-        className="focus-ring inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-brand-700 underline-offset-2 transition hover:underline"
+        className="focus-ring inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-primary underline-offset-2 transition hover:underline"
       >
         ← {s.backToAll}
       </Link>
@@ -178,7 +178,7 @@ export default async function BlogPostPage({
         {post.category ? (
           <Link
             href={localePath(locale, `/blog?category=${encodeURIComponent(post.category)}`)}
-            className="w-fit rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
+            className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary transition hover:bg-secondary"
           >
             {post.category}
           </Link>
@@ -222,17 +222,17 @@ export default async function BlogPostPage({
             {related.map((rel) => (
               <article
                 key={rel.slug}
-                className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-card transition duration-200 hover:border-brand-300 hover:shadow-lift"
+                className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-card transition duration-200 hover:border-primary/50 hover:shadow-lift"
               >
                 {rel.category ? (
-                  <span className="w-fit rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
+                  <span className="w-fit rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                     {rel.category}
                   </span>
                 ) : null}
                 <h3 className="mt-2 font-display text-base font-bold leading-snug text-text-main">
                   <Link
                     href={localePath(locale, `/blog/${rel.slug}`)}
-                    className="transition hover:text-brand-700"
+                    className="transition hover:text-primary"
                   >
                     {postTitle(locale, rel)}
                   </Link>

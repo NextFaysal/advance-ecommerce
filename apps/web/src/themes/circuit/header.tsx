@@ -60,6 +60,7 @@ import { useThemeView } from "../theme-view";
 import { openCartDrawer } from "../cart-drawer-events";
 import { CIRCUIT_COLORS } from "./tokens";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
@@ -216,6 +217,9 @@ export default function CircuitHeader({
                 exactly as before and the cart button steps aside. */}
             <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:gap-2 lg:order-3 lg:ml-0">
               <LanguageSwitcher className="mr-1 hidden lg:inline-flex" />
+              {/* Dark/light toggle — always visible (44px) on phone
+                  and desktop, beside the language switcher. */}
+              <ThemeToggle className="shrink-0 self-center" />
               <button
                 type="button"
                 onClick={openCartDrawer}

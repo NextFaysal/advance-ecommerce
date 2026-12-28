@@ -276,7 +276,7 @@ export default function CartPageClient({
           <p className="mt-1 text-sm text-text-muted">{s.cartEmptyHint}</p>
           <Link
             href="/shop"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white"
+            className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 font-semibold text-white"
           >
             {s.startShopping}
           </Link>
@@ -293,7 +293,7 @@ export default function CartPageClient({
       </p>
 
       {notice ? (
-        <p role="status" className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700">
+        <p role="status" className="mt-3 rounded-lg bg-secondary px-3 py-2 text-sm text-primary">
           {notice}
         </p>
       ) : null}
@@ -308,15 +308,15 @@ export default function CartPageClient({
                 className="flex gap-3 rounded-xl border border-border bg-card p-3 shadow-card sm:gap-4 sm:p-4 lg:rounded-none lg:border-0 lg:shadow-none"
               >
                 <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-surface-2 px-1 text-center text-xs text-text-muted sm:h-24 sm:w-24">
-                  {line.titleBn}
+                  {locale === "en" ? line.titleEn : line.titleBn}
                 </div>
                 <div className="min-w-0 flex-1">
                   {line.productSlug ? (
-                    <Link href={`/product/${line.productSlug}`} className="font-medium [overflow-wrap:anywhere] hover:text-brand-700">
-                      {line.titleBn}
+                    <Link href={`/product/${line.productSlug}`} className="font-medium [overflow-wrap:anywhere] hover:text-primary">
+                      {locale === "en" ? line.titleEn : line.titleBn}
                     </Link>
                   ) : (
-                    <p className="font-medium [overflow-wrap:anywhere]">{line.titleBn}</p>
+                    <p className="font-medium [overflow-wrap:anywhere]">{locale === "en" ? line.titleEn : line.titleBn}</p>
                   )}
                   {line.variantLabel ? (
                     <p className="text-sm text-text-muted">{line.variantLabel}</p>
@@ -398,7 +398,7 @@ export default function CartPageClient({
           </ul>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Link href="/shop" className="text-sm font-medium text-brand-700 hover:underline">
+            <Link href="/shop" className="text-sm font-medium text-primary hover:underline">
               {s.backToShopping}
             </Link>
             <Button size="sm" variant="outline" className="ml-auto" onClick={clearCart}>
@@ -440,7 +440,7 @@ export default function CartPageClient({
                   onClick={() => setZoneId(z.id)}
                   className={`min-h-[44px] rounded-md border px-2 py-2 text-sm ${
                     zoneId === z.id
-                      ? "border-brand-500 bg-brand-50 font-semibold text-brand-700"
+                      ? "border-primary bg-secondary font-semibold text-primary"
                       : "border-border text-text-main hover:bg-surface-2"
                   }`}
                 >
@@ -453,7 +453,7 @@ export default function CartPageClient({
 
           <div className="mt-4">
             {savedCouponCode ? (
-              <p className="flex items-center justify-between rounded-lg bg-brand-50 px-3 py-2 text-sm">
+              <p className="flex items-center justify-between rounded-lg bg-secondary px-3 py-2 text-sm">
                 <span>
                   {s.couponSavedPrefix} <strong>{savedCouponCode}</strong> {s.couponSavedSuffix}
                 </span>
@@ -495,7 +495,7 @@ export default function CartPageClient({
             {itemDiscountPoisha > 0 ? (
               <div className="flex justify-between">
                 <dt className="text-text-muted">{s.itemDiscount}</dt>
-                <dd className="text-brand-700">−<Money bengaliDigits={bengaliDigits} poisha={itemDiscountPoisha} /></dd>
+                <dd className="text-primary">−<Money bengaliDigits={bengaliDigits} poisha={itemDiscountPoisha} /></dd>
               </div>
             ) : null}
             <div className="flex justify-between">
@@ -595,7 +595,7 @@ export default function CartPageClient({
           </div>
           <Link
             href="/shop"
-            className="mt-2 block text-center text-sm font-medium text-brand-700 hover:underline"
+            className="mt-2 block text-center text-sm font-medium text-primary hover:underline"
           >
             {s.continueShopping}
           </Link>

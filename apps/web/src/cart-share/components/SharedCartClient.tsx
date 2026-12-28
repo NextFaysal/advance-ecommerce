@@ -71,6 +71,7 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
       const result = addItemToGuestCart({
         productId: r.product.id,
         productTitleBn: r.product.title.bn,
+        productTitleEn: r.product.title.en,
         variant: {
           variantId: r.variant.id,
           sku: r.variant.sku,

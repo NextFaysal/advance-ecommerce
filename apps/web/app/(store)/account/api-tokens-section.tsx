@@ -138,7 +138,7 @@ export default function ApiTokensSection() {
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="shield" size={18} />
         </span>
@@ -149,7 +149,7 @@ export default function ApiTokensSection() {
       </p>
 
       {flash !== null ? (
-        <p className="mt-3 rounded-lg bg-brand-50 px-3.5 py-2.5 text-sm leading-6 text-brand-700">
+        <p className="mt-3 rounded-lg bg-secondary px-3.5 py-2.5 text-sm leading-6 text-primary-strong">
           {flash}
         </p>
       ) : null}
@@ -174,7 +174,7 @@ export default function ApiTokensSection() {
             <button
               type="button"
               onClick={() => void copyFreshToken()}
-              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {copied ? s.apiTokenCopied : s.apiTokenCopy}
             </button>
@@ -184,7 +184,7 @@ export default function ApiTokensSection() {
                 setFreshToken(null);
                 setCopied(false);
               }}
-              className="rounded-lg border border-warning/40 bg-card/60 px-4 py-2 text-sm font-semibold text-warning-solid hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="rounded-lg border border-warning/40 bg-card/60 px-4 py-2 text-sm font-semibold text-warning-solid hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {s.apiTokenSaved}
             </button>
@@ -210,7 +210,7 @@ export default function ApiTokensSection() {
           type="button"
           disabled={creating || label.trim() === ""}
           onClick={() => void create()}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {creating ? s.apiTokenCreating : s.apiTokenCreate}
         </button>
@@ -271,7 +271,7 @@ export default function ApiTokensSection() {
                         type="button"
                         disabled={revokingId === t.id}
                         onClick={() => setConfirmRevokeId(null)}
-                        className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-text-main hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-text-main hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {s.apiTokenGoBack}
                       </button>
@@ -280,7 +280,7 @@ export default function ApiTokensSection() {
                     <button
                       type="button"
                       onClick={() => setConfirmRevokeId(t.id)}
-                      className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {s.apiTokenRevoke}
                     </button>

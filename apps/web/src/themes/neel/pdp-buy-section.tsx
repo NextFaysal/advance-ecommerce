@@ -44,6 +44,7 @@ import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { openCartDrawer } from "../cart-drawer-events";
 import { NEEL_COLORS } from "./tokens";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { specKeyLabel } from "@/catalog/spec-labels";
 import { interpolate, pick } from "@/i18n/locale";
 import { NEEL_STRINGS } from "./strings";
 import NeelPdpActions from "./pdp-actions";
@@ -59,6 +60,7 @@ export interface NeelPdpBuySectionProps extends BuyBoxActionsProps {
 export default function NeelPdpBuySection({
   productId,
   productTitleBn,
+  productTitleEn,
   imageUrl,
   variants,
   ctaLabel,
@@ -133,6 +135,7 @@ export default function NeelPdpBuySection({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant: {
         variantId: selected.id,
         sku: selected.sku,
@@ -165,7 +168,7 @@ export default function NeelPdpBuySection({
             );
             return (
               <div key={key} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{key}:</span>
+                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{specKeyLabel(key, locale)}:</span>
                 {values.map((value) => {
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
                   if (!candidate) return null;

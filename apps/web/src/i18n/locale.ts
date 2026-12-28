@@ -96,7 +96,34 @@ export function stripLocalePrefix(pathname: string): string {
   return rest === "" ? "/" : rest;
 }
 
-function readCookieLocale(): Locale | null {
+/**
+ * The indexable "v1" surfaces that live under /bn/... and /en/...
+ * (app/[locale] segment): home, shop, PDP, category/brand landings,
+ * blog, FAQ, stores, KB, CMS pages. Single source of truth shared by
+ * middleware (rewrite/redirect rules) and the LanguageSwitcher
+ * (push + prefetch instead of refresh on these surfaces). Takes an
+ * UNPREFIXED path. Keep in sync with the app/[locale] route tree.
+ */
+export function isV1Surface(path: string): boolean {
+  return (
+    path === "/" ||
+    path === "/blog" ||
+    path === "/faq" ||
+    path === "/stores" ||
+    path === "/brands" ||
+    path === "/shop" ||
+    path.startsWith("/product/") ||
+    path.startsWith("/category/") ||
+    path.startsWith("/brand/") ||
+    path.startsWith("/blog/") ||
+    path === "/kb" ||
+    path.startsWith("/kb/") ||
+    path.startsWith("/pages/")
+  );
+}
+
+/** The ae-locale cookie's locale alone (no localStorage), or null. */
+export function readCookieLocale(): Locale | null {
   if (typeof document === "undefined") return null;
   try {
     const match = document.cookie.match(new RegExp(`(?:^|; )${LOCALE_COOKIE}=([^;]*)`));

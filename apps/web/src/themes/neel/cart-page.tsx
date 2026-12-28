@@ -13,7 +13,7 @@ import type { ThemeCartPageProps } from "../slots";
 
 export default function NeelCartPage(props: ThemeCartPageProps) {
   return (
-    <div className="bg-surface-2">
+    <div className="bg-background">
       <CartPageClient {...props} />
     </div>
   );

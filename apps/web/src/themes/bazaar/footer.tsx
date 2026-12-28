@@ -164,7 +164,7 @@ export default function BazaarFooter({
               socialLinks={socialLinks}
               className="mt-2"
               linkClassName="hover:text-primary"
-              socialLinkClassName="border-border text-text-muted hover:border-primary hover:text-primary"
+              socialLinkClassName="border-border text-text-muted hover:border-primary-strong hover:text-primary-strong"
             />
             <div className="mt-3 flex flex-wrap gap-2 lg:mt-4">
               <a
@@ -191,7 +191,7 @@ export default function BazaarFooter({
                   <li key={link.id}>
                     <a
                       href={link.href}
-                      className="flex min-h-[44px] items-center text-sm text-text-muted transition hover:text-primary lg:min-h-0"
+                      className="flex min-h-[44px] items-center text-sm text-text-muted transition hover:text-primary-strong lg:min-h-0"
                     >
                       {locale === "bn" ? link.labelBn : link.labelEn || link.labelBn}
                     </a>

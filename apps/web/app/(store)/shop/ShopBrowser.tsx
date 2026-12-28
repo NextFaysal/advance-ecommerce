@@ -32,7 +32,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ProductType, PublicProduct } from "@/catalog/types";
 import type { SortOption } from "@/catalog/search";
@@ -43,7 +43,7 @@ import { ThemeBoundary } from "@/themes/theme-boundary";
 import { getShopChromeSlot, AURORA_SHOP_CHROME } from "@/themes/client-shop-registry";
 import { ThemedProductCard } from "@/themes/themed-product-card";
 import type { ShopChromeProps } from "@/themes/slots";
-import { interpolate, pick } from "@/i18n/locale";
+import { interpolate, localePath, matchLocalePrefix, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { STORE_STRINGS } from "../store-strings";
 import { usePublicIdentity } from "@/identity/use-public-identity";
@@ -84,6 +84,8 @@ function flattenCategoryTree(nodes: CategoryApiNode[]): CategoryApiNode[] {
 }
 
 interface ProductsApiResult {
+  /** The mainQuery this result answers (wave D3 stale guard). */
+  query: string;
   products: PublicProduct[];
   total: number;
   /** Products of the pre-attribute-filter fetch (facet base), or
@@ -195,8 +197,13 @@ interface ShopState {
   attr: string[];
 }
 
-/** Merge current state with overrides (undefined clears a single key). */
-function buildHref(current: ShopState, overrides: Partial<ShopState>): string {
+/** Merge current state with overrides (undefined clears a single key).
+ *  Wave D3 (2026-12-29): `base` carries the locale prefix when the
+ *  shop was reached as /en/shop or /bn/shop — filter links used to
+ *  hardcode unprefixed /shop, dropping the URL language and letting
+ *  the cookie (which may disagree with a shared /en link) decide
+ *  the next page's language. */
+function buildHref(current: ShopState, overrides: Partial<ShopState>, base = "/shop"): string {
   const merged: ShopState = { ...current, ...overrides };
   const qs = new URLSearchParams();
   (Object.keys(merged) as Array<keyof ShopState>).forEach((key) => {
@@ -206,13 +213,13 @@ function buildHref(current: ShopState, overrides: Partial<ShopState>): string {
   });
   for (const entry of merged.attr) qs.append("attr", entry);
   const query = qs.toString();
-  return query ? `/shop?${query}` : "/shop";
+  return query ? `${base}?${query}` : base;
 }
 
-function toggleAttr(state: ShopState, pair: AttrPair): string {
+function toggleAttr(state: ShopState, pair: AttrPair, base = "/shop"): string {
   const id = pairToParam(pair);
   const attr = state.attr.includes(id) ? state.attr.filter((a) => a !== id) : [...state.attr, id];
-  return buildHref(state, { attr });
+  return buildHref(state, { attr }, base);
 }
 
 function TakaShort(poisha: number): string {
@@ -317,7 +324,17 @@ export function ShopBrowser() {
   const { locale, t } = useLocale();
   const s = pick(locale, STORE_STRINGS);
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Wave D3: filter/clear/empty-state links keep the URL's locale
+  // prefix (/en/shop stays /en/shop) instead of dropping to the
+  // unprefixed path where the cookie would re-decide the language.
+  const urlPrefix = pathname ? matchLocalePrefix(pathname) : null;
+  const shopBasePath = urlPrefix ? localePath(urlPrefix, "/shop") : "/shop";
+  const buildShopHref = (state: ShopState, overrides: Partial<ShopState>): string =>
+    buildHref(state, overrides, shopBasePath);
+  const toggleShopAttr = (state: ShopState, pair: AttrPair): string =>
+    toggleAttr(state, pair, shopBasePath);
   const mainRef = useRef<HTMLElement | null>(null);
   const hasLoadedOnceRef = useRef(false);
   // ShopChrome slot (S3b): resolved from the ThemeView context via
@@ -456,6 +473,7 @@ export function ShopBrowser() {
       ]);
       if (cancelled) return;
       setResult({
+        query: mainQuery,
         products: main.products,
         total: main.total,
         facetBase: facet ? facet.products : null,
@@ -491,7 +509,15 @@ export function ShopBrowser() {
   }, [category, categories, locale, s, publicIdentity.storeName]);
 
   /* ---- Derived render state (same derivations as the server page) - */
-  const baseProducts = result?.products ?? [];
+  // Wave D3 (2026-12-29): while a filter change's fetch is in flight
+  // the previous result used to stay on screen (dimmed) — after
+  // clicking a category, the still-unfiltered grid + old total read
+  // as "the filter did nothing" (live report: Electronics still
+  // listing all 18). A result that does not answer the CURRENT
+  // mainQuery is stale: render the skeleton + "…" total instead of
+  // presenting the previous filter's products as current.
+  const resultStale = result !== null && result.query !== mainQuery;
+  const baseProducts = resultStale ? [] : (result?.products ?? []);
   const products = applyLocalFilters(baseProducts, hasLocalAttrFilter ? attrPairs : []);
   // With no local filter active the API total is exact — attribute
   // filters included. With a local filter active it no longer
@@ -499,8 +525,8 @@ export function ShopBrowser() {
   // does (see the header note about the 100-item cap). Before the
   // first response there is no honest number: null renders "…".
   const displayTotal: number | null =
-    result === null ? null : hasLocalFilter ? products.length : result.total;
-  const facetBaseProducts = result?.facetBase ?? baseProducts;
+    result === null || resultStale ? null : hasLocalFilter ? products.length : result.total;
+  const facetBaseProducts = resultStale ? [] : (result?.facetBase ?? baseProducts);
 
   const activeCategory = categories.find((c) => c.slug === category);
   const hasPriceFilter = minPoisha !== undefined || maxPoisha !== undefined;
@@ -551,27 +577,27 @@ export function ShopBrowser() {
   };
 
   const activeChips: Array<{ key: string; label: string; href: string }> = [];
-  if (q) activeChips.push({ key: "q", label: interpolate(s.searchChip, { q }), href: buildHref(current, { q: undefined }) });
+  if (q) activeChips.push({ key: "q", label: interpolate(s.searchChip, { q }), href: buildShopHref(current, { q: undefined }) });
   if (activeCategory)
-    activeChips.push({ key: "category", label: activeCategory.name[locale] || activeCategory.name.bn, href: buildHref(current, { category: undefined }) });
-  if (brand) activeChips.push({ key: "brand", label: brand, href: buildHref(current, { brand: undefined }) });
+    activeChips.push({ key: "category", label: activeCategory.name[locale] || activeCategory.name.bn, href: buildShopHref(current, { category: undefined }) });
+  if (brand) activeChips.push({ key: "brand", label: brand, href: buildShopHref(current, { brand: undefined }) });
   if (priceChipLabel)
-    activeChips.push({ key: "price", label: priceChipLabel, href: buildHref(current, { min: undefined, max: undefined }) });
+    activeChips.push({ key: "price", label: priceChipLabel, href: buildShopHref(current, { min: undefined, max: undefined }) });
   if (inStockOnly)
-    activeChips.push({ key: "instock", label: s.inStockOnlyChip, href: buildHref(current, { instock: undefined }) });
+    activeChips.push({ key: "instock", label: s.inStockOnlyChip, href: buildShopHref(current, { instock: undefined }) });
   if (ratingMin !== undefined)
-    activeChips.push({ key: "rating", label: interpolate(s.ratingChip, { rating: ratingMin }), href: buildHref(current, { rating: undefined }) });
+    activeChips.push({ key: "rating", label: interpolate(s.ratingChip, { rating: ratingMin }), href: buildShopHref(current, { rating: undefined }) });
   if (productType)
     activeChips.push({
       key: "type",
       label: productType === "BUNDLE" ? s.bundleOnlyChip : interpolate(s.typeChip, { type: productType }),
-      href: buildHref(current, { type: undefined }),
+      href: buildShopHref(current, { type: undefined }),
     });
   for (const pair of attrPairs) {
     activeChips.push({
       key: `attr-${pairToParam(pair)}`,
       label: attrLabel(pair),
-      href: toggleAttr(current, pair),
+      href: toggleShopAttr(current, pair),
     });
   }
 
@@ -580,7 +606,7 @@ export function ShopBrowser() {
   // ShopChrome slot as its children, rendered inside the chrome's
   // results section exactly where it sat inline before S3b.
   const resultsBlock =
-    result === null ? (
+    result === null || resultStale ? (
       <div
         className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 xl:gap-5"
         aria-label={t.loading}
@@ -595,14 +621,14 @@ export function ShopBrowser() {
           <EmptyState
             title={interpolate(s.emptySearchTitle, { q })}
             description={s.emptySearchDescription}
-            ctaHref="/shop"
+            ctaHref={shopBasePath}
             ctaLabel={s.emptySearchCta}
           />
         ) : hasAnyFilter ? (
           <EmptyState
             title={s.emptyFilterTitle}
             description={s.emptyFilterDescription}
-            ctaHref="/shop"
+            ctaHref={shopBasePath}
             ctaLabel={s.emptyFilterCta}
           />
         ) : (
@@ -638,9 +664,9 @@ export function ShopBrowser() {
     displayTotal,
     filtersApplied: hasAnyFilter || Boolean(q),
     resultCount: displayTotal ?? 0,
-    clearHref: hasAnyFilter || q ? "/shop" : undefined,
+    clearHref: hasAnyFilter || q ? shopBasePath : undefined,
     sort,
-    onSortChange: (value: string) => router.push(buildHref(current, { sort: value })),
+    onSortChange: (value: string) => router.push(buildShopHref(current, { sort: value })),
     chips: activeChips,
     busy: result === null || fetching,
     categories,
@@ -654,8 +680,8 @@ export function ShopBrowser() {
     maxPoisha,
     ratingMin,
     inStockOnly,
-    buildHref,
-    toggleAttr,
+    buildHref: buildShopHref,
+    toggleAttr: toggleShopAttr,
     pairToParam,
     children: resultsBlock,
   };

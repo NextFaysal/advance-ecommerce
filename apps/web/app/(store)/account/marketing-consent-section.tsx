@@ -105,7 +105,7 @@ export default function MarketingConsentSection({ locale }: { locale: Locale }) 
                   checked={consent[channel]}
                   disabled={busy !== null}
                   onChange={(e) => toggle(channel, e.target.checked)}
-                  className="h-5 w-5 shrink-0 accent-brand-600"
+                  className="h-5 w-5 shrink-0 accent-primary"
                 />
               </label>
             </li>

@@ -81,8 +81,8 @@ function StarRow({ rating }: { rating: number }) {
           width="15"
           height="15"
           viewBox="0 0 24 24"
-          fill={i <= full ? "#F59E0B" : "none"}
-          stroke="#F59E0B"
+          fill={i <= full ? "#B45309" : "none"}
+          stroke="#B45309"
           strokeWidth="1.8"
           strokeLinejoin="round"
         >
@@ -174,11 +174,11 @@ export default async function AuroraPdpComposition({
 
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumbAria} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-        <Link href={localePath(locale, "/")} className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">{t.home}</Link>
+        <Link href={localePath(locale, "/")} className="py-1 transition hover:text-primary-strong dark:hover:text-primary/40">{t.home}</Link>
         <span aria-hidden="true" className="text-border">/</span>
-        <Link href="/shop" className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">{s.shopBreadcrumb}</Link>
+        <Link href="/shop" className="py-1 transition hover:text-primary-strong dark:hover:text-primary/40">{s.shopBreadcrumb}</Link>
         <span aria-hidden="true" className="text-border">/</span>
-        <Link href={`/shop?category=${product.categorySlug}`} className="py-1 transition hover:text-brand-700 dark:hover:text-brand-300">
+        <Link href={`/shop?category=${product.categorySlug}`} className="py-1 transition hover:text-primary-strong dark:hover:text-primary/40">
           {product.categoryName[locale] || product.categoryName.bn}
         </Link>
         <span aria-hidden="true" className="text-border">/</span>
@@ -237,7 +237,7 @@ export default async function AuroraPdpComposition({
             <div aria-hidden="true" className="bg-primary absolute inset-x-0 top-0 h-1" />
             {/* Price — or the price-on-request label (schema wave 2) */}
             {priceOnRequest ? (
-              <p className="pt-1 font-display text-3xl font-extrabold text-brand-700 dark:text-brand-300">
+              <p className="pt-1 font-display text-3xl font-extrabold text-primary-strong dark:text-primary/40">
                 {s.contactForPrice}
               </p>
             ) : (
@@ -268,7 +268,7 @@ export default async function AuroraPdpComposition({
                     className={`rounded-full border px-3.5 py-2 text-[13px] transition duration-200 ${
                       soldOut
                         ? "border-border bg-surface-2 text-text-subtle"
-                        : "border-border bg-surface text-text-main hover:border-brand-300"
+                        : "border-border bg-surface text-text-main hover:border-primary/50"
                     }`}
                   >
                     {Object.values(v.attributes).join(" / ") || s.standardVariant}
@@ -346,16 +346,16 @@ export default async function AuroraPdpComposition({
                 /* Price-on-request (schema wave 2): no cart, no
                    buy-now — the customer asks through the contact /
                    inbox path and staff quote a price there. */
-                <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-400/25 dark:bg-brand-500/10">
-                  <p className="text-sm font-bold text-brand-900 dark:text-brand-100">
+                <div className="rounded-2xl border border-primary/30 bg-secondary p-4 dark:border-primary/25 dark:bg-secondary0/10">
+                  <p className="text-sm font-bold text-primary-strong dark:text-primary-strong">
                     {s.priceOnRequestTitle}
                   </p>
-                  <p className="mt-1 text-sm leading-relaxed text-brand-800 dark:text-brand-200">
+                  <p className="mt-1 text-sm leading-relaxed text-primary-strong dark:text-primary-strong">
                     {s.priceOnRequestBody}
                   </p>
                   <Link
                     href="/contact"
-                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
+                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary-strong px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110"
                   >
                     {s.contactForPrice}
                   </Link>
@@ -370,6 +370,7 @@ export default async function AuroraPdpComposition({
               <BuyBoxActions
                 productId={product.id}
                 productTitleBn={product.title.bn}
+                productTitleEn={product.title.en}
                 imageUrl={product.images[0]?.url ?? null}
                 variants={
                   bundleAvailable !== null
@@ -500,7 +501,7 @@ export default async function AuroraPdpComposition({
             <ul className="mt-6 grid gap-2.5 border-t border-border pt-5 sm:grid-cols-2">
               {TRUST_ICONS.map((icon, i) => (
                 <li key={trustTexts[i]} className="flex items-center gap-3 rounded-2xl bg-surface-2/60 p-3 text-sm leading-snug text-text-muted">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-brand-300">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary0/10 text-primary-strong dark:text-primary/40">
                     {icon}
                   </span>
                   {trustTexts[i]}
@@ -582,7 +583,7 @@ export default async function AuroraPdpComposition({
               {faqItems.map((item, i) => (
                 <details
                   key={i}
-                  className="group rounded-2xl border border-border px-4 transition duration-200 open:bg-surface-2/40 hover:border-brand-300"
+                  className="group rounded-2xl border border-border px-4 transition duration-200 open:bg-surface-2/40 hover:border-primary/50"
                 >
                   <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 py-2 text-[15px] font-semibold text-text-main [&::-webkit-details-marker]:hidden">
                     {item.q}
@@ -620,7 +621,7 @@ export default async function AuroraPdpComposition({
                 >
                   <span className="min-w-0">
                     {c.productSlug && title ? (
-                      <Link href={localePath(locale, `/product/${c.productSlug}`)} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                      <Link href={localePath(locale, `/product/${c.productSlug}`)} className="font-semibold text-primary-strong hover:underline dark:text-primary/40">
                         {title}
                       </Link>
                     ) : (
@@ -650,7 +651,7 @@ export default async function AuroraPdpComposition({
             <p className="mt-4 max-w-3xl rounded-2xl bg-surface-2/60 px-4 py-3 text-sm leading-relaxed text-text-muted">
               {s.bundleSeparateTotal}{" "}
               <BdtAmount poisha={bundleComponentsTotal} className="font-semibold tabular-nums" /> — {s.bundlePriceLabel}{" "}
-              <BdtAmount poisha={minPrice} className="font-semibold tabular-nums text-brand-700 dark:text-brand-300" />
+              <BdtAmount poisha={minPrice} className="font-semibold tabular-nums text-primary-strong dark:text-primary/40" />
               {bundleComponentsTotal > minPrice ? (
                 <>
                   {" "}

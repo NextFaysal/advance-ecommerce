@@ -78,7 +78,7 @@ export default function WishlistPage() {
           <EmptyState title={s.wishlistEmptyTitle} description={s.wishlistEmptyDescription}>
             <Link
               href="/shop"
-              className="brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2"
+              className="brand-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {s.startShopping}
             </Link>
@@ -91,18 +91,18 @@ export default function WishlistPage() {
           <article key={p.id} className="rounded-2xl border border-border/60 bg-card p-3 shadow-xs">
             <Link
               href={`/product/${p.slug}`}
-              className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex h-32 items-center justify-center rounded-xl bg-surface-2 px-2 text-center text-sm text-text-muted">
                 {p.title[locale] || p.title.bn}
               </div>
               <h2 className="mt-2 break-words font-medium [overflow-wrap:anywhere]">{p.title[locale] || p.title.bn}</h2>
-              <p className="mt-1 font-bold text-brand-ink">{interpolate(s.priceFrom, { price: digits(formatBdt(publicPriceRangePoisha(p).min)) })}</p>
+              <p className="mt-1 font-bold text-primary">{interpolate(s.priceFrom, { price: digits(formatBdt(publicPriceRangePoisha(p).min)) })}</p>
             </Link>
             <button
               type="button"
               onClick={() => remove(p.id)}
-              className="mt-2 min-h-11 w-full rounded-xl border border-danger/40 px-3 text-sm font-medium text-danger transition-colors duration-base hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="mt-2 min-h-11 w-full rounded-xl border border-danger/40 px-3 text-sm font-medium text-danger transition-colors duration-base hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {s.removeFromList}
             </button>

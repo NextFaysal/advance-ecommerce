@@ -13,6 +13,7 @@ import { randomUUID } from "crypto";
 import type { AppTheme } from "./themes";
 import { THEME_CATALOG_SETTING_KEY } from "./theme-engine";
 import { DEFAULT_PACKAGE_ID } from "../themes/registry";
+import { PACKAGE_STARTER_TOKENS } from "../themes/starter-tokens";
 
 /* ------------------------------------------------------------------ */
 /* Catalog read / write                                                */
@@ -42,6 +43,92 @@ function withDefaultPackageId(theme: AppTheme): AppTheme {
   return theme.packageId ? theme : { ...theme, packageId: DEFAULT_PACKAGE_ID };
 }
 
+/**
+ * Starter-token fallback (wave E5, 2026-12-29): an instance copies
+ * its package's starter tokens at creation, so a starter improvement
+ * shipped later in code — Bazaar's authored dark delta (the live
+ * instance stored dark:{}), new light keys like --c-brand — never
+ * reached existing installs. Like withDefaultPackageId this is a
+ * READ-path transform (idempotent, no write on read): the package's
+ * current starter tokens are merged UNDER the instance's stored
+ * tokens. Instance values always win — merchant colours are
+ * preserved exactly — and only keys the instance lacks (absent or
+ * blank) are filled, including the whole dark block when it is
+ * empty/missing. Packages with no starter set (Aurora) and unknown
+ * package ids pass through untouched.
+ *
+ * Consequence to know: the next admin save persists the merged view
+ * (create/update/delete/set-active all round-trip getThemeCatalog),
+ * which materialises the filled keys into the stored instance.
+ * That is benign and idempotent — the same values the storefront
+ * was already rendering — but it does mean deleting a token key
+ * from an instance no longer sticks for starter-covered keys; the
+ * editor sets values rather than deleting keys, so this is the
+ * intended trade.
+ */
+/**
+ * Gradient values that are the OLD platform defaults (wave E7): an
+ * instance created before its package authored a gradient — or copied
+ * from the catalogue defaults — stores the indigo->violet->pink
+ * gradient (and indigo soft washes) verbatim, so fill-missing alone
+ * never displaced it and themed storefronts rendered indigo CTAs.
+ * A stored value byte-equal (modulo case/whitespace) to a platform
+ * default is not a merchant choice, so it is treated as missing and
+ * the package starter gradient wins. Any other stored gradient is a
+ * real merchant/editor value and is preserved exactly.
+ */
+const STALE_PLATFORM_GRADIENTS: Record<string, ReadonlySet<string>> = {
+  "--brand-gradient": new Set([
+    "linear-gradient(135deg,#6366f10%,#8b5cf655%,#ec4899100%)",
+  ]),
+  "--brand-soft-gradient": new Set([
+    "linear-gradient(135deg,#eef2ff0%,#f5f3ff100%)",
+    "linear-gradient(135deg,#1e1b4b0%,#2e1065100%)",
+    "linear-gradient(135deg,#1b1c3a0%,#241b45100%)",
+  ]),
+};
+
+function isStalePlatformGradient(key: string, value: string): boolean {
+  const stale = STALE_PLATFORM_GRADIENTS[key];
+  if (!stale) return false;
+  return stale.has(value.toLowerCase().replace(/\s+/g, ""));
+}
+
+function fillMissingTokens(
+  starter: Record<string, string>,
+  instance: Record<string, string> | undefined,
+): Record<string, string> {
+  const merged: Record<string, string> = { ...starter };
+  for (const [key, value] of Object.entries(instance ?? {})) {
+    if (
+      typeof value === "string" &&
+      value.trim() !== "" &&
+      !(key in starter && isStalePlatformGradient(key, value))
+    ) {
+      merged[key] = value;
+    } else if (!(key in merged)) {
+      // Blank instance value for a key the starter doesn't define:
+      // keep it verbatim rather than dropping the key.
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+function withStarterTokenFallback(theme: AppTheme): AppTheme {
+  const starter = theme.packageId
+    ? PACKAGE_STARTER_TOKENS[theme.packageId]
+    : undefined;
+  if (!starter) return theme;
+  return {
+    ...theme,
+    tokens: {
+      light: fillMissingTokens(starter.light, theme.tokens?.light),
+      dark: fillMissingTokens(starter.dark, theme.tokens?.dark),
+    },
+  };
+}
+
 export async function getThemeCatalog(): Promise<AppTheme[]> {
   if (
     themeCatalogCache !== null &&
@@ -57,7 +144,9 @@ export async function getThemeCatalog(): Promise<AppTheme[]> {
       themeCatalogCache = { at: Date.now(), catalog: [] };
       return [];
     }
-    const catalog = (JSON.parse(row.value) as AppTheme[]).map(withDefaultPackageId);
+    const catalog = (JSON.parse(row.value) as AppTheme[])
+      .map(withDefaultPackageId)
+      .map(withStarterTokenFallback);
     themeCatalogCache = { at: Date.now(), catalog };
     return catalog;
   } catch {

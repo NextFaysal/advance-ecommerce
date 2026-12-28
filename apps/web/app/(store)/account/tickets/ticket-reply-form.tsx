@@ -62,7 +62,7 @@ export function TicketReplyForm({ ticketId }: { ticketId: string }) {
         maxLength={5000}
         rows={3}
         placeholder={s.ticketReplyPlaceholder}
-        className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-brand-500"
+        className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-ring"
       />
       {error ? (
         <p role="alert" className="text-sm font-medium text-danger">

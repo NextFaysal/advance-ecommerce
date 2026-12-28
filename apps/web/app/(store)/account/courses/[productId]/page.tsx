@@ -83,7 +83,7 @@ function LessonBody({ lesson, s }: { lesson: CourseLesson; s: AccountStrings }) 
   if (lesson.kind === "text") {
     return (
       <div
-        className="prose-sm mt-2 max-w-none break-words text-[15px] leading-8 text-text-muted [overflow-wrap:anywhere] [&_a]:text-brand-700 [&_a]:underline [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-text-main [&_h3]:mb-1.5 [&_h3]:mt-5 [&_h3]:font-display [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-text-main [&_h4]:mb-1 [&_h4]:mt-4 [&_h4]:font-semibold [&_h4]:text-text-main [&_li]:ml-5 [&_ol]:list-decimal [&_p]:mb-3 [&_strong]:text-text-main [&_ul]:list-disc"
+        className="prose-sm mt-2 max-w-none break-words text-[15px] leading-8 text-text-muted [overflow-wrap:anywhere] [&_a]:text-primary-strong [&_a]:underline [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-text-main [&_h3]:mb-1.5 [&_h3]:mt-5 [&_h3]:font-display [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-text-main [&_h4]:mb-1 [&_h4]:mt-4 [&_h4]:font-semibold [&_h4]:text-text-main [&_li]:ml-5 [&_ol]:list-decimal [&_p]:mb-3 [&_strong]:text-text-main [&_ul]:list-disc"
         dangerouslySetInnerHTML={{ __html: renderDescriptionHtml(lesson.bodyMd ?? "") }}
       />
     );
@@ -98,7 +98,7 @@ function LessonBody({ lesson, s }: { lesson: CourseLesson; s: AccountStrings }) 
         href={lesson.externalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"
+        className="inline-flex items-center gap-1.5 font-semibold text-primary-strong hover:underline"
       >
         {s.courseOpenLink}
         <Icon name="arrow-right" size={15} />
@@ -124,7 +124,7 @@ export default async function CoursePlayerPage({
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
         <p className="text-sm">
-          <a href="/account/courses" className="font-semibold text-brand-700 hover:underline">
+          <a href="/account/courses" className="font-semibold text-primary-strong hover:underline">
             {s.backToMyCourses}
           </a>
         </p>
@@ -152,7 +152,7 @@ export default async function CoursePlayerPage({
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
       <p className="text-sm">
-        <a href="/account/courses" className="font-semibold text-brand-700 hover:underline">
+        <a href="/account/courses" className="font-semibold text-primary-strong hover:underline">
           {s.backToMyCourses}
         </a>
       </p>
@@ -165,7 +165,7 @@ export default async function CoursePlayerPage({
           {s.courseLockedNotice}
           <a
             href={`/product/${identity.slug}`}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-primary-strong px-4 py-2.5 font-semibold text-white transition hover:brightness-110"
           >
             {s.courseBuy}
             <Icon name="arrow-right" size={15} />

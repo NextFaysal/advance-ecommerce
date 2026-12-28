@@ -266,7 +266,7 @@ function ReturnApplyForm({
           type="button"
           disabled={busy}
           onClick={submit}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {busy ? s.returnsSubmitting : s.returnsSubmit}
         </button>
@@ -306,7 +306,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
       <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="rotate-ccw" size={18} />
         </span>
@@ -320,7 +320,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
       </p>
 
       {flash !== null ? (
-        <p className="mt-3 rounded-lg bg-brand-50 px-3.5 py-2.5 text-sm leading-6 text-brand-700">
+        <p className="mt-3 rounded-lg bg-secondary px-3.5 py-2.5 text-sm leading-6 text-primary-strong">
           {flash}
         </p>
       ) : null}
@@ -336,7 +336,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
               <div className="flex items-start gap-3">
                 <span
                   aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary-strong"
                 >
                   <Icon name="rotate-ccw" size={16} />
                 </span>
@@ -345,11 +345,11 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                     <p className="text-sm font-semibold text-text-main">
                       <a
                         href={`/track?orderNo=${encodeURIComponent(r.orderNo)}`}
-                        className="hover:text-brand-700 hover:underline"
+                        className="hover:text-primary-strong hover:underline"
                       >
                         {r.orderNo}
                       </a>
-                      <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+                      <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">
                         {r.statusLabel[locale]}
                       </span>
                     </p>
@@ -383,7 +383,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                   <p className="flex items-center gap-2.5 text-sm font-medium text-text-main">
                     <span
                       aria-hidden="true"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-primary-strong"
                     >
                       <Icon name="package" size={15} />
                     </span>
@@ -392,7 +392,7 @@ export default function ReturnsSection({ orders }: { orders: OrderProp[] }) {
                   <button
                     type="button"
                     onClick={() => setOpenOrderId(openOrderId === order.id ? null : order.id)}
-                    className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-primary-strong hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {s.returnsApplyButton}
                   </button>

@@ -31,6 +31,7 @@ interface ReorderAddedItem {
   productId: string;
   productSlug: string;
   name: string;
+  nameEn?: string;
   sku: string;
   quantity: number;
   requestedQuantity: number;
@@ -93,6 +94,7 @@ export default function ReorderButton({ orderId, orderNo }: { orderId: string; o
         const result = addItemToGuestCart({
           productId: item.productId,
           productTitleBn: item.name,
+          productTitleEn: item.nameEn,
           variant: {
             variantId: item.variantId,
             sku: item.sku,
@@ -173,7 +175,7 @@ export default function ReorderButton({ orderId, orderNo }: { orderId: string; o
         {items.length > 0 ? (
           <a
             href={`/checkout?reorder=${encodeURIComponent(orderNo)}`}
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-primary-strong px-4 py-2 font-semibold text-white transition hover:brightness-110"
           >
             {s.reorderGoCheckout}
           </a>
@@ -188,7 +190,7 @@ export default function ReorderButton({ orderId, orderNo }: { orderId: string; o
         type="button"
         onClick={handleReorder}
         disabled={phase.kind === "loading"}
-        className="inline-flex min-h-10 items-center rounded-lg border border-brand-600 px-3.5 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+        className="inline-flex min-h-10 items-center rounded-lg border border-primary px-3.5 py-1.5 text-sm font-semibold text-primary-strong transition hover:bg-secondary disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {phase.kind === "loading" ? s.reorderAdding : s.reorderButton}
       </button>

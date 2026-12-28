@@ -45,6 +45,7 @@ import { addItemToGuestCart } from "@/cart/components/AddToCartButton";
 import { openCartDrawer } from "../cart-drawer-events";
 import { SHOBJI_COLORS } from "./tokens";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { specKeyLabel } from "@/catalog/spec-labels";
 import { interpolate, pick } from "@/i18n/locale";
 import { SHOBJI_STRINGS } from "./strings";
 import ShobjiPdpActions from "./pdp-actions";
@@ -60,6 +61,7 @@ export interface ShobjiPdpBuySectionProps extends BuyBoxActionsProps {
 export default function ShobjiPdpBuySection({
   productId,
   productTitleBn,
+  productTitleEn,
   imageUrl,
   variants,
   ctaLabel,
@@ -134,6 +136,7 @@ export default function ShobjiPdpBuySection({
     const result = addItemToGuestCart({
       productId,
       productTitleBn,
+      productTitleEn,
       variant: {
         variantId: selected.id,
         sku: selected.sku,
@@ -173,7 +176,7 @@ export default function ShobjiPdpBuySection({
             );
             return (
               <div key={key} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{key}:</span>
+                <span className="min-w-[64px] text-[13px] font-bold text-text-main">{specKeyLabel(key, locale)}:</span>
                 {values.map((value) => {
                   const candidate = activeVariants.find((v) => v.attributes[key] === value);
                   if (!candidate) return null;

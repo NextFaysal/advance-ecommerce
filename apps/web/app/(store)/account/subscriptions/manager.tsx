@@ -59,7 +59,7 @@ function fmtQty(n: number): string {
 }
 
 const selectClass =
-  "rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/40";
+  "rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-ring/40";
 const smallButton =
   "inline-flex items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text-main transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -173,7 +173,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
         {purchasable.length === 0 ? (
           <p className="mt-2 text-sm leading-6 text-text-muted">
             {str.subsNoOrdersBefore}{" "}
-            <Link href="/shop" className="font-semibold text-brand-700 hover:underline">
+            <Link href="/shop" className="font-semibold text-primary-strong hover:underline">
               {str.subsGoShop}
             </Link>
             {locale === "bn" ? "।" : "."}
@@ -181,7 +181,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
         ) : addresses.length === 0 ? (
           <p className="mt-2 text-sm leading-6 text-text-muted">
             {str.subsNoAddressBefore}{" "}
-            <Link href="/account" className="font-semibold text-brand-700 hover:underline">
+            <Link href="/account" className="font-semibold text-primary-strong hover:underline">
               {str.subsAddAddress}
             </Link>
             {locale === "bn" ? "।" : "."}
@@ -260,7 +260,7 @@ export function SubscriptionsManager({ purchasable }: { purchasable: Purchasable
                     <p className="font-semibold leading-snug text-text-main">
                       {s.productName} — {s.variantLabel}
                       {boxes[s.id] ? (
-                        <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">
+                        <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong dark:bg-secondary0/15 dark:text-primary-strong">
                           {str.subsBoxBadge}
                         </span>
                       ) : null}

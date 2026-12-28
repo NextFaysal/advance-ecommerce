@@ -420,6 +420,16 @@ export async function searchMeilisearchProducts(
   try {
     const { status, json } = await meiliRequest(`/indexes/${PRODUCTS_INDEX_UID}/search`, "POST", {
       q: filter.query ?? "",
+      // Wave D3 (2026-12-29): the query arriving here is Banglish-
+      // EXPANDED (user tokens + appended canonical Bangla/English
+      // synonyms, e.g. "honey মধু"). Meilisearch's default matching
+      // strategy ("last") is AND-like — every term must match before
+      // trailing terms are dropped — so an appended synonym could
+      // NARROW recall for a product whose merchant entered only one
+      // language's title. "frequency" ranks by how many terms match
+      // and returns partial matches, making expansion a true OR
+      // broadening, exactly like the Postgres fallback's OR-of-terms.
+      matchingStrategy: "frequency",
       filter: buildSearchFilter(filter),
       sort: buildSearchSort(filter.sort),
       limit: pageSize,

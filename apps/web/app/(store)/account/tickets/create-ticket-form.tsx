@@ -20,7 +20,7 @@ interface CreateResponse {
 }
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-border bg-surface px-4 text-sm text-text-main shadow-sm outline-none focus:border-brand-500";
+  "h-12 w-full rounded-xl border border-border bg-surface px-4 text-sm text-text-main shadow-sm outline-none focus:border-ring";
 
 export function CreateTicketForm({
   orders,
@@ -115,7 +115,7 @@ export function CreateTicketForm({
           maxLength={5000}
           rows={4}
           placeholder={s.ticketBodyPlaceholder}
-          className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-brand-500"
+          className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm leading-6 text-text-main shadow-sm outline-none focus:border-ring"
         />
       </div>
 

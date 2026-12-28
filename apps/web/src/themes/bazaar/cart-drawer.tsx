@@ -64,7 +64,7 @@ import {
   CART_UPDATED_EVENT,
 } from "@/cart/components/AddToCartButton";
 import { loadGuestCart, saveGuestCart } from "@/cart/persistence";
-import { cartItemCount, cartSubtotalPoisha, type Cart } from "@/cart/types";
+import { cartItemCount, cartItemDisplayName, cartSubtotalPoisha, type Cart } from "@/cart/types";
 import { minVariantPricePoisha, type PublicProduct } from "@/catalog/types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { interpolate, pick, localePath } from "@/i18n/locale";
@@ -204,6 +204,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
     const result = addItemToGuestCart({
       productId: p.id,
       productTitleBn: p.title.bn,
+      productTitleEn: p.title.en,
       variant: {
         variantId: variant.id,
         sku: variant.sku,
@@ -304,12 +305,12 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                         <Link
                           href={localePath(locale, `/product/${slug}`)}
                           onClick={onClose}
-                          className="transition hover:text-primary"
+                          className="transition hover:text-primary-strong"
                         >
-                          {item.name}
+                          {cartItemDisplayName(item, locale)}
                         </Link>
                       ) : (
-                        item.name
+                        cartItemDisplayName(item, locale)
                       )
                     }
                     meta={
@@ -340,7 +341,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                       </p>
                     }
                     onRemove={() => removeLine(item.variantId)}
-                    removeLabel={interpolate(s.removeItemAria, { name: item.name })}
+                    removeLabel={interpolate(s.removeItemAria, { name: cartItemDisplayName(item, locale) })}
                   />
                 </li>
               );
@@ -383,7 +384,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
                       <Link
                         href={localePath(locale, `/product/${p.slug}`)}
                         onClick={onClose}
-                        className="mt-2 line-clamp-1 block break-words text-xs font-semibold text-text-main transition hover:text-primary [overflow-wrap:anywhere] focus-ring"
+                        className="mt-2 line-clamp-1 block break-words text-xs font-semibold text-text-main transition hover:text-primary-strong [overflow-wrap:anywhere] focus-ring"
                       >
                         {p.title[locale] || p.title.bn}
                       </Link>

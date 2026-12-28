@@ -1263,11 +1263,24 @@ export class PrismaCatalogRepository implements CatalogRepository {
     // one AND array so they can never overwrite each other as keys.
     const andConditions: Record<string, unknown>[] = [];
     if (queryTerms.length > 0) {
+      // Wave D3 (2026-12-29): match the same fields the Meilisearch
+      // document indexes (title/description both languages, brand,
+      // tags, slug) — previously the Postgres fallback searched
+      // titles+slug only, so on installs without Meilisearch (the
+      // live demo answers engine=postgres) a term that appears only
+      // in a description/brand/tag found nothing while the indexed
+      // path would have matched. Terms are OR-ed (expandQueryTokens
+      // already appended Banglish synonyms), so expansion only ever
+      // broadens recall, in either script.
       andConditions.push({
         OR: queryTerms.flatMap((t) => [
           { titleBn: { contains: t, mode: "insensitive" } },
           { titleEn: { contains: t, mode: "insensitive" } },
+          { descriptionBn: { contains: t, mode: "insensitive" } },
+          { descriptionEn: { contains: t, mode: "insensitive" } },
           { slug: { contains: t, mode: "insensitive" } },
+          { brand: { name: { contains: t, mode: "insensitive" } } },
+          { tags: { has: t } },
         ]),
       });
     }

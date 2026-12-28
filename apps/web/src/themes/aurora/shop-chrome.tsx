@@ -69,7 +69,7 @@ function FilterSection({
 }) {
   return (
     <details open={defaultOpen} className="group border-b border-border py-3 last:border-b-0">
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-lg px-1 text-sm font-bold text-text-main transition duration-200 hover:text-brand-700 dark:hover:text-brand-300 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-lg px-1 text-sm font-bold text-text-main transition duration-200 hover:text-primary-strong dark:hover:text-primary/40 [&::-webkit-details-marker]:hidden">
         {title}
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-text-subtle transition duration-300 group-open:rotate-180">
           <svg
@@ -108,7 +108,7 @@ function SidebarLink({
       aria-current={active ? "true" : undefined}
       className={`flex min-h-[44px] lg:min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-sm transition duration-200 ${
         active
-          ? "bg-brand-500/10 font-semibold text-brand-700 dark:text-brand-200"
+          ? "bg-secondary0/10 font-semibold text-primary-strong dark:text-primary-strong"
           : "text-text-muted hover:bg-surface-2 hover:text-text-main"
       }`}
     >
@@ -116,7 +116,7 @@ function SidebarLink({
       {count !== undefined ? (
         <span
           className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[11px] tabular-nums ${
-            active ? "bg-brand-600/10 text-brand-700 dark:text-brand-200" : "bg-surface-2 text-text-subtle"
+            active ? "bg-primary-strong/10 text-primary-strong dark:text-primary-strong" : "bg-surface-2 text-text-subtle"
           }`}
         >
           {count}
@@ -142,14 +142,14 @@ function AttrToggleLink({
       aria-pressed={active}
       className={`flex min-h-[44px] lg:min-h-[40px] items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition duration-200 ${
         active
-          ? "bg-brand-500/5 font-semibold text-brand-700 dark:text-brand-200"
+          ? "bg-secondary0/5 font-semibold text-primary-strong dark:text-primary-strong"
           : "text-text-muted hover:bg-surface-2 hover:text-text-main"
       }`}
     >
       <span
         aria-hidden="true"
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] leading-none transition duration-200 ${
-          active ? "border-brand-600 bg-brand-600 text-white shadow-sm" : "border-border bg-card"
+          active ? "border-primary bg-primary-strong text-white shadow-sm" : "border-border bg-card"
         }`}
       >
         {active ? "✓" : ""}
@@ -297,9 +297,9 @@ export default function AuroraShopChrome({
     <>
       {/* Breadcrumb */}
       <nav aria-label={s.breadcrumbAria} className="flex flex-wrap items-center gap-1.5 text-sm text-text-subtle">
-        <Link href={localePath(locale, "/")} className="hover:text-brand-700">{t.home}</Link>
+        <Link href={localePath(locale, "/")} className="hover:text-primary-strong">{t.home}</Link>
         <span aria-hidden="true">/</span>
-        <Link href="/shop" className="hover:text-brand-700">{s.shopBreadcrumb}</Link>
+        <Link href="/shop" className="hover:text-primary-strong">{s.shopBreadcrumb}</Link>
         {breadcrumbCategoryLabel ? (
           <>
             <span aria-hidden="true">/</span>
@@ -343,7 +343,7 @@ export default function AuroraShopChrome({
                     {filterPanel}
                   </MobileFilterDrawer>
                   {chips.length > 0 ? (
-                    <span className="rounded-full bg-brand-500/10 px-2.5 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200">
+                    <span className="rounded-full bg-secondary0/10 px-2.5 py-1 text-[13px] font-semibold text-primary-strong dark:text-primary-strong">
                       {interpolate(s.activeFiltersCount, { count: chips.length })}
                     </span>
                   ) : null}
@@ -361,7 +361,7 @@ export default function AuroraShopChrome({
                     id="shop-sort"
                     value={sort}
                     onChange={(e) => onSortChange(e.target.value)}
-                    className="h-11 rounded-xl border border-border bg-card px-2.5 text-sm text-text-main shadow-sm outline-none transition focus:border-brand-500"
+                    className="h-11 rounded-xl border border-border bg-card px-2.5 text-sm text-text-main shadow-sm outline-none transition focus:border-ring"
                   >
                     {SORT_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>
@@ -382,18 +382,18 @@ export default function AuroraShopChrome({
                   key={chip.key}
                   href={chip.href}
                   aria-label={interpolate(s.removeFilterAria, { label: chip.label })}
-                  className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-full border border-brand-600/15 bg-brand-500/10 py-1.5 pl-3.5 pr-2 text-[13px] font-medium text-brand-700 transition duration-200 hover:bg-brand-500/20 active:scale-[0.97] dark:text-brand-200"
+                  className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-full border border-primary/15 bg-secondary0/10 py-1.5 pl-3.5 pr-2 text-[13px] font-medium text-primary-strong transition duration-200 hover:bg-secondary0/20 active:scale-[0.97] dark:text-primary-strong"
                 >
                   {chip.label}
                   <span
                     aria-hidden="true"
-                    className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-600/15 text-sm leading-none"
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-strong/15 text-sm leading-none"
                   >
                     ×
                   </span>
                 </Link>
               ))}
-              <Link href="/shop" className="inline-flex min-h-[44px] lg:min-h-[36px] items-center px-1 text-[13px] font-semibold text-text-muted underline-offset-2 transition hover:text-brand-700 hover:underline dark:hover:text-brand-300">
+              <Link href="/shop" className="inline-flex min-h-[44px] lg:min-h-[36px] items-center px-1 text-[13px] font-semibold text-text-muted underline-offset-2 transition hover:text-primary-strong hover:underline dark:hover:text-primary/40">
                 {s.clearAllFilters}
               </Link>
             </div>

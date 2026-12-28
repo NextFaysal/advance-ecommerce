@@ -28,7 +28,7 @@ import type {
 } from "@/b2b/portal";
 
 const INPUT_CLASS =
-  "mt-1 h-11 w-full rounded-lg border border-border bg-card px-3 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+  "mt-1 h-11 w-full rounded-lg border border-border bg-card px-3 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 export default function QuotationActions({
   quotationId,
@@ -111,7 +111,7 @@ export default function QuotationActions({
         {s.b2bOrderCreated}{" "}
         <a
           href={`/track?orderNo=${encodeURIComponent(acceptedOrderNo)}`}
-          className="font-semibold text-brand-700 hover:underline"
+          className="font-semibold text-primary-strong hover:underline"
         >
           {acceptedOrderNo}
         </a>{" "}
@@ -238,7 +238,7 @@ export default function QuotationActions({
           type="button"
           onClick={() => act("accept")}
           disabled={busy !== null}
-          className="min-h-11 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
         >
           {busy === "accept"
             ? s.b2bAccepting

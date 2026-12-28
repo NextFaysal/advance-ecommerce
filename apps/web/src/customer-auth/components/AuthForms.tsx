@@ -47,11 +47,11 @@ import { interpolate, pick } from "@/i18n/locale";
 import { AUTH_STRINGS, type AuthStrings } from "./auth-strings";
 
 const inputCls =
-  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-base text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 sm:text-sm";
+  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-base text-text-main outline-none transition placeholder:text-text-subtle focus:border-ring focus:ring-2 focus:ring-ring/30 sm:text-sm";
 const labelCls = "mb-1.5 block text-sm font-medium text-text-main";
 const tabBaseCls =
   "flex h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-[13px] font-semibold transition sm:text-sm";
-const tabActiveCls = "bg-card text-brand-700 shadow-sm ring-1 ring-border";
+const tabActiveCls = "bg-card text-primary-strong shadow-sm ring-1 ring-border";
 const tabIdleCls = "text-text-muted hover:text-text-main";
 
 interface ApiResult {
@@ -152,7 +152,7 @@ function PrimaryButton({
       onClick={onClick}
       disabled={busy || disabled}
       aria-busy={busy}
-      className="brand-gradient flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-60 motion-safe:active:scale-[0.99]"
+      className="brand-gradient flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-md transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 motion-safe:active:scale-[0.99]"
     >
       {busy ? (
         <>
@@ -231,7 +231,7 @@ function OtpBoxes({
           }}
           id={i === 0 ? firstInputId : undefined}
           aria-label={interpolate(s.otpDigitLabel, { n: i + 1 })}
-          className="h-14 min-w-0 flex-1 rounded-xl border border-border bg-bg-app text-center font-display text-xl font-bold text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+          className="h-14 min-w-0 flex-1 rounded-xl border border-border bg-bg-app text-center font-display text-xl font-bold text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
           value={d}
           onChange={(e) => handleChange(i, e.target.value)}
           onKeyDown={(e) => handleKeyDown(i, e)}
@@ -504,7 +504,7 @@ export default function AuthForms({
                       type="button"
                       disabled={busy}
                       onClick={() => { setOtpStep("phone"); setError(null); setOtpNotice(null); }}
-                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary-strong hover:underline disabled:opacity-60"
                     >
                       {s.changeNumber}
                     </button>
@@ -512,7 +512,7 @@ export default function AuthForms({
                       type="button"
                       disabled={busy}
                       onClick={requestOtp}
-                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary-strong hover:underline disabled:opacity-60"
                     >
                       {s.resendCode}
                     </button>
@@ -579,7 +579,7 @@ export default function AuthForms({
                       type="button"
                       disabled={busy}
                       onClick={() => { setResetStep("phone"); setError(null); setResetNotice(null); }}
-                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary-strong hover:underline disabled:opacity-60"
                     >
                       {t.resetChangeNumber}
                     </button>
@@ -587,7 +587,7 @@ export default function AuthForms({
                       type="button"
                       disabled={busy}
                       onClick={requestResetOtp}
-                      className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary-strong hover:underline disabled:opacity-60"
                     >
                       {t.resetResend}
                     </button>
@@ -606,7 +606,7 @@ export default function AuthForms({
                 type="button"
                 disabled={busy}
                 onClick={() => { setPwView("login"); setError(null); }}
-                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-strong hover:underline disabled:opacity-60"
               >
                 {t.resetBack}
               </button>
@@ -628,7 +628,7 @@ export default function AuthForms({
                   type="button"
                   disabled={busy}
                   onClick={() => { setPwView("reset"); setError(null); setResetStep("phone"); setResetNotice(null); }}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-strong hover:underline disabled:opacity-60"
                 >
                   {t.forgotPassword}
                 </button>
@@ -647,16 +647,16 @@ export default function AuthForms({
                 {googleEnabled ? (
                   <a
                     href="/api/v1/public/account/auth/google/start"
-                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
-                    <span aria-hidden="true" className="text-base font-bold text-brand-700">G</span>
+                    <span aria-hidden="true" className="text-base font-bold text-primary-strong">G</span>
                     {s.googleLogin}
                   </a>
                 ) : null}
                 {facebookEnabled ? (
                   <a
                     href="/api/v1/public/account/auth/facebook/start"
-                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
                     <span aria-hidden="true" className="text-base font-bold" style={{ color: "#1877F2" }}>f</span>
                     {s.facebookLogin}
@@ -704,7 +704,7 @@ export default function AuthForms({
                 type="button"
                 disabled={busy || phone.trim() === ""}
                 onClick={requestRegisterOtp}
-                className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-60"
+                className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
               >
                 {s.sendCode}
               </button>
@@ -738,7 +738,7 @@ export default function AuthForms({
 
       <p className="mt-5 text-xs leading-5 text-text-muted">
         {s.footerNoteBefore}{" "}
-        <a href="/contact" className="font-semibold text-brand-700 hover:underline">{s.contactWord}</a>{" "}
+        <a href="/contact" className="font-semibold text-primary-strong hover:underline">{s.contactWord}</a>{" "}
         {s.footerNoteAfter}
       </p>
     </div>

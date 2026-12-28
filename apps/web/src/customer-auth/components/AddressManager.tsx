@@ -64,7 +64,7 @@ const STRINGS = {
 } as const;
 
 const inputCls =
-  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+  "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-sm text-text-main outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const labelCls = "mb-1.5 block text-sm font-medium text-text-main";
 
 export default function AddressManager({ addresses }: { addresses: AccountAddress[] }) {
@@ -172,7 +172,7 @@ export default function AddressManager({ addresses }: { addresses: AccountAddres
                 <p className="text-sm font-semibold text-text-main">
                   {a.label ?? t.address}
                   {a.isDefault ? (
-                    <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">{t.defaultBadge}</span>
+                    <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">{t.defaultBadge}</span>
                   ) : null}
                 </p>
                 <p className="mt-1 text-sm leading-6 text-text-muted">
@@ -185,7 +185,7 @@ export default function AddressManager({ addresses }: { addresses: AccountAddres
                   type="button"
                   onClick={() => startEdit(a)}
                   disabled={busy}
-                  className="min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60"
+                  className="min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary-strong transition hover:bg-secondary disabled:opacity-60"
                 >
                   {t.edit}
                 </button>
@@ -236,7 +236,7 @@ export default function AddressManager({ addresses }: { addresses: AccountAddres
             <input id="addr-line" className={inputCls} value={form.addressLine} onChange={(e) => set("addressLine", e.target.value)} required placeholder="বাসা/হোল্ডিং, রোড, এলাকা" />
           </div>
           <label className="flex items-center gap-2 text-sm text-text-main">
-            <input type="checkbox" className="h-4 w-4 rounded border-border accent-brand-600" checked={form.isDefault} onChange={(e) => set("isDefault", e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 rounded border-border accent-primary" checked={form.isDefault} onChange={(e) => set("isDefault", e.target.checked)} />
             {t.makeDefault}
           </label>
           <div className="flex gap-2">
@@ -252,7 +252,7 @@ export default function AddressManager({ addresses }: { addresses: AccountAddres
         <button
           type="button"
           onClick={() => { setEditingId(null); setForm({ label: "", division: "", district: "", upazila: "", union: "", addressLine: "", isDefault: false }); setShowForm(true); }}
-          className="mt-4 h-11 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-brand-700 transition hover:bg-brand-50"
+          className="mt-4 h-11 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-primary-strong transition hover:bg-secondary"
         >
           {t.addNew}
         </button>

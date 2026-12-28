@@ -116,7 +116,7 @@ function QuotationBlock({ quotation, locale, s, w, prefill }: { quotation: B2bPo
         <p className="text-sm font-semibold text-text-main">
           {s.b2bQuotation} <span className="text-text-muted">#{quotation.id.slice(-8)}</span>
         </p>
-        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">
           {isRfqDraft ? s.b2bRfqPendingReview : quotationStatusLabel(s, status)}
         </span>
       </div>
@@ -249,7 +249,7 @@ function OrderRow({ order, locale, s, w }: { order: B2bPortalOrder; locale: Loca
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <a
           href={order.trackUrl}
-          className="text-sm font-semibold text-text-main hover:text-brand-700 hover:underline"
+          className="text-sm font-semibold text-text-main hover:text-primary-strong hover:underline"
         >
           {order.orderNo}
         </a>
@@ -288,10 +288,10 @@ function OrderRow({ order, locale, s, w }: { order: B2bPortalOrder; locale: Loca
         </div>
       </dl>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">
-        <a href={order.invoiceUrl} className="font-semibold text-brand-700 hover:underline">
+        <a href={order.invoiceUrl} className="font-semibold text-primary-strong hover:underline">
           {w.invoicePdf}
         </a>
-        <a href={order.trackUrl} className="font-semibold text-brand-700 hover:underline">
+        <a href={order.trackUrl} className="font-semibold text-primary-strong hover:underline">
           {w.trackOrder}
         </a>
       </p>
@@ -322,7 +322,7 @@ export default async function B2bPortalPage({
             {s.b2bLockedNotice}
           </p>
           <p className="mt-3 text-sm">
-            <a href="/account" className="font-semibold text-brand-700 hover:underline">
+            <a href="/account" className="font-semibold text-primary-strong hover:underline">
               {s.backToMyAccount}
             </a>
           </p>
@@ -344,7 +344,7 @@ export default async function B2bPortalPage({
             {interpolate(s.b2bNotAccountBody, { phone: customer.phoneMasked })}
           </p>
           <p className="mt-3 text-sm">
-            <a href="/account" className="font-semibold text-brand-700 hover:underline">
+            <a href="/account" className="font-semibold text-primary-strong hover:underline">
               {s.backToMyAccount}
             </a>
           </p>
@@ -375,19 +375,19 @@ export default async function B2bPortalPage({
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
       <p className="text-sm">
-        <a href="/account" className="font-semibold text-brand-700 hover:underline">
+        <a href="/account" className="font-semibold text-primary-strong hover:underline">
           {s.backToAccount}
         </a>
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
         >
           <Icon name="store" size={18} />
         </span>
         <h1 className="font-display text-2xl font-bold text-text-main">{company.businessName}</h1>
-        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">
           {approvalLabel(s, company.approvalStatus)}
         </span>
       </div>
@@ -459,19 +459,19 @@ export default async function B2bPortalPage({
               name="priceQ"
               defaultValue={priceSearch}
               placeholder={w.priceSearchPlaceholder}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-brand-500"
+              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-text-main outline-none focus:border-ring"
             />
           </label>
           <button
             type="submit"
-            className="h-10 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
+            className="h-10 rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white"
           >
             {w.priceSearchBtn}
           </button>
           {priceSearch !== "" ? (
             <a
               href="/account/b2b"
-              className="flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold text-brand-700"
+              className="flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold text-primary-strong"
             >
               {w.priceSearchClear}
             </a>
@@ -521,7 +521,7 @@ export default async function B2bPortalPage({
                             : s.b2bSourceCatalogue}
                       </span>
                       {product.tierBreaks.length > 0 ? (
-                        <span className="mt-1 block text-xs leading-5 text-brand-700">
+                        <span className="mt-1 block text-xs leading-5 text-primary-strong">
                           <span className="font-semibold">{w.tierBreaksLabel}:</span>{" "}
                           {product.tierBreaks.map((tierBreak, i) => (
                             <span key={tierBreak.minQty}>
@@ -552,7 +552,7 @@ export default async function B2bPortalPage({
               {priceList.page > 1 ? (
                 <a
                   href={pricePageHref(priceList.page - 1)}
-                  className="rounded-xl border border-border px-3 py-1.5 font-semibold text-brand-700"
+                  className="rounded-xl border border-border px-3 py-1.5 font-semibold text-primary-strong"
                 >
                   {w.pricePrevPage}
                 </a>
@@ -560,7 +560,7 @@ export default async function B2bPortalPage({
               {priceList.page < priceList.totalPages ? (
                 <a
                   href={pricePageHref(priceList.page + 1)}
-                  className="rounded-xl border border-border px-3 py-1.5 font-semibold text-brand-700"
+                  className="rounded-xl border border-border px-3 py-1.5 font-semibold text-primary-strong"
                 >
                   {w.priceNextPage}
                 </a>

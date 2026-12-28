@@ -69,7 +69,7 @@ interface FormRow {
 }
 
 const selectCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm text-text-main outline-none focus:border-brand-500";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm text-text-main outline-none focus:border-ring";
 
 function rowsFromPayload(payload: SubmitPayload | null): RowResult[] {
   if (payload?.data?.rows) return payload.data.rows;
@@ -178,7 +178,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           onClick={() => setMode("rfq")}
           className={`rounded-lg px-4 py-2 text-sm font-semibold ${
             mode === "rfq"
-              ? "bg-brand-600 text-white"
+              ? "bg-primary-strong text-white"
               : "border border-border text-text-main hover:bg-surface-2"
           }`}
         >
@@ -191,7 +191,7 @@ export default function B2bRequestTools({ products }: { products: B2bRequestProd
           onClick={() => setMode("bulk")}
           className={`rounded-lg px-4 py-2 text-sm font-semibold ${
             mode === "bulk"
-              ? "bg-brand-600 text-white"
+              ? "bg-primary-strong text-white"
               : "border border-border text-text-main hover:bg-surface-2"
           }`}
         >

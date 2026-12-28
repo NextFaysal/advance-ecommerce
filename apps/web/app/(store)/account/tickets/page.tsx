@@ -55,7 +55,7 @@ export default async function AccountTicketsPage() {
       <h1 className="font-display text-2xl font-bold text-text-main">{s.supportTickets}</h1>
       <p className="mt-1.5 text-sm leading-6 text-text-muted">
         {s.ticketsIntroBefore}{" "}
-        <a href="/kb" className="font-semibold text-brand-700 hover:underline">
+        <a href="/kb" className="font-semibold text-primary-strong hover:underline">
           {s.ticketsKbLink}
         </a>
         {s.ticketsIntroAfter}
@@ -80,7 +80,7 @@ export default async function AccountTicketsPage() {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <a
                     href={`/account/tickets/${t.id}`}
-                    className="text-sm font-semibold text-text-main hover:text-brand-700 hover:underline"
+                    className="text-sm font-semibold text-text-main hover:text-primary-strong hover:underline"
                   >
                     {t.subject}
                   </a>
@@ -117,7 +117,7 @@ export default async function AccountTicketsPage() {
         <h2 className="text-base font-bold text-text-main">{s.newTicketHeading}</h2>
         <p className="mt-1.5 text-xs leading-5 text-text-muted">
           {s.newTicketKbBefore}{" "}
-          <a href="/kb" className="font-semibold text-brand-700 hover:underline">
+          <a href="/kb" className="font-semibold text-primary-strong hover:underline">
             {s.newTicketKbLink}
           </a>{" "}
           {s.newTicketKbAfter}

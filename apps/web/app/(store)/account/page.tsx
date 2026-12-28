@@ -147,7 +147,7 @@ function OrderCard({
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-base font-bold text-brand-700"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-base font-bold text-primary-strong"
         >
           {firstInitial ?? <Icon name="package" size={20} />}
         </span>
@@ -155,14 +155,14 @@ function OrderCard({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <a
               href={`/track?orderNo=${encodeURIComponent(order.orderNo)}`}
-              className="text-sm font-semibold text-text-main hover:text-brand-700 hover:underline"
+              className="text-sm font-semibold text-text-main hover:text-primary-strong hover:underline"
             >
               {order.orderNo}
             </a>
             {isOrderStatus(order.status) ? (
               <OrderStatusBadge status={order.status} lang={locale} />
             ) : (
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+              <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary-strong">
                 {order.status}
               </span>
             )}
@@ -380,7 +380,7 @@ export default async function AccountPage({
             </div>
             <p className="mt-6 border-t border-border pt-4 text-sm leading-6 text-text-muted">
               {s.guestTrackBefore}{" "}
-              <a href="/track" className="font-semibold text-brand-700 hover:underline">{s.guestTrackLink}</a>{" "}
+              <a href="/track" className="font-semibold text-primary-strong hover:underline">{s.guestTrackLink}</a>{" "}
               {s.guestTrackAfter}
             </p>
             <p className="mt-3 flex items-center gap-2 text-xs leading-5 text-text-muted">
@@ -555,7 +555,7 @@ export default async function AccountPage({
           <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
             <span
               aria-hidden="true"
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
             >
               <Icon name="store" size={18} />
             </span>
@@ -565,7 +565,7 @@ export default async function AccountPage({
             {s.b2bPortalDesc}
           </p>
           <p className="mt-3">
-            <a href="/account/b2b" className="font-semibold text-brand-700 hover:underline">
+            <a href="/account/b2b" className="font-semibold text-primary-strong hover:underline">
               {s.b2bPortalCta}
             </a>
           </p>
@@ -577,7 +577,7 @@ export default async function AccountPage({
           <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
             <span
               aria-hidden="true"
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white"
             >
               <Icon name="package" size={18} />
             </span>
@@ -587,7 +587,7 @@ export default async function AccountPage({
         </div>
         {orders.length === 0 ? (
           <p className="px-5 py-5 text-sm leading-6 text-text-muted">
-            {s.noOrdersBefore} <a href="/shop" className="font-semibold text-brand-700 hover:underline">{s.startShopping}</a> {s.noOrdersAfter}
+            {s.noOrdersBefore} <a href="/shop" className="font-semibold text-primary-strong hover:underline">{s.startShopping}</a> {s.noOrdersAfter}
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-border pb-2">
@@ -630,7 +630,7 @@ export default async function AccountPage({
           <h2 className="flex items-center gap-2.5 text-base font-bold text-text-main">
             <span
               aria-hidden="true"
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white text-sm"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-strong text-white text-sm"
             >
               ▶
             </span>
@@ -640,7 +640,7 @@ export default async function AccountPage({
             {interpolate(s.myCoursesDesc, { count: myCourses.length })}
           </p>
           <p className="mt-3">
-            <a href="/account/courses" className="font-semibold text-brand-700 hover:underline">
+            <a href="/account/courses" className="font-semibold text-primary-strong hover:underline">
               {s.myCoursesCta}
             </a>
           </p>

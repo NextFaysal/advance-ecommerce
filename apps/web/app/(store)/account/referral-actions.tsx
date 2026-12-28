@@ -96,11 +96,11 @@ export default function ReferralActions({
         <div>
           <dt className="text-text-muted">{s.referralCodeLabel}</dt>
           <dd className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-base font-bold tracking-wide text-brand-700">{code}</span>
+            <span className="font-mono text-base font-bold tracking-wide text-primary-strong">{code}</span>
             <button
               type="button"
               onClick={() => void copyText("code", code)}
-              className="min-h-11 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+              className="min-h-11 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {copied === "code" ? s.referralCopied : s.referralCopy}
             </button>
@@ -114,7 +114,7 @@ export default function ReferralActions({
               <button
                 type="button"
                 onClick={() => void copyText("link", link)}
-                className="min-h-11 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                className="min-h-11 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text-main transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 {copied === "link" ? s.referralCopied : s.referralCopy}
               </button>
@@ -123,7 +123,7 @@ export default function ReferralActions({
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   {s.referralWhatsapp}
                 </a>
@@ -161,13 +161,13 @@ export default function ReferralActions({
                   autoCapitalize="characters"
                   spellCheck={false}
                   maxLength={32}
-                  className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 font-mono text-base uppercase tracking-wide text-text-main outline-none transition placeholder:text-text-muted/70 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 sm:max-w-xs"
+                  className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 font-mono text-base uppercase tracking-wide text-text-main outline-none transition placeholder:text-text-muted/70 focus:border-ring focus:ring-2 focus:ring-ring/30 sm:max-w-xs"
                 />
                 <button
                   type="button"
                   onClick={() => void submitManualCode()}
                   disabled={bind.kind === "busy" || manualCode.trim() === ""}
-                  className="min-h-11 shrink-0 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-11 shrink-0 rounded-xl bg-primary-strong px-5 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {bind.kind === "busy" ? s.loading : s.referralManualSubmit}
                 </button>

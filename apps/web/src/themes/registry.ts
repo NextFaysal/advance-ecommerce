@@ -173,8 +173,8 @@ export const AURORA_PACKAGE: ThemePackage = {
  * category bar, five-column footer, square-image grocery cards with
  * an outline add-to-cart, a slide-in cart drawer and floating cart/
  * support buttons. Palette is a designed system (orange primary,
- * deep green, warm cream) — hence lockPalette — and the layout is
- * light-first, hence supportsDark: false. Every option below is
+ * deep green, warm cream) — hence lockPalette. Dark delta authored
+ * wave E4 (2026-12-29), hence supportsDark: true. Every option below is
  * consumed by the package's components (S4a header/cards; the home
  * section toggles and the hero autoplay switch are read by the
  * package's home islands).
@@ -189,7 +189,7 @@ export const BAZAAR_PACKAGE: ThemePackage = {
     "A grocery-store layout — two-tier header with category bar, square product cards, cart drawer, floating cart and support buttons, five-column footer. Best for food, grocery and daily-essentials stores.",
   preview: ["#F5801F", "#102E2A", "#FFFBF5"],
   lockPalette: true,
-  supportsDark: false,
+  supportsDark: true,
   optionsSchema: [
     {
       key: "showFloatingCart",
@@ -255,7 +255,7 @@ export const HAAT_PACKAGE: ThemePackage = {
     "A dense marketplace layout — solid orange two-tier header with wide search, flash-style offers rail, square product cards with discount chips, cart drawer, grey listing surfaces. Best for large general catalogues.",
   preview: ["#F26D21", "#262626", "#F5F5F5"],
   lockPalette: true,
-  supportsDark: false,
+  supportsDark: true, // dark delta authored wave E6b (2026-12-29)
   optionsSchema: [
     {
       key: "showFlashRail",
@@ -285,7 +285,7 @@ export const SHOBJI_PACKAGE: ThemePackage = {
     "A sidebar grocery layout — white header with wide search, a persistent left category sidebar on home and shop, lavender hero with a big search box, floating purple cart tab, cart drawer and soft-shadow cards. Best for grocery, fresh food and daily-essentials stores.",
   preview: ["#7438A8", "#EFEAF9", "#E9B949"],
   lockPalette: true,
-  supportsDark: false,
+  supportsDark: true,
   optionsSchema: [
     {
       key: "showSidebar",
@@ -315,7 +315,7 @@ export const BOIGHOR_PACKAGE: ThemePackage = {
     "A books-catalogue layout — four-tier header with a blue utility bar and pale-blue facet row, portrait product cards with author line and red discount disc, circular category row, cart drawer. Best for bookshops and catalogue-style stores.",
   preview: ["#1668B4", "#D93A36", "#EAF2FB"],
   lockPalette: true,
-  supportsDark: false,
+  supportsDark: true,
   optionsSchema: [
     {
       key: "showFacetRow",
@@ -376,7 +376,7 @@ export const NEEL_PACKAGE: ThemePackage = {
     "A blue marketplace layout — gradient header with a pale link strip, circular category row, hero with 2×2 promo tiles, classic marketplace cards with wishlist hearts and star ratings from real reviews, cart drawer. Best for general marketplaces and multi-category stores.",
   preview: ["#1773B8", "#F97A1F", "#F2F6FA"],
   lockPalette: true,
-  supportsDark: false,
+  supportsDark: true, // dark delta authored wave E6b (2026-12-29)
   optionsSchema: [
     {
       key: "showCategoryCircles",

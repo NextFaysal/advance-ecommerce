@@ -72,7 +72,7 @@ function overallLine(s: StatusStrings, overall: "operational" | "degraded" | "do
 
 function formatCheckedAt(date: Date, locale: Locale): string {
   try {
-    return new Intl.DateTimeFormat(intlLocale(locale), {
+    const formatter = new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: "Asia/Dhaka",
       day: "numeric",
       month: "long",
@@ -80,7 +80,21 @@ function formatCheckedAt(date: Date, locale: Locale): string {
       hour: "numeric",
       minute: "2-digit",
       second: "2-digit",
-    }).format(date);
+    });
+    if (locale !== "bn") return formatter.format(date);
+    // bn-BD gives Bangla month/digits but keeps the Latin day-period
+    // ("AM"/"PM") — swap it for the Bangla word so the line is
+    // single-language.
+    return formatter
+      .formatToParts(date)
+      .map((part) =>
+        part.type === "dayPeriod"
+          ? part.value.toUpperCase().startsWith("P")
+            ? "অপরাহ্ণ"
+            : "পূর্বাহ্ণ"
+          : part.value,
+      )
+      .join("");
   } catch {
     return date.toISOString();
   }

@@ -123,7 +123,7 @@ function SectionHeading({
 }
 
 const CATEGORY_TINTS: ReadonlyArray<{ bg: string; fg: string }> = [
-  { bg: "bg-brand-50", fg: "text-brand-700" },
+  { bg: "bg-secondary", fg: "text-primary-strong" },
   { bg: "bg-violet-50", fg: "text-violet-700" },
   { bg: "bg-pink-50", fg: "text-pink-700" },
   { bg: "bg-amber-50", fg: "text-amber-700" },
