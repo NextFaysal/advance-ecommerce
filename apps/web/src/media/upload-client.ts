@@ -246,15 +246,48 @@ async function imageDimensions(file: File): Promise<{ width: number; height: num
   }
 }
 
-/** PUT one prepared part at its presigned URL; resolves false on any
- *  non-2xx / network failure instead of rejecting (the caller decides
- *  whether the part is essential). Mirrors product-editor's
- *  putFileWithProgress. */
+export type StoragePutOutcome = { ok: true } | { ok: false; error: string };
+
+/** Extract <Code>/<Message> from an S3/R2 XML error body (wave H1). */
+function parseStorageXmlError(body: string): { code?: string; message?: string } {
+  const code = /<Code>([\s\S]*?)<\/Code>/.exec(body)?.[1]?.trim();
+  const message = /<Message>([\s\S]*?)<\/Message>/.exec(body)?.[1]?.trim();
+  return { code: code?.slice(0, 80), message: message?.slice(0, 300) };
+}
+
+/**
+ * Human, bilingual description of a failed direct-to-storage PUT
+ * (wave H1). A status-0 / network failure in the browser almost
+ * always means the bucket CORS policy does not allow this origin —
+ * name that first instead of the old generic failure. A real HTTP
+ * response carries the storage XML code/message so a 403
+ * (token permission / signature) is distinguishable from CORS.
+ */
+export function describeStoragePutFailure(status: number, body = ""): string {
+  if (status === 0) {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    return (
+      `স্টোরেজে আপলোড পৌঁছায়নি (নেটওয়ার্ক/CORS ব্লক) — সম্ভবত R2 bucket-এর CORS policy-তে এই সাইটের origin (${origin}) allow করা নেই। ` +
+      `Cloudflare R2 > bucket > Settings > CORS-এ PUT/GET allow করুন (Admin > Settings > Integrations > R2 card-এ তৈরি policy আছে)। ` +
+      `/ Storage upload never reached the bucket (network/CORS blocked) — the R2 bucket CORS policy most likely does not allow this site's origin (${origin}).`
+    );
+  }
+  const { code, message } = parseStorageXmlError(body);
+  const detail = [code, message].filter(Boolean).join(": ");
+  return (
+    `স্টোরেজ আপলোড ব্যর্থ (HTTP ${status}${detail ? `, ${detail}` : ""}) — ` +
+    `R2 token-এর Object Read & Write permission, bucket নাম ও endpoint যাচাই করুন। ` +
+    `/ Storage upload failed (HTTP ${status}${detail ? `, ${detail}` : ""}).`
+  );
+}
+
+/** PUT one prepared part at its presigned URL; resolves an outcome
+ *  (never rejects) carrying the REAL failure reason (wave H1). */
 function putWithProgress(
   prepared: PreparedImageUpload,
   ticket: UploadTicket,
   onLoaded: (loadedBytes: number) => void,
-): Promise<boolean> {
+): Promise<StoragePutOutcome> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", ticket.uploadUrl);
@@ -262,9 +295,14 @@ function putWithProgress(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onLoaded(event.loaded);
     };
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => resolve(false);
-    xhr.onabort = () => resolve(false);
+    xhr.onload = () =>
+      resolve(
+        xhr.status >= 200 && xhr.status < 300
+          ? { ok: true }
+          : { ok: false, error: describeStoragePutFailure(xhr.status, xhr.responseText ?? "") },
+      );
+    xhr.onerror = () => resolve({ ok: false, error: describeStoragePutFailure(0) });
+    xhr.onabort = () => resolve({ ok: false, error: describeStoragePutFailure(0) });
     xhr.send(prepared.body);
   });
 }
@@ -419,12 +457,15 @@ async function uploadOneFile(
         });
       }),
     );
-    if (!putResults[0]) return fail("Storage upload failed for the original file.");
+    const originalPut = putResults[0];
+    if (!originalPut?.ok) {
+      return fail(originalPut?.error ?? "Storage upload failed for the original file.");
+    }
 
     const originalTicket = tickets[0] as UploadTicket;
     const variants: NonNullable<MediaLibraryAsset["variants"]> = {};
     parts.forEach((part, idx) => {
-      if (part.kind === "original" || !putResults[idx]) return;
+      if (part.kind === "original" || !putResults[idx]?.ok) return;
       const ticket = tickets[idx] as UploadTicket;
       variants[part.kind] = { key: ticket.key, url: ticket.publicUrl, width: part.width };
     });
@@ -597,7 +638,8 @@ export async function regenerateMissingVariants(
     const putResults = await Promise.all(
       parts.map((part, idx) => putWithProgress(part.prepared, tickets[idx] as UploadTicket, () => {})),
     );
-    if (putResults.some((ok) => !ok)) return fail("Storage upload failed for a rendition.");
+    const failedPut = putResults.find((r) => !r.ok);
+    if (failedPut && !failedPut.ok) return fail(failedPut.error);
 
     const newVariants: MediaVariantSet = {};
     parts.forEach((part, idx) => {

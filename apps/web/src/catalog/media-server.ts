@@ -74,21 +74,57 @@ function stripTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
+export type StorageConfigReason =
+  | "ok"
+  | "not_configured"
+  | "secret_decrypt_failed"
+  | "invalid_endpoint";
+
+export interface StorageConfigResolution {
+  config: StorageConfig | null;
+  reason: StorageConfigReason;
+  provider: "r2" | "s3";
+  /** Field names still missing (never values). */
+  missing: string[];
+  /** True when no Public CDN URL is set and publicBaseUrl fell back
+   *  to <endpoint>/<bucket> — R2 does not serve that publicly, so
+   *  uploaded images will show broken (wave H1 warning). */
+  publicUrlIsFallback: boolean;
+  /** Non-fatal format warnings (endpoint looks wrong but resolves). */
+  warnings: string[];
+}
+
+function isDecryptFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /SETTINGS_ENCRYPTION_KEY|decrypt|Unsupported encrypted|auth tag|bad decrypt|unable to authenticate/i.test(
+    message,
+  );
+}
+
 /**
- * Resolve the effective storage config, or null when any required
- * piece (endpoint, bucket, either credential, public base URL) is
- * missing. Never throws on a missing DB — an unreachable settings
- * store simply means "not configured" for upload purposes.
+ * Resolve the effective storage config WITH the failure reason
+ * (wave H1): a saved secret that no longer decrypts (encryption key
+ * missing/changed) used to look exactly like "not configured" even
+ * though every field appeared filled. Never throws on a missing DB.
  */
-export async function resolveStorageConfig(): Promise<StorageConfig | null> {
+export async function resolveStorageConfigDetailed(): Promise<StorageConfigResolution> {
   const providerRaw = clean(await getSetting("storage.provider").catch(() => null));
   const provider: "r2" | "s3" = providerRaw === "s3" ? "s3" : "r2";
 
   let scoped: Record<string, string> = {};
+  let decryptFailed = false;
   try {
     scoped = await getIntegrationConfigWithSecrets("storage", provider);
-  } catch {
+  } catch (error) {
     scoped = {};
+    if (isDecryptFailure(error)) {
+      decryptFailed = true;
+      // Distinct log line (no secret material): this is an operator
+      // key problem, not a merchant "fields empty" problem.
+      console.error(
+        "[storage] saved storage secret could not be decrypted — check SETTINGS_ENCRYPTION_KEY (missing or changed since the secret was saved); re-save the R2 access keys after fixing it.",
+      );
+    }
   }
   const fromSettings = (field: string): string => clean(scoped[field]);
 
@@ -103,42 +139,123 @@ export async function resolveStorageConfig(): Promise<StorageConfig | null> {
   const endpoint = stripTrailingSlashes(
     fromSettings("endpoint") ||
       clean(process.env.STORAGE_ENDPOINT) ||
-      // R2 endpoints are account-specific (no safe default); plain S3
-      // can default to the regional AWS endpoint.
       (provider === "s3" ? `https://s3.${region}.amazonaws.com` : ""),
   );
-  // Legacy key names (pre-W1): the integrations settings UI used to
-  // save storage.<provider>.access_key / .secret_key while this
-  // resolver read access_key_id / secret_access_key, so values saved
-  // through that UI never took effect. The UI now saves the canonical
-  // names; fall back to the legacy names so already-saved values keep
-  // working without a re-save.
   const accessKeyId =
     fromSettings("access_key_id") || fromSettings("access_key") || clean(process.env.STORAGE_ACCESS_KEY_ID);
   const secretAccessKey =
     fromSettings("secret_access_key") ||
     fromSettings("secret_key") ||
     clean(process.env.STORAGE_SECRET_ACCESS_KEY);
-  const publicBaseUrl = stripTrailingSlashes(
+  const configuredPublicUrl = stripTrailingSlashes(
     clean(await getSetting("storage.cdn_url").catch(() => null)) ||
       fromSettings("public_url") ||
-      clean(process.env.STORAGE_PUBLIC_URL) ||
-      (endpoint !== "" && bucket !== "" ? `${endpoint}/${bucket}` : ""),
+      clean(process.env.STORAGE_PUBLIC_URL),
   );
+  // Wave H1: an invalid Public CDN URL must not null the whole
+  // config (uploads would die over a display-URL typo) — fall back
+  // to <endpoint>/<bucket> and warn instead.
+  let invalidPublicUrl = false;
+  if (configuredPublicUrl !== "") {
+    try {
+      const parsed = new URL(configuredPublicUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") invalidPublicUrl = true;
+    } catch {
+      invalidPublicUrl = true;
+    }
+  }
+  const publicUrlIsFallback =
+    (configuredPublicUrl === "" || invalidPublicUrl) && endpoint !== "" && bucket !== "";
+  const publicBaseUrl = invalidPublicUrl
+    ? publicUrlIsFallback
+      ? `${endpoint}/${bucket}`
+      : ""
+    : configuredPublicUrl || (publicUrlIsFallback ? `${endpoint}/${bucket}` : "");
 
-  if (endpoint === "" || bucket === "" || accessKeyId === "" || secretAccessKey === "" || publicBaseUrl === "") {
-    return null;
+  const missing: string[] = [];
+  if (endpoint === "") missing.push("endpoint");
+  if (bucket === "") missing.push("bucket");
+  if (accessKeyId === "") missing.push("access_key_id");
+  if (secretAccessKey === "") missing.push("secret_access_key");
+  if (publicBaseUrl === "") missing.push("public_url");
+
+  const warnings: string[] = [];
+  if (provider === "r2" && endpoint !== "") {
+    try {
+      const host = new URL(endpoint).hostname;
+      if (host.endsWith(".r2.dev")) {
+        warnings.push(
+          "endpoint_is_public_r2_dev: R2 Endpoint URL-এ pub-….r2.dev public link বসানো হয়েছে — ওটা Public CDN URL-এর জায়গা; endpoint হবে https://<account_id>.r2.cloudflarestorage.com",
+        );
+      } else if (bucket !== "" && host.startsWith(`${bucket}.`)) {
+        warnings.push(
+          "endpoint_contains_bucket: R2 Endpoint URL-এ bucket-এর নামসহ host বসানো হয়েছে — endpoint হবে শুধু https://<account_id>.r2.cloudflarestorage.com (bucket আলাদা field-এ)",
+        );
+      }
+    } catch {
+      /* invalid endpoint handled below */
+    }
+  }
+  if (invalidPublicUrl) {
+    warnings.push(
+      "public_url_invalid: Public CDN URL-এর format ভুল — সেটা বাদ দিয়ে endpoint/bucket fallback ব্যবহার হচ্ছে, ছবি ভাঙা দেখাতে পারে। https:// সহ সঠিক r2.dev/custom domain URL বসান।",
+    );
+  } else if (publicUrlIsFallback) {
+    warnings.push(
+      "public_url_fallback: Public CDN URL খালি — ছবির public link endpoint/bucket দিয়ে তৈরি হবে, R2 সেটা public serve করে না, ছবি ভাঙা দেখাবে। r2.dev public URL বা custom domain বসান।",
+    );
+  }
+
+  if (missing.length > 0) {
+    return {
+      config: null,
+      reason: decryptFailed ? "secret_decrypt_failed" : "not_configured",
+      provider,
+      missing,
+      publicUrlIsFallback,
+      warnings,
+    };
   }
   try {
-    // A malformed endpoint (e.g. typed without a scheme) is a
-    // configuration problem, not a server error — report it the same
-    // honest way as a missing one instead of throwing at sign time.
     new URL(endpoint);
-    new URL(publicBaseUrl);
   } catch {
-    return null;
+    return {
+      config: null,
+      reason: "invalid_endpoint",
+      provider,
+      missing,
+      publicUrlIsFallback,
+      warnings,
+    };
   }
-  return { provider, endpoint, region, bucket, accessKeyId, secretAccessKey, publicBaseUrl };
+  return {
+    config: { provider, endpoint, region, bucket, accessKeyId, secretAccessKey, publicBaseUrl },
+    reason: "ok",
+    provider,
+    missing,
+    publicUrlIsFallback,
+    warnings,
+  };
+}
+
+/** Bilingual operator message for a failed resolution (wave H1). */
+export function storageConfigFailureMessage(resolution: StorageConfigResolution): string {
+  if (resolution.reason === "secret_decrypt_failed") {
+    return "স্টোরেজের সেভ করা secret key পড়া যাচ্ছে না (decrypt ব্যর্থ) — সার্ভারের SETTINGS_ENCRYPTION_KEY নেই বা বদলে গেছে। Key ঠিক করে Admin > Settings > Integrations-এ R2 access key আবার সেভ করুন। / Saved storage secret cannot be decrypted — check SETTINGS_ENCRYPTION_KEY and re-save the R2 keys.";
+  }
+  if (resolution.reason === "invalid_endpoint") {
+    return "স্টোরেজ endpoint-এর format ভুল — R2 endpoint হবে https://<account_id>.r2.cloudflarestorage.com (https:// সহ, bucket ছাড়া)। / Storage endpoint format is invalid.";
+  }
+  const missing = resolution.missing.length > 0 ? ` (missing: ${resolution.missing.join(", ")})` : "";
+  return `স্টোরেজ কনফিগার করা হয়নি${missing} — Admin > Settings > Integrations-এ R2 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।`;
+}
+
+/**
+ * Resolve the effective storage config, or null when any required
+ * piece is missing. Never throws on a missing DB.
+ */
+export async function resolveStorageConfig(): Promise<StorageConfig | null> {
+  return (await resolveStorageConfigDetailed()).config;
 }
 
 export async function isStorageConfigured(): Promise<boolean> {
@@ -590,13 +707,13 @@ export async function createProductImageUploads(input: {
     }
   }
 
-  const config = await resolveStorageConfig();
+  const resolution = await resolveStorageConfigDetailed();
+  const config = resolution.config;
   if (config === null) {
     return {
       ok: false,
       code: "STORAGE_NOT_CONFIGURED",
-      message:
-        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন। ততক্ষণ ছবির URL বসিয়ে কাজ চালানো যাবে।",
+      message: `${storageConfigFailureMessage(resolution)} ততক্ষণ ছবির URL বসিয়ে কাজ চালানো যাবে।`,
     };
   }
 
@@ -666,13 +783,13 @@ export async function createReviewImageUploads(input: {
     }
   }
 
-  const config = await resolveStorageConfig();
+  const resolution = await resolveStorageConfigDetailed();
+  const config = resolution.config;
   if (config === null) {
     return {
       ok: false,
       code: "STORAGE_NOT_CONFIGURED",
-      message:
-        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।",
+      message: storageConfigFailureMessage(resolution),
     };
   }
 
@@ -755,13 +872,13 @@ export async function createDigitalFileUploads(input: {
     }
   }
 
-  const config = await resolveStorageConfig();
+  const resolution = await resolveStorageConfigDetailed();
+  const config = resolution.config;
   if (config === null) {
     return {
       ok: false,
       code: "STORAGE_NOT_CONFIGURED",
-      message:
-        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।",
+      message: storageConfigFailureMessage(resolution),
     };
   }
 
@@ -976,13 +1093,13 @@ export async function createMediaUploads(input: {
     }
   }
 
-  const config = await resolveStorageConfig();
+  const resolution = await resolveStorageConfigDetailed();
+  const config = resolution.config;
   if (config === null) {
     return {
       ok: false,
       code: "STORAGE_NOT_CONFIGURED",
-      message:
-        "স্টোরেজ কনফিগার করা হয়নি — Admin > Settings-এ R2/S3 endpoint, bucket ও access key সেট করুন, তারপর আবার চেষ্টা করুন।",
+      message: storageConfigFailureMessage(resolution),
     };
   }
 

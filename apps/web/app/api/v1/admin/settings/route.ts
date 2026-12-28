@@ -97,6 +97,12 @@ const GATEWAY_CREDENTIAL_KEYS = [
   "payment.nagad.nagad_public_key",
   "payment.sslcommerz.store_id",
   "payment.sslcommerz.store_password",
+  // Wave H1: R2 secret presence for the integrations card indicator
+  // (boolean only, values never returned).
+  "storage.r2.access_key_id",
+  "storage.r2.secret_access_key",
+  "storage.r2.access_key",
+  "storage.r2.secret_key",
 ] as const;
 
 export async function GET() {

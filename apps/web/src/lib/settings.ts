@@ -912,6 +912,11 @@ const INTEGRATION_CREDENTIAL_SUFFIXES = [
   "store_password",
   "merchant_private_key",
   "app_secret",
+  // Wave H1: storage R2/S3 credentials — without these the storage
+  // provider never showed "configured" even with both keys saved.
+  "access_key_id",
+  "secret_access_key",
+  "access_key",
 ] as const;
 
 /** Admin list view: per-provider enabled/configured flags, secrets redacted. */

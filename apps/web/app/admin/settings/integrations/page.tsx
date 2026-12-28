@@ -9,6 +9,13 @@
  * UI copy: doc-30 dictionary (../strings-b); card titles/descriptions are
  * stored as dictionary keys so the whole page renders in ONE locale.
  *
+ * R2 card (wave H1): real Test connection — the server resolves the
+ * SAVED config (with failure reason) and mints presigned URLs for a
+ * tiny test object; THIS browser then PUTs/GETs it exactly like a
+ * media upload, so bucket CORS — the usual silent killer — is
+ * actually exercised and reported per step. The card also carries
+ * the ready-to-paste CORS policy and a Public-CDN-empty warning.
+ *
  * Meta (F-commerce) cards — W1 slice B (inbox audit 2026-12-11): the old
  * "Test" button was fake (setTimeout + always ok) on EVERY card. Now only
  * Meta cards have a Test button and it calls the real validation endpoint
@@ -229,6 +236,84 @@ interface MetaTestResult {
   missingFields?: string[];
 }
 
+/* Wave H1: R2 storage test copy (bn/en, one locale rendered). */
+const STORAGE_STRINGS = {
+  testSavedOnly: {
+    bn: "টেস্ট সেভ করা সেটিং দিয়ে চলবে — আগে Save করুন, তারপর Test। ব্রাউজার থেকে সরাসরি bucket-এ ছোট্ট একটি test file পাঠিয়ে যাচাই করা হবে (আসল আপলোডের মতোই)।",
+    en: "The test uses the SAVED settings — Save first, then Test. This browser sends a tiny test file straight to the bucket, exactly like a real upload.",
+  },
+  stepConfig: { bn: "সেটিং যাচাই (endpoint/bucket/key)", en: "Settings check (endpoint/bucket/keys)" },
+  stepPut: { bn: "ব্রাউজার থেকে bucket-এ আপলোড (CORS সহ)", en: "Browser upload to bucket (incl. CORS)" },
+  stepGet: { bn: "Bucket থেকে ফাইল পড়া (signed GET)", en: "Read back from bucket (signed GET)" },
+  stepPublic: { bn: "Public URL দিয়ে ছবি দেখা যাবে কিনা", en: "Public URL serves the file" },
+  stepCleanup: { bn: "Test file মুছে ফেলা", en: "Delete the test file" },
+  corsBlocked: {
+    bn: "ব্রাউজার bucket পর্যন্ত পৌঁছাতে পারেনি — প্রায় নিশ্চিতভাবে bucket-এর CORS policy-তে এই সাইটের origin allow নেই। নিচের CORS policy Cloudflare R2 > bucket > Settings > CORS-এ বসান।",
+    en: "The browser could not reach the bucket — almost certainly the bucket CORS policy does not allow this site's origin. Paste the CORS policy below into Cloudflare R2 > bucket > Settings > CORS.",
+  },
+  httpFail: {
+    bn: "Bucket উত্তর দিয়েছে কিন্তু reject করেছে",
+    en: "The bucket answered but rejected the request",
+  },
+  publicFail: {
+    bn: "Public URL থেকে file পাওয়া যায়নি — Public CDN URL ঠিক আছে কিনা ও bucket-এর public access/custom domain চালু আছে কিনা দেখুন। আপলোড হলেও ছবি ভাঙা দেখাবে।",
+    en: "The file is not reachable at the Public URL — check the Public CDN URL and that bucket public access / custom domain is on. Uploads would succeed but images would show broken.",
+  },
+  cleanupFail: {
+    bn: "Test file মোছা যায়নি (CORS-এ DELETE allow নাও থাকতে পারে) — bucket-এ media/.storage-test/ থেকে নিজে মুছে ফেলতে পারেন, ক্ষতি নেই।",
+    en: "Could not delete the test file (DELETE may not be allowed in CORS) — you can remove media/.storage-test/ from the bucket manually; harmless.",
+  },
+  cdnEmptyWarn: {
+    bn: "Public CDN URL খালি — আপলোড হলেও ছবির public link কাজ করবে না, ছবি ভাঙা দেখাবে। r2.dev public URL বা custom domain বসান।",
+    en: "Public CDN URL is empty — uploads may succeed but image links will not work and images will show broken. Add the r2.dev public URL or a custom domain.",
+  },
+  corsTitle: { bn: "Bucket CORS policy (আবশ্যক)", en: "Bucket CORS policy (required)" },
+  corsHelp: {
+    bn: "ফাইল ব্রাউজার থেকে সরাসরি bucket-এ যায়, তাই Cloudflare R2 > আপনার bucket > Settings > CORS Policy-তে নিচের policy বসাতেই হবে — না হলে সব সেটিং ঠিক থাকলেও আপলোড হবে না।",
+    en: "Files go from the browser straight to the bucket, so this policy must be pasted into Cloudflare R2 > your bucket > Settings > CORS Policy — without it uploads fail even when every setting is correct.",
+  },
+  copy: { bn: "কপি করুন", en: "Copy" },
+  copied: { bn: "কপি হয়েছে", en: "Copied" },
+  copyFailed: { bn: "কপি করা যায়নি — নিজে select করে কপি করুন।", en: "Copy failed — select and copy manually." },
+  unsavedBlock: {
+    bn: "আগে Save করুন — Test সেভ করা সেটিং দিয়ে চলে, unsaved লেখা দিয়ে নয়।",
+    en: "Save first — the test runs on saved settings, not unsaved edits.",
+  },
+  testNetworkFail: {
+    bn: "টেস্ট চালানো যায়নি — নেটওয়ার্ক/সার্ভার সমস্যা।",
+    en: "The test could not run — network/server problem.",
+  },
+  lastTest: { bn: "শেষ টেস্ট", en: "Last test" },
+  secretSaved: { bn: "✓ সেভ করা আছে (নতুন লিখলে বদলে যাবে)", en: "✓ Saved (typing a new value replaces it)" },
+  secretNotSaved: { bn: "✗ এখনো সেভ করা হয়নি", en: "✗ Not saved yet" },
+  endpointInvalid: {
+    bn: "R2 Endpoint URL ঠিক নয় — https://<account_id>.r2.cloudflarestorage.com আকারে হতে হবে (https:// সহ)। সেভ করা হয়নি।",
+    en: "R2 Endpoint URL is invalid — it must look like https://<account_id>.r2.cloudflarestorage.com (with https://). Nothing was saved.",
+  },
+  cdnInvalid: {
+    bn: "Public CDN URL ঠিক নয় — https:// সহ সঠিক URL হতে হবে (যেমন https://pub-xxxx.r2.dev)। সেভ করা হয়নি।",
+    en: "Public CDN URL is invalid — it must be a valid URL with https:// (e.g. https://pub-xxxx.r2.dev). Nothing was saved.",
+  },
+  allOk: {
+    bn: "সব ঠিক আছে — মিডিয়া আপলোড কাজ করার কথা।",
+    en: "All good — media upload should work.",
+  },
+} satisfies Record<string, Bilingual>;
+
+interface StorageTestStep {
+  id: "config" | "put" | "get" | "public" | "cleanup";
+  ok: boolean;
+  /** Warning steps (public URL, cleanup) do not fail the whole test. */
+  warnOnly?: boolean;
+  detail?: string;
+}
+
+interface StorageTestState {
+  steps: StorageTestStep[];
+  warnings: string[];
+  checkedAt: string;
+}
+
 const WEBHOOK_PATH = "/api/v1/public/meta/webhook";
 
 function isLocalUrl(url: string): boolean {
@@ -259,6 +344,12 @@ export default function IntegrationsSettingsPage() {
   const [webhookUrl, setWebhookUrl] = useState<string>("");
   const [webhookFromEnv, setWebhookFromEnv] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  /** Wave H1: last R2 storage test (per-step), inline only. */
+  const [storageTest, setStorageTest] = useState<StorageTestState | null>(null);
+  const [corsCopyState, setCorsCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  /** Wave H1: secret presence booleans from the settings API
+   *  (saved / not saved — values never reach the browser). */
+  const [secretPresence, setSecretPresence] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     fetch("/api/v1/admin/settings")
@@ -268,6 +359,9 @@ export default function IntegrationsSettingsPage() {
           const loaded = { ...payload.data.publicSettings, ...payload.data.integrationValues };
           setLoadedValues((prev) => ({ ...loaded, ...prev }));
           setFormData((prev) => ({ ...loaded, ...prev }));
+          if (payload.data.integrationPresence) {
+            setSecretPresence(payload.data.integrationPresence);
+          }
         }
       })
       .catch(() => {});
@@ -305,12 +399,40 @@ export default function IntegrationsSettingsPage() {
   const fieldPlaceholder = (f: FieldDef) => (f.placeholderKey ? s[f.placeholderKey] : f.placeholder);
 
   const handleSave = async (card: IntegrationCardDef) => {
+    // Wave H1: validate R2 URLs BEFORE saving anything — a malformed
+    // endpoint/CDN used to save happily and fail later at upload.
+    if (card.id === "r2") {
+      const isHttpsUrl = (value: string) => {
+        try {
+          return new URL(value).protocol === "https:";
+        } catch {
+          return false;
+        }
+      };
+      const endpoint = (formData["storage.r2.endpoint"] ?? "").trim();
+      if (endpoint !== "" && !isHttpsUrl(endpoint)) {
+        setStatusMessage({ id: card.id, ok: false, text: t(STORAGE_STRINGS.endpointInvalid) });
+        return;
+      }
+      const cdn = (formData["storage.cdn_url"] ?? "").trim();
+      if (cdn !== "" && !isHttpsUrl(cdn)) {
+        setStatusMessage({ id: card.id, ok: false, text: t(STORAGE_STRINGS.cdnInvalid) });
+        return;
+      }
+    }
     setSavingId(card.id);
     setStatusMessage(null);
     let allOk = true;
     let errorMsg = "";
-    for (const field of card.fields) {
-      const val = formData[field.key];
+    // Wave H1: saving the R2 card also pins storage.provider=r2 —
+    // a stray env STORAGE_PROVIDER=s3 otherwise makes the resolver
+    // ignore every field on this card.
+    const fieldsToSave =
+      card.id === "r2"
+        ? [...card.fields, { key: "storage.provider", label: "Storage Provider", placeholder: "" }]
+        : card.fields;
+    for (const field of fieldsToSave) {
+      const val = field.key === "storage.provider" ? "r2" : formData[field.key];
       if (val !== undefined && (val !== "" || card.allowEmptySave)) {
         try {
           const res = await fetch("/api/v1/admin/settings", {
@@ -342,6 +464,15 @@ export default function IntegrationsSettingsPage() {
         }
         return next;
       });
+      if (card.id === "r2") {
+        setSecretPresence((prev) => {
+          const next = { ...prev };
+          for (const field of card.fields) {
+            if (field.secret && (formData[field.key] ?? "") !== "") next[field.key] = true;
+          }
+          return next;
+        });
+      }
       setStatusMessage({ id: card.id, ok: true, text: s.intSaveOk });
     } else {
       setStatusMessage({ id: card.id, ok: false, text: errorMsg || s.intSaveFail });
@@ -383,6 +514,143 @@ export default function IntegrationsSettingsPage() {
     } finally {
       setTestingId(null);
     }
+  };
+
+  /** Wave H1: real R2 test. Server resolves SAVED config + mints
+   *  presigned URLs; this browser then PUTs/GETs the test object
+   *  exactly like a media upload, so CORS is truly exercised. */
+  const handleStorageTest = async (card: IntegrationCardDef) => {
+    const hasUnsaved = card.fields.some(
+      (field) => (formData[field.key] ?? "") !== (loadedValues[field.key] ?? ""),
+    );
+    if (hasUnsaved) {
+      setStatusMessage({ id: card.id, ok: false, text: t(STORAGE_STRINGS.unsavedBlock) });
+      return;
+    }
+    setTestingId(card.id);
+    setStatusMessage(null);
+    setStorageTest(null);
+    const steps: StorageTestStep[] = [];
+    const describeHttp = async (res: Response) => {
+      const body = await res.text().catch(() => "");
+      const code = /<Code>([\s\S]*?)<\/Code>/.exec(body)?.[1]?.trim();
+      const message = /<Message>([\s\S]*?)<\/Message>/.exec(body)?.[1]?.trim();
+      const detail = [code, message].filter(Boolean).join(": ");
+      return `${t(STORAGE_STRINGS.httpFail)} (HTTP ${res.status}${detail ? `, ${detail}` : ""})`;
+    };
+    try {
+      const res = await fetch("/api/v1/admin/integrations/storage-test", { method: "POST" });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.data) {
+        setStatusMessage({
+          id: card.id,
+          ok: false,
+          text: apiErrorText(payload?.error, locale, t(STORAGE_STRINGS.testNetworkFail)),
+        });
+        return;
+      }
+      const data = payload.data as {
+        ok: boolean;
+        checkedAt: string;
+        warnings?: string[];
+        detail?: string;
+        testObject?: {
+          putUrl: string;
+          getUrl: string;
+          deleteUrl: string;
+          publicUrl: string;
+          contentType: string;
+          body: string;
+        };
+      };
+      const warnings = data.warnings ?? [];
+      if (!data.ok || !data.testObject) {
+        steps.push({ id: "config", ok: false, detail: data.detail });
+        setStorageTest({ steps, warnings, checkedAt: data.checkedAt });
+        return;
+      }
+      steps.push({ id: "config", ok: true });
+      const obj = data.testObject;
+      // PUT — the step CORS blocks.
+      try {
+        const putRes = await fetch(obj.putUrl, {
+          method: "PUT",
+          headers: { "Content-Type": obj.contentType },
+          body: obj.body,
+        });
+        steps.push(
+          putRes.ok
+            ? { id: "put", ok: true }
+            : { id: "put", ok: false, detail: await describeHttp(putRes) },
+        );
+      } catch {
+        steps.push({ id: "put", ok: false, detail: t(STORAGE_STRINGS.corsBlocked) });
+      }
+      if (steps[steps.length - 1]?.ok) {
+        // Signed GET read-back.
+        try {
+          const getRes = await fetch(obj.getUrl);
+          steps.push(
+            getRes.ok
+              ? { id: "get", ok: true }
+              : { id: "get", ok: false, detail: await describeHttp(getRes) },
+          );
+        } catch {
+          steps.push({ id: "get", ok: false, detail: t(STORAGE_STRINGS.corsBlocked) });
+        }
+        // Public URL (warning only: upload works, images may break).
+        try {
+          const pubRes = await fetch(obj.publicUrl, { cache: "no-store" });
+          steps.push(
+            pubRes.ok
+              ? { id: "public", ok: true, warnOnly: true }
+              : { id: "public", ok: false, warnOnly: true, detail: t(STORAGE_STRINGS.publicFail) },
+          );
+        } catch {
+          steps.push({ id: "public", ok: false, warnOnly: true, detail: t(STORAGE_STRINGS.publicFail) });
+        }
+        // Cleanup (warning only).
+        try {
+          const delRes = await fetch(obj.deleteUrl, { method: "DELETE" });
+          steps.push(
+            delRes.ok || delRes.status === 404
+              ? { id: "cleanup", ok: true, warnOnly: true }
+              : { id: "cleanup", ok: false, warnOnly: true, detail: t(STORAGE_STRINGS.cleanupFail) },
+          );
+        } catch {
+          steps.push({ id: "cleanup", ok: false, warnOnly: true, detail: t(STORAGE_STRINGS.cleanupFail) });
+        }
+      }
+      setStorageTest({ steps, warnings, checkedAt: data.checkedAt });
+    } catch {
+      setStatusMessage({ id: card.id, ok: false, text: t(STORAGE_STRINGS.testNetworkFail) });
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const corsPolicyJson = () =>
+    JSON.stringify(
+      [
+        {
+          AllowedOrigins: [typeof window !== "undefined" ? window.location.origin : "https://your-store.com"],
+          AllowedMethods: ["PUT", "GET", "DELETE", "HEAD"],
+          AllowedHeaders: ["content-type"],
+          MaxAgeSeconds: 3600,
+        },
+      ],
+      null,
+      2,
+    );
+
+  const copyCorsPolicy = async () => {
+    try {
+      await navigator.clipboard.writeText(corsPolicyJson());
+      setCorsCopyState("copied");
+    } catch {
+      setCorsCopyState("failed");
+    }
+    setTimeout(() => setCorsCopyState("idle"), 3000);
   };
 
   const formatCheckedAt = (iso: string) =>
@@ -516,9 +784,57 @@ export default function IntegrationsSettingsPage() {
                         className="text-sm font-mono"
                       />
                       {field.hint && <p className="text-xs text-text-muted">{t(field.hint)}</p>}
+                      {card.id === "r2" && field.secret && (
+                        <p
+                          className={`text-xs ${
+                            secretPresence[field.key] ||
+                            (field.key === "storage.r2.access_key_id" && secretPresence["storage.r2.access_key"]) ||
+                            (field.key === "storage.r2.secret_access_key" && secretPresence["storage.r2.secret_key"])
+                              ? "text-success-solid"
+                              : "text-warning-solid"
+                          }`}
+                        >
+                          {secretPresence[field.key] ||
+                          (field.key === "storage.r2.access_key_id" && secretPresence["storage.r2.access_key"]) ||
+                          (field.key === "storage.r2.secret_access_key" && secretPresence["storage.r2.secret_key"])
+                            ? t(STORAGE_STRINGS.secretSaved)
+                            : t(STORAGE_STRINGS.secretNotSaved)}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
+
+                {card.id === "r2" && (
+                  <div className="mt-5 space-y-3">
+                    {(formData["storage.cdn_url"] ?? "").trim() === "" && (
+                      <p role="alert" className="rounded-lg bg-warning-soft p-2.5 text-xs text-warning-solid">
+                        {t(STORAGE_STRINGS.cdnEmptyWarn)}
+                      </p>
+                    )}
+                    <details className="rounded-xl ring-1 ring-inset ring-black/5 dark:ring-white/10" open>
+                      <summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-sm font-medium text-text-primary">
+                        {t(STORAGE_STRINGS.corsTitle)}
+                      </summary>
+                      <div className="space-y-2 px-3 pb-3">
+                        <p className="text-xs leading-relaxed text-text-muted">{t(STORAGE_STRINGS.corsHelp)}</p>
+                        <pre className="overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-[11px] leading-relaxed text-text-primary">
+                          {corsPolicyJson()}
+                        </pre>
+                        <div className="flex items-center gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={copyCorsPolicy}>
+                            {corsCopyState === "copied" ? t(STORAGE_STRINGS.copied) : t(STORAGE_STRINGS.copy)}
+                          </Button>
+                          {corsCopyState === "failed" && (
+                            <span role="alert" className="text-xs text-danger">
+                              {t(STORAGE_STRINGS.copyFailed)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+                )}
 
                 {card.metaChannel && (
                   <details className="mt-5 rounded-xl ring-1 ring-inset ring-black/5 dark:ring-white/10">
@@ -555,6 +871,43 @@ export default function IntegrationsSettingsPage() {
                     </p>
                   </div>
                 )}
+                {card.id === "r2" && storageTest && (
+                  <div
+                    role="status"
+                    className="mb-3 space-y-1.5 rounded-xl bg-surface-2 p-3 text-xs ring-1 ring-inset ring-black/5 dark:ring-white/10"
+                  >
+                    {storageTest.steps.map((step) => (
+                      <div key={step.id}>
+                        <p className={step.ok ? "text-success-solid" : step.warnOnly ? "text-warning-solid" : "text-danger"}>
+                          {step.ok ? "✓" : step.warnOnly ? "⚠" : "✗"}{" "}
+                          {t(
+                            step.id === "config"
+                              ? STORAGE_STRINGS.stepConfig
+                              : step.id === "put"
+                                ? STORAGE_STRINGS.stepPut
+                                : step.id === "get"
+                                  ? STORAGE_STRINGS.stepGet
+                                  : step.id === "public"
+                                    ? STORAGE_STRINGS.stepPublic
+                                    : STORAGE_STRINGS.stepCleanup,
+                          )}
+                        </p>
+                        {step.detail && <p className="mt-0.5 break-words pl-4 text-text-muted">{step.detail}</p>}
+                      </div>
+                    ))}
+                    {storageTest.warnings.map((warning) => (
+                      <p key={warning} className="break-words text-warning-solid">
+                        ⚠ {warning}
+                      </p>
+                    ))}
+                    {storageTest.steps.every((step) => step.ok) && (
+                      <p className="font-medium text-success-solid">{t(STORAGE_STRINGS.allOk)}</p>
+                    )}
+                    <p className="opacity-80">
+                      {t(STORAGE_STRINGS.lastTest)}: {formatCheckedAt(storageTest.checkedAt)}
+                    </p>
+                  </div>
+                )}
                 {msg && (
                   <div
                     role="status"
@@ -568,6 +921,9 @@ export default function IntegrationsSettingsPage() {
                 {card.metaChannel && (
                   <p className="mb-2 text-xs text-text-muted">{t(META_SETUP_STRINGS.testSavedOnly)}</p>
                 )}
+                {card.id === "r2" && (
+                  <p className="mb-2 text-xs text-text-muted">{t(STORAGE_STRINGS.testSavedOnly)}</p>
+                )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {card.metaChannel && (
                     <Button
@@ -576,6 +932,17 @@ export default function IntegrationsSettingsPage() {
                       size="sm"
                       disabled={isTesting || isSaving}
                       onClick={() => handleTest(card)}
+                    >
+                      {isTesting ? s.intTesting : s.intTest}
+                    </Button>
+                  )}
+                  {card.id === "r2" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isTesting || isSaving}
+                      onClick={() => handleStorageTest(card)}
                     >
                       {isTesting ? s.intTesting : s.intTest}
                     </Button>
