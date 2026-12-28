@@ -125,7 +125,7 @@ export default async function ConnectorsSettingsPage() {
         actions={
           <Link
             href="/admin/settings"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-primary"
           >
             {s.allSettings}
           </Link>

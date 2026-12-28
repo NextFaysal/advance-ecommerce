@@ -19,7 +19,7 @@ import { SOURCING_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
-  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 const labelCls = "mb-1.5 block text-xs font-semibold text-text-muted";
 
 interface VariantView {
@@ -376,13 +376,13 @@ export function LandedCostPanel() {
                 <dt className="text-xs font-medium text-text-muted">{s.bdLocal}</dt>
                 <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-text-main">{formatPoisha(breakdown.localPoishaPerUnit)}</dd>
               </div>
-              <div className="bg-brand-600 rounded-xl px-4 py-3.5 text-white shadow-md sm:col-span-2">
+              <div className="bg-primary-strong rounded-xl px-4 py-3.5 text-white shadow-md sm:col-span-2">
                 <dt className="text-xs font-medium text-white/85">{s.bdLanded}</dt>
                 <dd className="mt-1 font-mono text-2xl font-bold tabular-nums">{formatPoisha(breakdown.landedPoishaPerUnit)}</dd>
               </div>
-              <div className="rounded-xl border border-brand-100 bg-brand-soft/60 px-3.5 py-3 sm:col-span-2">
+              <div className="rounded-xl border border-primary bg-brand-soft/60 px-3.5 py-3 sm:col-span-2">
                 <dt className="text-xs font-medium text-text-muted">{s.bdTotal}</dt>
-                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-brand-800 dark:text-brand-200">{formatPoisha(breakdown.landedPoishaTotal)}</dd>
+                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-primary-strong">{formatPoisha(breakdown.landedPoishaTotal)}</dd>
               </div>
             </dl>
           </Card>
@@ -402,7 +402,7 @@ export function LandedCostPanel() {
                   {result.margins.map((row) => (
                     <tr key={row.marginPercent} className="border-t border-border/60 transition motion-fast hover:bg-brand-soft/50">
                       <td className="px-4 py-2.5">
-                        <span className="inline-flex h-6 items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">
+                        <span className="inline-flex h-6 items-center rounded-full bg-secondary px-2.5 text-xs font-semibold text-primary-strong ring-1 ring-inset ring-primary/30">
                           {row.marginPercent}%
                         </span>
                       </td>
@@ -451,7 +451,7 @@ export function LandedCostPanel() {
               type="button"
               onClick={saveCalculation}
               disabled={savingCalc}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-md transition motion-fast hover:brightness-105 disabled:opacity-50 max-sm:w-full"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary-strong px-5 py-2 text-sm font-semibold text-white shadow-md transition motion-fast hover:brightness-105 disabled:opacity-50 max-sm:w-full"
             >
               <Icon name="check" size={16} />
               {savingCalc ? s.savingCalc : s.saveCalc}
@@ -496,7 +496,7 @@ export function LandedCostPanel() {
                       type="button"
                       onClick={() => loadProduct(p.id)}
                       className={`flex min-h-[44px] w-full items-center gap-2 px-3.5 py-2.5 text-left text-sm transition motion-fast hover:bg-surface-2 ${
-                        product?.id === p.id ? "bg-brand-50 font-medium" : ""
+                        product?.id === p.id ? "bg-secondary font-medium" : ""
                       }`}
                     >
                       <span className="min-w-0 flex-1 truncate">

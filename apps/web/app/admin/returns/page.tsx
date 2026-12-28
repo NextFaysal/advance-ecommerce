@@ -97,9 +97,9 @@ const FILTERS: { key: string; labelKey: keyof ReturnsStrings }[] = [
 ];
 
 const inputCls =
-  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const selectCls =
-  "h-10 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none transition focus:border-brand-500";
+  "h-10 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none transition focus:border-ring";
 
 export default function AdminReturnsPage() {
   const { locale } = useLocale();
@@ -208,9 +208,9 @@ export default function AdminReturnsPage() {
             }}
             className={`rounded-full border px-3.5 py-1.5 text-small font-medium transition ${
               status === f.key
-                ? "border-brand-500 bg-brand-50 text-brand-700"
+                ? "border-primary bg-secondary text-primary-strong"
                 : "border-border bg-card text-text-muted hover:text-text-main"
-            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
           >
             {s[f.labelKey]}
             <span className="ml-1.5 text-caption text-text-subtle">
@@ -254,7 +254,7 @@ export default function AdminReturnsPage() {
               return (
                 <li key={row.id} className="px-4 py-3.5">
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-                    <Link href={`/admin/orders/${row.orderId}`} className="font-mono text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline">
+                    <Link href={`/admin/orders/${row.orderId}`} className="font-mono text-small font-semibold text-primary-strong hover:underline">
                       {row.orderNo}
                     </Link>
                     <span className="text-small text-text-main">{row.customerName}</span>

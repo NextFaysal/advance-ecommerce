@@ -70,7 +70,7 @@ export function RevokeResellerSessions() {
         <label className="min-w-[240px] flex-1 text-small font-semibold text-text-main">
           {s.reasonLabel}
           <input
-            className="mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+            className="mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={s.reasonPlaceholder}

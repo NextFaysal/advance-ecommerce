@@ -358,7 +358,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
       )}
 
       {freshLink ? (
-        <div role="status" className="mt-4 rounded-md bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
+        <div role="status" className="mt-4 rounded-md bg-emerald-50 px-3 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
           <p className="font-medium">
             {t.freshLinkTitle}
             {linkCopied ? t.freshLinkCopied : ""}
@@ -372,7 +372,7 @@ export function StaffList({ permissionCount }: { permissionCount: number }) {
             readOnly
             value={freshLink.link}
             onFocus={(e) => e.target.select()}
-            className="mt-2 h-10 w-full rounded-lg border border-emerald-200 bg-white px-3 font-mono text-xs text-text-main"
+            className="mt-2 h-10 w-full rounded-lg border border-emerald-200 bg-card dark:border-emerald-800 px-3 font-mono text-xs text-text-main"
             aria-label={t.freshLinkAria}
           />
         </div>

@@ -140,7 +140,7 @@ export function ReviewsManager() {
               onClick={() => setTab(t.key)}
               className={`rounded-xl px-4 py-2 text-sm font-bold shadow-sm transition ${
                 active
-                  ? "bg-brand-600 text-white"
+                  ? "bg-primary-strong text-white"
                   : "border border-border bg-card text-text-main hover:bg-surface-2"
               }`}
             >
@@ -190,7 +190,7 @@ export function ReviewsManager() {
                         href={`/product/${r.productSlug}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-medium text-brand-700 dark:text-brand-300 hover:underline"
+                        className="font-medium text-primary-strong hover:underline"
                       >
                         {r.productTitleBn}
                       </a>

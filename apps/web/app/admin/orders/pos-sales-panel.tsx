@@ -101,7 +101,7 @@ export function PosSalesPanel() {
           <h2 className="text-h3">{s.posTitle}</h2>
           <p className="mt-0.5 max-w-2xl text-small leading-relaxed text-text-muted">
             {s.posIntro1}{" "}
-            <Link href="/admin/pos" className="font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/pos" className="font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
               {s.posRegister}
             </Link>{" "}
             {s.posIntro2}
@@ -116,9 +116,9 @@ export function PosSalesPanel() {
               aria-pressed={rangeKey === o.key}
               className={`min-h-[36px] rounded-xl px-3 text-small font-semibold transition duration-fast ease-smooth ${
                 rangeKey === o.key
-                  ? "bg-brand-600 text-white"
+                  ? "bg-primary-strong text-white"
                   : "border border-border bg-card hover:bg-surface-2"
-              } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+              } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
             >
               {pick(locale, o.label)}
             </button>

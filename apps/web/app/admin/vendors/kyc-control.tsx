@@ -102,13 +102,13 @@ export default function KycControl({
           type="button"
           onClick={onSave}
           disabled={busy}
-          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-xl bg-primary-strong px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:brightness-110 disabled:opacity-60"
         >
           {busy ? s.saving : s.save}
         </button>
       </div>
       {error ? <p role="alert" className="mt-2 text-sm text-danger">{error}</p> : null}
-      {saved ? <p role="status" className="mt-2 text-sm text-brand-700 dark:text-brand-300">{s.saved}</p> : null}
+      {saved ? <p role="status" className="mt-2 text-sm text-primary-strong">{s.saved}</p> : null}
     </div>
   );
 }

@@ -143,7 +143,7 @@ export function OrderImportCard({ onImported }: { onImported?: () => void }) {
                   <>
                     <span className="text-success-solid">{s.impCreated}</span>
                     {r.orderId && r.orderNo ? (
-                      <Link href={`/admin/orders/${r.orderId}`} className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                      <Link href={`/admin/orders/${r.orderId}`} className="font-mono font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                         {r.orderNo}
                       </Link>
                     ) : null}

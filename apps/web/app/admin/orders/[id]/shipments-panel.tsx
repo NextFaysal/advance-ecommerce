@@ -111,7 +111,7 @@ interface RecommendationData {
 const PROVIDERS = ["steadfast", "pathao", "redx"] as const;
 
 const inputCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
   CREATED: "neutral",
@@ -176,7 +176,7 @@ function ParcelStepper({ status }: { status: string }) {
                   done
                     ? "bg-success-solid text-white dark:bg-emerald-700"
                     : active
-                      ? "bg-brand-600 text-white ring-4 ring-brand-100"
+                      ? "bg-primary-strong text-white ring-4 ring-primary/30"
                       : "bg-surface-2 text-text-subtle"
                 }`}
               >
@@ -480,7 +480,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
               <label key={l.orderItemId} className="flex flex-wrap items-center gap-3 text-sm">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded accent-brand-600"
+                  className="h-4 w-4 rounded accent-primary"
                   checked={!!selected[l.orderItemId]}
                   onChange={(e) => {
                     setSelected((prev) => ({ ...prev, [l.orderItemId]: e.target.checked }));
@@ -495,7 +495,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
                 </span>
                 <input
                   aria-label={interpolate(s.shQtyAria, { name: l.productName })}
-                  className="h-9 w-20 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none focus:border-brand-500"
+                  className="h-9 w-20 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none focus:border-ring"
                   type="number"
                   min={0.001}
                   step={0.001}
@@ -554,8 +554,8 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
                             onClick={() => setProvider(r.provider)}
                             className={`w-full rounded-md border px-3 py-2 text-left text-small shadow-sm transition ${
                               isPicked
-                                ? "border-brand-500 bg-card ring-2 ring-brand-100"
-                                : "border-border bg-card hover:border-brand-300"
+                                ? "border-primary bg-card ring-2 ring-primary/30"
+                                : "border-border bg-card hover:border-primary"
                             }`}
                           >
                             <span className="flex flex-wrap items-center gap-2">
@@ -635,7 +635,7 @@ export function ShipmentsPanel({ orderId }: { orderId: string }) {
               </label>
               <textarea
                 id="courier-override-reason"
-                className="mt-1.5 w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="mt-1.5 w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                 rows={2}
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}

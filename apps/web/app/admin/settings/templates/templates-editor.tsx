@@ -87,10 +87,10 @@ const INVOICE_SLOTS: { name: InvoiceSlotName; labelKey: SKey; hintKey: SKey }[] 
 ];
 
 const inputCls =
-  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 const areaCls = `${inputCls} py-2 leading-relaxed`;
 const primaryBtnCls =
-  "rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
+  "rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
 const ghostBtnCls =
   "rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text-main disabled:opacity-50";
 
@@ -393,35 +393,35 @@ function InvoicePreview({ invoice, sample }: { invoice: InvoiceData; sample: boo
   const s = pick(locale, SETTINGS_B_STRINGS);
   const isBn = locale === "bn";
   return (
-    <div className="mt-4 rounded-lg border border-border bg-white p-5 text-text-main">
+    <div className="mt-4 rounded-lg border border-slate-200 bg-white p-5 text-slate-900">
       {sample && (
         <p className="mb-3 inline-block rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">
           {s.tplSample}
         </p>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-brand-600 pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-primary pb-3">
         <div>
           <p className="text-lg font-bold">{invoice.storeName !== "" ? invoice.storeName : s.tplInvoiceWord}</p>
-          {invoice.storeAddress !== "" && <p className="text-xs text-text-muted">{invoice.storeAddress}</p>}
-          {invoice.storeBin !== "" && <p className="text-xs text-text-muted">BIN: {invoice.storeBin}</p>}
+          {invoice.storeAddress !== "" && <p className="text-xs text-slate-500">{invoice.storeAddress}</p>}
+          {invoice.storeBin !== "" && <p className="text-xs text-slate-500">BIN: {invoice.storeBin}</p>}
         </div>
-        <p className="font-semibold text-brand-700">{s.tplInvoiceSlash}</p>
+        <p className="font-semibold text-primary-strong">{s.tplInvoiceSlash}</p>
       </div>
-      {invoice.headerNote && <p className="mt-2 text-xs text-text-muted">{invoice.headerNote}</p>}
+      {invoice.headerNote && <p className="mt-2 text-xs text-slate-500">{invoice.headerNote}</p>}
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
         <p className="font-semibold">{s.tplOrderWord}: {invoice.orderNo}</p>
-        <p className="text-text-muted">
+        <p className="text-slate-500">
           {invoice.statusLabelBn} / {invoice.statusLabelEn} · {invoice.paymentMethodLabel} · {invoice.paymentStatusLabelBn} / {invoice.paymentStatusLabelEn}
         </p>
       </div>
       <div className="mt-2 text-sm leading-relaxed">
         <p className="font-semibold">{invoice.customerName}</p>
         <p>{invoice.customerPhone}</p>
-        <p className="text-text-muted">{invoice.addressText}</p>
+        <p className="text-slate-500">{invoice.addressText}</p>
       </div>
       <table className="mt-4 w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-border text-text-muted">
+          <tr className="border-b border-slate-200 text-slate-500">
             <th scope="col" className="py-1.5 font-medium">{s.tplColItem}</th>
             <th scope="col" className="py-1.5 text-right font-medium">{s.tplColQty}</th>
             <th scope="col" className="py-1.5 text-right font-medium">{s.tplColTotal}</th>
@@ -429,9 +429,9 @@ function InvoicePreview({ invoice, sample }: { invoice: InvoiceData; sample: boo
         </thead>
         <tbody>
           {invoice.items.map((item, i) => (
-            <tr key={i} className="border-b border-border/60">
+            <tr key={i} className="border-b border-slate-200/60">
               <td className="py-1.5">
-                {item.productName} <span className="text-xs text-text-muted">({item.sku})</span>
+                {item.productName} <span className="text-xs text-slate-500">({item.sku})</span>
               </td>
               <td className="py-1.5 text-right tabular-nums">{item.quantity}</td>
               <td className="py-1.5 text-right tabular-nums">{formatBdt(item.lineTotalPoisha)}</td>
@@ -441,20 +441,20 @@ function InvoicePreview({ invoice, sample }: { invoice: InvoiceData; sample: boo
       </table>
       <dl className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
         {invoice.moneyRows.map((row, i) => (
-          <div key={i} className={`flex justify-between ${row.emphasis ? "border-t border-border pt-1 font-bold" : ""}`}>
-            <dt className="text-text-muted">{isBn ? row.labelBn : row.labelEn}</dt>
+          <div key={i} className={`flex justify-between ${row.emphasis ? "border-t border-slate-200 pt-1 font-bold" : ""}`}>
+            <dt className="text-slate-500">{isBn ? row.labelBn : row.labelEn}</dt>
             <dd className="tabular-nums">{row.poisha < 0 ? `−${formatBdt(-row.poisha)}` : formatBdt(row.poisha)}</dd>
           </div>
         ))}
       </dl>
       {(invoice.termsLine || invoice.footerNote) && (
-        <div className="mt-4 space-y-1 text-xs text-text-muted">
+        <div className="mt-4 space-y-1 text-xs text-slate-500">
           {invoice.termsLine && <p>{invoice.termsLine}</p>}
           {invoice.footerNote && <p>{invoice.footerNote}</p>}
         </div>
       )}
       {!invoice.footerNote && (
-        <p className="mt-4 text-xs text-text-muted">{s.tplFooterFallback}</p>
+        <p className="mt-4 text-xs text-slate-500">{s.tplFooterFallback}</p>
       )}
     </div>
   );

@@ -58,9 +58,9 @@ const tabBtn =
 const tabActive = "border-primary bg-primary text-white";
 const tabIdle = "border-border bg-card text-text-main hover:border-primary";
 const bigBtn =
-  "inline-flex min-h-14 items-center justify-center rounded-xl bg-primary px-6 text-lg font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-14 items-center justify-center rounded-xl bg-primary px-6 text-lg font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
 const ghostBtn =
-  "inline-flex min-h-14 items-center justify-center rounded-xl border border-border bg-card px-5 text-base font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-14 items-center justify-center rounded-xl border border-border bg-card px-5 text-base font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
 
 function Notice({ text, tone }: { text: string; tone: "error" | "ok" }) {
   return (

@@ -165,7 +165,7 @@ function SortHeader({
         type="button"
         onClick={() => onSort(sortKey)}
         aria-label={interpolate(s.lpSortBy, { label })}
-        className={`flex items-center gap-1 transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 ${active ? "text-brand-700 dark:text-brand-300" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+        className={`flex items-center gap-1 transition duration-fast ease-smooth hover:text-primary-strong ${active ? "text-primary-strong" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
       >
         {label}
         <svg
@@ -586,8 +586,8 @@ export default function AdminOrdersPage() {
                     onClick={() => setView(v)}
                     aria-pressed={view === v}
                     className={`min-h-[44px] rounded-lg px-3.5 text-small font-semibold transition duration-fast ease-smooth sm:min-h-[36px] ${
-                      view === v ? "bg-card text-brand-700 dark:text-brand-300 shadow-sm" : "text-text-muted hover:text-text-main"
-                    } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+                      view === v ? "bg-card text-primary-strong shadow-sm" : "text-text-muted hover:text-text-main"
+                    } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
                   >
                     {v === "table" ? s.lpViewTable : s.lpViewKanban}
                   </button>
@@ -602,8 +602,8 @@ export default function AdminOrdersPage() {
                       onClick={() => setDensity(d)}
                       aria-pressed={density === d}
                       className={`min-h-[44px] rounded-lg px-3 text-small font-semibold transition duration-fast ease-smooth sm:min-h-[36px] ${
-                        density === d ? "bg-card text-brand-700 dark:text-brand-300 shadow-sm" : "text-text-muted hover:text-text-main"
-                      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+                        density === d ? "bg-card text-primary-strong shadow-sm" : "text-text-muted hover:text-text-main"
+                      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
                     >
                       {d === "comfortable" ? s.lpComfortable : s.lpCompact}
                     </button>
@@ -630,8 +630,8 @@ export default function AdminOrdersPage() {
                       onClick={() => { setFilter("ALL"); setPage(1); }}
                       aria-pressed={active}
                       className={`flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-caption font-semibold transition duration-fast ease-smooth ${
-                        active ? "bg-brand-600 text-white shadow-sm" : "border border-border bg-card text-text-muted hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
-                      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+                        active ? "bg-primary-strong text-white shadow-sm" : "border border-border bg-card text-text-muted hover:border-primary hover:text-primary-strong"
+                      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
                     >
                       {s.lpAll}
                       <span className={`tnum ${active ? "text-white/85" : "text-text-subtle"}`}>{chip.count ?? "—"}</span>
@@ -647,9 +647,9 @@ export default function AdminOrdersPage() {
                     aria-pressed={active}
                     className={`flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-caption font-semibold transition duration-fast ease-smooth ${
                       active
-                        ? "bg-brand-600 text-white shadow-sm"
-                        : `border border-border bg-card text-text-muted hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 ${chip.dimmed ? "opacity-55 hover:opacity-100" : ""}`
-                    } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300`}
+                        ? "bg-primary-strong text-white shadow-sm"
+                        : `border border-border bg-card text-text-muted hover:border-primary hover:text-primary-strong ${chip.dimmed ? "opacity-55 hover:opacity-100" : ""}`
+                    } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30`}
                   >
                     <Icon name={visual.icon} size={12} className={active ? "text-white" : "text-text-subtle"} />
                     {locale === "bn" ? visual.labelBn : visual.labelEn}
@@ -672,7 +672,7 @@ export default function AdminOrdersPage() {
                   id="orders-stage-filter"
                   value={stageFilter}
                   onChange={(e) => { setStageFilter(e.target.value); setPage(1); }}
-                  className="min-h-[44px] rounded-xl border border-border bg-card px-2.5 text-small font-medium text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:min-h-[36px]"
+                  className="min-h-[44px] rounded-xl border border-border bg-card px-2.5 text-small font-medium text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:min-h-[36px]"
                 >
                   <option value="">{s.lpAllStages}</option>
                   {stageDefs.map((sd) => (
@@ -685,7 +685,7 @@ export default function AdminOrdersPage() {
                   <button
                     type="button"
                     onClick={() => { setStageFilter(""); setPage(1); }}
-                    className="text-caption font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="text-caption font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                   >
                     {s.lpClearFilter}
                   </button>
@@ -723,7 +723,7 @@ export default function AdminOrdersPage() {
           {loadError ? (
             <div role="alert" className="mb-4 rounded-2xl border border-danger/25 bg-danger-soft px-4 py-3 text-small text-danger">
               {interpolate(s.lpRefreshFail, { error: loadError })}
-              <button type="button" onClick={() => void load()} className="ml-3 font-semibold underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <button type="button" onClick={() => void load()} className="ml-3 font-semibold underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                 {s.tryAgain}
               </button>
             </div>
@@ -743,7 +743,7 @@ export default function AdminOrdersPage() {
               }}
               className={`rounded-xl px-3.5 py-2 text-small font-semibold transition duration-fast ease-smooth ${
                 selected.size > 0
-                  ? "bg-brand-600 text-white shadow-sm hover:bg-brand-700"
+                  ? "bg-primary-strong text-white shadow-sm hover:brightness-110"
                   : "cursor-not-allowed border border-border bg-card text-text-subtle"
               }`}
             >
@@ -812,7 +812,7 @@ export default function AdminOrdersPage() {
                         checked={allVisibleSelected}
                         onChange={toggleSelectAllVisible}
                         aria-label={s.lpSelectAllAria}
-                        className="h-4 w-4 rounded accent-brand-600"
+                        className="h-4 w-4 rounded accent-primary"
                       />
                     </th>
                     <SortHeader label={s.colOrder} sortKey="date" sort={sort} onSort={toggleSort} cellClassName={ORDER_DENSITY[density].headerCell} />
@@ -853,11 +853,11 @@ export default function AdminOrdersPage() {
                             checked={selected.has(o.id)}
                             onChange={() => toggleSelected(o.id)}
                             aria-label={interpolate(s.lpSelectAria, { orderNo: o.orderNo })}
-                            className="h-4 w-4 rounded accent-brand-600"
+                            className="h-4 w-4 rounded accent-primary"
                           />
                         </td>
                         <td className={ORDER_DENSITY[density].cell}>
-                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                             {o.orderNo}
                           </Link>
                           {/* ADV-19: pickup badge — the choice is recorded
@@ -928,7 +928,7 @@ export default function AdminOrdersPage() {
                   <article
                     key={o.id}
                     onClick={(e) => { if (isPlainRowClick(e)) setPreviewId(o.id); }}
-                    className={`cursor-pointer rounded-2xl border border-border/60 bg-card p-4 shadow-xs ${selected.has(o.id) ? "ring-1 ring-brand-300" : ""}`}
+                    className={`cursor-pointer rounded-2xl border border-border/60 bg-card p-4 shadow-xs ${selected.has(o.id) ? "ring-1 ring-primary/30" : ""}`}
                   >
                     <div className="flex items-start gap-3">
                       <input
@@ -936,11 +936,11 @@ export default function AdminOrdersPage() {
                         checked={selected.has(o.id)}
                         onChange={() => toggleSelected(o.id)}
                         aria-label={interpolate(s.lpSelectAria, { orderNo: o.orderNo })}
-                        className="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-600"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded accent-primary"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                             {o.orderNo}
                           </Link>
                           <span className="flex items-center gap-1.5">
@@ -967,7 +967,7 @@ export default function AdminOrdersPage() {
                           <Link
                             href={`/admin/orders/${o.id}`}
                             aria-label={interpolate(s.lpDetailsAria, { orderNo: o.orderNo })}
-                            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-text-muted transition duration-fast ease-smooth hover:bg-brand-soft hover:text-brand-ink md:h-8 md:w-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-text-muted transition duration-fast ease-smooth hover:bg-brand-soft hover:text-brand-ink md:h-8 md:w-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                           >
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                               <path d="m9 18 6-6-6-6" />
@@ -1009,7 +1009,7 @@ export default function AdminOrdersPage() {
                           onClick={(e) => { if (isPlainRowClick(e)) setPreviewId(o.id); }}
                           className="cursor-grab rounded-xl border border-border/60 bg-card p-3 shadow-xs transition duration-fast ease-smooth hover:shadow-card active:cursor-grabbing"
                         >
-                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                          <Link href={`/admin/orders/${o.id}`} className="font-mono text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                             {o.orderNo}
                           </Link>
                           <p className="mt-1 truncate text-small font-medium leading-snug">{o.customerName}</p>

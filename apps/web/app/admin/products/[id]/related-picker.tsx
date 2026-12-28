@@ -176,7 +176,7 @@ export function RelatedPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={s.relSearchPh}
-            className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-sm text-text-main shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-brand-200"
+            className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-sm text-text-main shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary"
           />
         </div>
         {searching ? <p className="mt-2 text-small text-text-muted">{s.relSearching}</p> : null}
@@ -194,7 +194,7 @@ export function RelatedPicker({
                   type="button"
                   disabled={pickedIds.has(hit.id) || picks.length >= MAX_PICKS}
                   onClick={() => add(hit)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-brand-600 px-3.5 text-sm font-semibold text-white shadow-xs transition duration-fast ease-smooth hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-primary-strong px-3.5 text-sm font-semibold text-white shadow-xs transition duration-fast ease-smooth hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {pickedIds.has(hit.id) ? s.relAdded : s.relAdd}
                 </button>
@@ -243,7 +243,7 @@ export function RelatedPicker({
                     aria-label={s.relMoveUp}
                     disabled={i === 0}
                     onClick={() => move(i, -1)}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-card text-text-muted shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:opacity-40"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-card text-text-muted shadow-xs transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:opacity-40"
                   >
                     ↑
                   </button>
@@ -252,7 +252,7 @@ export function RelatedPicker({
                     aria-label={s.relMoveDown}
                     disabled={i === picks.length - 1}
                     onClick={() => move(i, 1)}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-card text-text-muted shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:opacity-40"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-card text-text-muted shadow-xs transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:opacity-40"
                   >
                     ↓
                   </button>

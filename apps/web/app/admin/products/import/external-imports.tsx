@@ -146,7 +146,7 @@ function MappingTable({ mapping }: { mapping: MappingEntry[] }) {
   const s = pick(locale, PRODUCTS_STRINGS);
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-sm font-semibold text-brand-700 dark:text-brand-300">
+      <summary className="cursor-pointer text-sm font-semibold text-primary-strong">
         {interpolate(s.extMappingTitle, { count: mapping.length })}
       </summary>
       <div className="mt-2 overflow-x-auto rounded-lg border border-border/70">
@@ -369,7 +369,7 @@ function SourceCard({ def }: { def: SourceDef }) {
             const file = e.target.files?.[0];
             if (file) void handleFile(file);
           }}
-          className="max-w-full text-sm text-transparent file:mr-3 file:min-h-[40px] file:cursor-pointer file:rounded-md file:border-0 file:bg-brand-600 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white file:shadow-md hover:file:brightness-105 disabled:opacity-50"
+          className="max-w-full text-sm text-transparent file:mr-3 file:min-h-[40px] file:cursor-pointer file:rounded-md file:border-0 file:bg-primary-strong file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white file:shadow-md hover:file:brightness-105 disabled:opacity-50"
         />
         {def.kind === "products" && (
           <label className="flex items-center gap-2 text-sm text-text-muted">
@@ -406,7 +406,7 @@ function SourceCard({ def }: { def: SourceDef }) {
           type="button"
           disabled={csvText === "" || busy}
           onClick={() => void handleDryRun()}
-          className="inline-flex min-h-[40px] items-center rounded-md border border-brand-300 bg-brand-50 px-4 text-sm font-semibold text-brand-700 transition hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center rounded-md border border-primary bg-secondary px-4 text-sm font-semibold text-primary-strong transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           {phase === "dry-running" ? s.extDryRunning : s.extDryRunBtn}
         </button>
@@ -567,7 +567,7 @@ function SourceCard({ def }: { def: SourceDef }) {
           <button
             type="button"
             onClick={downloadReport}
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.extReportBtn}
           </button>
@@ -575,7 +575,7 @@ function SourceCard({ def }: { def: SourceDef }) {
             type="button"
             disabled={busy}
             onClick={reset}
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.cancelBtn}
           </button>
@@ -594,14 +594,14 @@ function SourceCard({ def }: { def: SourceDef }) {
             <button
               type="button"
               onClick={downloadReport}
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.extReportBtn}
             </button>
             <button
               type="button"
               onClick={reset}
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.extAnotherFile}
             </button>
@@ -628,14 +628,14 @@ function SourceCard({ def }: { def: SourceDef }) {
             <button
               type="button"
               onClick={downloadReport}
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.extReportBtn}
             </button>
             <button
               type="button"
               onClick={reset}
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-4 text-sm font-medium md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.extAnotherFile}
             </button>
@@ -704,7 +704,7 @@ function FeedsCard() {
               <span className="text-xs text-text-muted">
                 {interpolate(s.feedsCounts, { products: feed.productCount, items: feed.itemCount })}
               </span>
-              <code className="w-full break-all font-mono text-xs text-brand-700 dark:text-brand-300 sm:w-auto sm:flex-1">
+              <code className="w-full break-all font-mono text-xs text-primary-strong sm:w-auto sm:flex-1">
                 {origin}
                 {feed.path}
               </code>
@@ -712,7 +712,7 @@ function FeedsCard() {
                 href={feed.path}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold transition hover:border-brand-300 md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold transition hover:border-primary md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.feedsOpen}
               </a>
@@ -722,7 +722,7 @@ function FeedsCard() {
                   void navigator.clipboard?.writeText(`${origin}${feed.path}`);
                   setCopied(feed.id);
                 }}
-                className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold transition hover:border-brand-300 md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold transition hover:border-primary md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {copied === feed.id ? s.feedsCopied : s.feedsCopy}
               </button>

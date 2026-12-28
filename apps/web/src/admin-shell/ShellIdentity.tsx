@@ -95,7 +95,7 @@ export function ShellIdentity({
       aria-hidden={variant === "avatar" ? undefined : true}
       aria-label={variant === "avatar" ? avatarLabel : undefined}
       title={variant === "avatar" && identity ? displayName : undefined}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-brand font-bold text-white ring-2 ring-brand-100 ${
+      className={`flex shrink-0 items-center justify-center rounded-full bg-brand font-bold text-white ring-2 ring-primary/30 ${
         variant === "avatar" ? "h-10 w-10" : "h-9 w-9 text-sm"
       }`}
     >

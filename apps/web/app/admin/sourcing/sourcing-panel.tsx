@@ -21,7 +21,7 @@ import { SOURCING_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
-  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100";
+  "min-h-[44px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 const labelCls = "mb-1.5 block text-xs font-semibold text-text-muted";
 
 interface PreviewData {
@@ -187,7 +187,7 @@ export function SourcingPanel() {
   return (
     <div className="space-y-4">
       <Card className="overflow-hidden">
-        <div className="bg-brand-600 -mx-5 -mt-5 mb-5 h-1.5" aria-hidden="true" />
+        <div className="bg-primary-strong -mx-5 -mt-5 mb-5 h-1.5" aria-hidden="true" />
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
             <Icon name="store" size={20} />
@@ -265,7 +265,7 @@ export function SourcingPanel() {
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-text-subtle">{s.foundVia}</span>
               {(preview.strategies.length > 0 ? preview.strategies : ["—"]).map((s) => (
-                <span key={s} className="inline-flex h-6 items-center rounded-full bg-brand-50 px-2.5 font-mono text-xs text-brand-700 ring-1 ring-inset ring-brand-100">
+                <span key={s} className="inline-flex h-6 items-center rounded-full bg-secondary px-2.5 font-mono text-xs text-primary-strong ring-1 ring-inset ring-primary/30">
                   {s}
                 </span>
               ))}
@@ -317,7 +317,7 @@ export function SourcingPanel() {
                       aria-pressed={picked}
                       className={`relative min-h-[44px] overflow-hidden rounded-xl border-2 transition motion-fast ${
                         picked
-                          ? "border-brand-500 opacity-100 ring-2 ring-brand-200"
+                          ? "border-primary opacity-100 ring-2 ring-primary/30"
                           : "border-border opacity-55 hover:opacity-90"
                       }`}
                     >
@@ -327,7 +327,7 @@ export function SourcingPanel() {
                       <span
                         aria-hidden="true"
                         className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full text-white shadow ${
-                          picked ? "bg-brand-600" : "bg-black/50"
+                          picked ? "bg-primary-strong" : "bg-black/50"
                         }`}
                       >
                         <Icon name={picked ? "check" : "minus"} size={13} />
@@ -342,7 +342,7 @@ export function SourcingPanel() {
           <div className="grid gap-3 md:grid-cols-3">
             <div>
               <span className={labelCls}>{s.detectedPrice}</span>
-              <p className="flex min-h-[44px] items-center rounded-lg border border-brand-100 bg-brand-soft/60 px-3 py-2 font-mono text-base font-semibold text-brand-800 dark:text-brand-200">
+              <p className="flex min-h-[44px] items-center rounded-lg border border-primary bg-brand-soft/60 px-3 py-2 font-mono text-base font-semibold text-primary-strong">
                 {preview.priceAmount
                   ? `${preview.priceAmount} ${preview.priceCurrency ?? ""}`.trim()
                   : s.noPrice}

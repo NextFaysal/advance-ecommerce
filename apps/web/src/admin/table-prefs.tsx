@@ -184,9 +184,9 @@ export function useHiddenColumns(
 /* ------------------------------------------------------------------ */
 
 const barBtnCls =
-  "min-h-[36px] rounded-md border border-border bg-card px-3 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-[36px] rounded-md border border-border bg-card px-3 text-small font-semibold text-text-main transition motion-fast hover:border-primary hover:text-primary-strong disabled:cursor-not-allowed disabled:opacity-50";
 const barInputCls =
-  "h-9 rounded-md border border-border bg-card px-2.5 text-small shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:opacity-50";
+  "h-9 rounded-md border border-border bg-card px-2.5 text-small shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-50";
 
 export function SavedViewsBar<S>({
   views,
@@ -344,7 +344,7 @@ export function ColumnPicker({
                   type="checkbox"
                   checked={!hidden.includes(c.key)}
                   onChange={() => onToggle(c.key)}
-                  className="h-4 w-4 rounded accent-brand-600"
+                  className="h-4 w-4 rounded accent-primary"
                 />
                 {c.label}
               </label>

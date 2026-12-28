@@ -242,7 +242,7 @@ export function BuilderClient() {
           <label>{str.bCourier} <input className="ml-1 rounded-lg border border-border bg-card p-1.5 text-text-main" value={courier} onChange={(e) => setCourier(e.target.value)} placeholder={str.bCourierPlaceholder} /></label>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" disabled={busy || columns.length === 0} onClick={runPreview} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">{str.bPreview}</button>
+          <button type="button" disabled={busy || columns.length === 0} onClick={runPreview} className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50">{str.bPreview}</button>
         </div>
         {error !== "" && <p className="mt-3 text-sm text-danger">{error}</p>}
         {preview && (

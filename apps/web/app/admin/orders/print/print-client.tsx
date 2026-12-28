@@ -257,9 +257,9 @@ function InvoiceSheet({
         format === "thermal" ? "invoice-sheet--thermal mx-auto w-full max-w-[104mm]" : ""
       }`}
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-brand-600 pb-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-primary pb-4">
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-strong text-white">
             <Icon name="store" size={22} />
           </span>
           <div>
@@ -433,9 +433,9 @@ function PackingSlipSheet({
         format === "thermal" ? "invoice-sheet--thermal mx-auto w-full max-w-[104mm]" : ""
       }`}
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-brand-600 pb-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-primary pb-4">
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-strong text-white">
             <Icon name="package" size={22} />
           </span>
           <div>
@@ -582,8 +582,8 @@ function PrintCentreInner() {
   }, [invoices]);
 
   const toggleBtnCls = (active: boolean) =>
-    `rounded-md px-3 py-1.5 text-small font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
-      active ? "bg-brand-600 text-white" : "bg-surface text-text-muted ring-1 ring-border hover:text-text-main"
+    `rounded-md px-3 py-1.5 text-small font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+      active ? "bg-primary-strong text-white" : "bg-surface text-text-muted ring-1 ring-border hover:text-text-main"
     }`;
 
   return (
@@ -645,7 +645,7 @@ function PrintCentreInner() {
             type="button"
             onClick={() => window.print()}
             disabled={!invoices || invoices.length === 0}
-            className="rounded-md bg-brand-600 px-4 py-2 text-small font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="rounded-md bg-primary-strong px-4 py-2 text-small font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.prPrintAgain}
           </button>

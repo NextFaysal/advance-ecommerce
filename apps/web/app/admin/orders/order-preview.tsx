@@ -148,7 +148,7 @@ export function OrderPreviewDrawer({
       <div className="flex flex-wrap gap-2">
         <Link
           href={`/admin/orders/${order.id}`}
-          className="flex-1 rounded-md bg-brand-600 px-4 py-2.5 text-center text-small font-semibold text-white shadow-sm transition motion-fast hover:bg-brand-700 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="flex-1 rounded-md bg-primary-strong px-4 py-2.5 text-center text-small font-semibold text-white shadow-sm transition motion-fast hover:brightness-110 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {s.prevFullDetails}
         </Link>
@@ -156,7 +156,7 @@ export function OrderPreviewDrawer({
           href={`/admin/orders/print?ids=${order.id}`}
           target="_blank"
           rel="noreferrer"
-          className="flex-1 rounded-md border border-border bg-card px-4 py-2.5 text-center text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="flex-1 rounded-md border border-border bg-card px-4 py-2.5 text-center text-small font-semibold text-text-main transition motion-fast hover:border-primary hover:text-primary-strong min-h-11 md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {s.prevPrintInvoice}
         </a>
@@ -179,7 +179,7 @@ export function OrderPreviewDrawer({
           <button
             type="button"
             onClick={() => setNonce((n) => n + 1)}
-            className="mt-3 rounded-md border border-border bg-card px-3.5 py-2 text-small font-semibold text-text-main transition motion-fast hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-3 rounded-md border border-border bg-card px-3.5 py-2 text-small font-semibold text-text-main transition motion-fast hover:border-primary hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.tryAgain}
           </button>
@@ -234,7 +234,7 @@ export function OrderPreviewDrawer({
                 </span>
               ) : null}
               {order.giftMessage !== null && order.giftMessage !== undefined ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-caption font-semibold text-brand-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-caption font-semibold text-primary-strong">
                   <Icon name="sparkles" size={12} />
                   {s.prevGift}{order.giftMessage ? `: ${order.giftMessage}` : ""}
                 </span>

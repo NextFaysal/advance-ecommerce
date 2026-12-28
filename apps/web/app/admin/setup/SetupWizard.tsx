@@ -95,7 +95,7 @@ function ToggleRow({
         aria-checked={on}
         aria-label={label}
         onClick={onToggle}
-        className={`relative h-7 w-12 rounded-full transition ${on ? "bg-brand-600" : "bg-slate-300"}`}
+        className={`relative h-7 w-12 rounded-full transition ${on ? "bg-primary-strong" : "bg-slate-300"}`}
       >
         <span
           className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`}
@@ -186,7 +186,7 @@ export function SetupWizard() {
             <span
               className={`inline-flex h-8 items-center gap-2 rounded-full px-3 text-xs font-medium ${
                 i === stepIndex
-                  ? "bg-brand-600 text-white"
+                  ? "bg-primary-strong text-white"
                   : i < stepIndex
                     ? "bg-emerald-50 text-emerald-700"
                     : "bg-slate-100 text-slate-600"
@@ -313,7 +313,7 @@ export function SetupWizard() {
               {s.integrationsText1}
               <strong>{s.integrationsTextStrong}</strong>
               {s.integrationsText2}
-              <Link href="/admin/settings" className="font-medium text-brand-700 dark:text-brand-300 hover:underline">
+              <Link href="/admin/settings" className="font-medium text-primary-strong hover:underline">
                 {s.integrationsLink}
               </Link>
               {s.integrationsText3}

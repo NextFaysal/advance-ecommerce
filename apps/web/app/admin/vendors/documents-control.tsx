@@ -234,7 +234,7 @@ export default function VendorDocumentsControl({ vendorId, canManage = true }: {
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-xl bg-primary-strong px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-60"
         >
           {s.recordBtn}
         </button>

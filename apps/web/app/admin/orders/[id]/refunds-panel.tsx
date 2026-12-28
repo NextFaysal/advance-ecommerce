@@ -82,7 +82,7 @@ const STATUS_TONE_MAP: Record<string, "success" | "warning" | "danger" | "info" 
 };
 
 const inputCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 /* OD4 (doc 19 §3-S4) — the refund lifecycle as a mini-stepper, drawn
  * from the OD0 status language (REFUND_STATUS_VISUAL tones/icons).
@@ -347,7 +347,7 @@ export function RefundsPanel({
                         value={sentRefs[r.id] ?? ""}
                         onChange={(e) => setSentRefs((prev) => ({ ...prev, [r.id]: e.target.value }))}
                         placeholder={s.rfTrxPlaceholder}
-                        className="h-10 min-w-44 flex-1 rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                        className="h-10 min-w-44 flex-1 rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                       />
                     )}
                     <Button size="sm" disabled={busy} onClick={() => void moveStatus(r, "SENT")}>

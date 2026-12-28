@@ -144,7 +144,7 @@ function normalizeField(kind: FieldKind, raw: string): string | null {
 }
 
 const INPUT_CLASS =
-  "mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm text-text-main shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900";
+  "mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm text-text-main shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const LABEL_CLASS = "text-xs font-semibold uppercase tracking-wider text-text-muted";
 
 export function StoreNameCard({
@@ -317,7 +317,7 @@ export function StoreNameCard({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
-      <div className="bg-brand-600 h-1.5 w-full" aria-hidden="true" />
+      <div className="bg-primary-strong h-1.5 w-full" aria-hidden="true" />
       <div className="p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">

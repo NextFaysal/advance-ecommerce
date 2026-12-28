@@ -59,7 +59,7 @@ async function copyText(text: string): Promise<boolean> {
 function OneTimeLink({ link, expiresAt, t, locale }: { link: string; expiresAt?: string; t: StaffStrings; locale: Locale }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div role="status" className="rounded-md bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
+    <div role="status" className="rounded-md bg-emerald-50 px-3 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
       <p className="font-medium">{t.linkCreatedTitle}</p>
       <p className="mt-1 text-xs">
         {t.linkCreatedNote}
@@ -70,7 +70,7 @@ function OneTimeLink({ link, expiresAt, t, locale }: { link: string; expiresAt?:
           readOnly
           value={link}
           onFocus={(e) => e.target.select()}
-          className="h-10 min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-3 font-mono text-xs text-text-main"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-emerald-200 bg-card dark:border-emerald-800 px-3 font-mono text-xs text-text-main"
           aria-label={t.inviteLinkAria}
         />
         <Button

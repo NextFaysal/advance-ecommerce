@@ -228,7 +228,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
-      <div className="bg-brand-600 h-1.5 w-full" aria-hidden="true" />
+      <div className="bg-primary-strong h-1.5 w-full" aria-hidden="true" />
       <div className="p-5">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
@@ -266,7 +266,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
                 value={minTaka}
                 onChange={(e) => setMinTaka(e.target.value)}
                 disabled={saving}
-                className="min-h-[44px] w-44 rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                className="min-h-[44px] w-44 rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
               />
             </span>
             <span className="mt-1 block text-xs leading-relaxed text-text-muted">
@@ -287,7 +287,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
                   value={aboveTaka}
                   onChange={(e) => setAboveTaka(e.target.value)}
                   disabled={saving}
-                  className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                  className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
                 />
               </span>
               {"error" in aboveParsed && <span className="mt-1 block text-xs text-rose-600">{aboveParsed.error}</span>}
@@ -302,7 +302,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
                   value={percent}
                   onChange={(e) => setPercent(e.target.value)}
                   disabled={saving}
-                  className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                  className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
                 />
                 <span className="text-sm text-text-muted">%</span>
               </span>
@@ -345,7 +345,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
               placeholder={s.ruleDistrictSearch}
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
-              className="mt-2 min-h-[40px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="mt-2 min-h-[40px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
             />
             <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-border/70 p-3">
               {districtGroups.map((group) => {
@@ -366,7 +366,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
                             checked={selectedDistricts.has(d.nameEn)}
                             disabled={saving}
                             onChange={(e) => toggleDistrict(d.nameEn, e.target.checked)}
-                            className="h-4 w-4 shrink-0 accent-brand-600"
+                            className="h-4 w-4 shrink-0 accent-primary"
                           />
                           <span>
                             {locale === "bn" ? d.nameBn : d.nameEn} <span className="text-xs text-text-muted">({locale === "bn" ? d.nameEn : d.nameBn})</span>
@@ -402,7 +402,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
                       checked={selectedCategories.has(c.slug)}
                       disabled={saving}
                       onChange={(e) => toggleCategory(c.slug, e.target.checked)}
-                      className="h-4 w-4 shrink-0 accent-brand-600"
+                      className="h-4 w-4 shrink-0 accent-primary"
                     />
                     <span>
                       {locale === "bn" ? c.nameBn : c.nameEn} <span className="text-xs text-text-muted">({locale === "bn" ? c.nameEn : c.nameBn})</span>
@@ -426,7 +426,7 @@ export function OrderRulesCard({ initial, districtGroups, categories, dbReady }:
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={saving}
-              className="mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
             />
           </label>
           <button

@@ -140,7 +140,7 @@ export function AgingPanel() {
                 type="button"
                 onClick={() => setExpandedKey(expanded ? null : bucket.key)}
                 aria-expanded={expanded}
-                className="flex w-full flex-wrap items-center gap-2 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="flex w-full flex-wrap items-center gap-2 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <span className={`tnum inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-small font-semibold ${ramp.chip}`}>
                   <Icon name={ramp.icon} size={13} />
@@ -158,7 +158,7 @@ export function AgingPanel() {
                     <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-small">
                       <Link
                         href={`/admin/orders/${row.id}`}
-                        className="inline-flex items-center gap-1 rounded font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="inline-flex items-center gap-1 rounded font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       >
                         {row.orderNo}
                         <Icon name="arrow-right" size={13} />

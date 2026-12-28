@@ -131,7 +131,7 @@ function baselineFrom(
 function Section({ icon, title, desc, children }: { icon: IconName; title: string; desc: string; children?: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
-      <div className="bg-brand-600 h-1.5 w-full" aria-hidden="true" />
+      <div className="bg-primary-strong h-1.5 w-full" aria-hidden="true" />
       <div className="p-5">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
@@ -169,7 +169,7 @@ function RadioGroup({ legend, hideLegend, name, value, options, disabled, onChan
           <label
             key={opt.value}
             className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition motion-fast ${
-              value === opt.value ? "border-brand-500 bg-brand-soft" : "border-border bg-card hover:border-brand-300"
+              value === opt.value ? "border-primary bg-brand-soft" : "border-border bg-card hover:border-primary"
             } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
           >
             <input
@@ -179,7 +179,7 @@ function RadioGroup({ legend, hideLegend, name, value, options, disabled, onChan
               checked={value === opt.value}
               disabled={disabled}
               onChange={() => onChange(opt.value)}
-              className="mt-1 h-4 w-4 shrink-0 accent-brand-600"
+              className="mt-1 h-4 w-4 shrink-0 accent-primary"
             />
             <span>
               <span className="block text-sm font-medium text-text-main">{opt.label}</span>
@@ -204,7 +204,7 @@ function ToggleRow({ label, hint, checked, disabled, onText, offText, onChange }
   return (
     <label
       className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition motion-fast ${
-        checked ? "border-brand-500 bg-brand-soft" : "border-border bg-card hover:border-brand-300"
+        checked ? "border-primary bg-brand-soft" : "border-border bg-card hover:border-primary"
       } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
     >
       <input
@@ -212,7 +212,7 @@ function ToggleRow({ label, hint, checked, disabled, onText, offText, onChange }
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-1 h-4 w-4 shrink-0 accent-brand-600"
+        className="mt-1 h-4 w-4 shrink-0 accent-primary"
       />
       <span>
         <span className="block text-sm font-medium text-text-main">
@@ -424,7 +424,7 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications, tierThre
                   aria-invalid={error !== null}
                   onChange={(e) => setDraft((prev) => ({ ...prev, [f.key]: e.target.value }))}
                   className={`min-h-[44px] w-36 rounded-lg border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:ring-[3px] ${
-                    error ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100" : "border-border focus:border-brand-500 focus:ring-brand-100"
+                    error ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100" : "border-border focus:border-ring focus:ring-ring/30"
                   }`}
                 />
                 <span className="text-sm text-text-muted">{s[f.unitKey]}</span>
@@ -472,7 +472,7 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications, tierThre
             </li>
           ))}
         </ul>
-        <Link href="/admin/feature-flags" className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium text-text-main transition motion-fast hover:border-brand-300">
+        <Link href="/admin/feature-flags" className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium text-text-main transition motion-fast hover:border-primary">
           {s.flagsLink}
         </Link>
       </Section>
@@ -504,7 +504,7 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications, tierThre
                   disabled={saving}
                   aria-invalid={current[TIER_THRESHOLDS_SETTING_KEY] === null}
                   onChange={(e) => setTierDraft((prev) => ({ ...prev, [id]: e.target.value }))}
-                  className="mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+                  className="mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
                 />
               </label>
             ))}
@@ -625,7 +625,7 @@ export function ProgrammeForm({ initial, flags, dbReady, notifications, tierThre
               value={reason}
               disabled={saving}
               onChange={(e) => setReason(e.target.value)}
-              className="mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="mt-1 block min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
             />
           </label>
           <button

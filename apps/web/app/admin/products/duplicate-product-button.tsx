@@ -63,7 +63,7 @@ export function DuplicateProductButton({
     return (
       <Link
         href={`/admin/products/${copy.id}`}
-        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-success-solid transition duration-fast ease-smooth hover:bg-success-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-success-solid transition duration-fast ease-smooth hover:bg-success-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         title={interpolate(s.duplicateDoneTitle, { title: copy.title })}
       >
         {s.duplicateDoneLink}
@@ -76,7 +76,7 @@ export function DuplicateProductButton({
         type="button"
         onClick={() => void duplicate()}
         disabled={busy}
-        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-brand-700 dark:text-brand-300 transition duration-fast ease-smooth hover:bg-brand-soft disabled:opacity-50"
+        className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-small font-semibold text-primary-strong transition duration-fast ease-smooth hover:bg-brand-soft disabled:opacity-50"
       >
         {busy ? s.duplicating : s.duplicateBtn}
       </button>

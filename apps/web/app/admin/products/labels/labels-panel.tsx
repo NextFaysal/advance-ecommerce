@@ -221,7 +221,7 @@ export function LabelsPanel() {
                           disabled={!hasBarcode}
                           onChange={() => toggle(p, v)}
                           aria-label={interpolate(s.labelsSelectAria, { sku: v.sku })}
-                          className="h-5 w-5 shrink-0 accent-brand-600 disabled:opacity-40"
+                          className="h-5 w-5 shrink-0 accent-primary disabled:opacity-40"
                         />
                         <span className="font-mono font-medium">{v.sku}</span>
                         {attrsText(v) ? <span className="text-text-muted">{attrsText(v)}</span> : null}
@@ -265,11 +265,11 @@ export function LabelsPanel() {
         </div>
         <div className="grid gap-2 text-sm">
           <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 transition duration-fast ease-smooth hover:bg-surface-2">
-            <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} className="h-5 w-5 shrink-0 accent-brand-600" />
+            <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} className="h-5 w-5 shrink-0 accent-primary" />
             {s.labelsShowPrice}
           </label>
           <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 transition duration-fast ease-smooth hover:bg-surface-2">
-            <input type="checkbox" checked={showShopName} onChange={(e) => setShowShopName(e.target.checked)} className="h-5 w-5 shrink-0 accent-brand-600" />
+            <input type="checkbox" checked={showShopName} onChange={(e) => setShowShopName(e.target.checked)} className="h-5 w-5 shrink-0 accent-primary" />
             {s.labelsShowShop}
           </label>
           {showShopName ? (
@@ -339,7 +339,7 @@ export function LabelsPanel() {
         </Card>
       ) : (
         <div className="flex min-h-[280px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card px-6 py-14 text-center shadow-card print:hidden">
-          <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-brand-500">
+          <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-primary-strong">
             <Icon name="tag" size={28} />
           </span>
           <h2 className="mt-4 font-display text-base font-semibold text-text-main">{s.labelsSheetTitle}</h2>

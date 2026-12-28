@@ -127,11 +127,11 @@ export function PickupPointsCard({ settingKey, title, description, initialPoints
   }
 
   const inputClass =
-    "mt-1 block min-h-[40px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100 disabled:bg-surface-2 disabled:text-text-muted";
+    "mt-1 block min-h-[40px] w-full rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30 disabled:bg-surface-2 disabled:text-text-muted";
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
-      <div className="bg-brand-600 h-1.5 w-full" aria-hidden="true" />
+      <div className="bg-primary-strong h-1.5 w-full" aria-hidden="true" />
       <div className="p-5">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
@@ -233,7 +233,7 @@ export function PickupPointsCard({ settingKey, title, description, initialPoints
             type="button"
             onClick={addRow}
             disabled={saving}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-brand-300 disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-primary disabled:opacity-50"
           >
             <Icon name="plus" size={15} /> {s.pickAdd}
           </button>
@@ -245,7 +245,7 @@ export function PickupPointsCard({ settingKey, title, description, initialPoints
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={saving}
-              className="mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-brand-500 focus:ring-[3px] focus:ring-brand-100"
+              className="mt-1 block min-h-[44px] w-full max-w-md rounded-lg border border-border bg-card px-3 text-sm shadow-sm outline-none transition motion-fast focus:border-ring focus:ring-[3px] focus:ring-ring/30"
             />
           </label>
           <button

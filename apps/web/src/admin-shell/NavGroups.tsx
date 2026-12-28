@@ -87,7 +87,7 @@ export function NavGroups({
                     className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] transition duration-fast ease-smooth ${
                       active
                         ? "bg-surface-raised text-brand-ink shadow-xs"
-                        : "text-text-subtle group-hover:text-brand-600"
+                        : "text-text-subtle group-hover:text-primary-strong"
                     }`}
                   >
                     <ShellIcon name={item.icon} className="h-[18px] w-[18px]" />

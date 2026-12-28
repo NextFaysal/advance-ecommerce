@@ -193,7 +193,7 @@ function SortTh({
         type="button"
         onClick={() => onSort(sortKey)}
         aria-label={interpolate(sortByTemplate, { label })}
-        className={`flex items-center gap-1 transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 ${active ? "text-brand-700 dark:text-brand-300" : ""}`}
+        className={`flex items-center gap-1 transition duration-fast ease-smooth hover:text-primary-strong ${active ? "text-primary-strong" : ""}`}
       >
         {label}
         <svg
@@ -214,7 +214,7 @@ function SortTh({
 }
 
 const cellInputCls =
-  "tnum h-10 w-28 rounded-xl border border-brand-300 bg-card px-2 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15";
+  "tnum h-10 w-28 rounded-xl border border-primary bg-card px-2 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15";
 
 /** One URL param for the lazy state initialisers (perf wave,
  *  2026-12-06). Null on the server render, where the defaults apply
@@ -843,7 +843,7 @@ export function ProductsTable({
           type="button"
           onClick={() => void startEdit(row, "price")}
           title={s.priceQuickTitle}
-          className="tnum rounded px-1 py-0.5 text-left font-semibold transition duration-fast ease-smooth hover:bg-brand-soft hover:text-brand-700 dark:hover:text-brand-300"
+          className="tnum rounded px-1 py-0.5 text-left font-semibold transition duration-fast ease-smooth hover:bg-brand-soft hover:text-primary-strong"
         >
           {formatBdt(row.pricePoisha)}
         </button>
@@ -923,7 +923,7 @@ export function ProductsTable({
   function renderReasonRow(row: ProductRow) {
     if (!(editing?.id === row.id && editing.field === "price")) return null;
     return (
-      <div className="rounded-2xl border border-brand-200 bg-brand-soft/60 p-3">
+      <div className="rounded-2xl border border-primary bg-brand-soft/60 p-3">
         <label className="block text-small font-medium">
           {s.reasonLabel}{" "}
           <span className="text-text-subtle">{s.reasonNote}</span>
@@ -946,7 +946,7 @@ export function ProductsTable({
             type="button"
             onClick={() => void savePrice(row)}
             disabled={editBusy || editLoading}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-brand-600 px-4 text-small font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-primary-strong px-4 text-small font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50"
           >
             {editBusy ? s.saving : s.savePrice}
           </button>
@@ -954,7 +954,7 @@ export function ProductsTable({
             type="button"
             onClick={cancelEdit}
             disabled={editBusy}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.cancelBtn}
           </button>
@@ -996,14 +996,14 @@ export function ProductsTable({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={s.searchPh}
               aria-label={s.searchAria}
-              className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-base shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-brand-200 sm:text-sm"
+              className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-base shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary sm:text-sm"
             />
           </div>
           <select
             value={category}
             onChange={(e) => changeCategory(e.target.value)}
             aria-label={s.catFilterAria}
-            className="h-12 max-w-[220px] rounded-xl border border-border bg-card px-2.5 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-brand-200"
+            className="h-12 max-w-[220px] rounded-xl border border-border bg-card px-2.5 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary"
           >
             <option value="">{s.allCategories}</option>
             {categories.map((c) => (
@@ -1040,7 +1040,7 @@ export function ProductsTable({
                 onClick={() => changeStatus(s)}
                 aria-pressed={active}
                 className={`flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold transition duration-fast ease-smooth ${
-                  active ? "bg-brand-600 text-white shadow-md" : "border border-border bg-card text-text-muted hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+                  active ? "bg-primary-strong text-white shadow-md" : "border border-border bg-card text-text-muted hover:border-primary hover:text-primary-strong"
                 }`}
               >
                 {dotCls ? (
@@ -1071,7 +1071,7 @@ export function ProductsTable({
       </Card>
 
       {selected.size > 0 ? (
-        <div className="anim-fade-in sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-200 bg-brand-soft/90 px-4 py-3 shadow-lift backdrop-blur">
+        <div className="anim-fade-in sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-primary bg-brand-soft/90 px-4 py-3 shadow-lift backdrop-blur">
           <span className="brand-gradient inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-small font-semibold text-white shadow-md">
             {interpolate(s.selectedCount, { count: selected.size })}
           </span>
@@ -1089,7 +1089,7 @@ export function ProductsTable({
                 type="button"
                 disabled={bulkBusy}
                 onClick={() => void callBulk({ ids: [...selected], action: "status", status: "DRAFT" })}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50"
               >
                 {s.bulkDraft}
               </button>
@@ -1097,7 +1097,7 @@ export function ProductsTable({
                 type="button"
                 disabled={bulkBusy}
                 onClick={() => void callBulk({ ids: [...selected], action: "status", status: "ARCHIVED" })}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50"
               >
                 {s.bulkArchive}
               </button>
@@ -1108,7 +1108,7 @@ export function ProductsTable({
                   setBulkModalError("");
                   setPriceModal(true);
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50"
               >
                 {s.bulkPriceAdjust}
               </button>
@@ -1207,7 +1207,7 @@ export function ProductsTable({
           <div className="mt-5">
             <Link
               href="/admin/products/new"
-              className="brand-gradient inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="brand-gradient inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.emptyAdd}
             </Link>
@@ -1244,7 +1244,7 @@ export function ProductsTable({
                       checked={allPageSelected}
                       onChange={(e) => togglePage(e.target.checked)}
                       aria-label={s.selectPageAria}
-                      className="h-5 w-5 rounded accent-brand-600"
+                      className="h-5 w-5 rounded accent-primary"
                     />
                   </th>
                   <SortTh label={s.colProduct} sortKey="title" sort={sort} onSort={toggleSort} sortByTemplate={s.sortByAria} />
@@ -1277,19 +1277,19 @@ export function ProductsTable({
                           checked={selected.has(p.id)}
                           onChange={(e) => toggleRow(p.id, e.target.checked)}
                           aria-label={interpolate(s.selectRowAria, { title: p.title })}
-                          className="h-5 w-5 rounded accent-brand-600"
+                          className="h-5 w-5 rounded accent-primary"
                         />
                       </td>
                       <td className="min-w-0 px-4 py-3 align-top">
                         <Link
                           href={`/admin/products/${p.id}`}
-                          className="block break-words font-medium leading-snug text-brand-700 dark:text-brand-300 underline-offset-2 transition duration-fast ease-smooth [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                          className="block break-words font-medium leading-snug text-primary-strong underline-offset-2 transition duration-fast ease-smooth [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         >
                           {p.title}
                         </Link>
                         <Link
                           href={`/admin/products/${p.id}`}
-                          className="font-mono text-caption text-text-subtle underline-offset-2 transition duration-fast ease-smooth hover:text-brand-700 dark:hover:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                          className="font-mono text-caption text-text-subtle underline-offset-2 transition duration-fast ease-smooth hover:text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         >
                           /{p.slug}
                         </Link>
@@ -1336,7 +1336,7 @@ export function ProductsTable({
               <article
                 key={p.id}
                 className={`rounded-2xl border bg-card p-4 shadow-xs ${
-                  selected.has(p.id) ? "border-brand-300 ring-1 ring-brand-300" : "border-border/60"
+                  selected.has(p.id) ? "border-primary ring-1 ring-primary/30" : "border-border/60"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1346,18 +1346,18 @@ export function ProductsTable({
                       checked={selected.has(p.id)}
                       onChange={(e) => toggleRow(p.id, e.target.checked)}
                       aria-label={interpolate(s.selectRowAria, { title: p.title })}
-                      className="mt-0.5 h-5 w-5 shrink-0 rounded accent-brand-600"
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary"
                     />
                     <div className="min-w-0">
                       <Link
                         href={`/admin/products/${p.id}`}
-                        className="block break-words font-medium leading-snug text-brand-700 dark:text-brand-300 underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="block break-words font-medium leading-snug text-primary-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       >
                         {p.title}
                       </Link>
                       <Link
                         href={`/admin/products/${p.id}`}
-                        className="mt-0.5 block font-mono text-caption text-text-subtle underline-offset-2 hover:text-brand-700 dark:hover:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                        className="mt-0.5 block font-mono text-caption text-text-subtle underline-offset-2 hover:text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                       >
                         /{p.slug}
                       </Link>
@@ -1402,7 +1402,7 @@ export function ProductsTable({
                 type="button"
                 disabled={page <= 1 || loading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary hover:text-primary-strong disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {s.prevPage}
               </button>
@@ -1420,8 +1420,8 @@ export function ProductsTable({
                     aria-current={n === page ? "page" : undefined}
                     className={`tnum inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-2 text-small font-semibold transition duration-fast ease-smooth disabled:opacity-50 ${
                       n === page
-                        ? "bg-brand-600 text-white shadow-md"
-                        : "border border-border bg-card shadow-xs hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+                        ? "bg-primary-strong text-white shadow-md"
+                        : "border border-border bg-card shadow-xs hover:border-primary hover:text-primary-strong"
                     }`}
                   >
                     {n}
@@ -1432,7 +1432,7 @@ export function ProductsTable({
                 type="button"
                 disabled={page >= totalPages || loading}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary hover:text-primary-strong disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {s.nextPage}
               </button>

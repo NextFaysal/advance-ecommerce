@@ -146,7 +146,7 @@ export function DraftsPanel({ onConverted }: { onConverted?: () => void | Promis
                 type="button"
                 disabled={busyId === d.id}
                 onClick={() => window.location.assign(`/admin/orders?draft=${d.id}`)}
-                className="min-h-[36px] rounded-xl border border-border bg-card px-3 font-semibold transition duration-fast ease-smooth hover:bg-surface-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="min-h-[36px] rounded-xl border border-border bg-card px-3 font-semibold transition duration-fast ease-smooth hover:bg-surface-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.draftResume}
               </button>
@@ -154,7 +154,7 @@ export function DraftsPanel({ onConverted }: { onConverted?: () => void | Promis
                 type="button"
                 disabled={busyId === d.id}
                 onClick={() => void convert(d.id)}
-                className="min-h-[36px] rounded-xl bg-brand-600 px-3 font-semibold text-white transition duration-fast ease-smooth hover:bg-brand-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="min-h-[36px] rounded-xl bg-primary-strong px-3 font-semibold text-white transition duration-fast ease-smooth hover:brightness-110 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {busyId === d.id ? s.draftBusy : s.draftConvert}
               </button>
@@ -162,7 +162,7 @@ export function DraftsPanel({ onConverted }: { onConverted?: () => void | Promis
                 type="button"
                 disabled={busyId === d.id}
                 onClick={() => void discard(d.id)}
-                className="min-h-[36px] rounded-xl border border-border bg-card px-3 font-semibold text-danger transition duration-fast ease-smooth hover:bg-danger-soft disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="min-h-[36px] rounded-xl border border-border bg-card px-3 font-semibold text-danger transition duration-fast ease-smooth hover:bg-danger-soft disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {t.cancel}
               </button>

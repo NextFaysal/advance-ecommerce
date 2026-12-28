@@ -141,7 +141,7 @@ export function QuestionsManager() {
             onClick={() => setTab(t.key)}
             className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
               tab === t.key
-                ? "bg-brand-600 text-white shadow"
+                ? "bg-primary-strong text-white shadow"
                 : "border border-border bg-card text-text-muted hover:text-text-main"
             }`}
           >
@@ -192,7 +192,7 @@ export function QuestionsManager() {
                     rows={2}
                     maxLength={5000}
                     placeholder={s.qAnswerPlaceholder}
-                    className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+                    className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-ring"
                   />
                   <div className="flex flex-wrap gap-2">
                     <button

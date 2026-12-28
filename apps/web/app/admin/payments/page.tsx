@@ -280,7 +280,7 @@ export default async function PaymentsPage() {
         </p>
         <Link
           href="/admin/bd-tools"
-          className="mt-3 inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-md transition hover:opacity-90"
+          className="mt-3 inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-4 text-sm font-medium text-white shadow-md transition hover:opacity-90"
         >
           {t.openBdTools}
         </Link>

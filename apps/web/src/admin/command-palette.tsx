@@ -405,7 +405,7 @@ export function AdminCommandPalette({
       <button
         type="button"
         aria-label={s.close}
-        className="absolute inset-0 cursor-default bg-brand-900/40 backdrop-blur-[2px]"
+        className="absolute inset-0 cursor-default bg-text-main/40 backdrop-blur-[2px]"
         onClick={() => setOpen(false)}
       />
       <div className="anim-pop-in relative w-full max-w-xl overflow-hidden rounded-lg border border-border bg-card shadow-pop">
@@ -429,7 +429,7 @@ export function AdminCommandPalette({
             className="h-14 w-full bg-transparent text-[15px] text-text-main outline-none placeholder:text-text-subtle"
           />
           {searching ? (
-            <span aria-hidden="true" className="shrink-0 animate-spin text-brand-600">
+            <span aria-hidden="true" className="shrink-0 animate-spin text-primary-strong">
               <Icon name="spinner" size={18} />
             </span>
           ) : null}
@@ -469,8 +469,8 @@ export function AdminCommandPalette({
                         role="option"
                         aria-selected={active}
                         data-palette-index={indexAtRender}
-                        className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition motion-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
-                          active ? "bg-brand-50 text-brand-700" : "text-text-main hover:bg-surface-2"
+                        className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition motion-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+                          active ? "bg-secondary text-primary-strong" : "text-text-main hover:bg-surface-2"
                         }`}
                         onMouseEnter={() => setActiveIndex(indexAtRender)}
                         onClick={() => activate(entry)}
@@ -478,7 +478,7 @@ export function AdminCommandPalette({
                         <span
                           aria-hidden="true"
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] ${
-                            active ? "bg-brand-100 text-brand-700" : "bg-surface-2 text-text-muted"
+                            active ? "bg-secondary text-primary-strong" : "bg-surface-2 text-text-muted"
                           }`}
                         >
                           <Icon name={entry.icon} size={18} />
@@ -500,7 +500,7 @@ export function AdminCommandPalette({
                           </span>
                         ) : null}
                         {active ? (
-                          <span aria-hidden="true" className="shrink-0 text-brand-500">
+                          <span aria-hidden="true" className="shrink-0 text-primary-strong">
                             <Icon name="arrow-right" size={16} />
                           </span>
                         ) : null}
@@ -516,7 +516,7 @@ export function AdminCommandPalette({
             <div className="px-6 py-10 text-center">
               <span
                 aria-hidden="true"
-                className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-500"
+                className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-secondary text-primary-strong"
               >
                 <Icon name="search" size={24} />
               </span>

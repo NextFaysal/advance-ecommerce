@@ -48,7 +48,8 @@
  * channels live (the Aurora footer points there for the same
  * reason). No number is invented here.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { formatBdt } from "@advance-ecommerce/validators";
@@ -101,6 +102,52 @@ export default function BazaarHeader({
   const [cartTotalPoisha, setCartTotalPoisha] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  // Wave F1 (mobile header modernization): below lg the search bar
+  // leaves the header — a search icon in the top row opens a
+  // top sheet (autofocus input, recent searches, category chips).
+  // Desktop keeps the inline bar, unchanged.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    try {
+      const raw = window.localStorage.getItem("bazaar-recent-searches");
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      setRecentSearches(
+        Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string").slice(0, 6) : [],
+      );
+    } catch {
+      setRecentSearches([]);
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusTimer = window.setTimeout(() => searchInputRef.current?.focus(), 60);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSearchOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKey);
+      searchTriggerRef.current?.focus();
+    };
+  }, [searchOpen]);
+
+  const rememberSearch = (q: string) => {
+    const term = q.trim();
+    if (!term) return;
+    try {
+      const next = [term, ...recentSearches.filter((r) => r !== term)].slice(0, 6);
+      window.localStorage.setItem("bazaar-recent-searches", JSON.stringify(next));
+      setRecentSearches(next);
+    } catch {
+      /* storage unavailable — search still submits */
+    }
+  };
   // Doc 33 R3: on PDP + checkout the page's own sticky buy/checkout
   // bar owns the bottom edge — the floating support column hides
   // there instead of competing with it.
@@ -233,11 +280,14 @@ export default function BazaarHeader({
               />
             </Link>
 
-            {/* Search — GET form to /search, SiteHeader's contract. */}
+            {/* Search — GET form to /search, SiteHeader's contract.
+                Wave F1: desktop only; mobile uses the search icon +
+                top sheet below, so the sticky mobile header is one
+                slim row (py-2 + 44px = 60px). */}
             <form
               action="/search"
               role="search"
-              className="order-3 w-full lg:order-2 lg:w-auto lg:flex-1"
+              className="order-3 hidden w-full lg:order-2 lg:block lg:w-auto lg:flex-1"
             >
               <div className="relative">
                 <input
@@ -273,6 +323,20 @@ export default function BazaarHeader({
               <LanguageSwitcher className="mr-1 hidden self-center lg:inline-flex [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />
               {/* Dark/light toggle — always visible (44px) on phone
                   and desktop, beside the language switcher. */}
+              {/* Mobile search icon (wave F1) — opens the search
+                  sheet; 44px target, orange-tinted chip so it reads
+                  as the primary action beside toggle + cart. */}
+              <button
+                ref={searchTriggerRef}
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label={s.searchAria}
+                aria-haspopup="dialog"
+                aria-expanded={searchOpen}
+                className="flex h-11 w-11 shrink-0 items-center justify-center self-center rounded-full bg-secondary text-primary-strong transition hover:opacity-90 lg:hidden"
+              >
+                <Icon name="search" size={20} />
+              </button>
               <ThemeToggle className="shrink-0 self-center" />
               {actions.map((a) => (
                 <Link
@@ -317,10 +381,13 @@ export default function BazaarHeader({
             {/* Category scroller — categories only. Bundle A: every
                 link is a 44px touch target on mobile (the theme
                 idiom), relaxing at lg. */}
-            <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {/* Wave F1: on mobile the strip becomes horizontally
+                scrollable pill chips (All Categories = orange pill);
+                desktop keeps the flat bar links. */}
+            <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-2 lg:gap-1 lg:py-0">
               <Link
                 href="/shop"
-                className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-bold transition hover:bg-nav-foreground/10 lg:min-h-0"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90 lg:min-h-0 lg:rounded-none lg:bg-transparent lg:px-3 lg:text-nav-foreground lg:shadow-none lg:hover:bg-nav-foreground/10 lg:hover:opacity-100"
               >
                 <Icon name="grid" size={16} />
                 {s.allCategories}
@@ -329,7 +396,7 @@ export default function BazaarHeader({
                 <Link
                   key={c.slug}
                   href={`/shop?category=${c.slug}`}
-                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/10 hover:text-nav-foreground lg:min-h-0"
+                  className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full bg-nav-foreground/10 px-4 py-2.5 text-sm font-medium text-nav-foreground/90 transition hover:bg-nav-foreground/20 hover:text-nav-foreground lg:min-h-0 lg:rounded-none lg:bg-transparent lg:px-3 lg:hover:bg-nav-foreground/10"
                 >
                   {c.name[locale] || c.name.bn}
                 </Link>
@@ -403,6 +470,129 @@ export default function BazaarHeader({
             </div>
           </div>
       </nav>
+
+      {/* Mobile search sheet (wave F1) — slides from the top over
+          a dimmed backdrop. Same GET /search?q= contract as the
+          desktop bar (unprefixed; middleware applies the visitor's
+          locale cookie, exactly like the old mobile bar). Recent
+          searches persist in localStorage; category chips reuse the
+          header's categories prop. Esc/backdrop/close dismiss,
+          body scroll locks, focus returns to the search icon. */}
+      {searchOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-[70] lg:hidden" role="dialog" aria-modal="true" aria-label={s.searchAria}>
+          <button
+            type="button"
+            aria-label={s.searchCloseAria}
+            onClick={() => setSearchOpen(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-text-main/45 backdrop-blur-[2px]"
+          />
+          <div className="absolute inset-x-0 top-0 rounded-b-[28px] bg-card px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))] shadow-pop motion-safe:animate-fade-slide-in">
+            <form
+              action="/search"
+              role="search"
+              onSubmit={(e) => {
+                const q = new FormData(e.currentTarget).get("q");
+                if (typeof q === "string") rememberSearch(q);
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-primary-strong">
+                    <Icon name="search" size={20} />
+                  </span>
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    name="q"
+                    placeholder={s.searchPlaceholder}
+                    aria-label={s.searchAria}
+                    autoComplete="off"
+                    enterKeyHint="search"
+                    className="h-12 w-full rounded-full border border-input bg-muted pl-11 pr-4 text-base text-text-main shadow-sm transition placeholder:text-text-subtle focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  aria-label={s.searchButtonAria}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:opacity-90"
+                >
+                  <Icon name="arrow-right" size={20} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  aria-label={s.searchCloseAria}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-muted hover:text-text-main"
+                >
+                  <Icon name="x" size={20} />
+                </button>
+              </div>
+            </form>
+
+            {recentSearches.length > 0 ? (
+              <div className="mt-5">
+                <div className="flex items-center justify-between">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-subtle">
+                    <Icon name="clock" size={14} />
+                    {s.recentSearches}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        window.localStorage.removeItem("bazaar-recent-searches");
+                      } catch {
+                        /* ignore */
+                      }
+                      setRecentSearches([]);
+                    }}
+                    className="flex min-h-[44px] items-center px-2 text-xs font-medium text-primary-strong"
+                  >
+                    {s.clearRecentSearches}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {recentSearches.map((term) => (
+                    <Link
+                      key={term}
+                      href={`/search?q=${encodeURIComponent(term)}`}
+                      onClick={() => setSearchOpen(false)}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-muted px-4 py-2 text-sm font-medium text-text-main transition hover:bg-secondary"
+                    >
+                      <Icon name="clock" size={14} className="text-text-subtle" />
+                      {term}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {(categories ?? []).length > 0 ? (
+              <div className="mt-5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-subtle">
+                  <Icon name="trend-up" size={14} />
+                  {s.popularCategories}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(categories ?? []).slice(0, 8).map((c) => (
+                    <Link
+                      key={c.slug}
+                      href={`/shop?category=${c.slug}`}
+                      onClick={() => setSearchOpen(false)}
+                      className="flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-text-main transition hover:border-primary hover:text-primary-strong"
+                    >
+                      {c.name[locale] || c.name.bn}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {/* Floating cart tab — right edge, count + total; opens the
           drawer. Rendered only when the merchant option is on and

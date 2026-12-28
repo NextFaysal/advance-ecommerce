@@ -64,7 +64,7 @@ export function CreateResellerForm() {
   }
 
   const inputCls =
-    "mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500";
+    "mt-1 block h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring";
 
   return (
     <Card>
@@ -96,7 +96,7 @@ export function CreateResellerForm() {
         <button
           type="submit"
           disabled={busy}
-          className="h-11 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
+          className="h-11 rounded-xl bg-primary-strong px-5 text-sm font-semibold text-white shadow-xs transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? s.creating : s.createBtn}
         </button>

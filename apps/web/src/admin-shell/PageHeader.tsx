@@ -56,7 +56,7 @@ export function PageHeader({
                     {crumb.label}
                   </span>
                 ) : (
-                  <Link href={crumb.href} className="font-medium text-text-muted transition duration-fast hover:text-brand-700 dark:hover:text-brand-300">
+                  <Link href={crumb.href} className="font-medium text-text-muted transition duration-fast hover:text-primary-strong">
                     {crumb.label}
                   </Link>
                 )}

@@ -86,7 +86,7 @@ function validateRows(rows: EditorRow[], locale: Locale): { stages: WorkflowStag
 }
 
 const inputCls =
-  "min-h-[40px] w-full rounded-[9px] border border-border bg-card px-2.5 text-small text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
+  "min-h-[40px] w-full rounded-[9px] border border-border bg-card px-2.5 text-small text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
 
 export function WorkflowStagesCard({ initialStages, storedConfigured, moduleEnabled, dbReady }: WorkflowStagesCardProps) {
   const { locale } = useLocale();
@@ -146,7 +146,7 @@ export function WorkflowStagesCard({ initialStages, storedConfigured, moduleEnab
   return (
     <section className="rounded-lg border border-border/70 bg-card p-5 shadow-card">
       <h2 className="flex items-center gap-2.5 font-display text-base font-semibold text-text-main">
-        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
+        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-secondary text-primary-strong">
           <Icon name="tag" size={17} />
         </span>
         {s.wfTitle}
@@ -261,7 +261,7 @@ export function WorkflowStagesCard({ initialStages, storedConfigured, moduleEnab
               { id: "", labelBn: "", labelEn: "", anchorStatus: "CONFIRMED", sortOrder: prev.length * 10, isNew: true },
             ])
           }
-          className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3 text-sm font-semibold text-text-main transition motion-fast hover:border-brand-300 disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3 text-sm font-semibold text-text-main transition motion-fast hover:border-primary disabled:opacity-50"
         >
           {s.wfAdd}
         </button>
@@ -281,7 +281,7 @@ export function WorkflowStagesCard({ initialStages, storedConfigured, moduleEnab
           type="button"
           disabled={saving || !dbReady}
           onClick={() => void save()}
-          className="inline-flex min-h-[40px] items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition motion-fast hover:bg-brand-700 disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center rounded-md bg-primary-strong px-4 text-sm font-semibold text-white shadow-sm transition motion-fast hover:brightness-110 disabled:opacity-50"
         >
           {saving ? s.wfSaving : s.wfSave}
         </button>

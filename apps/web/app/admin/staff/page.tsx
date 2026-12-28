@@ -7,6 +7,8 @@ import { STAFF_STRINGS } from "./strings";
 import { InviteForm } from "./invite-form";
 import { RolesEditor } from "./roles-editor";
 import { StaffList } from "./staff-list";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/staff");
 
 // Staff & Roles admin.
 // Permissions behind this page: staff.view (read) / staff.manage

@@ -80,9 +80,9 @@ const STATUS_TONE_MAP: Record<string, "success" | "warning" | "danger" | "info" 
 };
 
 const inputCls =
-  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-10 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const qtyCls =
-  "h-10 w-20 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none transition focus:border-brand-500";
+  "h-10 w-20 rounded-md border border-border bg-card px-2 text-sm shadow-sm outline-none transition focus:border-ring";
 
 export function ReturnsPanel({ orderId }: { orderId: string }) {
   const { locale, t } = useLocale();
@@ -174,7 +174,7 @@ export function ReturnsPanel({ orderId }: { orderId: string }) {
     <Card className="p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-small font-semibold text-text-main">{s.rtTitle}</h3>
-        <Link href="/admin/returns" className="text-small font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+        <Link href="/admin/returns" className="text-small font-medium text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
           {s.rtQueueLink}
         </Link>
       </div>

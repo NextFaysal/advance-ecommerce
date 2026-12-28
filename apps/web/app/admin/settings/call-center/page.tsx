@@ -71,7 +71,7 @@ export default async function CallCenterSettingsPage() {
         actions={
           <Link
             href="/admin/settings"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-primary"
           >
             {s.allSettings}
           </Link>
@@ -80,7 +80,7 @@ export default async function CallCenterSettingsPage() {
 
       <section className="mt-6 rounded-2xl border border-border/60 bg-card p-5 shadow-card">
         <h2 className="flex items-center gap-2.5 font-display text-base font-semibold text-text-main">
-          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-secondary text-primary-strong">
             <Icon name="info" size={17} />
           </span>
           {s.ccWhatTitle}

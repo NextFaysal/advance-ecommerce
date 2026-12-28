@@ -180,7 +180,7 @@ export function ManualTrxReviewQueue({ submissions }: { submissions: ManualTrxSu
                     value={reason}
                     onChange={(e) => setReasons((prev) => ({ ...prev, [s.id]: e.target.value }))}
                     placeholder={t.rqReasonPlaceholder}
-                    className="h-10 min-w-0 flex-1 rounded-[10px] border border-border bg-surface-2 px-3 text-sm outline-none focus:border-brand-500"
+                    className="h-10 min-w-0 flex-1 rounded-[10px] border border-border bg-surface-2 px-3 text-sm outline-none focus:border-ring"
                   />
                   <Button
                     size="sm"

@@ -162,7 +162,7 @@ function ParcelStepper({ status }: { status: string }) {
                   done
                     ? "bg-success-solid text-white dark:bg-emerald-700"
                     : active
-                      ? "bg-brand-600 text-white ring-4 ring-brand-100"
+                      ? "bg-primary-strong text-white ring-4 ring-primary/30"
                       : "bg-surface-2 text-text-subtle"
                 }`}
               >
@@ -219,7 +219,7 @@ export function ShipmentsBoard({
       <span className="inline-flex flex-wrap items-center gap-2">
         <Link
           href={`/admin/orders/${s.orderId}`}
-          className="tnum font-mono tabular-nums text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="tnum font-mono tabular-nums text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           #{s.orderNo}
           {isProblemStatus(s.status) ? (
@@ -260,7 +260,7 @@ export function ShipmentsBoard({
         </Button>
         <Link
           href={`/admin/orders/${s.orderId}`}
-          className="whitespace-nowrap text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          className="whitespace-nowrap text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {str.workspaceLink}
         </Link>
@@ -330,7 +330,7 @@ export function ShipmentsBoard({
               role="tab"
               aria-selected={statusFilter === "ALL"}
               onClick={() => setStatusFilter("ALL")}
-              className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${statusFilter === "ALL" ? "bg-brand-600 text-white" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
+              className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${statusFilter === "ALL" ? "bg-primary-strong text-white" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
             >
               {interpolate(str.allWithCount, { count: rows.length })}
             </button>
@@ -345,7 +345,7 @@ export function ShipmentsBoard({
                   role="tab"
                   aria-selected={statusFilter === status}
                   onClick={() => setStatusFilter(status)}
-                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${statusFilter === status ? "bg-brand-600 text-white" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
+                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${statusFilter === status ? "bg-primary-strong text-white" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
                 >
                   <span aria-hidden="true">{meta.icon}</span> {interpolate(str.tabWithCount, { label: statusLabel(status, str), count })}
                 </button>
@@ -358,7 +358,7 @@ export function ShipmentsBoard({
                 type="button"
                 onClick={() => setCourierFilter("all")}
                 aria-pressed={courierFilter === "all"}
-                className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${courierFilter === "all" ? "bg-brand-100 text-brand-700" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
+                className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${courierFilter === "all" ? "bg-secondary text-primary-strong" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
               >
                 {str.allCouriers}
               </button>
@@ -368,7 +368,7 @@ export function ShipmentsBoard({
                   type="button"
                   onClick={() => setCourierFilter(p)}
                   aria-pressed={courierFilter === p}
-                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${courierFilter === p ? "bg-brand-100 text-brand-700" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
+                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${courierFilter === p ? "bg-secondary text-primary-strong" : "bg-surface-2 text-text-muted hover:text-text-main"}`}
                 >
                   {courierLabel(p, str)}
                 </button>
@@ -400,7 +400,7 @@ export function ShipmentsBoard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Link
                     href={`/admin/orders/${s.orderId}`}
-                    className="tnum font-mono tabular-nums text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="tnum font-mono tabular-nums text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                   >
                     #{s.orderNo}
                   </Link>
@@ -447,7 +447,7 @@ export function ShipmentsBoard({
                   </Button>
                   <Link
                     href={`/admin/orders/${s.orderId}`}
-                    className="whitespace-nowrap text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="whitespace-nowrap text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                   >
                     {str.workspaceLink}
                   </Link>
@@ -531,7 +531,7 @@ export function ShipmentsBoard({
                         ) : null}
                         <span
                           aria-hidden="true"
-                          className="z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm"
+                          className="z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-sm"
                         >
                           {meta?.icon ?? "•"}
                         </span>
@@ -566,7 +566,7 @@ export function ShipmentsBoard({
           <div className="mt-4">
             <Link
               href="/admin/orders"
-              className="inline-flex min-h-[44px] items-center rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-primary-strong px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {str.openOrdersLink}
             </Link>

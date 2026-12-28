@@ -38,7 +38,7 @@ import {
 import { apiErrorText } from "@/admin/api-error";
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+  "w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 function groupOf(key: string): "info" | "address" {
   return (CHECKOUT_FIELD_GROUPS.info as string[]).includes(key) ? "info" : "address";
@@ -565,7 +565,7 @@ export function CheckoutFieldsPanel() {
                 checked={def.visible}
                 disabled={visibleLocked}
                 onChange={(e) => updateField(def.key, { visible: e.target.checked })}
-                className="h-4 w-4 shrink-0 accent-brand-600 disabled:opacity-50"
+                className="h-4 w-4 shrink-0 accent-primary disabled:opacity-50"
               />
               {s.chfVisible}
             </label>
@@ -582,7 +582,7 @@ export function CheckoutFieldsPanel() {
                 checked={def.required}
                 disabled={requiredLocked}
                 onChange={(e) => updateField(def.key, { required: e.target.checked })}
-                className="h-4 w-4 shrink-0 accent-brand-600 disabled:opacity-50"
+                className="h-4 w-4 shrink-0 accent-primary disabled:opacity-50"
               />
               {s.chfRequired}
             </label>
@@ -628,7 +628,7 @@ export function CheckoutFieldsPanel() {
               checked={addressMode === "cascade"}
               disabled={busy}
               onChange={() => setAddressMode("cascade")}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600 disabled:opacity-50"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary disabled:opacity-50"
             />
             <span>
               <span className="block text-sm font-semibold text-text-main">{s.chfAddressModeCascade}</span>
@@ -642,7 +642,7 @@ export function CheckoutFieldsPanel() {
               checked={addressMode === "single"}
               disabled={busy}
               onChange={() => setAddressMode("single")}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600 disabled:opacity-50"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary disabled:opacity-50"
             />
             <span>
               <span className="block text-sm font-semibold text-text-main">{s.chfAddressModeSingle}</span>
@@ -659,7 +659,7 @@ export function CheckoutFieldsPanel() {
             type="button"
             disabled={busy}
             onClick={() => applyPreset("simple")}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:border-brand-500 disabled:opacity-50"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:border-primary disabled:opacity-50"
           >
             {s.chfPresetSimple}
           </button>
@@ -667,7 +667,7 @@ export function CheckoutFieldsPanel() {
             type="button"
             disabled={busy}
             onClick={() => applyPreset("standard")}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:border-brand-500 disabled:opacity-50"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-main transition hover:border-primary disabled:opacity-50"
           >
             {s.chfPresetStandard}
           </button>
@@ -746,7 +746,7 @@ export function CheckoutFieldsPanel() {
                 type="checkbox"
                 checked={def.required}
                 onChange={(e) => updateField(def.key, { required: e.target.checked })}
-                className="h-4 w-4 shrink-0 accent-brand-600"
+                className="h-4 w-4 shrink-0 accent-primary"
               />
               {s.chfRequired}
             </label>
@@ -778,7 +778,7 @@ export function CheckoutFieldsPanel() {
           type="button"
           disabled={busy || !reason.trim() || !fields}
           onClick={() => void save()}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+          className="rounded-lg bg-primary-strong px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
         >
           {busy ? s.chfSaving : s.chfSave}
         </button>

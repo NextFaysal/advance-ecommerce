@@ -189,14 +189,14 @@ export function MergeAction({ selectedIds, knownOrders, onClear, onDone }: Merge
               {pair.map((id) => (
                 <label
                   key={id}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3.5 py-2.5 text-sm transition motion-fast hover:border-brand-300"
+                  className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3.5 py-2.5 text-sm transition motion-fast hover:border-primary"
                 >
                   <input
                     type="radio"
                     name="merge-target"
                     checked={targetId === id}
                     onChange={() => setTargetId(id)}
-                    className="h-4 w-4 shrink-0 accent-brand-600"
+                    className="h-4 w-4 shrink-0 accent-primary"
                   />
                   <span className="font-mono font-semibold">{labelFor(id)}</span>
                   <span className="text-text-muted">

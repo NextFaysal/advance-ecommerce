@@ -97,50 +97,50 @@ export function RxQueuePanel() {
   }
 
   if (queue === null && !error) {
-    return <p className="mt-6 text-sm text-slate-500">{s.loading}</p>;
+    return <p className="mt-6 text-sm text-text-muted">{s.loading}</p>;
   }
 
   return (
     <div className="mt-6">
       {error ? (
-        <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">
+        <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600 dark:bg-rose-950 dark:text-rose-300">
           {error}
         </p>
       ) : null}
       {doneMessage ? (
-        <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+        <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
           {doneMessage}
         </p>
       ) : null}
       {queue && queue.length === 0 ? (
-        <div className="rounded-2xl bg-white p-8 text-center ring-1 ring-slate-200">
-          <p className="text-lg font-bold text-slate-900">{s.emptyTitle}</p>
-          <p className="mt-1 text-sm text-slate-500">{s.emptyText}</p>
+        <div className="rounded-2xl bg-card p-8 text-center ring-1 ring-border">
+          <p className="text-lg font-bold text-text-main">{s.emptyTitle}</p>
+          <p className="mt-1 text-sm text-text-muted">{s.emptyText}</p>
         </div>
       ) : null}
       <div className="space-y-4">
         {(queue ?? []).map((row) => (
-          <article key={row.orderId} className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+          <article key={row.orderId} className="rounded-2xl bg-card p-5 ring-1 ring-border">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-mono text-base font-bold text-slate-900">{row.orderNo}</h2>
-              <span className="text-sm text-slate-500">
+              <h2 className="font-mono text-base font-bold text-text-main">{row.orderNo}</h2>
+              <span className="text-sm text-text-muted">
                 {new Date(row.queuedAt).toLocaleString(intlLocale(locale))} ·{" "}
                 {interpolate(s.totalLabel, { amount: formatBdt(locale, row.totalPoisha) })}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-text-muted">
               {row.customerName} · <span className="tabular-nums">{row.customerPhone}</span> · {s.statusLabel}{" "}
               {row.status}
             </p>
-            <ul className="mt-3 space-y-1 text-sm text-slate-700">
+            <ul className="mt-3 space-y-1 text-sm text-text-muted">
               {row.rxItems.map((item, i) => (
                 <li key={i}>
-                  💊 {item.productName} <span className="text-slate-400">({item.sku})</span> × {item.quantity}
+                  💊 {item.productName} <span className="text-text-subtle">({item.sku})</span> × {item.quantity}
                 </li>
               ))}
             </ul>
             {row.prescription ? (
-              <dl className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700">
+              <dl className="mt-3 rounded-xl bg-surface-2 px-4 py-3 text-sm leading-6 text-text-muted">
                 <div>
                   <dt className="inline font-semibold">{s.prescriberLabel} </dt>
                   <dd className="inline">{row.prescription.prescriberName}</dd>
@@ -164,7 +164,7 @@ export function RxQueuePanel() {
                     </dd>
                   </div>
                 ) : null}
-                <p className="mt-1 text-xs text-slate-500">{s.attestationNote}</p>
+                <p className="mt-1 text-xs text-text-muted">{s.attestationNote}</p>
               </dl>
             ) : (
               <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
@@ -172,12 +172,12 @@ export function RxQueuePanel() {
               </p>
             )}
             <label className="mt-4 block">
-              <span className="mb-1.5 block text-sm font-medium text-slate-700">{s.noteLabel}</span>
+              <span className="mb-1.5 block text-sm font-medium text-text-muted">{s.noteLabel}</span>
               <input
                 value={notes[row.orderId] ?? ""}
                 onChange={(e) => setNotes((n) => ({ ...n, [row.orderId]: e.target.value }))}
                 placeholder={s.notePlaceholder}
-                className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-indigo-400"
+                className="h-11 w-full rounded-xl border border-border px-3 text-sm outline-none focus:border-indigo-400"
               />
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -199,7 +199,7 @@ export function RxQueuePanel() {
               </button>
               <Link
                 href={`/admin/orders/${row.orderId}`}
-                className="inline-flex h-11 items-center rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex h-11 items-center rounded-xl border border-border px-5 text-sm font-semibold text-text-muted transition hover:bg-surface-2"
               >
                 {s.openOrder}
               </Link>

@@ -81,7 +81,7 @@ export function PortalPinActions({
           <label className="text-small font-semibold text-text-main">
             {s.pinLabel}
             <input
-              className="mt-1 block h-11 w-40 rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500"
+              className="mt-1 block h-11 w-40 rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
               type="password"
               inputMode="numeric"
               autoComplete="new-password"

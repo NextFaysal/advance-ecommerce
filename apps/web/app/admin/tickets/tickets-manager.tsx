@@ -94,7 +94,7 @@ function statusBadge(locale: Locale, status: TicketStatus): { label: string; ton
 type LoadState = "loading" | "ready" | "error";
 
 const inputClass =
-  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-brand-500";
+  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-ring";
 
 export function TicketsManager() {
   const { locale, t } = useLocale();
@@ -223,7 +223,7 @@ export function TicketsManager() {
             onClick={() => setTab(tb.key)}
             className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
               tab === tb.key
-                ? "bg-brand-600 text-white shadow"
+                ? "bg-primary-strong text-white shadow"
                 : "border border-border bg-card text-text-muted hover:text-text-main"
             }`}
           >
@@ -339,7 +339,7 @@ export function TicketsManager() {
                   <li
                     key={m.id}
                     className={`rounded-xl px-3.5 py-2.5 ${
-                      m.authorType === "STAFF" ? "bg-brand-50" : "bg-surface-2"
+                      m.authorType === "STAFF" ? "bg-secondary" : "bg-surface-2"
                     }`}
                   >
                     <p className="text-xs font-bold text-text-main">

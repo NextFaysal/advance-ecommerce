@@ -45,7 +45,7 @@ interface ListResponse<T> {
 }
 
 const inputClass =
-  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-brand-500";
+  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text-main outline-none focus:border-ring";
 const labelClass = "mb-1 block text-xs font-semibold text-text-muted";
 
 function newId(prefix: string): string {
@@ -103,7 +103,7 @@ export function CannedReplyPicker({ onInsert }: { onInsert: (body: string) => vo
         id="canned-reply-picker"
         value={picked}
         onChange={(e) => setPicked(e.target.value)}
-        className="h-9 rounded-lg border border-border bg-surface px-2.5 text-sm text-text-main outline-none focus:border-brand-500"
+        className="h-9 rounded-lg border border-border bg-surface px-2.5 text-sm text-text-main outline-none focus:border-ring"
       >
         <option value="">{s.pickerPlaceholder}</option>
         {replies.map((r) => (

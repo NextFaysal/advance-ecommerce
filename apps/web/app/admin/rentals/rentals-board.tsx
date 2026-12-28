@@ -186,7 +186,7 @@ export function RentalsBoard() {
               </div>
               <p className="mt-1 text-xs text-text-muted">
                 {row.customerFirstName} · {row.customerPhoneMasked} · {s.orderWord}{" "}
-                <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-brand-700 dark:text-brand-300 hover:underline">
+                <Link href={`/admin/orders/${row.orderId}`} className="font-semibold text-primary-strong hover:underline">
                   {row.orderNo}
                 </Link>{" "}
                 ({row.orderStatus}) ·{" "}
@@ -204,7 +204,7 @@ export function RentalsBoard() {
                 type="button"
                 disabled={busyId === row.id}
                 onClick={() => void advance(row, "RETURNED")}
-                className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+                className="rounded-lg bg-primary-strong px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
               >
                 {s.returnedBtn}
               </button>

@@ -76,14 +76,14 @@ export function ProductsExportButton({ status = "ALL" }: { status?: string }) {
             type="button"
             onClick={run}
             disabled={busy}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary-strong px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {busy ? s.exportBusy : s.exportDownload}
           </button>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-card px-3 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-card px-3 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft"
           >
             {s.cancelBtn}
           </button>

@@ -10,6 +10,8 @@ import { ReportSchedulesPanel } from "./schedules-panel";
 import { REPORTS_STRINGS } from "./strings";
 import { checkPagePermission } from "@/lib/page-auth";
 import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/reports");
 
 // Admin reports — Step 28. Real DB rows (Prisma orders/order items,
 // Asia/Dhaka dates), aggregated with the pure reports service (integer

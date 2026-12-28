@@ -52,7 +52,7 @@ import { ORDER_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
 
 const inputCls =
-  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+  "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 const labelCls = "mb-1.5 block text-small font-medium text-text-main";
 
 const SHIPPING_OPTIONS: { value: ManualShippingMethod; label: Record<Locale, string> }[] = [
@@ -884,16 +884,16 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
           <p role="status" className="mt-3 text-small text-text-muted">{s.mobLookupUnavailable}</p>
         )}
         {lookupState === "found" && customer && (
-          <div className="mt-3 rounded-md border border-brand-200 bg-brand-soft/70 px-3.5 py-3">
+          <div className="mt-3 rounded-md border border-primary bg-brand-soft/70 px-3.5 py-3">
             {/* Customer card (OD3): who was picked, at a glance — the
                 phone shown is the number as provided in the form, the
                 address summary mirrors the current address fields. */}
             <div className="flex items-start gap-3">
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary-strong">
                 <Icon name="user" size={20} />
               </span>
               <div className="min-w-0">
-                <p className="text-small font-bold text-brand-800 dark:text-brand-200">{interpolate(s.mobPrevCustomer, { name: customer.name })}</p>
+                <p className="text-small font-bold text-primary-strong">{interpolate(s.mobPrevCustomer, { name: customer.name })}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-text-muted">
                   <span className="inline-flex items-center gap-1">
                     <Icon name="phone" size={12} />
@@ -917,7 +917,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
               <ul className="mt-2 space-y-1 text-small text-text-muted">
                 {recentOrders.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-x-2">
-                    <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                    <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                       {o.orderNo}
                     </Link>
                     <span>{o.status}</span>
@@ -980,7 +980,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                           type="button"
                           disabled={out || !v.isActive}
                           onClick={() => addLine(p, v)}
-                          className="ml-auto min-h-[36px] rounded-md bg-brand-600 px-3 text-small font-semibold text-white transition motion-fast hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                          className="ml-auto min-h-[36px] rounded-md bg-primary-strong px-3 text-small font-semibold text-white transition motion-fast hover:brightness-110 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         >
                           {added ? s.mobAddMore : t.add}
                         </button>
@@ -1017,7 +1017,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                       type="button"
                       onClick={() => removeLine(l.variantId)}
                       aria-label={interpolate(s.mobRemoveAria, { name: l.productTitleBn })}
-                      className="min-h-[36px] rounded-md border border-border px-3 text-small font-semibold text-danger transition duration-fast ease-smooth hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                      className="min-h-[36px] rounded-md border border-border px-3 text-small font-semibold text-danger transition duration-fast ease-smooth hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                     >
                       {s.mobRemove}
                     </button>
@@ -1095,7 +1095,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                   type="checkbox"
                   checked={overrideOn}
                   onChange={(e) => setOverrideOn(e.target.checked)}
-                  className="h-4 w-4 rounded accent-brand-600"
+                  className="h-4 w-4 rounded accent-primary"
                 />
                 {s.mobOverrideLabel}
               </label>
@@ -1168,7 +1168,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
                   type="checkbox"
                   checked={giftOn}
                   onChange={(e) => setGiftOn(e.target.checked)}
-                  className="h-4 w-4 rounded accent-brand-600"
+                  className="h-4 w-4 rounded accent-primary"
                 />
                 {s.mobGiftLabel}
               </label>
@@ -1279,7 +1279,7 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
             {s.mobDraftNote}
           </p>
           {draftMsg && (
-            <p role="status" className="mt-2 rounded-md bg-brand-50 px-3 py-2 text-caption leading-relaxed text-brand-800">
+            <p role="status" className="mt-2 rounded-md bg-secondary px-3 py-2 text-caption leading-relaxed text-primary-strong">
               {draftMsg}
             </p>
           )}

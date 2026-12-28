@@ -280,7 +280,7 @@ export default function ProductImportPage() {
         actions={
           <Link
             href="/admin/products"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.impBackLink}
           </Link>
@@ -300,7 +300,7 @@ export default function ProductImportPage() {
                   state === "done"
                     ? "bg-success-solid text-white dark:bg-emerald-700"
                     : state === "active"
-                      ? "bg-brand-600 text-white shadow-md"
+                      ? "bg-primary-strong text-white shadow-md"
                       : "border border-border bg-card text-text-subtle"
                 }`}
               >
@@ -340,7 +340,7 @@ export default function ProductImportPage() {
           <button
             type="button"
             onClick={() => downloadTextFile("product-import-template.csv", buildTemplateCsv())}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium shadow-xs transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
               <path d="M12 3v11" />
@@ -354,8 +354,8 @@ export default function ProductImportPage() {
 
       <section className="mt-4 rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
         <h2 className="font-display text-base font-semibold">{s.impChooseTitle}</h2>
-        <div className="mt-3 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-soft/40 px-4 py-6 text-center">
-          <span aria-hidden="true" className="brand-soft-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-full text-brand-600 shadow-sm">
+        <div className="mt-3 rounded-2xl border-2 border-dashed border-primary bg-brand-soft/40 px-4 py-6 text-center">
+          <span aria-hidden="true" className="brand-soft-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-full text-primary-strong shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7">
               <path d="M12 16V4" />
               <path d="m6 10 6-6 6 6" />
@@ -372,13 +372,13 @@ export default function ProductImportPage() {
                 const file = e.target.files?.[0];
                 if (file) void handleFile(file);
               }}
-              className="max-w-full text-sm text-transparent file:mr-3 file:min-h-[44px] file:cursor-pointer file:rounded-xl file:border-0 file:bg-brand-600 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white file:shadow-md file:transition hover:file:brightness-105 disabled:opacity-50"
+              className="max-w-full text-sm text-transparent file:mr-3 file:min-h-[44px] file:cursor-pointer file:rounded-xl file:border-0 file:bg-primary-strong file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white file:shadow-md file:transition hover:file:brightness-105 disabled:opacity-50"
             />
             {phase === "previewing" && <span className="text-sm font-medium text-text-muted">{s.impPreviewing}</span>}
           </div>
           {fileName && (
             <p className="mt-3.5">
-              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-card px-3 py-1.5 font-mono text-xs font-medium text-text-main shadow-sm ring-1 ring-inset ring-brand-100">
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-card px-3 py-1.5 font-mono text-xs font-medium text-text-main shadow-sm ring-1 ring-inset ring-primary/30">
                 <span className="truncate">{fileName}</span>
               </span>
             </p>
@@ -393,8 +393,8 @@ export default function ProductImportPage() {
         <section className="anim-rise mt-4 rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
           <h2 className="font-display text-base font-semibold">{s.impPreviewTitle}</h2>
           <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-brand-100 bg-brand-soft/60 p-4">
-              <div className="text-caption font-semibold text-brand-700 dark:text-brand-300">{s.impTotalRows}</div>
+            <div className="rounded-2xl border border-primary bg-brand-soft/60 p-4">
+              <div className="text-caption font-semibold text-primary-strong">{s.impTotalRows}</div>
               <div className="mt-1 font-display text-h2 font-bold tabular-nums text-text-main">{preview.totalRows}</div>
             </div>
             <div className="rounded-2xl border border-success-solid/20 bg-success-soft/70 p-4">
@@ -499,7 +499,7 @@ export default function ProductImportPage() {
               type="button"
               disabled={preview.validCount === 0 || phase === "confirming"}
               onClick={() => void handleConfirm()}
-              className="brand-gradient inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-50"
+              className="brand-gradient inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {phase === "confirming" ? s.impConfirming : interpolate(s.impConfirmBtn, { count: preview.validCount })}
             </button>
@@ -507,7 +507,7 @@ export default function ProductImportPage() {
               type="button"
               disabled={phase === "confirming"}
               onClick={reset}
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.cancelBtn}
             </button>
@@ -541,7 +541,7 @@ export default function ProductImportPage() {
                 <li key={p.id}>
                   <Link
                     href={`/admin/products/${p.id}`}
-                    className="inline-flex min-h-11 items-center rounded-full border border-brand-100 bg-brand-soft px-3.5 font-mono text-xs font-medium text-brand-ink transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-100 md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                    className="inline-flex min-h-11 items-center rounded-full border border-primary bg-brand-soft px-3.5 font-mono text-xs font-medium text-brand-ink transition duration-fast ease-smooth hover:border-primary hover:bg-secondary md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                   >
                     {p.slug}
                   </Link>
@@ -578,7 +578,7 @@ export default function ProductImportPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
               href="/admin/products"
-              className="bg-brand-600 inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="bg-primary-strong inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:shadow-lift hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.impGoList}
             </Link>
@@ -586,7 +586,7 @@ export default function ProductImportPage() {
               <button
                 type="button"
                 onClick={() => downloadTextFile("import-errors.csv", result.errorReportCsv)}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.impErrorReportBtn}
               </button>
@@ -594,7 +594,7 @@ export default function ProductImportPage() {
             <button
               type="button"
               onClick={reset}
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition duration-fast ease-smooth hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.impAnotherFile}
             </button>

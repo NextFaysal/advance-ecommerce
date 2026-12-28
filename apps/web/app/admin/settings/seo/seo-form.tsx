@@ -81,12 +81,12 @@ export function SeoForm({ initialDescBn, initialDescEn, initialOgImage, initialG
   }
 
   const inputCls =
-    "mt-1.5 w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
+    "mt-1.5 w-full rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
   const labelCls = "block text-sm font-medium text-text-main";
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
-      <div className="bg-brand-600 h-1.5 w-full" aria-hidden="true" />
+      <div className="bg-primary-strong h-1.5 w-full" aria-hidden="true" />
       <div className="p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="bg-brand-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-ink shadow-md">
@@ -132,7 +132,7 @@ export function SeoForm({ initialDescBn, initialDescEn, initialOgImage, initialG
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="mt-4 inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-5 text-sm font-semibold text-white shadow-sm transition duration-fast ease-smooth hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-4 inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-5 text-sm font-semibold text-white shadow-sm transition duration-fast ease-smooth hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? (isBn ? "সংরক্ষণ হচ্ছে..." : "Saving...") : s.seoSaveBtn}
         </button>

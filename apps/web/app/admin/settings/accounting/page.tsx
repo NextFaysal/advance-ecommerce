@@ -56,7 +56,7 @@ export default async function AccountingSettingsPage() {
         actions={
           <Link
             href="/admin/settings"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-brand-300"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium transition motion-fast hover:border-primary"
           >
             {s.allSettings}
           </Link>
@@ -65,7 +65,7 @@ export default async function AccountingSettingsPage() {
 
       <section className="mt-6 rounded-2xl border border-border/60 bg-card p-5 shadow-card">
         <h2 className="flex items-center gap-2.5 font-display text-base font-semibold text-text-main">
-          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-secondary text-primary-strong">
             <Icon name="info" size={17} />
           </span>
           {s.accWhatTitle}
@@ -84,7 +84,7 @@ export default async function AccountingSettingsPage() {
               <Icon name="check" size={12} />
             </span>
             <span>
-              {s.accWhat2A}<Link href="/admin/erp" className="font-medium text-brand-700 dark:text-brand-300 underline">{s.accWhat2Link}</Link>{s.accWhat2B}
+              {s.accWhat2A}<Link href="/admin/erp" className="font-medium text-primary-strong underline">{s.accWhat2Link}</Link>{s.accWhat2B}
             </span>
           </li>
           <li className="flex gap-2.5">

@@ -245,11 +245,11 @@ function attrRowsFromVariants(
 }
 
 const inputCls =
-  "mt-1.5 min-h-[44px] w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-brand-200";
+  "mt-1.5 min-h-[44px] w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary";
 const cellInputCls =
-  "min-h-[40px] w-full min-w-[84px] rounded-xl border border-border bg-card px-2.5 py-2 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-brand-200";
+  "min-h-[40px] w-full min-w-[84px] rounded-xl border border-border bg-card px-2.5 py-2 text-sm shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary";
 const toolbarBtnCls =
-  "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-xs font-semibold transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
+  "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-xs font-semibold transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft md:min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
 const labelCls = "block text-sm font-medium text-text-main";
 const hintCls = "mt-1.5 block text-xs leading-relaxed text-text-subtle";
 
@@ -332,7 +332,7 @@ function SectionHeading({
   glyph,
   title,
   hint,
-  chipCls = "bg-brand-50 text-brand-600",
+  chipCls = "bg-secondary text-primary-strong",
   action,
 }: {
   glyph: string;
@@ -480,7 +480,7 @@ function DescriptionField({
       </span>
       {showPreview && (
         <div
-          className="anim-fade-in mt-2 rounded-lg border border-border/70 bg-surface-2 px-4 py-3 text-sm leading-relaxed shadow-sm [&_a]:font-medium [&_a]:text-brand-700 [&_a]:underline [&_a]:dark:text-brand-300 [&_h2]:mb-1 [&_h2]:mt-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:font-semibold [&_h4]:mb-1 [&_h4]:mt-2 [&_h4]:font-semibold [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5"
+          className="anim-fade-in mt-2 rounded-lg border border-border/70 bg-surface-2 px-4 py-3 text-sm leading-relaxed shadow-sm [&_a]:font-medium [&_a]:text-primary-strong [&_a]:underline [&_h2]:mb-1 [&_h2]:mt-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:font-semibold [&_h4]:mb-1 [&_h4]:mt-2 [&_h4]:font-semibold [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5"
           // The renderer escapes ALL raw HTML first — this is the
           // same sanitized string the PDP renders.
           dangerouslySetInnerHTML={{ __html: renderDescriptionHtml(value) }}
@@ -1833,7 +1833,7 @@ export function ProductEditor({
               aria-selected={tab === t}
               onClick={() => setTab(t)}
               className={`relative flex min-h-[44px] shrink-0 items-center gap-2 px-3.5 text-sm font-medium transition duration-fast ease-smooth sm:px-4 ${
-                tab === t ? "text-brand-700 dark:text-brand-300" : "text-text-muted hover:text-text-main"
+                tab === t ? "text-primary-strong" : "text-text-muted hover:text-text-main"
               }`}
             >
               {t === "basic"
@@ -1848,7 +1848,7 @@ export function ProductEditor({
               {t === "variants" ? (
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
-                    tab === t ? "bg-brand-100 text-brand-700" : "bg-surface-2 text-text-muted"
+                    tab === t ? "bg-secondary text-primary-strong" : "bg-surface-2 text-text-muted"
                   }`}
                 >
                   {rows.length}
@@ -1856,7 +1856,7 @@ export function ProductEditor({
               ) : null}
               <span
                 aria-hidden="true"
-                className={`bg-brand-600 absolute inset-x-3 -bottom-px h-[2.5px] rounded-full transition duration-base ease-smooth ${
+                className={`bg-primary-strong absolute inset-x-3 -bottom-px h-[2.5px] rounded-full transition duration-base ease-smooth ${
                   tab === t ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -1868,7 +1868,7 @@ export function ProductEditor({
             href={`/product/${slug}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-brand-700 dark:text-brand-300 shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-primary-strong shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.viewStorefront}
           </Link>
@@ -1897,13 +1897,13 @@ export function ProductEditor({
                   setSlug(e.target.value);
                   setSlugTouched(true);
                 }}
-                className="min-h-[44px] w-full rounded-md border border-border bg-card px-3.5 py-2.5 font-mono text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 hover:border-brand-200"
+                className="min-h-[44px] w-full rounded-md border border-border bg-card px-3.5 py-2.5 font-mono text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 hover:border-primary"
                 placeholder={s.slugPh}
               />
               <button
                 type="button"
                 onClick={regenerateSlug}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.slugFromTitle}
               </button>
@@ -2007,7 +2007,7 @@ export function ProductEditor({
               type="checkbox"
               checked={priceOnRequest}
               onChange={(e) => setPriceOnRequest(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
             />
             <span>
               <span className="font-medium">{s.priceOnRequestTitle}</span>
@@ -2035,8 +2035,8 @@ export function ProductEditor({
           </div>
             </div>
           </section>
-          <section className="brand-soft-gradient rounded-2xl border border-brand-100 p-4 shadow-xs sm:p-5">
-            <SectionHeading glyph="clock" title={s.scheduleTitle} chipCls="bg-card text-brand-600 dark:text-brand-300" />
+          <section className="brand-soft-gradient rounded-2xl border border-primary p-4 shadow-xs sm:p-5">
+            <SectionHeading glyph="clock" title={s.scheduleTitle} chipCls="bg-card text-primary-strong" />
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-xs font-medium text-text-muted">
                 {s.publishAtLabel}
@@ -2051,7 +2051,7 @@ export function ProductEditor({
                 <input type="datetime-local" value={saleEndsAt} onChange={(e) => setSaleEndsAt(e.target.value)} className={`${cellInputCls} mt-1.5 bg-card`} />
               </label>
             </div>
-            <div role="status" className="mt-3.5 rounded-md border border-brand-200/70 bg-card/80 px-3.5 py-2.5 text-small font-medium leading-relaxed text-text-main shadow-sm">
+            <div role="status" className="mt-3.5 rounded-md border border-primary/70 bg-card/80 px-3.5 py-2.5 text-small font-medium leading-relaxed text-text-main shadow-sm">
               {publishLine} {saleLine}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-text-subtle">
@@ -2074,7 +2074,7 @@ export function ProductEditor({
               <button
                 type="button"
                 onClick={() => digitalFileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105"
+                className="inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105"
               >
                 {s.digitalUploadBtn}
               </button>
@@ -2115,7 +2115,7 @@ export function ProductEditor({
                     </div>
                     {it.status === "uploading" && (
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-card" role="progressbar" aria-valuenow={it.progress} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${it.progress}%` }} />
+                        <div className="h-full rounded-full bg-primary-strong transition-all" style={{ width: `${it.progress}%` }} />
                       </div>
                     )}
                     {it.status === "error" && it.error && <p className="mt-1 text-xs text-danger">{it.error}</p>}
@@ -2238,7 +2238,7 @@ export function ProductEditor({
                   type="button"
                   onClick={() => void handleAddLicenseKeys()}
                   disabled={licenseBusy}
-                  className="mt-2.5 inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50"
+                  className="mt-2.5 inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 disabled:opacity-50"
                 >
                   {licenseBusy ? s.licenseAdding : s.licenseAddBtn}
                 </button>
@@ -2344,7 +2344,7 @@ export function ProductEditor({
                       setBundleRows((prev) => prev.map((p) => (p.key === r.key ? { ...p, quantity: e.target.value } : p)))
                     }
                     inputMode="numeric"
-                    className="min-h-[40px] w-20 rounded-md border border-border bg-card px-2.5 py-2 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    className="min-h-[40px] w-20 rounded-md border border-border bg-card px-2.5 py-2 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                   />
                 </label>
                 {r.unitPricePoisha !== null && (
@@ -2362,7 +2362,7 @@ export function ProductEditor({
               </div>
             ))}
           </div>
-          <p className="brand-soft-gradient mt-4 rounded-lg border border-brand-100 px-4 py-3 text-small text-text-muted shadow-sm">
+          <p className="brand-soft-gradient mt-4 rounded-lg border border-primary px-4 py-3 text-small text-text-muted shadow-sm">
             {s.bundleComponentsTotal} <strong className="text-text-main">{formatBdt(bundleKnownTotal)}</strong>
             {"  "}{s.bundleOwnPrice} <strong className="text-text-main">{formatBdt(basePricePoisha)}</strong>
             {bundleKnownTotal > 0 && basePricePoisha > 0 && (
@@ -2432,12 +2432,12 @@ export function ProductEditor({
             title={s.mediaTitle}
             hint={s.mediaHint}
           />
-          <div className="rounded-lg border-2 border-dashed border-brand-200 bg-brand-soft/40 p-4 sm:p-5">
+          <div className="rounded-lg border-2 border-dashed border-primary bg-brand-soft/40 p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105"
+                className="inline-flex min-h-[44px] items-center rounded-md bg-primary-strong px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105"
               >
                 {s.mediaUploadBtn}
               </button>
@@ -2490,7 +2490,7 @@ export function ProductEditor({
                     </div>
                     {it.status === "uploading" && (
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={it.progress} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${it.progress}%` }} />
+                        <div className="h-full rounded-full bg-primary-strong transition-all" style={{ width: `${it.progress}%` }} />
                       </div>
                     )}
                     {it.status === "error" && it.error && <p className="mt-1 text-xs text-danger">{it.error}</p>}
@@ -2501,7 +2501,7 @@ export function ProductEditor({
           </div>
           <div className="mt-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
             {imageRows.length === 0 && (
-              <p className="rounded-lg border border-dashed border-brand-200 bg-brand-soft/40 px-4 py-8 text-center text-sm text-text-subtle sm:col-span-2 xl:col-span-3">
+              <p className="rounded-lg border border-dashed border-primary bg-brand-soft/40 px-4 py-8 text-center text-sm text-text-subtle sm:col-span-2 xl:col-span-3">
                 {s.mediaEmpty}
               </p>
             )}
@@ -2515,7 +2515,7 @@ export function ProductEditor({
                     <span className="flex aspect-[4/3] w-full items-center justify-center border-b border-dashed border-border bg-surface-2/60 text-xs text-text-subtle">{s.mediaNoImage}</span>
                   )}
                   {idx === 0 && (
-                    <span className="bg-brand-600 absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none text-white shadow-md">
+                    <span className="bg-primary-strong absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none text-white shadow-md">
                       {s.mediaPrimary}
                     </span>
                   )}
@@ -2574,7 +2574,7 @@ export function ProductEditor({
                           return copy;
                         })
                       }
-                      className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md border border-border bg-card text-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:opacity-40"
+                      className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md border border-border bg-card text-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:opacity-40"
                     >
                       ↑
                     </button>
@@ -2589,7 +2589,7 @@ export function ProductEditor({
                           return copy;
                         })
                       }
-                      className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md border border-border bg-card text-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:opacity-40"
+                      className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md border border-border bg-card text-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:opacity-40"
                     >
                       ↓
                     </button>
@@ -2608,7 +2608,7 @@ export function ProductEditor({
           <button
             type="button"
             onClick={() => setImageRows((prev) => [...prev, { key: nextKey(), url: "", altBn: titleBn, altEn: titleEn }])}
-            className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {s.addImageBtn}
           </button>
@@ -2637,7 +2637,7 @@ export function ProductEditor({
                       list={attributeSets.length > 0 ? "pe-attr-keys" : undefined}
                       placeholder={s.attrKeyPh}
                       aria-label={s.attrKeyAria}
-                      className="min-h-[44px] w-44 rounded-md border border-border bg-card px-3 py-2 font-mono text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                      className="min-h-[44px] w-44 rounded-md border border-border bg-card px-3 py-2 font-mono text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                     />
                     <input
                       value={row.valuesText}
@@ -2645,7 +2645,7 @@ export function ProductEditor({
                       list={matchedSet ? valuesListId : undefined}
                       placeholder={s.attrValuesPh}
                       aria-label={s.attrValuesAria}
-                      className="min-h-[44px] min-w-[220px] flex-1 rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                      className="min-h-[44px] min-w-[220px] flex-1 rounded-md border border-border bg-card px-3 py-2 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                     />
                     {matchedSet ? (
                       <datalist id={valuesListId}>
@@ -2684,14 +2684,14 @@ export function ProductEditor({
               onClick={() =>
                 setAttrRows((prev) => [...prev, { rowId: nextKey(), name: "", valuesText: "" }])
               }
-              className="mt-3 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="mt-3 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.addAttrBtn}
             </button>
             {attributeSets.length > 0 ? (
               <p className="mt-2 text-xs leading-relaxed text-text-subtle">
                 {s.attrLibraryPre}{" "}
-                <Link href="/admin/attributes" className="font-medium text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                <Link href="/admin/attributes" className="font-medium text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                   {s.attrLibraryLink}
                 </Link>{" "}
                 {s.attrLibraryPost}
@@ -2701,14 +2701,14 @@ export function ProductEditor({
               <button
                 type="button"
                 onClick={handleGenerate}
-                className="brand-gradient inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="brand-gradient inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.generateBtn}
               </button>
               <button
                 type="button"
                 onClick={handleAddManualRow}
-                className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 {s.addVariantManual}
               </button>
@@ -2782,7 +2782,7 @@ export function ProductEditor({
                         checked={r.isActive}
                         onChange={(e) => updateRow(r.key, { isActive: e.target.checked })}
                         aria-label={interpolate(s.activeAria, { sku: r.sku || s.wordNew })}
-                        className="h-4 w-4 accent-brand-600"
+                        className="h-4 w-4 accent-primary"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -2828,7 +2828,7 @@ export function ProductEditor({
                       checked={r.isActive}
                       onChange={(e) => updateRow(r.key, { isActive: e.target.checked })}
                       aria-label={interpolate(s.activeAria, { sku: r.sku || s.wordNew })}
-                      className="h-5 w-5 accent-brand-600"
+                      className="h-5 w-5 accent-primary"
                     />
                     {s.colActiveCol}
                   </label>
@@ -2903,7 +2903,7 @@ export function ProductEditor({
                 type="button"
                 disabled={aiBusy !== null}
                 onClick={() => requestAiDraft("description")}
-                className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {aiBusy === "description" ? s.aiDescBusy : s.aiDescBtn}
               </button>
@@ -2940,7 +2940,7 @@ export function ProductEditor({
                   <button
                     type="button"
                     onClick={() => setSizeChart({ headers: [s.sizeChartDefaultCol1, s.sizeChartDefaultCol2], rows: [["", ""]] })}
-                    className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft"
+                    className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft"
                   >
                     {s.sizeChartAdd}
                   </button>
@@ -3002,7 +3002,7 @@ export function ProductEditor({
                                 rows: prev.rows.map((r) => [...r, ""]),
                               }))
                             }
-                            className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-md border border-border bg-card px-3 text-xs font-semibold shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft"
+                            className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-md border border-border bg-card px-3 text-xs font-semibold shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft"
                           >
                             {s.addColumn}
                           </button>
@@ -3050,7 +3050,7 @@ export function ProductEditor({
                   onClick={() =>
                     setSizeChart((prev) => ({ ...prev, rows: [...prev.rows, prev.headers.map(() => "")] }))
                   }
-                  className="mt-3 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+                  className="mt-3 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   {s.addRow}
                 </button>
@@ -3103,7 +3103,7 @@ export function ProductEditor({
             <button
               type="button"
               onClick={() => setFaqRows((prev) => [...prev, { q: "", a: "" }])}
-              className="mt-3.5 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="mt-3.5 inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               {s.addFaqBtn}
             </button>
@@ -3121,7 +3121,7 @@ export function ProductEditor({
                 type="button"
                 disabled={aiBusy !== null}
                 onClick={() => requestAiDraft("seo")}
-                className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-card px-3.5 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {aiBusy === "seo" ? s.aiSeoBusy : s.aiSeoBtn}
               </button>
@@ -3167,7 +3167,7 @@ export function ProductEditor({
                   const first = imageRows.find((i) => i.url.trim() !== "");
                   if (first) setOgImage(first.url.trim());
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-brand-300 hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:opacity-40"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-40"
               >
                 {s.ogUseFirst}
               </button>
@@ -3175,7 +3175,7 @@ export function ProductEditor({
             </div>
           </div>
           <p className="text-sm text-text-muted md:col-span-2">
-            {s.seoAddressLabel} <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[13px] text-brand-700 dark:text-brand-300">/product/{slug || "…"}</span> {s.seoAddressSuffix}
+            {s.seoAddressLabel} <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[13px] text-primary-strong">/product/{slug || "…"}</span> {s.seoAddressSuffix}
           </p>
           </div>
 
@@ -3185,7 +3185,7 @@ export function ProductEditor({
             <p className="text-caption font-semibold uppercase tracking-wide text-text-subtle">{s.searchPreview}</p>
             <div className="mt-2.5 max-w-xl rounded-lg border border-border/60 bg-card px-4 py-3 shadow-sm">
               <p className="truncate font-mono text-xs text-text-muted">/product/{slug || "…"}</p>
-              <p className="mt-1 truncate text-base font-medium text-brand-700 dark:text-brand-300">{seoTitleBn || titleBn || s.previewTitleFallback}</p>
+              <p className="mt-1 truncate text-base font-medium text-primary-strong">{seoTitleBn || titleBn || s.previewTitleFallback}</p>
               <p className="mt-0.5 line-clamp-2 text-small leading-relaxed text-text-muted">
                 {seoDescriptionBn || descriptionBn || s.previewDescFallback}
               </p>
@@ -3264,13 +3264,13 @@ export function ProductEditor({
       <div className="mt-4 rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base font-semibold text-text-main">{s.qualityTitle}</h2>
-          <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-700">
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold tabular-nums text-primary-strong">
             {QUALITY_CHECKLIST.filter((item) => qualityDone[item.key]).length}/{QUALITY_CHECKLIST.length}
           </span>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={QUALITY_CHECKLIST.length} aria-valuenow={QUALITY_CHECKLIST.filter((item) => qualityDone[item.key]).length}>
           <div
-            className="bg-brand-600 h-full rounded-full transition-all duration-base ease-smooth"
+            className="bg-primary-strong h-full rounded-full transition-all duration-base ease-smooth"
             style={{ width: `${(QUALITY_CHECKLIST.filter((item) => qualityDone[item.key]).length / QUALITY_CHECKLIST.length) * 100}%` }}
           />
         </div>

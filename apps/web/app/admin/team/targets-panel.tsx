@@ -64,7 +64,7 @@ function Bar({ actual, target, format, locale }: { actual: number; target?: numb
   return (
     <div className="min-w-40">
       <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-primary-strong" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-caption tabular-nums">
         {format(actual)} / {format(target)} ({pct}%)

@@ -32,7 +32,7 @@ export function CommandPaletteTrigger() {
       type="button"
       aria-label={s.paletteTriggerLabel}
       onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
-      className="flex h-10 w-full items-center gap-2.5 rounded-md border border-border bg-card pl-3 pr-2.5 text-left text-sm text-text-subtle shadow-sm transition motion-fast hover:border-brand-300 hover:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+      className="flex h-10 w-full items-center gap-2.5 rounded-md border border-border bg-card pl-3 pr-2.5 text-left text-sm text-text-subtle shadow-sm transition motion-fast hover:border-primary hover:text-text-muted focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30"
     >
       <Icon name="search" size={16} />
       <span className="min-w-0 flex-1 truncate">{s.palettePlaceholder}</span>

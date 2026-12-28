@@ -144,7 +144,7 @@ const COMMISSION_LABEL: Record<Locale, Record<string, string>> = {
 const FORCEABLE = ["PENDING", "PACKED", "SHIPPED", "DELIVERED", "RETURNED"] as const;
 
 const inputCls =
-  "min-h-[44px] w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900";
+  "min-h-[44px] w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 dark:focus:ring-ring/30";
 
 function MoneyRow({ label, poisha, strong }: { label: string; poisha: number; strong?: boolean }) {
   return (
@@ -415,7 +415,7 @@ export function SubOrdersPanel({ orderId }: { orderId: string }) {
                       onChange={(e) =>
                         setTargets((prev) => ({ ...prev, [parcel.id]: e.target.value }))
                       }
-                      className="min-h-[44px] rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900"
+                      className="min-h-[44px] rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 dark:focus:ring-ring/30"
                     >
                       {FORCEABLE.map((status) => (
                         <option key={status} value={status}>

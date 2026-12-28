@@ -207,7 +207,7 @@ export function RolesEditor() {
                     </span>
                   ))}
                   {total - shown.length > 0 ? (
-                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-primary-strong">
                       {interpolate(t.morePerms, { count: total - shown.length })}
                     </span>
                   ) : null}
@@ -231,7 +231,7 @@ export function RolesEditor() {
                       <div className="mb-2 flex gap-2">
                         <button
                           type="button"
-                          className="text-xs font-medium text-brand-700 dark:text-brand-300 underline"
+                          className="text-xs font-medium text-primary-strong underline"
                           onClick={() => setGroup(keys, true)}
                         >
                           {t.roleSelectAll}

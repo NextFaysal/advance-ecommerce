@@ -21,7 +21,7 @@ const inputCls =
   "mt-0.5 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-text-main shadow-xs";
 const labelCls = "block text-xs font-medium text-text-muted";
 const btnPrimary =
-  "inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60";
+  "inline-flex min-h-11 items-center rounded-xl bg-primary-strong px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:brightness-110 disabled:opacity-60";
 const btnNeutral =
   "inline-flex min-h-11 items-center rounded-xl bg-surface-2 px-4 py-2 text-sm font-semibold text-text-main shadow-xs ring-1 ring-border disabled:opacity-60";
 const btnDanger =
@@ -52,7 +52,7 @@ function Feedback({ error, done }: { error: string | null; done: string | null }
   return (
     <>
       {error ? <p role="alert" className="mt-2 text-sm text-danger">{error}</p> : null}
-      {done ? <p role="status" className="mt-2 text-sm text-brand-700 dark:text-brand-300">{done}</p> : null}
+      {done ? <p role="status" className="mt-2 text-sm text-primary-strong">{done}</p> : null}
     </>
   );
 }

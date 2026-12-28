@@ -39,6 +39,8 @@ import { DefaultLanguageCard } from "./default-language-card";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { loadEmiConfigV2 } from "@/payments/emi/config";
+import { adminPageMetadata } from "@/admin/page-title";
+export const generateMetadata = () => adminPageMetadata("/admin/settings");
 
 // Settings index — landing page for Admin > Settings.
 // The card statuses are REAL (2026-10-25; previously labelled demo
@@ -772,7 +774,7 @@ export default async function AdminSettingsPage() {
         {cards.map((card) => (
           <Card key={card.href}>
             <div className="flex items-start justify-between">
-              <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-brand-50 text-brand-600 shadow-sm">
+              <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-secondary text-primary-strong shadow-sm">
                 {card.icon}
               </span>
               <Badge tone={card.status.tone}>{card.status.label}</Badge>
@@ -780,7 +782,7 @@ export default async function AdminSettingsPage() {
             <h3 className="mt-3 font-semibold">{card.title}</h3>
             <p className="mt-1 text-sm text-text-muted">{card.description}</p>
             <p className="mt-2 text-sm text-text-muted">{card.status.detail}</p>
-            <Link href={card.href} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-brand-700 dark:text-brand-300">
+            <Link href={card.href} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-primary-strong">
               {s.idxOpen}
             </Link>
           </Card>

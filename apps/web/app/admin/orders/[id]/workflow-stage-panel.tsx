@@ -149,7 +149,7 @@ export function WorkflowStagePanel({
             aria-label={s.stagePick}
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
-            className="min-h-[40px] rounded-[9px] border border-border bg-card px-2.5 text-small font-medium text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            className="min-h-[40px] rounded-[9px] border border-border bg-card px-2.5 text-small font-medium text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             <option value="">{s.stageNoStage}</option>
             {data.stages.map((stage) => {

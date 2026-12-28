@@ -282,16 +282,16 @@ export default async function AdminHome() {
             {interpolate(s.heroTodaySales, { sales: formatPoisha(data.today.revenuePoisha), orders: data.today.orders })}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Link href="/admin/orders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-700 shadow-sm transition duration-fast ease-smooth hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/orders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-primary-strong shadow-sm transition duration-fast ease-smooth hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
               <Icon name="ShoppingCart" className="h-4 w-4" />
               {s.viewOrders}
             </Link>
-            <Link href="/admin/products/new" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/products/new" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
               <Icon name="Package" className="h-4 w-4" />
               {s.addProduct}
             </Link>
             {showRiders ? (
-              <Link href="/admin/riders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <Link href="/admin/riders" className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-medium text-white ring-1 ring-white/40 transition duration-fast ease-smooth hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                 <Icon name="Bike" className="h-4 w-4" />
                 {s.myRiders}
               </Link>
@@ -313,13 +313,13 @@ export default async function AdminHome() {
         <ul className="mt-2 grid grid-cols-1 gap-x-8 md:grid-cols-2 xl:grid-cols-3">
           {pendingActions.map((a) => (
             <li key={a.label} className="border-b border-border">
-              <Link href={a.href} className="group flex items-center gap-3 rounded-xl py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <Link href={a.href} className="group flex items-center gap-3 rounded-xl py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                 <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${a.accent}`}>
                   <Icon name={a.icon} className="h-[18px] w-[18px]" />
                 </span>
                 <span className="min-w-0 flex-1 text-small font-medium leading-snug">{a.label}</span>
                 <span className="tnum text-base font-bold">{a.count}</span>
-                <span aria-hidden="true" className="text-text-subtle transition group-hover:text-brand-600">
+                <span aria-hidden="true" className="text-text-subtle transition group-hover:text-primary-strong">
                   <Icon name="ChevronRight" className="h-4 w-4" />
                 </span>
               </Link>
@@ -373,7 +373,7 @@ export default async function AdminHome() {
                 {interpolate(s.salesChartDesc, { from: data.range.from, to: data.range.to })}
               </p>
             </div>
-            <Link href="/admin/reports" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/reports" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
               {s.openReport}
               <Icon name="ChevronRight" className="h-4 w-4" />
             </Link>
@@ -466,7 +466,7 @@ export default async function AdminHome() {
               <h2 className="text-h3">{s.recentOrders}</h2>
               <p className="mt-0.5 text-caption text-text-muted">{s.recentOrdersDesc}</p>
             </div>
-            <Link href="/admin/orders" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+            <Link href="/admin/orders" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
               {s.allOrders}
               <Icon name="ChevronRight" className="h-4 w-4" />
             </Link>
@@ -480,7 +480,7 @@ export default async function AdminHome() {
               <p className="mt-1 max-w-sm text-caption text-text-muted">
                 {s.noOrdersYetLongDesc}
               </p>
-              <Link href="/admin/products/new" className="brand-gradient mt-4 flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:opacity-95 md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <Link href="/admin/products/new" className="brand-gradient mt-4 flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-white shadow-md transition duration-fast ease-smooth hover:opacity-95 md:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                 {s.addProduct}
               </Link>
             </div>
@@ -488,12 +488,12 @@ export default async function AdminHome() {
             <ul className="mt-2 divide-y divide-border">
               {data.recentOrders.map((o) => (
                 <li key={o.id}>
-                  <Link href={`/admin/orders/${o.id}`} className="group flex items-center gap-3 rounded-xl py-3 transition duration-fast ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                  <Link href={`/admin/orders/${o.id}`} className="group flex items-center gap-3 rounded-xl py-3 transition duration-fast ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-text-muted transition duration-fast ease-smooth group-hover:bg-brand-soft group-hover:text-brand-ink">
                       <Icon name="ShoppingCart" className="h-[18px] w-[18px]" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-small font-semibold text-brand-700 dark:text-brand-300">{o.orderNo}</span>
+                      <span className="block truncate text-small font-semibold text-primary-strong">{o.orderNo}</span>
                       <span className="block truncate text-caption text-text-muted">
                         {o.customerName} · <Phone phone={o.customerPhone} />
                       </span>
@@ -514,7 +514,7 @@ export default async function AdminHome() {
           <Card>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-h3">{s.lowStock}</h2>
-              <Link href="/admin/inventory" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-brand-700 dark:text-brand-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+              <Link href="/admin/inventory" className="flex min-h-[24px] items-center gap-1 rounded py-1 text-small font-semibold text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
                 {s.inventory}
                 <Icon name="ChevronRight" className="h-4 w-4" />
               </Link>
@@ -564,13 +564,13 @@ export default async function AdminHome() {
           page, which keeps the full catalogue + add-on state. */}
       <Link
         href="/admin/modules"
-        className="group flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-5 py-3 shadow-xs transition duration-fast ease-smooth hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+        className="group flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-5 py-3 shadow-xs transition duration-fast ease-smooth hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
       >
         <span className="min-w-0">
           <span className="block truncate text-small font-semibold">{s.allModules}</span>
           <span className="block truncate text-caption text-text-muted">{s.allModulesDesc}</span>
         </span>
-        <Icon name="ChevronRight" className="h-4 w-4 shrink-0 text-text-muted transition duration-fast group-hover:text-brand-700 dark:hover:text-brand-300" />
+        <Icon name="ChevronRight" className="h-4 w-4 shrink-0 text-text-muted transition duration-fast group-hover:text-primary-strong" />
       </Link>
     </main>
   );
