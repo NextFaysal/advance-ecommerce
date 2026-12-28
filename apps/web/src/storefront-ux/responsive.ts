@@ -64,6 +64,39 @@ export const ABOVE_BUY_BAR_GAP_CLASS =
 export const ABOVE_BUY_BAR_FLUSH_MOBILE_CLASS =
   "max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]";
 
+/** §3.4 — stacking ABOVE the cart / checkout sticky bars (both
+ *  lg:hidden, z-40). Same contract as the buy-bar classes above:
+ *  only correct while the bar is actually rendered — pair with
+ *  setBottomBarStack() (buy-bar-presence.ts), never apply
+ *  unconditionally. Heights are the bars' exact top edges:
+ *  cart = pt-3 + h-12 CTA + pb-[max(0.75rem,safe-area)] anchored
+ *  at bottom-0, or bottom-16 + py-3 + h-12 under the Aurora shell
+ *  (above its mobile bottom nav); checkout = pt-3 + h-[52px] CTA
+ *  + the same safe-area floor, bottom-0 in every skin except
+ *  Aurora's bottom-16. Without these the consent banner (z-50)
+ *  covered both bars completely on phones (demo defect,
+ *  2026-12-27). */
+export const ABOVE_CART_BAR_FLUSH_MOBILE_CLASS =
+  "max-lg:bottom-[max(4.5rem,calc(3.75rem+env(safe-area-inset-bottom)))]";
+export const ABOVE_CART_BAR_AURORA_FLUSH_MOBILE_CLASS =
+  "max-lg:bottom-[8.5rem]";
+export const ABOVE_CHECKOUT_BAR_FLUSH_MOBILE_CLASS =
+  "max-lg:bottom-[max(4.75rem,calc(4rem+env(safe-area-inset-bottom)))]";
+export const ABOVE_CHECKOUT_BAR_AURORA_FLUSH_MOBILE_CLASS =
+  "max-lg:bottom-[8.75rem]";
+/** §3.4 — stacking ABOVE the landing/funnel sticky bar
+ *  (LandingView sticky_bar, md:hidden, z-40, bottom-0). Same
+ *  contract: pair with setBottomBarStack() via
+ *  LandingStickyBarStack, never apply unconditionally. Height is
+ *  the bar's exact top edge: border-t 1px + pt-3 + 2.75rem
+ *  content (label + price lines, CTA min-h-11) +
+ *  pb-[max(0.75rem,safe-area)]. Without it the consent banner
+ *  (z-50, also rendered on /lp and /f) covered the bar's CTA
+ *  completely on phones — same demo defect class as cart/
+ *  checkout above, closed 2026-12-28. */
+export const ABOVE_LANDING_BAR_FLUSH_MOBILE_CLASS =
+  "max-md:bottom-[max(calc(4.25rem+1px),calc(3.5rem+1px+env(safe-area-inset-bottom)))]";
+
 /** §3.5 — the touch floor as a class string: any interactive
  *  element wearing this meets the ≥44px rule in both dimensions. */
 export const TOUCH_FLOOR_CLASS = "min-h-[44px] min-w-[44px]";

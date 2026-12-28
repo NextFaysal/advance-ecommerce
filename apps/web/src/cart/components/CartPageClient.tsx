@@ -10,6 +10,12 @@
 // Totals preview uses the same pipeline order as
 // checkout: subtotal -> item discounts -> coupon -> shipping -> COD fee
 // -> tax -> grand total, computed with checkout/pricing computePricing().
+// The cart item's unitPricePoisha is already the SALE price (compare-at
+// is display-only), so the compare-at "item discount" is shown in the
+// breakdown against a gross (compare) subtotal and is never subtracted
+// from the sale subtotal — subtracting it double-counted the discount
+// (demo defect, 2026-12-27) and made the cart total lower than
+// checkout's for the same cart.
 // Coupons are NOT evaluated on this page (doc 21 G3-3): there is no
 // public coupon read API, so the entered code is only stored on the
 // cart and the real DB coupon set is evaluated server-side at order
@@ -24,7 +30,11 @@ import { Input } from "@/components/ui/input";
 import { Money } from "@/components/ui/money";
 import { useBengaliNumerals } from "@/components/ui/numerals";
 import { computePricing } from "@/checkout/pricing";
-import { Money as MoneyValue } from "@/lib/money";
+import { setBottomBarStack } from "@/storefront-ux/buy-bar-presence";
+import {
+  ABOVE_CART_BAR_AURORA_FLUSH_MOBILE_CLASS,
+  ABOVE_CART_BAR_FLUSH_MOBILE_CLASS,
+} from "@/storefront-ux/responsive";
 import type { PublicProduct } from "@/catalog/types";
 import { getWishlistIds, toggleWishlistId } from "@/catalog/wishlist";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -115,6 +125,22 @@ export default function CartPageClient({
     setLoaded(true);
   }, []);
 
+  // Publish the sticky checkout bar (rendered below only for a
+  // non-empty cart, lg:hidden) so the consent banner stacks above
+  // it instead of covering it on phones — same registry the PDP
+  // buy bar uses (buy-bar-presence.ts).
+  const hasItems = loaded && !!cart && cart.items.length > 0;
+  useEffect(() => {
+    if (!hasItems) return;
+    setBottomBarStack(
+      "cart-bar",
+      shellIsAurora
+        ? ABOVE_CART_BAR_AURORA_FLUSH_MOBILE_CLASS
+        : ABOVE_CART_BAR_FLUSH_MOBILE_CLASS,
+    );
+    return () => setBottomBarStack("cart-bar", null);
+  }, [hasItems, shellIsAurora]);
+
   const lines = useMemo(
     () => (cart ? resolveCartLines(cart, catalogProducts) : []),
     [cart, catalogProducts],
@@ -130,10 +156,13 @@ export default function CartPageClient({
 
   const subtotalPoisha = cart ? cartSubtotalPoisha(cart) : 0;
   const itemDiscountPoisha = cartItemDiscountPoisha(lines);
-  const afterItemDiscountPoisha = MoneyValue.fromPoisha(subtotalPoisha)
-    .subtract(MoneyValue.fromPoisha(itemDiscountPoisha))
-    .max(MoneyValue.zero())
-    .toPoisha();
+  // unitPricePoisha is the sale price, so the merchandise base is
+  // the subtotal as-is — exactly the base checkout feeds
+  // computePricing() and the free-delivery threshold
+  // (shipping-core). itemDiscountPoisha (compare − sale) only
+  // splits the displayed subtotal into gross − discount below;
+  // it must not be subtracted again here.
+  const afterItemDiscountPoisha = subtotalPoisha;
 
   // No coupon discount in the preview: the stored code (if any) is
   // evaluated server-side at order create against the real DB coupons
@@ -455,6 +484,10 @@ export default function CartPageClient({
           </div>
 
           <dl className="mt-4 space-y-2 border-t border-border pt-3 text-sm">
+            {/* Gross (compare-at) subtotal: sale subtotal + the
+                compare-at discount shown on the next line, so the
+                breakdown reads gross − discount + delivery = total
+                with the discount counted exactly once. */}
             <div className="flex justify-between">
               <dt className="text-text-muted">{t.subtotal}</dt>
               <dd><Money bengaliDigits={bengaliDigits} poisha={pricing.subtotalPoisha + itemDiscountPoisha} /></dd>

@@ -643,7 +643,7 @@ export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCoun
             </a>
             <a
               href="/wishlist"
-              aria-label={wishlistCount > 0 ? interpolate(s.wishlistWithCount, { count: wishlistCount }) : t.wishlist}
+              aria-label={wishlistCount > 0 ? interpolate(wishlistCount === 1 ? s.wishlistWithCountOne : s.wishlistWithCount, { count: wishlistCount }) : t.wishlist}
               className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-main"
             >
               <HeartIcon />
@@ -651,7 +651,7 @@ export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCoun
             </a>
             <a
               href="/cart"
-              aria-label={effectiveCartCount > 0 ? interpolate(s.cartWithCount, { count: effectiveCartCount }) : t.cart}
+              aria-label={effectiveCartCount > 0 ? interpolate(effectiveCartCount === 1 ? s.cartWithCountOne : s.cartWithCount, { count: effectiveCartCount }) : t.cart}
               className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-main"
             >
               <CartIcon />

@@ -224,7 +224,7 @@ export default function BazaarCartDrawer({ open, onClose }: ThemeCartDrawerProps
           <div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-text-muted">
-                {digits(interpolate(s.cartTotalItems, { count }))}
+                {digits(interpolate(count === 1 ? s.cartTotalItemsOne : s.cartTotalItems, { count }))}
               </span>
               <span className="font-display text-lg font-extrabold text-text-main">
                 {digits(formatBdt(subtotal))}

@@ -43,7 +43,9 @@ const bn = {
 
   // Floating cart tab
   floatingCartAria: "কার্ট খুলুন — {count}টি পণ্য, মোট {total}",
+  floatingCartAriaOne: "কার্ট খুলুন — {count}টি পণ্য, মোট {total}",
   itemCountShort: "{count}টি",
+  itemCountShortOne: "{count}টি",
 
   // Footer
   footerIntro:
@@ -249,7 +251,9 @@ const en: ShobjiStrings = {
 
   // Floating cart tab
   floatingCartAria: "Open cart — {count} items, total {total}",
+  floatingCartAriaOne: "Open cart — {count} item, total {total}",
   itemCountShort: "{count} items",
+  itemCountShortOne: "{count} item",
 
   // Footer
   footerIntro:

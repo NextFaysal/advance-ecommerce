@@ -13,7 +13,14 @@
  * IS the language, so choosing NAVIGATES to the same path under the
  * new prefix (path + query preserved) instead of only refreshing —
  * and still persists the choice via setLocale. Unprefixed pages keep
- * the original persist + refresh behaviour exactly.
+ * the persist + refresh behaviour: since 2026-12-28 the middleware
+ * rewrites unprefixed v1 surfaces (home, shop, product, …) to the
+ * ae-locale cookie's segment, so the refresh after persisting
+ * re-renders the server body in the chosen language too, not just
+ * the shell. The pressed state follows the provider locale, which
+ * the provider syncs to the URL prefix / stored choice before paint
+ * — e.g. /en/cart 308s to /cart with the cookie pinned to en, and
+ * English shows pressed there with no Bangla flash.
  */
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -45,7 +52,11 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
       router.push(`${localePath(next, base)}${search}`);
       return;
     }
-    if (next === locale) return;
+    // No early return when `next` is already pressed: shell state can
+    // agree with the choice while the cookie (what middleware and
+    // server components read) does not — localStorage kept a choice
+    // the cookie lost. Re-persisting + refreshing re-syncs the body;
+    // when everything already agrees it is one harmless RSC refresh.
     setLocale(next);
     router.refresh();
   }

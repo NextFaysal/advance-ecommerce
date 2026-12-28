@@ -33,6 +33,7 @@ import { RAIL_FADE_CLASS } from "@/storefront-ux/responsive";
 import { interpolate, pick, type Locale } from "@/i18n/locale";
 import { LANDING_STRINGS, type LandingStrings } from "../strings";
 import { CountdownNote } from "./CountdownNote";
+import { LandingStickyBarStack } from "./LandingStickyBarStack";
 import { QuickOrderForm, type QuickOrderFunnelContext } from "./QuickOrderForm";
 import { RichText } from "./blocks/RichText";
 import { VideoFacade } from "./blocks/VideoFacade";
@@ -637,6 +638,11 @@ function renderSection(section: LandingViewSection, ctx: SectionRenderContext): 
       const href = section.target === "quick_order" && hasQuickOrder ? "#landing-order-form" : "#landing-primary-offer";
       return (
         <Fragment key={section.id}>
+          {/* Publish the bar so the consent banner stacks above
+              it instead of covering the CTA on phones (same
+              registry as cart/checkout; client island because
+              this view stays server-friendly). */}
+          <LandingStickyBarStack />
           {/* In-flow spacer: the fixed bar must not cover the
               page's last content on phone. */}
           <div aria-hidden="true" className="h-20 md:hidden" />

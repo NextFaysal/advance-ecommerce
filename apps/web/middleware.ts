@@ -11,6 +11,7 @@ import {
   isLocale,
   localePath,
   matchLocalePrefix,
+  normalizeLocale,
   stripLocalePrefix,
   type Locale,
 } from "./src/i18n/locale";
@@ -160,9 +161,16 @@ async function fetchDefaultLocale(origin: string): Promise<Locale> {
 /*  (b) prefixed NON-v1 surface (e.g. /en/cart) → 308 to the         */
 /*      unprefixed path (those surfaces stay single-URL) + cookie.   */
 /*  (c) unprefixed v1 surface → internal rewrite to                  */
-/*      /<store-default><path>, so unprefixed URLs keep serving      */
-/*      exactly what they serve today (doc-30 rule: unprefixed       */
-/*      surfaces SSR in the store default).                          */
+/*      /<visitor-locale><path>, where the visitor locale is their   */
+/*      valid ae-locale cookie when present, else the store          */
+/*      default. Crawlers / first-time visitors (no cookie) keep     */
+/*      getting exactly what they got before — the store default —   */
+/*      so canonical + hreflang behaviour is unchanged; a returning  */
+/*      visitor who picked English gets the English body at the      */
+/*      unprefixed URL too, instead of an English shell around a     */
+/*      Bangla body (live audit 2026-12-28). The rewrite response     */
+/*      carries `Vary: Cookie` so shared caches never serve one      */
+/*      visitor's language to another.                               */
 /* /admin, /api and dotted files never reach here (matcher + the     */
 /* branches above).                                                  */
 /* ------------------------------------------------------------------ */
@@ -179,6 +187,8 @@ function isV1Surface(path: string): boolean {
     path.startsWith("/category/") ||
     path.startsWith("/brand/") ||
     path.startsWith("/blog/") ||
+    path === "/kb" ||
+    path.startsWith("/kb/") ||
     path.startsWith("/pages/")
   );
 }
@@ -328,14 +338,23 @@ export async function middleware(req: NextRequest) {
     return finish(res);
   }
   if (isV1Surface(pathname)) {
-    // (c) Unprefixed v1 surface: rewrite internally to the store
-    // default's segment — the response is the default locale's page,
-    // byte-identical to what this URL served before the prefixes
-    // existed.
-    const defaultLocale = await fetchDefaultLocale(req.nextUrl.origin);
+    // (c) Unprefixed v1 surface: rewrite internally to the visitor's
+    // chosen locale segment (valid ae-locale cookie), else the store
+    // default's. No cookie (crawlers, first visit) → the default
+    // locale's page, byte-identical to what this URL served before.
+    // With a cookie, internal links that drop the /en|/bn prefix and
+    // the switcher's persist + router.refresh() both land on a body
+    // in the chosen language, matching the shell.
+    const visitorLocale = normalizeLocale(req.cookies.get(LOCALE_COOKIE)?.value);
+    const rewriteLocale = visitorLocale ?? (await fetchDefaultLocale(req.nextUrl.origin));
     const target = req.nextUrl.clone();
-    target.pathname = localePath(defaultLocale, pathname);
-    return finish(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+    target.pathname = localePath(rewriteLocale, pathname);
+    const res = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
+    // The same unprefixed URL now serves different languages per
+    // visitor — tell shared caches the response varies by cookie.
+    // Append, never clobber a Vary Next itself set.
+    res.headers.append("Vary", "Cookie");
+    return finish(res);
   }
 
   return finish(NextResponse.next({ request: { headers: requestHeaders } }));

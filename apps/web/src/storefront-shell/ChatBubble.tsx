@@ -135,7 +135,9 @@ export function ChatBubble({
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xl hover:bg-emerald-600 hover:scale-105 active:scale-95 transition-all duration-200"
-        aria-label={s.chatOpenAria}
+        aria-label={isOpen ? s.chatCloseAria : s.chatOpenAria}
+        aria-expanded={isOpen}
+        title={isOpen ? s.chatCloseAria : s.chatOpenAria}
       >
         <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />

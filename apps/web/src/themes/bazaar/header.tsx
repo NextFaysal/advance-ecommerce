@@ -286,7 +286,7 @@ export default function BazaarHeader({
               <button
                 type="button"
                 onClick={openCartDrawer}
-                aria-label={effectiveCartCount > 0 ? interpolate(s.cartDrawerAriaCount, { count: effectiveCartCount }) : s.cartDrawerAria}
+                aria-label={effectiveCartCount > 0 ? interpolate(effectiveCartCount === 1 ? s.cartDrawerAriaCountOne : s.cartDrawerAriaCount, { count: effectiveCartCount }) : s.cartDrawerAria}
                 className="relative flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-text-muted transition hover:text-primary"
               >
                 <span className="relative">
@@ -412,12 +412,12 @@ export default function BazaarHeader({
         <button
           type="button"
           onClick={openCartDrawer}
-          aria-label={interpolate(s.floatingCartAria, { count: effectiveCartCount, total: formatBdt(cartTotalPoisha) })}
+          aria-label={interpolate(effectiveCartCount === 1 ? s.floatingCartAriaOne : s.floatingCartAria, { count: effectiveCartCount, total: formatBdt(cartTotalPoisha) })}
           className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-lg bg-primary px-2.5 py-3 text-primary-foreground shadow-pop transition hover:opacity-95"
         >
           <Icon name="cart" size={20} />
           <span className="text-[11px] font-bold leading-tight">
-            {digits(interpolate(s.itemCountShort, { count: effectiveCartCount }))}
+            {digits(interpolate(effectiveCartCount === 1 ? s.itemCountShortOne : s.itemCountShort, { count: effectiveCartCount }))}
           </span>
           <span className="text-[11px] font-semibold leading-tight">
             {digits(formatBdt(cartTotalPoisha))}
@@ -514,7 +514,7 @@ export default function BazaarHeader({
             <button
               type="button"
               onClick={openCartDrawer}
-              aria-label={effectiveCartCount > 0 ? interpolate(s.cartDrawerAriaCount, { count: effectiveCartCount }) : s.cartDrawerAria}
+              aria-label={effectiveCartCount > 0 ? interpolate(effectiveCartCount === 1 ? s.cartDrawerAriaCountOne : s.cartDrawerAriaCount, { count: effectiveCartCount }) : s.cartDrawerAria}
               className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium text-text-muted transition hover:text-primary"
             >
               <span className="relative">

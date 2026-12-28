@@ -15,7 +15,8 @@
  *    the same login OTP → new password, via
  *    /auth/password/reset; the reset copy comes from COMMON_STRINGS
  *    (useLocale().t), the rest of this file's copy predates the
- *    dictionary wiring and is unchanged.
+ *    dictionary wiring; wave C (2026-12-28) wired it to
+ *    auth-strings.ts so English mode is fully English.
  *    Since audit wave F1b the claim needs phone-ownership proof:
  *    when the phone already has a guest row, the register form's
  *    OTP code (requested through the same OTP endpoint) must
@@ -42,6 +43,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { AUTH_STRINGS, type AuthStrings } from "./auth-strings";
 
 const inputCls =
   "h-12 w-full rounded-xl border border-border bg-bg-app px-4 text-base text-text-main outline-none transition placeholder:text-text-subtle focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 sm:text-sm";
@@ -59,7 +62,11 @@ interface ApiResult {
   details?: Record<string, unknown>;
 }
 
-async function postJsonDetailed(path: string, payload: unknown): Promise<ApiResult> {
+async function postJsonDetailed(
+  path: string,
+  payload: unknown,
+  s: AuthStrings,
+): Promise<ApiResult> {
   try {
     const res = await fetch(path, {
       method: "POST",
@@ -74,16 +81,20 @@ async function postJsonDetailed(path: string, payload: unknown): Promise<ApiResu
     if (res.ok) return { ok: true, data: json?.data, meta: json?.meta };
     return {
       ok: false,
-      message: json?.error?.message ?? "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+      message: json?.error?.message ?? s.genericError,
       details: json?.error?.details,
     };
   } catch {
-    return { ok: false, message: "ইন্টারনেট সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।" };
+    return { ok: false, message: s.networkError };
   }
 }
 
-async function postJson(path: string, payload: unknown): Promise<{ ok: boolean; message?: string }> {
-  const r = await postJsonDetailed(path, payload);
+async function postJson(
+  path: string,
+  payload: unknown,
+  s: AuthStrings,
+): Promise<{ ok: boolean; message?: string }> {
+  const r = await postJsonDetailed(path, payload, s);
   return { ok: r.ok, message: r.message };
 }
 
@@ -118,16 +129,18 @@ function Notice({
   );
 }
 
-/** Gradient submit button with the busy spinner; the busy label is
- *  the same "অপেক্ষা করুন…" copy every form used before. */
+/** Gradient submit button with the busy spinner; busyLabel is the
+ *  localized "please wait" copy. */
 function PrimaryButton({
   busy,
+  busyLabel,
   disabled,
   onClick,
   type = "submit",
   children,
 }: {
   busy: boolean;
+  busyLabel: string;
   disabled?: boolean;
   onClick?: () => void;
   type?: "submit" | "button";
@@ -144,7 +157,7 @@ function PrimaryButton({
       {busy ? (
         <>
           <Icon name="spinner" size={18} className="animate-spin motion-reduce:animate-none" />
-          অপেক্ষা করুন…
+          {busyLabel}
         </>
       ) : (
         children
@@ -164,10 +177,12 @@ function OtpBoxes({
   value,
   onChange,
   firstInputId,
+  s,
 }: {
   value: string;
   onChange: (next: string) => void;
   firstInputId: string;
+  s: AuthStrings;
 }) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
@@ -207,7 +222,7 @@ function OtpBoxes({
   }
 
   return (
-    <div className="flex gap-2 sm:gap-2.5" onPaste={handlePaste} role="group" aria-label="৬ সংখ্যার কোড">
+    <div className="flex gap-2 sm:gap-2.5" onPaste={handlePaste} role="group" aria-label={s.otpGroupLabel}>
       {digits.map((d, i) => (
         <input
           key={i}
@@ -215,7 +230,7 @@ function OtpBoxes({
             refs.current[i] = el;
           }}
           id={i === 0 ? firstInputId : undefined}
-          aria-label={`কোডের ${i + 1} নম্বর সংখ্যা`}
+          aria-label={interpolate(s.otpDigitLabel, { n: i + 1 })}
           className="h-14 min-w-0 flex-1 rounded-xl border border-border bg-bg-app text-center font-display text-xl font-bold text-text-main outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
           value={d}
           onChange={(e) => handleChange(i, e.target.value)}
@@ -233,10 +248,14 @@ function OtpBoxes({
 
 type AuthTab = "otp" | "password" | "register";
 
-const AUTH_TABS: Array<{ id: AuthTab; label: string; icon: IconName }> = [
-  { id: "otp", label: "মোবাইল OTP", icon: "phone" },
-  { id: "password", label: "পাসওয়ার্ড", icon: "shield" },
-  { id: "register", label: "নতুন অ্যাকাউন্ট", icon: "user" },
+const AUTH_TABS: Array<{
+  id: AuthTab;
+  labelKey: "tabOtp" | "tabPassword" | "tabRegister";
+  icon: IconName;
+}> = [
+  { id: "otp", labelKey: "tabOtp", icon: "phone" },
+  { id: "password", labelKey: "tabPassword", icon: "shield" },
+  { id: "register", labelKey: "tabRegister", icon: "user" },
 ];
 
 export default function AuthForms({
@@ -247,7 +266,8 @@ export default function AuthForms({
   facebookEnabled?: boolean;
 }) {
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const s = pick(locale, AUTH_STRINGS);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [method, setMethod] = useState<"otp" | "password">("otp");
   const [name, setName] = useState("");
@@ -302,19 +322,23 @@ export default function AuthForms({
     setBusy(true);
     const result =
       mode === "login"
-        ? await postJson("/api/v1/public/account/login", { phone, password })
-        : await postJson("/api/v1/public/account/register", {
-            name,
-            phone,
-            email,
-            password,
-            ...(regOtpCode.length === 6 ? { otpCode: regOtpCode } : {}),
-          });
+        ? await postJson("/api/v1/public/account/login", { phone, password }, s)
+        : await postJson(
+            "/api/v1/public/account/register",
+            {
+              name,
+              phone,
+              email,
+              password,
+              ...(regOtpCode.length === 6 ? { otpCode: regOtpCode } : {}),
+            },
+            s,
+          );
     setBusy(false);
     if (result.ok) {
       router.refresh();
     } else {
-      setError(result.message ?? "আবার চেষ্টা করুন।");
+      setError(result.message ?? s.tryAgain);
     }
   }
 
@@ -322,38 +346,38 @@ export default function AuthForms({
     setError(null);
     setRegOtpNotice(null);
     setBusy(true);
-    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone });
+    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone }, s);
     setBusy(false);
     if (!result.ok) {
-      setError(result.message ?? "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।");
+      setError(result.message ?? s.codeSendFailed);
       return;
     }
     if (result.data?.sent !== true) {
-      setError("এই মুহূর্তে কোড পাঠানো যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+      setError(s.codeUnavailable);
       return;
     }
     setRegOtpSimulated(result.meta?.deliveryMode === "simulated");
-    setRegOtpNotice("কোড পাঠানোর অনুরোধ কিউতে দেওয়া হয়েছে। ৬ সংখ্যার কোডটি ১০ মিনিট বৈধ।");
+    setRegOtpNotice(s.codeQueued);
   }
 
   async function requestOtp() {
     setError(null);
     setOtpNotice(null);
     setBusy(true);
-    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone });
+    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone }, s);
     setBusy(false);
     if (!result.ok) {
-      setError(result.message ?? "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।");
+      setError(result.message ?? s.codeSendFailed);
       return;
     }
     if (result.data?.sent !== true) {
-      setError("এই মুহূর্তে কোড পাঠানো যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+      setError(s.codeUnavailable);
       return;
     }
     // Honest delivery state from the API meta: the code is QUEUED,
     // and in simulated mode no real SMS leaves the platform at all.
     setOtpSimulated(result.meta?.deliveryMode === "simulated");
-    setOtpNotice("কোড পাঠানোর অনুরোধ কিউতে দেওয়া হয়েছে। ৬ সংখ্যার কোডটি ১০ মিনিট বৈধ।");
+    setOtpNotice(s.codeQueued);
     setOtpCode("");
     setOtpStep("code");
   }
@@ -362,10 +386,11 @@ export default function AuthForms({
     e.preventDefault();
     setError(null);
     setBusy(true);
-    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/verify", {
-      phone,
-      code: otpCode,
-    });
+    const result = await postJsonDetailed(
+      "/api/v1/public/account/auth/otp/verify",
+      { phone, code: otpCode },
+      s,
+    );
     setBusy(false);
     if (result.ok) {
       router.refresh();
@@ -374,8 +399,8 @@ export default function AuthForms({
     const left = result.details?.attemptsLeft;
     setError(
       typeof left === "number"
-        ? `${result.message ?? "কোডটি সঠিক নয়।"} (আর ${left}বার চেষ্টা বাকি)`
-        : (result.message ?? "কোডটি সঠিক নয়। আবার চেষ্টা করুন।"),
+        ? `${result.message ?? s.codeWrong} ${interpolate(s.attemptsLeft, { left })}`
+        : (result.message ?? s.codeWrongRetry),
     );
   }
 
@@ -383,7 +408,7 @@ export default function AuthForms({
     setError(null);
     setResetNotice(null);
     setBusy(true);
-    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone });
+    const result = await postJsonDetailed("/api/v1/public/account/auth/otp/request", { phone }, s);
     setBusy(false);
     if (!result.ok) {
       setError(result.message ?? t.resetGenericError);
@@ -405,11 +430,11 @@ export default function AuthForms({
     e.preventDefault();
     setError(null);
     setBusy(true);
-    const result = await postJsonDetailed("/api/v1/public/account/auth/password/reset", {
-      phone,
-      code: resetCode,
-      newPassword: resetPassword,
-    });
+    const result = await postJsonDetailed(
+      "/api/v1/public/account/auth/password/reset",
+      { phone, code: resetCode, newPassword: resetPassword },
+      s,
+    );
     setBusy(false);
     if (result.ok) {
       router.refresh();
@@ -420,7 +445,7 @@ export default function AuthForms({
 
   return (
     <div>
-      <div className="mb-6 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label="লগইনের মাধ্যম বা নতুন অ্যাকাউন্ট">
+      <div className="mb-6 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label={s.tablistLabel}>
         {AUTH_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -431,7 +456,7 @@ export default function AuthForms({
             className={`${tabBaseCls} ${activeTab === tab.id ? tabActiveCls : tabIdleCls}`}
           >
             <Icon name={tab.icon} size={16} className="shrink-0 max-[399px]:hidden" />
-            {tab.label}
+            {s[tab.labelKey]}
           </button>
         ))}
       </div>
@@ -441,7 +466,7 @@ export default function AuthForms({
           {method === "otp" ? (
             <div className="space-y-4">
               <div>
-                <label className={labelCls} htmlFor="acc-phone-otp">মোবাইল নম্বর *</label>
+                <label className={labelCls} htmlFor="acc-phone-otp">{s.mobileNumber} *</label>
                 <input
                   id="acc-phone-otp"
                   className={`${inputCls} disabled:opacity-70`}
@@ -454,26 +479,25 @@ export default function AuthForms({
                   disabled={otpStep === "code"}
                 />
                 <p className="mt-1.5 text-xs leading-5 text-text-muted">
-                  এই নম্বরে আগে অ্যাকাউন্ট না থাকলে কোড যাচাইয়ের সময়ই নতুন অ্যাকাউন্ট তৈরি হয়ে যাবে।
-                  আগে অতিথি হিসেবে অর্ডার করে থাকলে সেগুলোও এই অ্যাকাউন্টে দেখা যাবে।
+                  {s.otpNewAccountNote}
                 </p>
               </div>
 
               {otpStep === "code" ? (
                 <form onSubmit={verifyOtp} className="space-y-4">
                   <div>
-                    <label className={labelCls} htmlFor="acc-otp-code">৬ সংখ্যার কোড *</label>
-                    <OtpBoxes value={otpCode} onChange={setOtpCode} firstInputId="acc-otp-code" />
+                    <label className={labelCls} htmlFor="acc-otp-code">{s.codeLabel} *</label>
+                    <OtpBoxes value={otpCode} onChange={setOtpCode} firstInputId="acc-otp-code" s={s} />
                   </div>
                   {otpNotice ? <Notice tone="success">{otpNotice}</Notice> : null}
                   {otpSimulated ? (
                     <Notice tone="warning">
-                      ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
+                      {s.demoMode}
                     </Notice>
                   ) : null}
                   {error ? <Notice tone="error">{error}</Notice> : null}
-                  <PrimaryButton busy={busy} disabled={otpCode.length !== 6}>
-                    কোড যাচাই করে লগইন করুন
+                  <PrimaryButton busy={busy} busyLabel={s.pleaseWait} disabled={otpCode.length !== 6}>
+                    {s.verifyLogin}
                   </PrimaryButton>
                   <div className="flex items-center justify-between text-sm">
                     <button
@@ -482,7 +506,7 @@ export default function AuthForms({
                       onClick={() => { setOtpStep("phone"); setError(null); setOtpNotice(null); }}
                       className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
                     >
-                      নম্বর বদলান
+                      {s.changeNumber}
                     </button>
                     <button
                       type="button"
@@ -490,15 +514,15 @@ export default function AuthForms({
                       onClick={requestOtp}
                       className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline disabled:opacity-60"
                     >
-                      আবার কোড পাঠান
+                      {s.resendCode}
                     </button>
                   </div>
                 </form>
               ) : (
                 <>
                   {error ? <Notice tone="error">{error}</Notice> : null}
-                  <PrimaryButton type="button" busy={busy} disabled={phone.trim() === ""} onClick={requestOtp}>
-                    OTP কোড পাঠান
+                  <PrimaryButton type="button" busy={busy} busyLabel={s.pleaseWait} disabled={phone.trim() === ""} onClick={requestOtp}>
+                    {s.sendOtp}
                   </PrimaryButton>
                 </>
               )}
@@ -528,7 +552,7 @@ export default function AuthForms({
                 <form onSubmit={submitReset} className="space-y-4">
                   <div>
                     <label className={labelCls} htmlFor="acc-reset-code">{t.resetCodeLabel} *</label>
-                    <OtpBoxes value={resetCode} onChange={setResetCode} firstInputId="acc-reset-code" />
+                    <OtpBoxes value={resetCode} onChange={setResetCode} firstInputId="acc-reset-code" s={s} />
                   </div>
                   <div>
                     <label className={labelCls} htmlFor="acc-reset-password">{t.resetNewPasswordLabel} *</label>
@@ -547,7 +571,7 @@ export default function AuthForms({
                   {resetNotice ? <Notice tone="success">{resetNotice}</Notice> : null}
                   {resetSimulated ? <Notice tone="warning">{t.resetSimulated}</Notice> : null}
                   {error ? <Notice tone="error">{error}</Notice> : null}
-                  <PrimaryButton busy={busy} disabled={resetCode.length !== 6 || resetPassword.length < 8}>
+                  <PrimaryButton busy={busy} busyLabel={s.pleaseWait} disabled={resetCode.length !== 6 || resetPassword.length < 8}>
                     {t.resetSubmit}
                   </PrimaryButton>
                   <div className="flex items-center justify-between text-sm">
@@ -572,7 +596,7 @@ export default function AuthForms({
               ) : (
                 <>
                   {error ? <Notice tone="error">{error}</Notice> : null}
-                  <PrimaryButton type="button" busy={busy} disabled={phone.trim() === ""} onClick={requestResetOtp}>
+                  <PrimaryButton type="button" busy={busy} busyLabel={s.pleaseWait} disabled={phone.trim() === ""} onClick={requestResetOtp}>
                     {t.resetSendCode}
                   </PrimaryButton>
                 </>
@@ -590,15 +614,15 @@ export default function AuthForms({
           ) : (
             <form onSubmit={submitPassword} className="space-y-4">
               <div>
-                <label className={labelCls} htmlFor="acc-phone">মোবাইল নম্বর *</label>
+                <label className={labelCls} htmlFor="acc-phone">{s.mobileNumber} *</label>
                 <input id="acc-phone" className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} required type="tel" inputMode="tel" autoComplete="tel" placeholder="01XXXXXXXXX" />
               </div>
               <div>
-                <label className={labelCls} htmlFor="acc-password">পাসওয়ার্ড *</label>
-                <input id="acc-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="current-password" placeholder="আপনার পাসওয়ার্ড" />
+                <label className={labelCls} htmlFor="acc-password">{s.passwordLabel} *</label>
+                <input id="acc-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="current-password" placeholder={s.passwordPlaceholder} />
               </div>
               {error ? <Notice tone="error">{error}</Notice> : null}
-              <PrimaryButton busy={busy}>লগইন করুন</PrimaryButton>
+              <PrimaryButton busy={busy} busyLabel={s.pleaseWait}>{s.loginButton}</PrimaryButton>
               <div className="text-right">
                 <button
                   type="button"
@@ -616,7 +640,7 @@ export default function AuthForms({
             <>
               <div className="my-5 flex items-center gap-3 text-xs font-medium text-text-muted">
                 <span className="h-px flex-1 bg-border" />
-                অথবা
+                {s.orDivider}
                 <span className="h-px flex-1 bg-border" />
               </div>
               <div className="space-y-3">
@@ -626,7 +650,7 @@ export default function AuthForms({
                     className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
                   >
                     <span aria-hidden="true" className="text-base font-bold text-brand-700">G</span>
-                    Google দিয়ে লগইন করুন
+                    {s.googleLogin}
                   </a>
                 ) : null}
                 {facebookEnabled ? (
@@ -635,7 +659,7 @@ export default function AuthForms({
                     className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50"
                   >
                     <span aria-hidden="true" className="text-base font-bold" style={{ color: "#1877F2" }}>f</span>
-                    Facebook দিয়ে লগইন করুন
+                    {s.facebookLogin}
                   </a>
                 ) : null}
               </div>
@@ -645,26 +669,26 @@ export default function AuthForms({
       ) : (
         <form onSubmit={submitPassword} className="space-y-4">
           <div>
-            <label className={labelCls} htmlFor="acc-name">আপনার নাম *</label>
-            <input id="acc-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" placeholder="যেমন: মোঃ রফিকুল ইসলাম" />
+            <label className={labelCls} htmlFor="acc-name">{s.nameLabel} *</label>
+            <input id="acc-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" placeholder={s.namePlaceholder} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="acc-phone-reg">মোবাইল নম্বর *</label>
+            <label className={labelCls} htmlFor="acc-phone-reg">{s.mobileNumber} *</label>
             <input id="acc-phone-reg" className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} required type="tel" inputMode="tel" autoComplete="tel" placeholder="01XXXXXXXXX" />
             <p className="mt-1.5 text-xs leading-5 text-text-muted">
-              আগে এই নম্বর দিয়ে অতিথি হিসেবে অর্ডার করে থাকলে, সেই অর্ডারগুলো এই অ্যাকাউন্টেই দেখা যাবে।
+              {s.registerGuestNote}
             </p>
           </div>
           <div>
-            <label className={labelCls} htmlFor="acc-email">ইমেইল (ঐচ্ছিক)</label>
+            <label className={labelCls} htmlFor="acc-email">{s.emailOptional}</label>
             <input id="acc-email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" placeholder="you@example.com" />
           </div>
           <div>
-            <label className={labelCls} htmlFor="acc-password-reg">পাসওয়ার্ড *</label>
-            <input id="acc-password-reg" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="new-password" placeholder="অন্তত ৮ অক্ষর" />
+            <label className={labelCls} htmlFor="acc-password-reg">{s.passwordLabel} *</label>
+            <input id="acc-password-reg" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required type="password" autoComplete="new-password" placeholder={s.passwordMinPlaceholder} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="acc-otp-reg">যাচাইকরণ কোড (আগে অতিথি হিসেবে অর্ডার করে থাকলে)</label>
+            <label className={labelCls} htmlFor="acc-otp-reg">{s.verifyCodeLabel}</label>
             <div className="flex gap-2">
               <input
                 id="acc-otp-reg"
@@ -682,13 +706,11 @@ export default function AuthForms({
                 onClick={requestRegisterOtp}
                 className="h-12 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-text-main shadow-sm transition hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-60"
               >
-                কোড পাঠান
+                {s.sendCode}
               </button>
             </div>
             <p className="mt-1.5 text-xs leading-5 text-text-muted">
-              আগে এই নম্বর দিয়ে অতিথি হিসেবে অর্ডার করে থাকলে, সেই অ্যাকাউন্টটি দাবি করতে
-              SMS-এ পাঠানো কোডটি আবশ্যক — নম্বরটি যে আপনার, তার প্রমাণ। একদম নতুন নম্বর হলে
-              কোড ছাড়াই অ্যাকাউন্ট তৈরি হবে।
+              {s.claimNote}
             </p>
             {regOtpNotice ? (
               <div className="mt-2">
@@ -698,7 +720,7 @@ export default function AuthForms({
             {regOtpSimulated ? (
               <div className="mt-2">
                 <Notice tone="warning">
-                  ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।
+                  {s.demoMode}
                 </Notice>
               </div>
             ) : null}
@@ -706,17 +728,18 @@ export default function AuthForms({
 
           {error ? <Notice tone="error">{error}</Notice> : null}
 
-          <PrimaryButton busy={busy}>অ্যাকাউন্ট তৈরি করুন</PrimaryButton>
+          <PrimaryButton busy={busy} busyLabel={s.pleaseWait}>{s.createAccount}</PrimaryButton>
           <p className="text-xs leading-5 text-text-muted">
-            পাসওয়ার্ড ছাড়া অ্যাকাউন্ট চাইলে <span className="font-semibold text-text-main">লগইন</span> ট্যাব থেকে
-            মোবাইল OTP দিয়ে ঢুকুন — প্রথমবারেই অ্যাকাউন্ট তৈরি হয়ে যাবে।
+            {s.noPasswordNoteBefore} <span className="font-semibold text-text-main">{s.loginTabWord}</span>{" "}
+            {s.noPasswordNoteAfter}
           </p>
         </form>
       )}
 
       <p className="mt-5 text-xs leading-5 text-text-muted">
-        পাসওয়ার্ড ভুলে গেলে মোবাইল OTP দিয়ে লগইন করুন — একই অ্যাকাউন্টেই ঢুকতে পারবেন।
-        সহায়তার জন্য <a href="/contact" className="font-semibold text-brand-700 hover:underline">যোগাযোগ</a> পেজে লিখুন।
+        {s.footerNoteBefore}{" "}
+        <a href="/contact" className="font-semibold text-brand-700 hover:underline">{s.contactWord}</a>{" "}
+        {s.footerNoteAfter}
       </p>
     </div>
   );

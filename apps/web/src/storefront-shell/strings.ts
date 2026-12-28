@@ -35,7 +35,9 @@ const bn = {
 
   // Icon-button aria labels with counts (templates)
   wishlistWithCount: "উইশলিস্ট, {count}টি পণ্য",
+  wishlistWithCountOne: "উইশলিস্ট, {count}টি পণ্য",
   cartWithCount: "কার্ট, {count}টি পণ্য",
+  cartWithCountOne: "কার্ট, {count}টি পণ্য",
 
   // Mega menu
   allCategories: "সব ক্যাটাগরি",
@@ -67,7 +69,8 @@ const bn = {
   chatWhatsappHint: "সাধারণত তাৎক্ষণিক উত্তর দেওয়া হয়",
   chatCallCta: "সরাসরি কল করুন",
   chatOpenLink: "খুলুন →",
-  chatOpenAria: "কাস্টমার সাপোর্ট চ্যাট",
+  chatOpenAria: "কাস্টমার সাপোর্ট চ্যাট খুলুন",
+  chatCloseAria: "কাস্টমার সাপোর্ট চ্যাট বন্ধ করুন",
 };
 
 export type ShellStrings = { [K in keyof typeof bn]: string };
@@ -89,7 +92,9 @@ const en: ShellStrings = {
   closeMenu: "Close menu",
 
   wishlistWithCount: "Wishlist, {count} items",
+  wishlistWithCountOne: "Wishlist, {count} item",
   cartWithCount: "Cart, {count} items",
+  cartWithCountOne: "Cart, {count} item",
 
   allCategories: "All Categories",
   trackOrderShort: "Track Order",
@@ -116,7 +121,8 @@ const en: ShellStrings = {
   chatWhatsappHint: "Usually replies instantly",
   chatCallCta: "Call directly",
   chatOpenLink: "Open →",
-  chatOpenAria: "Customer Support Chat",
+  chatOpenAria: "Open customer support chat",
+  chatCloseAria: "Close customer support chat",
 };
 
 export const SHELL_STRINGS: Record<Locale, ShellStrings> = { bn, en };

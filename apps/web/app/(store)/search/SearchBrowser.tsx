@@ -18,6 +18,8 @@ import { interpolate, pick } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { STORE_STRINGS } from "../store-strings";
 import { SEARCH_STRINGS } from "./strings";
+import { usePublicIdentity } from "@/identity/use-public-identity";
+import { displayStoreName } from "@/identity/types";
 import { SearchResultsSkeleton } from "./SearchSkeleton";
 
 /** Primary CTA link style shared by the search state panels (kit
@@ -73,6 +75,16 @@ export function SearchBrowser() {
   const searchParams = useSearchParams();
   const q = searchParams?.get("q") ?? "";
   const [state, setState] = useState<SearchState>({ status: "idle" });
+
+  // Wave C (2026-12-28): the static shell's generateMetadata can only
+  // carry the store-default title (reading cookies would break the
+  // force-static ISR shell), so the tab title is re-applied here in
+  // the visitor's locale — same pattern ShopBrowser uses for /shop.
+  const publicIdentity = usePublicIdentity();
+  useEffect(() => {
+    const store = displayStoreName(publicIdentity.storeName, locale);
+    document.title = `${s.searchMetaTitle} | ${store}`;
+  }, [locale, s, publicIdentity.storeName]);
 
   useEffect(() => {
     if (!q) {

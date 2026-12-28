@@ -73,12 +73,12 @@ export default function ShobjiFloatingCart() {
     <button
       type="button"
       onClick={openCartDrawer}
-      aria-label={interpolate(s.floatingCartAria, { count, total: formatBdt(totalPoisha) })}
+      aria-label={interpolate(count === 1 ? s.floatingCartAriaOne : s.floatingCartAria, { count, total: formatBdt(totalPoisha) })}
       className="fixed right-[max(0px,env(safe-area-inset-right))] top-1/3 z-40 flex flex-col items-center gap-0.5 rounded-l-xl bg-primary px-2.5 py-3 text-white shadow-pop transition hover:opacity-95"
     >
       <Icon name="cart" size={20} />
       <span className="text-[11px] font-bold leading-tight">
-        {digits(interpolate(s.itemCountShort, { count }))}
+        {digits(interpolate(count === 1 ? s.itemCountShortOne : s.itemCountShort, { count }))}
       </span>
       <span className="text-[11px] font-semibold leading-tight">
         {digits(formatBdt(totalPoisha))}

@@ -9,6 +9,12 @@
  * app/storefront-shell.tsx beside SellStrip, directly above the
  * theme Footer slot — one seam for all themes, no theme edits.
  * Hidden on /affiliate* itself (no self-link inside the portal).
+ *
+ * Locale: useLocale() here is the ROOT provider (the shell lives
+ * outside the pinned /[locale]/ provider). Since 2026-12-28 the root
+ * provider syncs to the URL prefix on prefixed pages and adopts the
+ * stored choice before paint elsewhere, so this strip always matches
+ * the page body + shell language — no locale prop needed.
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";

@@ -104,6 +104,11 @@ import { CHECKOUT_STRINGS } from "@/checkout/strings";
 import { shiftYmd, todayDhakaYmd } from "@/lib/dhaka-date";
 import { useThemeView } from "@/themes/theme-view";
 import { getCheckoutSkin } from "@/themes/skin-registry";
+import { setBottomBarStack } from "@/storefront-ux/buy-bar-presence";
+import {
+  ABOVE_CHECKOUT_BAR_AURORA_FLUSH_MOBILE_CLASS,
+  ABOVE_CHECKOUT_BAR_FLUSH_MOBILE_CLASS,
+} from "@/storefront-ux/responsive";
 import {
   coerceCheckoutFieldsConfig,
   DEFAULT_CHECKOUT_FIELDS_CONFIG,
@@ -342,6 +347,25 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  // Publish the sticky order bar (rendered below only for a loaded,
+  // non-empty, not-yet-placed checkout, lg:hidden in every skin) so
+  // the consent banner stacks above it instead of covering the
+  // order button on phones — same registry the PDP buy bar and the
+  // cart bar use (buy-bar-presence.ts). Aurora's skin anchors the
+  // bar at bottom-16, every other skin at bottom-0.
+  const stickyBarShown =
+    loaded && !placedOrder && !!cart && cart.items.length > 0;
+  const shellIsAurora = themeView.packageId === "aurora";
+  useEffect(() => {
+    if (!stickyBarShown) return;
+    setBottomBarStack(
+      "checkout-bar",
+      shellIsAurora
+        ? ABOVE_CHECKOUT_BAR_AURORA_FLUSH_MOBILE_CLASS
+        : ABOVE_CHECKOUT_BAR_FLUSH_MOBILE_CLASS,
+    );
+    return () => setBottomBarStack("checkout-bar", null);
+  }, [stickyBarShown, shellIsAurora]);
   // Advance-link copy feedback on the confirmation screen.
   const [linkCopied, setLinkCopied] = useState(false);
   // Geo cascade (doc 17 O2): division/district/upazila are picked
@@ -3113,9 +3137,6 @@ export default function CheckoutPage() {
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-text-main">{s.anyTime}</span>
-                  <span className="block text-xs text-text-muted">
-                    {pick(locale === "bn" ? "en" : "bn", CHECKOUT_STRINGS).anyTime}
-                  </span>
                 </span>
               </label>
               {slots.map((s) => (
@@ -3127,8 +3148,14 @@ export default function CheckoutPage() {
                     className="h-4 w-4 shrink-0 accent-brand-600"
                   />
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-text-main">{s.labelBn}</span>
-                    <span className="block text-xs text-text-muted">{s.labelEn}</span>
+                    {/* Active locale only (doc 30): the card used to
+                        stack labelBn over labelEn in both modes.
+                        Fallback keeps a merchant slot with one empty
+                        label readable; the slot id (the persisted
+                        value) is untouched. */}
+                    <span className="block text-sm font-semibold text-text-main">
+                      {locale === "bn" ? s.labelBn || s.labelEn : s.labelEn || s.labelBn}
+                    </span>
                   </span>
                 </label>
               ))}

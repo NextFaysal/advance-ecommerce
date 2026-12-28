@@ -1,0 +1,113 @@
+/**
+ * AuthForms copy (login widget on /account) — bn/en dictionary.
+ * Wave C (2026-12-28): the widget was hardcoded Bangla; the reset
+ * sub-view already used COMMON_STRINGS via useLocale().t. This file
+ * carries the rest so English mode is fully English. Bangla values
+ * are the exact strings the widget shipped with.
+ */
+export const AUTH_STRINGS = {
+  bn: {
+    genericError: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    networkError: "ইন্টারনেট সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    tryAgain: "আবার চেষ্টা করুন।",
+    codeSendFailed: "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+    codeUnavailable: "এই মুহূর্তে কোড পাঠানো যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    codeQueued: "কোড পাঠানোর অনুরোধ কিউতে দেওয়া হয়েছে। ৬ সংখ্যার কোডটি ১০ মিনিট বৈধ।",
+    codeWrong: "কোডটি সঠিক নয়।",
+    codeWrongRetry: "কোডটি সঠিক নয়। আবার চেষ্টা করুন।",
+    attemptsLeft: "(আর {left}বার চেষ্টা বাকি)",
+    pleaseWait: "অপেক্ষা করুন…",
+    otpGroupLabel: "৬ সংখ্যার কোড",
+    otpDigitLabel: "কোডের {n} নম্বর সংখ্যা",
+    tabOtp: "মোবাইল OTP",
+    tabPassword: "পাসওয়ার্ড",
+    tabRegister: "নতুন অ্যাকাউন্ট",
+    tablistLabel: "লগইনের মাধ্যম বা নতুন অ্যাকাউন্ট",
+    mobileNumber: "মোবাইল নম্বর",
+    otpNewAccountNote:
+      "এই নম্বরে আগে অ্যাকাউন্ট না থাকলে কোড যাচাইয়ের সময়ই নতুন অ্যাকাউন্ট তৈরি হয়ে যাবে। আগে অতিথি হিসেবে অর্ডার করে থাকলে সেগুলোও এই অ্যাকাউন্টে দেখা যাবে।",
+    codeLabel: "৬ সংখ্যার কোড",
+    demoMode: "ডেমো মোড: SMS গেটওয়ে সেটআপ হয়নি — আসল SMS পাঠানো হয়নি, কোডটি শুধু কিউতে আছে।",
+    verifyLogin: "কোড যাচাই করে লগইন করুন",
+    changeNumber: "নম্বর বদলান",
+    resendCode: "আবার কোড পাঠান",
+    sendOtp: "OTP কোড পাঠান",
+    passwordLabel: "পাসওয়ার্ড",
+    passwordPlaceholder: "আপনার পাসওয়ার্ড",
+    loginButton: "লগইন করুন",
+    orDivider: "অথবা",
+    googleLogin: "Google দিয়ে লগইন করুন",
+    facebookLogin: "Facebook দিয়ে লগইন করুন",
+    nameLabel: "আপনার নাম",
+    namePlaceholder: "যেমন: মোঃ রফিকুল ইসলাম",
+    registerGuestNote:
+      "আগে এই নম্বর দিয়ে অতিথি হিসেবে অর্ডার করে থাকলে, সেই অর্ডারগুলো এই অ্যাকাউন্টেই দেখা যাবে।",
+    emailOptional: "ইমেইল (ঐচ্ছিক)",
+    passwordMinPlaceholder: "অন্তত ৮ অক্ষর",
+    verifyCodeLabel: "যাচাইকরণ কোড (আগে অতিথি হিসেবে অর্ডার করে থাকলে)",
+    sendCode: "কোড পাঠান",
+    claimNote:
+      "আগে এই নম্বর দিয়ে অতিথি হিসেবে অর্ডার করে থাকলে, সেই অ্যাকাউন্টটি দাবি করতে SMS-এ পাঠানো কোডটি আবশ্যক — নম্বরটি যে আপনার, তার প্রমাণ। একদম নতুন নম্বর হলে কোড ছাড়াই অ্যাকাউন্ট তৈরি হবে।",
+    createAccount: "অ্যাকাউন্ট তৈরি করুন",
+    noPasswordNoteBefore: "পাসওয়ার্ড ছাড়া অ্যাকাউন্ট চাইলে",
+    loginTabWord: "লগইন",
+    noPasswordNoteAfter: "ট্যাব থেকে মোবাইল OTP দিয়ে ঢুকুন — প্রথমবারেই অ্যাকাউন্ট তৈরি হয়ে যাবে।",
+    footerNoteBefore:
+      "পাসওয়ার্ড ভুলে গেলে মোবাইল OTP দিয়ে লগইন করুন — একই অ্যাকাউন্টেই ঢুকতে পারবেন। সহায়তার জন্য",
+    contactWord: "যোগাযোগ",
+    footerNoteAfter: "পেজে লিখুন।",
+  },
+  en: {
+    genericError: "Something went wrong. Please try again.",
+    networkError: "There was a problem with the internet connection. Please try again.",
+    tryAgain: "Please try again.",
+    codeSendFailed: "The code could not be sent. Please try again.",
+    codeUnavailable: "The code can't be sent right now. Please try again in a little while.",
+    codeQueued: "The code request has been queued. The 6-digit code is valid for 10 minutes.",
+    codeWrong: "The code is not correct.",
+    codeWrongRetry: "The code is not correct. Please try again.",
+    attemptsLeft: "({left} attempts left)",
+    pleaseWait: "Please wait…",
+    otpGroupLabel: "6-digit code",
+    otpDigitLabel: "Code digit {n}",
+    tabOtp: "Mobile OTP",
+    tabPassword: "Password",
+    tabRegister: "New account",
+    tablistLabel: "Sign-in method or new account",
+    mobileNumber: "Mobile number",
+    otpNewAccountNote:
+      "If this number has no account yet, one will be created when you verify the code. Any earlier guest orders will also appear in this account.",
+    codeLabel: "6-digit code",
+    demoMode: "Demo mode: the SMS gateway is not set up — no real SMS was sent, the code is only queued.",
+    verifyLogin: "Verify code and log in",
+    changeNumber: "Change number",
+    resendCode: "Send code again",
+    sendOtp: "Send OTP code",
+    passwordLabel: "Password",
+    passwordPlaceholder: "Your password",
+    loginButton: "Log in",
+    orDivider: "or",
+    googleLogin: "Log in with Google",
+    facebookLogin: "Log in with Facebook",
+    nameLabel: "Your name",
+    namePlaceholder: "e.g. Md. Rafiqul Islam",
+    registerGuestNote:
+      "If you ordered as a guest with this number before, those orders will appear in this account.",
+    emailOptional: "Email (optional)",
+    passwordMinPlaceholder: "At least 8 characters",
+    verifyCodeLabel: "Verification code (if you ordered as a guest before)",
+    sendCode: "Send code",
+    claimNote:
+      "If you ordered as a guest with this number before, the SMS code is required to claim that account — it proves the number is yours. A brand-new number can create an account without a code.",
+    createAccount: "Create account",
+    noPasswordNoteBefore: "Want an account without a password? Use the",
+    loginTabWord: "login",
+    noPasswordNoteAfter: "tab with mobile OTP — your account is created on the first sign-in.",
+    footerNoteBefore:
+      "Forgot your password? Log in with mobile OTP — you'll enter the same account. For help, write to us on the",
+    contactWord: "Contact",
+    footerNoteAfter: "page.",
+  },
+};
+
+export type AuthStrings = { [K in keyof (typeof AUTH_STRINGS)["bn"]]: string };

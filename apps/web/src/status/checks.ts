@@ -38,8 +38,11 @@ export interface ComponentCheck {
   labelBn: string;
   labelEn: string;
   state: ComponentState;
-  /** Public-safe short note (counts / fallback in use). Never a secret. */
-  detail?: string;
+  /** Public-safe short note (counts / fallback in use), both
+   *  languages — the page renders the active locale only (doc 30).
+   *  Never a secret. */
+  detailBn?: string;
+  detailEn?: string;
   latencyMs: number;
 }
 
@@ -77,7 +80,7 @@ function withTimeout<T>(probe: Promise<T>, timeoutMs: number): Promise<T> {
   });
 }
 
-type ProbeResult = { state: ComponentState; detail?: string };
+type ProbeResult = { state: ComponentState; detailBn?: string; detailEn?: string };
 type Probe = () => Promise<ProbeResult>;
 
 async function runCheck(
@@ -88,7 +91,13 @@ async function runCheck(
   const startedAt = Date.now();
   try {
     const result = await withTimeout(probe(), timeoutMs);
-    return { ...meta, state: result.state, detail: result.detail, latencyMs: Date.now() - startedAt };
+    return {
+        ...meta,
+        state: result.state,
+        detailBn: result.detailBn,
+        detailEn: result.detailEn,
+        latencyMs: Date.now() - startedAt,
+      };
   } catch (err) {
     // Public-safe: the error CLASS only — no message, no stack, no
     // connection details (driver messages can embed hosts/URLs).
@@ -96,7 +105,8 @@ async function runCheck(
     return {
       ...meta,
       state: "down",
-      detail: `সাড়া পাওয়া যায়নি (${errorName})`,
+      detailBn: `সাড়া পাওয়া যায়নি (${errorName})`,
+      detailEn: `No response (${errorName})`,
       latencyMs: Date.now() - startedAt,
     };
   }
@@ -132,7 +142,8 @@ function redisClientOrResult(): { client: NonNullable<ReturnType<typeof getRedis
     return {
       result: {
         state: "not_configured",
-        detail: "শেয়ার্ড Redis কনফিগার করা হয়নি — অ্যাপ ইন-প্রসেস মেমরি ফলব্যাকে চলছে",
+        detailBn: "শেয়ার্ড Redis কনফিগার করা হয়নি — অ্যাপ ইন-প্রসেস মেমরি ফলব্যাকে চলছে",
+        detailEn: "Shared Redis is not configured — the app runs on the in-process memory fallback",
       },
     };
   }
@@ -141,7 +152,8 @@ function redisClientOrResult(): { client: NonNullable<ReturnType<typeof getRedis
     return {
       result: {
         state: "degraded",
-        detail: "Redis কনফিগার করা আছে, কিন্তু এই মুহূর্তে সংযোগ সক্রিয় নয়",
+        detailBn: "Redis কনফিগার করা আছে, কিন্তু এই মুহূর্তে সংযোগ সক্রিয় নয়",
+        detailEn: "Redis is configured, but the connection is not currently active",
       },
     };
   }
@@ -174,7 +186,8 @@ async function probeQueues(): Promise<ProbeResult> {
     // missing worker host, stated plainly.
     return {
       state: "not_configured",
-      detail: "ওয়ার্কার হোস্ট সংযুক্ত নেই — জমে থাকা কাজের সংখ্যা জানা যাচ্ছে না",
+      detailBn: "ওয়ার্কার হোস্ট সংযুক্ত নেই — জমে থাকা কাজের সংখ্যা জানা যাচ্ছে না",
+      detailEn: "No worker host is connected — the number of queued jobs is unknown",
     };
   }
   const queueNames = Object.values(QUEUE_NAMES);
@@ -200,9 +213,12 @@ async function probeQueues(): Promise<ProbeResult> {
 
   return {
     state: "operational",
-    detail:
+    detailBn:
       `জমে থাকা কাজ: ${waiting}টি · সক্রিয় তালিকায়: ${active}টি — ` +
       "এই ডিপ্লয়মেন্টে কোনো ওয়ার্কার চলছে না, তাই জমে থাকা কাজ প্রসেস হচ্ছে না; সংখ্যাগুলো শুধু ব্যাকলগের",
+    detailEn:
+      `Queued jobs: ${waiting} · on the active list: ${active} — ` +
+      "no worker runs in this deployment, so queued jobs are not being processed; these numbers are backlog only",
   };
 }
 
@@ -225,7 +241,8 @@ async function probeSearch(): Promise<ProbeResult> {
   if (!config) {
     return {
       state: "not_configured",
-      detail: "Meilisearch কনফিগার করা হয়নি — সার্চ Postgres ফলব্যাক দিয়ে চলছে",
+      detailBn: "Meilisearch কনফিগার করা হয়নি — সার্চ Postgres ফলব্যাক দিয়ে চলছে",
+      detailEn: "Meilisearch is not configured — search runs on the Postgres fallback",
     };
   }
   const res = await fetch(`${config.host}/health`, {
@@ -233,11 +250,19 @@ async function probeSearch(): Promise<ProbeResult> {
     signal: AbortSignal.timeout(1_500),
   });
   if (res.status !== 200) {
-    return { state: "degraded", detail: `Meilisearch সাড়া দিয়েছে, কিন্তু সুস্থ নয় (HTTP ${res.status})` };
+    return {
+      state: "degraded",
+      detailBn: `Meilisearch সাড়া দিয়েছে, কিন্তু সুস্থ নয় (HTTP ${res.status})`,
+      detailEn: `Meilisearch responded but is not healthy (HTTP ${res.status})`,
+    };
   }
   const body = (await res.json().catch(() => null)) as { status?: unknown } | null;
   if (body?.status === "available") return { state: "operational" };
-  return { state: "degraded", detail: "Meilisearch চালু আছে, কিন্তু এখনো পুরোপুরি প্রস্তুত নয়" };
+  return {
+    state: "degraded",
+    detailBn: "Meilisearch চালু আছে, কিন্তু এখনো পুরোপুরি প্রস্তুত নয়",
+    detailEn: "Meilisearch is running but not fully ready yet",
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -256,7 +281,8 @@ async function probeStorage(): Promise<ProbeResult> {
   if (!config) {
     return {
       state: "not_configured",
-      detail: "অবজেক্ট স্টোরেজ (R2/S3) কনফিগার করা হয়নি — Admin > Settings থেকে সেট করা যায়",
+      detailBn: "অবজেক্ট স্টোরেজ (R2/S3) কনফিগার করা হয়নি — Admin > Settings থেকে সেট করা যায়",
+      detailEn: "Object storage (R2/S3) is not configured — it can be set up in Admin > Settings",
     };
   }
   try {
@@ -265,12 +291,14 @@ async function probeStorage(): Promise<ProbeResult> {
   } catch {
     return {
       state: "degraded",
-      detail: "স্টোরেজ কনফিগার করা আছে, কিন্তু স্বাক্ষরিত URL তৈরি করা যায়নি",
+      detailBn: "স্টোরেজ কনফিগার করা আছে, কিন্তু স্বাক্ষরিত URL তৈরি করা যায়নি",
+      detailEn: "Storage is configured, but a signed URL could not be generated",
     };
   }
   return {
     state: "operational",
-    detail: `${config.provider === "r2" ? "Cloudflare R2" : "Amazon S3"} — স্বাক্ষরিত URL তৈরি সফল হয়েছে (কোনো আপলোড যাচাই করা হয়নি)`,
+    detailBn: `${config.provider === "r2" ? "Cloudflare R2" : "Amazon S3"} — স্বাক্ষরিত URL তৈরি সফল হয়েছে (কোনো আপলোড যাচাই করা হয়নি)`,
+    detailEn: `${config.provider === "r2" ? "Cloudflare R2" : "Amazon S3"} — signed URL generated successfully (no upload was verified)`,
   };
 }
 
