@@ -445,6 +445,15 @@ export interface ProductListItem {
   status: ProductStatus;
   createdAt: string;
   variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+  /** Wave L1-A silent-gate hints for the admin list: a future
+   *  publishAt, a disabled category, no image or no active variant
+   *  each make an ACTIVE product invisible/unbuyable with no other
+   *  signal in the list — the table renders a hint chip per gate. */
+  publishAt: string | null;
+  categoryName: LocalizedText;
+  categoryIsActive: boolean;
+  brandName: string | null;
+  imageCount: number;
 }
 
 export interface CatalogRepository {
@@ -601,6 +610,12 @@ export class MockCatalogRepository implements CatalogRepository {
           stock: v.stock,
           isActive: v.isActive,
         })),
+        publishAt: p.publishAt,
+        categoryName: p.categoryName,
+        // The mock fixture has no category isActive — assume live.
+        categoryIsActive: true,
+        brandName: p.brandName,
+        imageCount: p.images.length,
       })),
     };
   }
@@ -703,6 +718,10 @@ export interface PrismaSlimProductRow {
   status: string;
   createdAt: Date;
   variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+  publishAt: Date | null;
+  category: { nameBn: string; nameEn: string; isActive: boolean };
+  brand: { name: string } | null;
+  _count: { images: number };
 }
 
 export interface PrismaProductRow {
@@ -1527,6 +1546,12 @@ export class PrismaCatalogRepository implements CatalogRepository {
       titleEn: true,
       status: true,
       createdAt: true,
+      publishAt: true,
+      // L1-A: category/brand names for the row meta line + the
+      // disabled-category hint; image count for the no-image hint.
+      category: { select: { nameBn: true, nameEn: true, isActive: true } },
+      brand: { select: { name: true } },
+      _count: { select: { images: true } },
       variants: {
         where: { deletedAt: null },
         select: { pricePoisha: true, stock: true, isActive: true },
@@ -1543,6 +1568,11 @@ export class PrismaCatalogRepository implements CatalogRepository {
         stock: v.stock,
         isActive: v.isActive,
       })),
+      publishAt: r.publishAt ? r.publishAt.toISOString() : null,
+      categoryName: { bn: r.category.nameBn, en: r.category.nameEn },
+      categoryIsActive: r.category.isActive,
+      brandName: r.brand ? r.brand.name : null,
+      imageCount: r._count.images,
     });
     // F4: price sorts order GLOBALLY by min variant price (see
     // productIdsInPriceOrder / listProducts) — previously the slim

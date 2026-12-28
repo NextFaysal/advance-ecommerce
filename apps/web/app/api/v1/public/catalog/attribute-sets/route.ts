@@ -22,7 +22,7 @@ export async function GET() {
           values: s.values,
         })),
       },
-      { headers: catalogCacheHeaders(300) },
+      { headers: catalogCacheHeaders(60) },
     );
   } catch (error) {
     return handleServiceError(error);

@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { cmsStore, type CmsPage } from "@/reports/cms";
 import { readSiteContent } from "@/cms/site-content";
+import { listBrandsAdmin, listCategoriesAdmin } from "@/catalog/taxonomy-admin";
+import { listActiveProducts } from "@/catalog/server-read";
 import SiteContentEditor from "./site-content-editor";
 import ScheduleEditor from "./schedule-editor";
 import LegalPagesEditor from "./legal-pages-editor";
@@ -61,6 +63,44 @@ export default async function AdminContentPage() {
   const legalPages = await readLegalEditorState();
   const redirects = await cmsStore.listRedirects();
   const siteContent = await readSiteContent();
+  // Brand options for the strip-start brand picker + homepage brands
+  // selection in the site-content editor (slim: name/slug/logo only).
+  // Fail-safe [] — the editor then shows its "no brands yet" note and
+  // the manual label/link fields keep working.
+  const brands = (await listBrandsAdmin().catch(() => [])).map((b) => ({
+    name: b.name,
+    slug: b.slug,
+    logoUrl: b.logoUrl,
+  }));
+  // Link-picker targets for menu/hero rows (wave L1-B) — slim
+  // href+labels only. Categories come from the ADMIN list so empty
+  // or switched-off categories are still pickable, flagged with a
+  // note instead of silently missing; CMS items carry their real
+  // public path (/pages/<slug> or /blog/<slug>) and a not-published
+  // flag; products are the active catalog (100 newest). Every read
+  // fail-safes to [] — the manual link fields keep working.
+  const linkGroups = {
+    categories: (await listCategoriesAdmin().catch(() => [])).map((c) => ({
+      href: `/shop?category=${c.slug}`,
+      labelBn: c.nameBn,
+      labelEn: c.nameEn,
+      note: (!c.isActive ? "off" : c.productCount === 0 ? "empty" : undefined) as
+        | "off"
+        | "empty"
+        | undefined,
+    })),
+    pages: all.map((p) => ({
+      href: p.kind === "page" ? `/pages/${p.slug}` : `/blog/${p.slug}`,
+      labelBn: p.titleBn,
+      labelEn: p.titleEn,
+      note: (p.status === "published" ? undefined : "unpublished") as "unpublished" | undefined,
+    })),
+    products: (await listActiveProducts(100).catch(() => [])).map((p) => ({
+      href: `/product/${p.slug}`,
+      labelBn: p.title.bn,
+      labelEn: p.title.en,
+    })),
+  };
   const pages = all.filter((p) => p.kind === "page");
   const posts = all.filter((p) => p.kind === "post");
   const published = all.filter((p) => p.status === "published").length;
@@ -73,7 +113,23 @@ export default async function AdminContentPage() {
         <span className="block text-xs text-text-muted">{p.titleEn}</span>
       </span>
     ),
-    slug: <span className="font-mono">/{p.slug}</span>,
+    slug: (
+      <span>
+        <span className="font-mono">{p.kind === "page" ? `/pages/${p.slug}` : `/blog/${p.slug}`}</span>
+        {p.status === "published" ? (
+          <a
+            className="block text-xs font-medium text-primary-strong underline"
+            href={p.kind === "page" ? `/pages/${p.slug}` : `/blog/${p.slug}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {s.viewLive} ↗
+          </a>
+        ) : (
+          <span className="block max-w-[260px] whitespace-normal text-xs text-warning-solid">{s.notPublishedHint}</span>
+        )}
+      </span>
+    ),
     kind: <Badge tone={p.kind === "page" ? "brand" : "info"}>{p.kind === "page" ? s.kindPage : s.kindPost}</Badge>,
     status: (
       <Badge tone={p.status === "published" ? "success" : p.status === "scheduled" ? "info" : "warning"}>
@@ -130,7 +186,7 @@ export default async function AdminContentPage() {
 
       <div className="space-y-3">
         <h2 className="font-display text-lg font-semibold text-text-main">{s.menuHeroTitle}</h2>
-        <SiteContentEditor initial={siteContent.content} configured={siteContent.configured} />
+        <SiteContentEditor initial={siteContent.content} configured={siteContent.configured} brands={brands} linkGroups={linkGroups} />
       </div>
     </main>
   );

@@ -4,6 +4,7 @@ import { apiError, requireAdminSession } from "@/catalog/api";
 import { hasPermission } from "@/lib/rbac";
 import { writeMediaAudit } from "@/media/service";
 import { MediaReplaceError, replaceMediaAsset } from "@/media/usage";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // POST /api/v1/admin/media/[id]/replace { newAssetId } — replace
 // this file everywhere it is used (wave M4). The replacement must
@@ -19,6 +20,7 @@ const replaceSchema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   if (!hasPermission(session.permissions, "media.manage")) {

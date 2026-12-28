@@ -12,6 +12,7 @@ import {
   marketplaceConfig, publicVendor, resolveKycStatus, vendorEmail,
 } from "../admin-helpers";
 import { decideVendorProduct } from "../publish";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // One vendor (Phase 2 admin).
 // GET: vendor (masked phone) + products + KYC + money summary.
@@ -71,6 +72,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireVendorAdmin("vendors.manage");
   if (!guard.ok) return NextResponse.json(vendorGuardError(guard), { status: guard.status });
   const vendor = await vendorStore.getVendor(params.id);

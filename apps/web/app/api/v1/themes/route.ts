@@ -35,7 +35,10 @@ export async function GET() {
       {
         status: 200,
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          // Wave I3: was 60/300 — a theme switch/colour edit could
+          // sit in the CDN for 1 min fresh + 5 min stale. Payload is
+          // small and memo-backed; 30/60 matches public settings.
+          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
         },
       },
     );

@@ -8,9 +8,11 @@
 // configuration is the `Setting` key-value table, so each site-content
 // section is stored there as one JSON document:
 //
+//   key "cms.menu.strip_start" -> StripStartItem[] (wave J1)
 //   key "cms.menu.header"      -> SiteMenuItem[]   (isPublic, plain)
 //   key "cms.menu.footer"      -> FooterMenuGroup[]
 //   key "cms.home.hero_slides" -> HeroSlide[]
+//   key "cms.home.brands"      -> string[] (brand slugs, display order)
 //
 // A missing row (or an unreadable value) means "not configured": the
 // reader falls back to the BUILT-IN DEFAULTS in site-content-types.ts
@@ -24,26 +26,34 @@ import {
   DEFAULT_FOOTER_MENU,
   DEFAULT_HEADER_MENU,
   DEFAULT_HERO_SLIDES,
+  DEFAULT_HOME_BRAND_SLUGS,
+  DEFAULT_STRIP_START_ITEMS,
   activeHeroSlides,
   visibleFooterMenu,
   visibleHeaderMenu,
+  visibleStripStartItems,
   type FooterMenuGroup,
   type HeroSlide,
   type SiteContent,
   type SiteContentConfigured,
   type SiteMenuItem,
+  type StripStartItem,
 } from "./site-content-types";
 import {
   footerMenuGroupSchema,
   heroSlideSchema,
+  homeBrandSlugsSchema,
   siteMenuItemSchema,
+  stripStartItemSchema,
 } from "./site-content-schema";
 import { z } from "zod";
 
 export const SITE_CONTENT_KEYS = {
+  stripStartItems: "cms.menu.strip_start",
   headerMenu: "cms.menu.header",
   footerMenu: "cms.menu.footer",
   heroSlides: "cms.home.hero_slides",
+  homeBrandSlugs: "cms.home.brands",
 } as const;
 
 export interface SiteContentRead {
@@ -73,11 +83,14 @@ export async function readSiteContent(): Promise<SiteContentRead> {
     });
   } catch {
     return {
-      content: { headerMenu: DEFAULT_HEADER_MENU, footerMenu: DEFAULT_FOOTER_MENU, heroSlides: DEFAULT_HERO_SLIDES },
-      configured: { headerMenu: false, footerMenu: false, heroSlides: false },
+      content: { stripStartItems: DEFAULT_STRIP_START_ITEMS, headerMenu: DEFAULT_HEADER_MENU, footerMenu: DEFAULT_FOOTER_MENU, heroSlides: DEFAULT_HERO_SLIDES, homeBrandSlugs: DEFAULT_HOME_BRAND_SLUGS },
+      configured: { stripStartItems: false, headerMenu: false, footerMenu: false, heroSlides: false, homeBrandSlugs: false },
     };
   }
   const byKey = new Map(rows.map((r) => [r.key, r.valueEncrypted ? null : r.value]));
+  const strip = parseSection<StripStartItem>(
+    byKey.get(SITE_CONTENT_KEYS.stripStartItems) ?? null, z.array(stripStartItemSchema), DEFAULT_STRIP_START_ITEMS,
+  );
   const header = parseSection<SiteMenuItem>(
     byKey.get(SITE_CONTENT_KEYS.headerMenu) ?? null, z.array(siteMenuItemSchema), DEFAULT_HEADER_MENU,
   );
@@ -87,26 +100,33 @@ export async function readSiteContent(): Promise<SiteContentRead> {
   const slides = parseSection<HeroSlide>(
     byKey.get(SITE_CONTENT_KEYS.heroSlides) ?? null, z.array(heroSlideSchema), DEFAULT_HERO_SLIDES,
   );
+  const homeBrands = parseSection<string>(
+    byKey.get(SITE_CONTENT_KEYS.homeBrandSlugs) ?? null, homeBrandSlugsSchema, DEFAULT_HOME_BRAND_SLUGS,
+  );
   return {
-    content: { headerMenu: header.items, footerMenu: footer.items, heroSlides: slides.items },
+    content: { stripStartItems: strip.items, headerMenu: header.items, footerMenu: footer.items, heroSlides: slides.items, homeBrandSlugs: homeBrands.items },
     configured: {
+      stripStartItems: strip.configured,
       headerMenu: header.configured,
       footerMenu: footer.configured,
       heroSlides: slides.configured,
+      homeBrandSlugs: homeBrands.configured,
     },
   };
 }
 
-/** Replace all three sections atomically-ish (three upserts; each key
+/** Replace all sections atomically-ish (one upsert per key; each key
  *  is independent, and the admin editor always saves the whole
  *  document). Input MUST already be validated by siteContentInputSchema
  *  (the admin route does); values are stored unencrypted + isPublic
  *  because menus/slides are rendered on the public storefront. */
 export async function saveSiteContent(content: SiteContent, actorId: string): Promise<void> {
   const docs: Array<{ key: string; value: string; description: string }> = [
+    { key: SITE_CONTENT_KEYS.stripStartItems, value: JSON.stringify(content.stripStartItems), description: "Storefront category-strip start items (CMS site content, JSON)" },
     { key: SITE_CONTENT_KEYS.headerMenu, value: JSON.stringify(content.headerMenu), description: "Storefront header menu (CMS site content, JSON)" },
     { key: SITE_CONTENT_KEYS.footerMenu, value: JSON.stringify(content.footerMenu), description: "Storefront footer menu groups (CMS site content, JSON)" },
     { key: SITE_CONTENT_KEYS.heroSlides, value: JSON.stringify(content.heroSlides), description: "Homepage hero campaign slides (CMS site content, JSON)" },
+    { key: SITE_CONTENT_KEYS.homeBrandSlugs, value: JSON.stringify(content.homeBrandSlugs ?? []), description: "Homepage brands rail pick — brand slugs in display order, empty = all brands with products (CMS site content, JSON)" },
   ];
   for (const doc of docs) {
     await prisma.setting.upsert({
@@ -134,20 +154,26 @@ export async function getStorefrontSiteContent(): Promise<SiteContentRead> {
     const { content, configured } = await readSiteContent();
     return {
       content: {
+        stripStartItems: visibleStripStartItems(content.stripStartItems),
         headerMenu: visibleHeaderMenu(content.headerMenu),
         footerMenu: visibleFooterMenu(content.footerMenu),
         heroSlides: activeHeroSlides(content.heroSlides),
+        // No visibility filter: the slug list IS the owner's pick
+        // (empty = all brands with products, decided by the homepage).
+        homeBrandSlugs: content.homeBrandSlugs ?? [],
       },
       configured,
     };
   } catch {
     return {
       content: {
+        stripStartItems: [],
         headerMenu: visibleHeaderMenu(DEFAULT_HEADER_MENU),
         footerMenu: visibleFooterMenu(DEFAULT_FOOTER_MENU),
         heroSlides: [],
+        homeBrandSlugs: [],
       },
-      configured: { headerMenu: false, footerMenu: false, heroSlides: false },
+      configured: { stripStartItems: false, headerMenu: false, footerMenu: false, heroSlides: false, homeBrandSlugs: false },
     };
   }
 }

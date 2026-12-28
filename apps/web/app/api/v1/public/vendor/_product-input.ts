@@ -22,6 +22,10 @@ export const vendorProductInputSchema = z
     descriptionBn: z.string().trim().max(5000).optional().nullable(),
     descriptionEn: z.string().trim().max(5000).optional().nullable(),
     categoryId: z.string().trim().min(1).max(64).optional().nullable(),
+    // Brand has no VendorProduct column: stored as attributes.brandName
+    // (catalog Brand is find-or-created by name at publish). Absent =
+    // leave unchanged on PATCH; null/"" = explicitly no brand.
+    brandName: z.string().trim().max(128).optional().nullable(),
     imageUrls: z.array(imageUrl).max(10).default([]),
     sku: z
       .string()

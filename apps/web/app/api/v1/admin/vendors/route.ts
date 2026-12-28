@@ -7,6 +7,7 @@ import { demoVendorFlags } from "@/vendors/flags";
 import { vendorStore } from "@/vendors/db-store";
 import { requireVendorAdmin, vendorGuardError } from "./guard";
 import { marketplaceConfig, publicVendor, uniqueVendorSlug } from "./admin-helpers";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Vendors — admin list + create (Phase 2). Guard: flag first
 // (403 FEATURE_LOCKED), then vendors.view / vendors.manage.
@@ -55,6 +56,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireVendorAdmin("vendors.manage");
   if (!guard.ok) return NextResponse.json(vendorGuardError(guard), { status: guard.status });
   const parsed = createVendorSchema.safeParse(await req.json().catch(() => ({})));

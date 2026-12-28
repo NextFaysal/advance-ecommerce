@@ -19,15 +19,16 @@ import { PACKAGE_STARTER_TOKENS } from "../themes/starter-tokens";
 /* Catalog read / write                                                */
 /* ------------------------------------------------------------------ */
 
-/* 5 min in-process TTL cache around the catalog read (speed wave   */
-/* S3 — was 60s): getThemeCatalog is on the render path (root layout */
-/* resolves the active theme per request), and the catalog changes   */
-/* only on admin theme writes. A missing row caches as [] too; a DB  */
-/* ERROR is not cached, so a transient failure never masks recovery  */
-/* for the whole TTL. saveThemeCatalog() clears the cache so a save  */
-/* in this process is visible on the very next read (other processes */
-/* converge ≤5 min).                                                 */
-const THEME_CATALOG_CACHE_TTL_MS = 300_000;
+/* 30s in-process TTL cache around the catalog read (speed wave S3   */
+/* raised it to 5 min; wave I3 lowered it back — owner reported      */
+/* theme changes taking minutes to appear, and this TTL is how long */
+/* OTHER Vercel isolates keep serving the pre-change catalog after   */
+/* a save, since saveThemeCatalog() only clears its own process).   */
+/* getThemeCatalog is on the render path, but one indexed Setting   */
+/* read per 30s per isolate is trivial. A missing row caches as []  */
+/* too; a DB ERROR is not cached, so a transient failure never      */
+/* masks recovery for the whole TTL.                                */
+const THEME_CATALOG_CACHE_TTL_MS = 30_000;
 let themeCatalogCache: { at: number; catalog: AppTheme[] } | null = null;
 
 /**
@@ -210,6 +211,22 @@ export async function updateTheme(
   return updated;
 }
 
+/**
+ * Bump one theme's updatedAt without changing its fields (wave I3).
+ * Theme OPTIONS live in a separate Setting doc, so an options save
+ * otherwise leaves the catalog entry — and every client's
+ * id@updatedAt CSS cache identity — untouched even though the
+ * rendered shell changed. Best-effort: unknown id is a no-op.
+ */
+export async function touchTheme(id: string): Promise<void> {
+  const catalog = await getThemeCatalog();
+  if (!catalog.some((t) => t.id === id)) return;
+  const now = new Date().toISOString();
+  await saveThemeCatalog(
+    catalog.map((t) => (t.id === id ? { ...t, updatedAt: now } : t)),
+  );
+}
+
 export async function deleteTheme(id: string): Promise<void> {
   const catalog = await getThemeCatalog();
   await saveThemeCatalog(catalog.filter((t) => t.id !== id));
@@ -255,7 +272,16 @@ export async function setStoreDefaultTheme(
   if (id !== null && !catalog.some((t) => t.id === id)) {
     throw new Error(`Theme ${id} not found`);
   }
-  const mapped = catalog.map((t) => ({ ...t, isStoreDefault: t.id === id }));
+  // Wave I3: bump updatedAt on the themes whose flag flips so the
+  // client CSS cache identity (id@updatedAt) changes with the
+  // switch — a returning visitor's bootstrap CSS is then recognised
+  // as stale on the next sync instead of matching by id alone.
+  const now = new Date().toISOString();
+  const mapped = catalog.map((t) =>
+    (t.id === id) === Boolean(t.isStoreDefault)
+      ? t
+      : { ...t, isStoreDefault: t.id === id, updatedAt: now },
+  );
   await saveThemeCatalog(mapped);
   return { previous, next: mapped.find((t) => t.isStoreDefault) ?? null };
 }

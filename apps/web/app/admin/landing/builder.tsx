@@ -86,6 +86,25 @@ function TextField({ label, value, onChange, placeholder }: { label: string; val
   );
 }
 
+/** Small preview beside a typed/picked image URL (wave L1-B) — a
+ *  broken URL otherwise only shows up in the side preview, if the
+ *  section renders there at all. */
+function ImageThumb({ url, alt }: { url: string | null | undefined; alt: string }) {
+  if (!url || !url.trim()) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url.trim()} alt={alt} className="h-11 w-20 rounded-lg border border-border bg-card object-cover" />
+  );
+}
+
+/** Accept a pasted YouTube URL (watch/shorts/embed/youtu.be) and
+ *  keep only the video ID the schema stores; plain IDs pass through. */
+function extractYouTubeId(raw: string): string {
+  const v = raw.trim();
+  const m = v.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/);
+  return m ? m[1] : v;
+}
+
 function TextArea({ label, value, onChange, rows = 2 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
   return (
     <label className="block">
@@ -749,6 +768,7 @@ export default function LandingBuilder({
         <div className="space-y-6">
           <Card>
             <h2 className="mb-3 font-display text-base font-semibold text-text-main">{s.pagesListTitle}</h2>
+            {pages.length === 0 ? <p className="text-sm text-text-muted">{s.pagesEmpty}</p> : null}
             <ul className="space-y-2">
               {pages.map((p) => (
                 <li key={p.id} className="flex items-stretch gap-1.5">
@@ -799,6 +819,15 @@ export default function LandingBuilder({
                       <Button type="button" size="sm" onClick={() => changeStatus("DRAFT")}>{s.restoreDraft}</Button>
                     ) : null}
                   </div>
+                  {selected.status === "PUBLISHED" ? (
+                    <a className="mt-1.5 block text-xs font-medium text-primary-strong underline" href={`/lp/${selected.slug}`} target="_blank" rel="noreferrer">
+                      {s.viewLive}: /lp/{selected.slug} ↗
+                    </a>
+                  ) : (
+                    <p className="mt-1.5 text-xs font-medium text-warning-solid">
+                      ⚠ {selected.status === "ARCHIVED" ? s.archivedHint : s.draftHint}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -812,8 +841,9 @@ export default function LandingBuilder({
                   <div className="sm:col-span-2">
                     <TextField label={s.ogImageUrl} value={selected.seo?.ogImageUrl ?? ""} onChange={(v) => updateSeo({ ogImageUrl: v.trim() ? v.trim() : null })} placeholder="https://…" />
                     <p className="mt-1 text-xs leading-5 text-text-muted">{s.ogImageHint}</p>
-                    <div className="mt-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
                       <MediaFieldButton onSelect={(url) => updateSeo({ ogImageUrl: url })} />
+                      <ImageThumb url={selected.seo?.ogImageUrl} alt={s.imagePreviewAlt} />
                     </div>
                   </div>
                 </div>
@@ -889,6 +919,9 @@ export default function LandingBuilder({
                 </Button>
               </div>
 
+              {selected.sections.length === 0 ? (
+                <p className="mb-4 rounded-xl bg-warning-soft p-3 text-sm text-warning-solid">{s.sectionsEmpty}</p>
+              ) : null}
               <div className="space-y-4">
                 {selected.sections.map((section, index) => (
                   <div key={section.id} className={`rounded-2xl border border-border/60 bg-surface-2/40 p-4 ${section.design?.enabled === false ? "opacity-60" : ""}`}>
@@ -915,10 +948,11 @@ export default function LandingBuilder({
                             placeholder="https://…"
                           />
                           <p className="mt-1 text-xs leading-5 text-text-muted">{s.heroImageHint}</p>
-                          <div className="mt-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-3">
                             <MediaFieldButton
                               onSelect={(url) => updateSection(section.id, (sec) => (sec.type === "hero" ? { ...sec, imageUrl: url } : sec))}
                             />
+                            <ImageThumb url={section.imageUrl} alt={s.imagePreviewAlt} />
                           </div>
                         </div>
                       </div>
@@ -960,7 +994,15 @@ export default function LandingBuilder({
                           {s.showCountdown}
                         </label>
                         {section.showCountdown ? (
-                          <TextField label={s.offerEnds} value={section.countdownEndsAt ?? ""} onChange={(v) => updateSection(section.id, (s) => (s.type === "product_offer" ? { ...s, countdownEndsAt: v || null } : s))} placeholder="2026-11-15T23:59:59.000Z" />
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-text-muted">{s.offerEnds}</span>
+                            <input
+                              type="datetime-local"
+                              value={isoToLocalInput(section.countdownEndsAt)}
+                              onChange={(e) => updateSection(section.id, (s) => (s.type === "product_offer" ? { ...s, countdownEndsAt: localInputToIso(e.target.value) } : s))}
+                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
+                            />
+                          </label>
                         ) : null}
                       </div>
                     ) : null}
@@ -1105,7 +1147,10 @@ export default function LandingBuilder({
                         </div>
                         {section.images.map((img, i) => (
                           <div key={i} className="grid gap-2 rounded-xl border border-border/60 bg-card p-3 sm:grid-cols-[1fr_1fr_auto]">
-                            <TextField label={s.imageUrlLabel} value={img.url} onChange={(v) => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: s.images.map((it, j) => (j === i ? { ...it, url: v } : it)) } : s))} placeholder="https://…" />
+                            <div className="space-y-2">
+                              <TextField label={s.imageUrlLabel} value={img.url} onChange={(v) => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: s.images.map((it, j) => (j === i ? { ...it, url: v } : it)) } : s))} placeholder="https://…" />
+                              <ImageThumb url={img.url} alt={s.imagePreviewAlt} />
+                            </div>
                             <TextField label={s.altBnLabel} value={img.altBn} onChange={(v) => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: s.images.map((it, j) => (j === i ? { ...it, altBn: v } : it)) } : s))} />
                             <div className="flex items-end gap-2">
                               <TextField label={s.altEnLabel} value={img.altEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "gallery" ? { ...s, images: s.images.map((it, j) => (j === i ? { ...it, altEn: v } : it)) } : s))} />
@@ -1131,15 +1176,55 @@ export default function LandingBuilder({
                         <TextField label={s.headingEn} value={section.headingEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, headingEn: v } : s))} />
                         <div className="sm:col-span-2">
                           <TextField label={s.imageUrlLabel} value={section.imageUrl} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, imageUrl: v } : s))} placeholder="https://…" />
-                          <div className="mt-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-3">
                             <MediaFieldButton
                               onSelect={(url) => updateSection(section.id, (sec) => (sec.type === "image_banner" ? { ...sec, imageUrl: url } : sec))}
                             />
+                            <ImageThumb url={section.imageUrl} alt={s.imagePreviewAlt} />
                           </div>
                         </div>
                         <TextField label={s.altBnLabel} value={section.altBn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, altBn: v } : s))} />
                         <TextField label={s.altEnLabel} value={section.altEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, altEn: v } : s))} />
-                        <div className="sm:col-span-2">
+                        <div className="space-y-2 sm:col-span-2">
+                          <label className="block max-w-md">
+                            <span className="mb-1 block text-xs font-medium text-text-muted">{s.linkPicker}</span>
+                            <select
+                              value={section.linkUrl ?? ""}
+                              onChange={(e) => updateSection(section.id, (sec) => (sec.type === "image_banner" ? { ...sec, linkUrl: e.target.value || null } : sec))}
+                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs"
+                            >
+                              <option value="">{s.linkPicker}</option>
+                              {section.linkUrl &&
+                              !["/shop", "/brands", "/blog"].includes(section.linkUrl) &&
+                              !categories.some((c) => section.linkUrl === `/shop?category=${c.slug}`) &&
+                              !catalogProducts.some((p) => section.linkUrl === `/product/${p.slug}`) ? (
+                                <option value={section.linkUrl}>{section.linkUrl}</option>
+                              ) : null}
+                              <optgroup label={s.linkGroupBuiltin}>
+                                <option value="/shop">/shop</option>
+                                <option value="/brands">/brands</option>
+                                <option value="/blog">/blog</option>
+                              </optgroup>
+                              {categories.length > 0 ? (
+                                <optgroup label={s.linkGroupCategories}>
+                                  {categories.map((c) => (
+                                    <option key={c.slug} value={`/shop?category=${c.slug}`}>
+                                      {locale === "en" ? c.name.en || c.name.bn : c.name.bn || c.name.en} (/shop?category={c.slug})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ) : null}
+                              {catalogProducts.length > 0 ? (
+                                <optgroup label={s.linkGroupProducts}>
+                                  {catalogProducts.map((p) => (
+                                    <option key={p.id} value={`/product/${p.slug}`}>
+                                      {p.title[locale]} (/product/{p.slug})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ) : null}
+                            </select>
+                          </label>
                           <TextField label={s.linkUrlLabel} value={section.linkUrl ?? ""} onChange={(v) => updateSection(section.id, (s) => (s.type === "image_banner" ? { ...s, linkUrl: v.trim() ? v.trim() : null } : s))} placeholder="https://… বা /shop" />
                         </div>
                       </div>
@@ -1150,8 +1235,8 @@ export default function LandingBuilder({
                         <TextField label={s.headingBn} value={section.headingBn} onChange={(v) => updateSection(section.id, (s) => (s.type === "video" ? { ...s, headingBn: v } : s))} />
                         <TextField label={s.headingEn} value={section.headingEn} onChange={(v) => updateSection(section.id, (s) => (s.type === "video" ? { ...s, headingEn: v } : s))} />
                         <div className="sm:col-span-2">
-                          <TextField label={s.videoIdLabel} value={section.videoId} onChange={(v) => updateSection(section.id, (s) => (s.type === "video" ? { ...s, videoId: v.trim() } : s))} placeholder="dQw4w9WgXcQ" />
-                          <p className="mt-1 text-xs leading-5 text-text-muted">{s.videoIdHint}</p>
+                          <TextField label={s.videoIdLabel} value={section.videoId} onChange={(v) => updateSection(section.id, (s) => (s.type === "video" ? { ...s, videoId: extractYouTubeId(v) } : s))} placeholder="dQw4w9WgXcQ" />
+                          <p className="mt-1 text-xs leading-5 text-text-muted">{s.videoIdHint} {s.videoIdHint2}</p>
                         </div>
                       </div>
                     ) : null}
@@ -1334,12 +1419,15 @@ export default function LandingBuilder({
                           </select>
                         </label>
                         {section.target.kind === "datetime" ? (
-                          <TextField
-                            label={s.offerEnds}
-                            value={section.target.endsAt}
-                            onChange={(v) => updateSection(section.id, (sec) => (sec.type === "countdown" && sec.target.kind === "datetime" ? { ...sec, target: { kind: "datetime", endsAt: v } } : sec))}
-                            placeholder="2026-11-15T23:59:59.000Z"
-                          />
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-text-muted">{s.offerEnds}</span>
+                            <input
+                              type="datetime-local"
+                              value={isoToLocalInput(section.target.endsAt)}
+                              onChange={(e) => updateSection(section.id, (sec) => (sec.type === "countdown" && sec.target.kind === "datetime" ? { ...sec, target: { kind: "datetime", endsAt: localInputToIso(e.target.value) ?? "" } } : sec))}
+                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm shadow-xs outline-none transition focus:border-ring"
+                            />
+                          </label>
                         ) : null}
                         <label className="block">
                           <span className="mb-1 block text-xs font-medium text-text-muted">{s.expiredBehaviorLabel}</span>

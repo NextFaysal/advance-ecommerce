@@ -7,6 +7,7 @@ import {
   createCategoryAdmin,
   listCategoriesAdmin,
 } from "@/catalog/taxonomy-admin";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Categories admin (Wave P2a) — RBAC reuses the products keys: there is
 // no catalog.taxonomy permission in the seed, and category management
@@ -36,6 +37,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("products.create");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

@@ -90,6 +90,17 @@ const bn = {
   designPadding: "উপরে-নিচে ফাঁক", designPadDefault: "ডিফল্ট", designPadSm: "কম", designPadMd: "মাঝারি", designPadLg: "বেশি",
   designVisibility: "কোন ডিভাইসে দেখাবে", designVisBoth: "সব ডিভাইসে", designVisHideMobile: "মোবাইলে লুকান", designVisHideDesktop: "ডেস্কটপে লুকান",
   designNote: "সব ডিফল্ট রাখলে সেকশনটি হুবহু আগের মতোই দেখাবে — ডিজাইন শুধু যেখানে বদলাবেন সেখানেই প্রযোজ্য। বন্ধ সেকশন ডেটায় থেকে যায়, কিন্তু প্রিভিউ/পাবলিকে দেখায় না।",
+  pagesEmpty: "এখনো কোনো ল্যান্ডিং পেজ নেই — উপরের '+ নতুন ল্যান্ডিং পেজ' বোতাম দিয়ে প্রথমটি তৈরি করুন (টেমপ্লেট বেছে নিলে সেকশন সাজানোই পাবেন)।",
+  sectionsEmpty: "এই পেজে এখনো কোনো সেকশন নেই — উপরের প্যালেট থেকে সেকশন বেছে '+ সেকশন যোগ করুন' চাপুন। সেকশন ছাড়া পেজ প্রকাশ করা যাবে না।",
+  draftHint: "খসড়া — পাবলিক URL (/lp/…) এখন 404 দেখাবে। 'প্রকাশ করুন' চাপলে লাইভ হবে।",
+  archivedHint: "আর্কাইভ করা — পাবলিক URL এখন 404 দেখাবে। আবার চালু করতে 'খসড়া হিসেবে ফেরত আনুন', তারপর প্রকাশ করুন।",
+  viewLive: "লাইভ পেজ দেখুন",
+  imagePreviewAlt: "ছবির প্রিভিউ",
+  linkPicker: "ক্যাটাগরি/পণ্য/পেজ বেছে লিংক বসান",
+  linkGroupBuiltin: "দোকানের পেজ",
+  linkGroupCategories: "ক্যাটাগরি",
+  linkGroupProducts: "পণ্য (সক্রিয়)",
+  videoIdHint2: "পুরো YouTube লিংক পেস্ট করলেও চলবে — আইডিটা নিজে বের করে নেওয়া হবে।",
 };
 export type LandingStrings = { [K in keyof typeof bn]: string };
 const en: LandingStrings = {
@@ -183,5 +194,16 @@ const en: LandingStrings = {
   designPadding: "Vertical spacing", designPadDefault: "Default", designPadSm: "Small", designPadMd: "Medium", designPadLg: "Large",
   designVisibility: "Show on", designVisBoth: "All devices", designVisHideMobile: "Hide on mobile", designVisHideDesktop: "Hide on desktop",
   designNote: "Leave everything on default and the section renders exactly as before — design applies only where you change it. A switched-off section stays in the data but renders neither in the preview nor in public.",
+  pagesEmpty: "No landing pages yet — create the first one with the '+ New landing page' button above (pick a template to start with sections already arranged).",
+  sectionsEmpty: "This page has no sections yet — pick one from the palette above and press '+ Add section'. A page without sections cannot be published.",
+  draftHint: "Draft — the public URL (/lp/…) currently returns 404. Press 'Publish' to go live.",
+  archivedHint: "Archived — the public URL currently returns 404. Use 'Restore as draft', then publish, to bring it back.",
+  viewLive: "View live page",
+  imagePreviewAlt: "Image preview",
+  linkPicker: "Pick a category / product / page to fill the link",
+  linkGroupBuiltin: "Store pages",
+  linkGroupCategories: "Categories",
+  linkGroupProducts: "Products (active)",
+  videoIdHint2: "You can also paste the full YouTube link — the ID will be extracted automatically.",
 };
 export const LANDING_STRINGS: Record<Locale, LandingStrings> = { bn, en };

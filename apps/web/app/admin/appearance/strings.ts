@@ -124,6 +124,12 @@ const bn = {
   quickBackground: "ব্যাকগ্রাউন্ড",
   quickSuccess: "সাকসেস / সাশ্রয় ব্যাজ",
   quickDestructive: "সেল / ডেস্ট্রাক্টিভ",
+  inactiveBadge: "অপ্রকাশিত",
+  inactiveHint: "কাস্টমারদের পছন্দের তালিকায় নেই এবং স্টোর থিমও নয় — ভিজিটররা এই থিম দেখবে না। চালু করতে সম্পাদনা পেজে প্রকাশ করুন, অথবা 'স্টোরে প্রয়োগ করুন' চাপুন।",
+  noticeDuplicated: "✓ থিমের কপি তৈরি হয়েছে — নিচের তালিকায় অপ্রকাশিত হিসেবে যোগ হয়েছে।",
+  noticeImported: "✓ থিম ইমপোর্ট হয়েছে — নিচের তালিকায় অপ্রকাশিত হিসেবে যোগ হয়েছে; স্টোরে চালু করতে 'স্টোরে প্রয়োগ করুন' চাপুন।",
+  noticePackageAdded: "✓ থিম যোগ হয়েছে — নিচের তালিকায় অপ্রকাশিত হিসেবে আছে; স্টোরে চালু করতে 'স্টোরে প্রয়োগ করুন' চাপুন।",
+  noticeApplied: "✓ স্টোর থিম বদলে গেছে — নতুন ভিজিটররা এখন এই থিমটাই দেখবে।",
 };
 
 export type AppearanceStrings = { [K in keyof typeof bn]: string };
@@ -248,6 +254,12 @@ const en: AppearanceStrings = {
   quickBackground: "Background",
   quickSuccess: "Success / savings badge",
   quickDestructive: "Sale / destructive",
+  inactiveBadge: "Unpublished",
+  inactiveHint: "Not in the customer preference list and not the store theme — visitors will not see this theme. Publish it from the edit page, or press 'Apply to store'.",
+  noticeDuplicated: "✓ Theme copy created — added to the list below as unpublished.",
+  noticeImported: "✓ Theme imported — added to the list below as unpublished; press 'Apply to store' to switch the store to it.",
+  noticePackageAdded: "✓ Theme added — it is in the list below as unpublished; press 'Apply to store' to switch the store to it.",
+  noticeApplied: "✓ Store theme changed — new visitors will now see this theme.",
 };
 
 export const APPEARANCE_STRINGS: Record<Locale, AppearanceStrings> = { bn, en };

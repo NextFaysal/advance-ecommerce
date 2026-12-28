@@ -87,6 +87,7 @@ export default function BazaarHeader({
   cartCount,
   categories,
   headerMenu,
+  stripStartItems,
 }: ThemeHeaderProps) {
   const digits = useDigitText();
   const { locale, t } = useLocale();
@@ -254,6 +255,7 @@ export default function BazaarHeader({
               brandName={brandName}
               logoUrl={logoUrl}
               headerMenu={headerMenu}
+              stripStartItems={stripStartItems}
               categories={categories}
               footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
               triggerClassName="rounded-full text-nav"
@@ -392,6 +394,21 @@ export default function BazaarHeader({
                 <Icon name="grid" size={16} />
                 {s.allCategories}
               </Link>
+              {/* Strip start items (wave J1): owner brand/custom
+                  links pinned before the categories. */}
+              {(stripStartItems ?? []).map((item) => {
+                const external = /^https?:\/\//.test(item.href);
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                    className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full bg-nav-foreground/20 px-4 py-2.5 text-sm font-bold text-nav-foreground transition hover:bg-nav-foreground/30 lg:min-h-0 lg:rounded-none lg:bg-transparent lg:px-3 lg:hover:bg-nav-foreground/10"
+                  >
+                    {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
+                  </Link>
+                );
+              })}
               {(categories ?? []).map((c) => (
                 <Link
                   key={c.slug}
@@ -693,6 +710,7 @@ export default function BazaarHeader({
                 brandName={brandName}
                 logoUrl={logoUrl}
                 headerMenu={headerMenu}
+                stripStartItems={stripStartItems}
                 categories={categories}
                 footer={<LanguageSwitcher className="[&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-bottom-[6px] [&_button]:after:-top-[6px] [&_button]:after:content-['']" />}
                 triggerClassName="w-full flex-1 pb-5"

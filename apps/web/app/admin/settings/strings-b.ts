@@ -49,6 +49,7 @@ const bn = {
   payLiveGuardMissing: "Live mode সেভ করা যাচ্ছে না: {method}-এর আসল ক্রেডেনশিয়াল সম্পূর্ণ সেট নেই (বাকি: {fields})। প্রথমে এই পেজের নিচের গেটওয়ে ক্রেডেনশিয়াল কার্ডে (Upay-এর জন্য Settings > Integrations) সেভ করুন, তারপর আবার চেষ্টা করুন।",
   payStatus: "Status: {status}",
   payNotConnected: "Not connected",
+  payLoadedStatus: "সেভ করা অবস্থা লোড হয়েছে — বদলে Save করুন",
   paySaved: "Saved.",
   paySavedViaApi: "Settings সিস্টেম দিয়ে সেভ হয়েছে।",
   payTestPassed: "Settings সিস্টেম দিয়ে টেস্ট পাস হয়েছে (টেস্ট মোড simulated)।",
@@ -72,9 +73,10 @@ const bn = {
   payPemHint: "পুরো PEMটি পেস্ট করুন — -----BEGIN...----- লাইনসহ।",
   payCredSaved: "ক্রেডেনশিয়াল Settings সিস্টেম দিয়ে সেভ হয়েছে।",
   payCredNoChanges: "কোনো পরিবর্তন নেই — নতুন মান লিখলেই কেবল সেভ হবে।",
-  payMin: "Min amount (poisha)",
-  payMax: "Max amount (poisha)",
-  payFee: "Flat fee (poisha)",
+  payMin: "সর্বনিম্ন পরিমাণ (পয়সা)",
+  payMax: "সর্বোচ্চ পরিমাণ (পয়সা)",
+  payFee: "ফ্ল্যাট ফি (পয়সা)",
+  payLimitsNote: "সতর্কতা: সর্বনিম্ন/সর্বোচ্চ/ফি মানগুলো সেভ হয়, কিন্তু checkout-এ এখনো প্রয়োগ হয় না — এগুলো দিয়ে কোনো পদ্ধতি লুকানো বা ফি যোগ হয় না। Enabled ও Mode-ই আসল নিয়ন্ত্রণ।",
 
   // ---- integrations ----
   intTitle: "ইন্টিগ্রেশন সেটিংস",
@@ -489,6 +491,7 @@ const en: SettingsBStrings = {
   payLiveGuardMissing: "Live mode can't be saved: {method}'s real credentials are not fully set (missing: {fields}). Save them first in the gateway credential card below (Settings > Integrations for Upay), then try again.",
   payStatus: "Status: {status}",
   payNotConnected: "Not connected",
+  payLoadedStatus: "Saved state loaded — change and Save",
   paySaved: "Saved.",
   paySavedViaApi: "Saved via Settings system.",
   payTestPassed: "Test passed via Settings system (test mode is simulated).",
@@ -515,6 +518,7 @@ const en: SettingsBStrings = {
   payMin: "Min amount (poisha)",
   payMax: "Max amount (poisha)",
   payFee: "Flat fee (poisha)",
+  payLimitsNote: "Note: the min/max/fee values are saved but not yet enforced at checkout — they do not hide a method or add a fee. Enabled and Mode are the real controls.",
 
   intTitle: "Integration Settings",
   intDesc: "Storage, search, AI and cloud infrastructure configuration. Settings saved in the admin panel take precedence over the server environment.",

@@ -52,7 +52,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useDigitText } from "@/components/ui/numerals";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
-import { DEFAULT_HEADER_MENU, type SiteMenuItem } from "@/cms/site-content-types";
+import { DEFAULT_HEADER_MENU, type SiteMenuItem, type StripStartItem } from "@/cms/site-content-types";
 import type { PublicCategoryNode } from "@/catalog/category-tree";
 import { WISHLIST_CHANGE_EVENT, getWishlistIds } from "@/catalog/wishlist";
 import { GUEST_CART_KEY, loadGuestCart } from "@/cart/persistence";
@@ -68,6 +68,9 @@ export interface MobileMenuDrawerProps {
   tagline?: string;
   /** CMS header menu — the ThemeHeaderProps prop, passed through. */
   headerMenu?: ReadonlyArray<SiteMenuItem>;
+  /** Strip start items (wave J1) — owner links (e.g. brands) shown
+   *  as chips above the category list, mirroring the strip start. */
+  stripStartItems?: ReadonlyArray<StripStartItem>;
   /** Public category tree roots — the ThemeHeaderProps prop. */
   categories?: ReadonlyArray<PublicCategoryNode>;
   /** Footer slot: themes render the language switcher here. */
@@ -99,6 +102,7 @@ export function MobileMenuDrawer({
   logoUrl,
   tagline,
   headerMenu,
+  stripStartItems,
   categories,
   footer,
   triggerClassName = "",
@@ -325,6 +329,26 @@ export function MobileMenuDrawer({
                 <span className="min-w-0 flex-1 truncate">{t.allProducts}</span>
                 <Icon name="arrow-right" size={18} className="shrink-0 opacity-90" />
               </Link>
+
+              {/* Strip start items (wave J1): owner brand/custom
+                  links as chips before the category list. */}
+              {(stripStartItems ?? []).length > 0 ? (
+                <div className="flex flex-wrap gap-2 px-1 pt-3">
+                  {(stripStartItems ?? []).map((item) => {
+                    const external = /^https?:\/\//.test(item.href);
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                        className="anim-fade-in focus-ring flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-secondary px-4 text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-primary/30 transition active:scale-[0.98]"
+                      >
+                        {menuLabel(item)}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
 
               {/* Category tree */}
               {categories === undefined || categories.length > 0 ? (

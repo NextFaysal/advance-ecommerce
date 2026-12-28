@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cmsStore as store, pageInputSchema } from "@/reports/cms";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { isReservedLegalSlug } from "@/legal/pages";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // GET/PUT/DELETE /api/v1/admin/pages/[id] — RBAC: content.page.
 // DB-backed (Prisma). Renaming a slug records an SeoRedirect row
@@ -14,6 +15,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   return NextResponse.json({ data: { page }, meta: { persistence: "database" } });
 }
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));
@@ -40,6 +42,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   }
 }
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const existing = await store.get(params.id);

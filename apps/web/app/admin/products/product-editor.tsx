@@ -9,8 +9,10 @@
 //     poisha for the API; edit mode pre-fills taka back from poisha.
 //   - Category is a real <select> over the live category list; the API
 //     resolves categorySlug server-side. No free-text slug anywhere.
-//   - Brand is free text with a datalist of existing brand names — the
-//     server find-or-creates the Brand row by name. Tags are a
+//   - Brand is a real <select> over the Brand table (Admin > Brands,
+//     loaded server-side by the pages) with "no brand" and "new
+//     brand" options; the payload stays brandName and the server
+//     find-or-creates the Brand row by name. Tags are a
 //     comma-separated input mapped to string[].
 //   - Variants start from the attribute-lines generator
 //     (src/catalog/variants.ts, merged by SKU) plus manual rows, and
@@ -81,6 +83,22 @@ export interface CategoryOption {
   slug: string;
   nameBn: string;
   nameEn: string;
+  /** L1-A: disabled categories stay selectable (staging) but are
+   *  labelled; depth indents sub-categories in tree order. Optional
+   *  so older callers keep compiling — absent = active, depth 0. */
+  isActive?: boolean;
+  productCount?: number;
+  depth?: number;
+}
+
+/** One existing brand for the brand <select>, slimmed by the server
+ *  pages from listBrandsAdmin (src/catalog/taxonomy-admin). The
+ *  payload contract stays brandName (find-or-create server-side), so
+ *  the option VALUE is the brand name; slug/logo are display only. */
+export interface BrandOption {
+  name: string;
+  slug: string;
+  logoUrl: string | null;
 }
 
 /** One attribute-set library entry (Wave 16-1), slimmed by the server
@@ -494,19 +512,23 @@ export function ProductEditor({
   mode,
   productId,
   categories,
-  brandNames,
+  brands,
   attributeSets = [],
+  existingTags = [],
   initial,
   productTypesEnabled = false,
 }: {
   mode: "create" | "edit";
   productId?: string;
   categories: CategoryOption[];
-  brandNames: string[];
+  brands: BrandOption[];
   /** Attribute-set library (Wave 16-1) for the variant generator's
    *  key/value datalists. Default empty: no suggestions, free text
    *  behaves exactly as before. */
   attributeSets?: AttributeSetOption[];
+  /** Tags already used on other products (L1-A) — click-to-add
+   *  chips under the tags input. Default empty: free text only. */
+  existingTags?: string[];
   initial: Product | null;
   /** module.product_types flag, read server-side by the pages.
    *  Default false: every other consumer keeps today's behaviour. */
@@ -518,17 +540,23 @@ export function ProductEditor({
   const keySeq = useRef(1);
   const nextKey = () => keySeq.current++;
 
-  // The categories read lists ACTIVE categories only. If this
-  // product's own category is inactive it would be missing from the
-  // <select> while state still holds its slug — add it back as an
-  // option so what the merchant sees is what will be saved.
+  // L1-A: the pages now pass ALL categories (disabled flagged, tree
+  // order). If this product's own category is still missing (deleted
+  // since), add it back as a disabled option so what the merchant
+  // sees is what will be saved — never a silent re-pick.
   const categoryOptions: CategoryOption[] =
     initial && !categories.some((c) => c.slug === initial.categorySlug)
       ? [
-          { slug: initial.categorySlug, nameBn: initial.categoryName.bn, nameEn: initial.categoryName.en },
+          {
+            slug: initial.categorySlug,
+            nameBn: initial.categoryName.bn,
+            nameEn: initial.categoryName.en,
+            isActive: false,
+          },
           ...categories,
         ]
       : categories;
+  const selectedCategory = categoryOptions.find((c) => c.slug === categorySlug);
 
   const [tab, setTab] = useState<Tab>("basic");
 
@@ -540,9 +568,26 @@ export function ProductEditor({
   const [descriptionBn, setDescriptionBn] = useState(initial?.description.bn ?? "");
   const [descriptionEn, setDescriptionEn] = useState(initial?.description.en ?? "");
   const [categorySlug, setCategorySlug] = useState(
-    initial?.categorySlug ?? categories[0]?.slug ?? "",
+    // Default to the first ACTIVE category — never silently stage a
+    // new product into a disabled one (L1-A).
+    initial?.categorySlug ??
+      categories.find((c) => c.isActive !== false)?.slug ??
+      categories[0]?.slug ??
+      "",
   );
   const [brandName, setBrandName] = useState(initial?.brandName ?? "");
+  // Brand select mode: an existing brand (value = its name), "new"
+  // (free-text name, find-or-create on save), or "none" (cleared).
+  // Preselect from the product's current brand; a current brand that
+  // is missing from the list (deleted since) lands in "new" with the
+  // name prefilled so saving keeps it instead of silently dropping.
+  const [brandMode, setBrandMode] = useState<"existing" | "new" | "none">(() => {
+    const current = initial?.brandName ?? "";
+    if (!current) return "none";
+    return brands.some((b) => b.name === current) ? "existing" : "new";
+  });
+  const selectedBrand =
+    brandMode === "existing" ? brands.find((b) => b.name === brandName) : undefined;
   const [tagsText, setTagsText] = useState(initial?.tags.join(", ") ?? "");
   const [status, setStatus] = useState<ProductStatus>(initial?.status ?? "DRAFT");
 
@@ -1944,36 +1989,130 @@ export function ProductEditor({
               {categoryOptions.length === 0 && <option value="">{s.categoryNone}</option>}
               {categoryOptions.map((c) => (
                 <option key={c.slug} value={c.slug}>
+                  {"\u00A0\u00A0\u00A0".repeat(Math.min(c.depth ?? 0, 4))}
+                  {c.depth ? "↳ " : ""}
                   {c.nameBn} ({c.nameEn})
+                  {c.productCount !== undefined
+                    ? interpolate(s.categoryProductsSuffix, { count: c.productCount })
+                    : ""}
+                  {c.isActive === false ? s.catInactiveSuffix : ""}
                 </option>
               ))}
             </select>
-            {categoryOptions.length === 0 && (
+            {categoryOptions.length === 0 ? (
               <span className="mt-1 block text-xs text-danger">
-                {s.categoryEmptyWarn}
+                {s.categoryEmptyWarn}{" "}
+                <Link href="/admin/categories" className="font-semibold underline underline-offset-2">
+                  {s.categoryCreateLink}
+                </Link>
               </span>
+            ) : selectedCategory?.isActive === false ? (
+              <span className="mt-1 block text-xs font-medium text-warning-solid">
+                {s.categoryInactiveHint}
+              </span>
+            ) : (
+              <span className={hintCls}>{s.categoryHint}</span>
             )}
           </label>
-          <label className={labelCls}>
-            {s.brandLabel}
+          <div className={labelCls}>
+            <label htmlFor="product-editor-brand">{s.brandLabel}</label>
+            <div className="flex items-center gap-2.5">
+              {selectedBrand &&
+                (selectedBrand.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={selectedBrand.logoUrl}
+                    alt=""
+                    className="mt-1.5 h-10 w-10 shrink-0 rounded-lg border border-border object-contain"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-bold text-brand-ink"
+                  >
+                    {selectedBrand.name.charAt(0).toUpperCase()}
+                  </span>
+                ))}
+              <select
+                id="product-editor-brand"
+                value={brandMode === "existing" ? brandName : brandMode === "new" ? "__new__" : "__none__"}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "__none__") {
+                    setBrandMode("none");
+                    setBrandName("");
+                  } else if (v === "__new__") {
+                    setBrandMode("new");
+                    // Start blank unless the typed name is already a
+                    // non-listed one being kept (deleted-brand case).
+                    if (brands.some((b) => b.name === brandName)) setBrandName("");
+                  } else {
+                    setBrandMode("existing");
+                    setBrandName(v);
+                  }
+                }}
+                className={inputCls}
+              >
+                <option value="__none__">{s.brandNone}</option>
+                {brands.map((b) => (
+                  <option key={b.slug} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+                <option value="__new__">{s.brandNew}</option>
+              </select>
+            </div>
+            {brandMode === "new" && (
+              <input
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                className={inputCls}
+                placeholder={s.brandPh}
+                aria-label={s.brandNew}
+              />
+            )}
+            <span className={hintCls}>{brandMode === "new" ? s.brandHint : s.brandSelectHint}</span>
+          </div>
+          <div className={`${labelCls} md:col-span-2`}>
+            <label htmlFor="product-editor-tags">{s.tagsLabel}</label>
             <input
-              value={brandName}
-              onChange={(e) => setBrandName(e.target.value)}
+              id="product-editor-tags"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
               className={inputCls}
-              placeholder={s.brandPh}
-              list="product-editor-brand-names"
+              placeholder={s.tagsPh}
             />
-            <datalist id="product-editor-brand-names">
-              {brandNames.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
-            <span className={hintCls}>{s.brandHint}</span>
-          </label>
-          <label className={`${labelCls} md:col-span-2`}>
-            {s.tagsLabel}
-            <input value={tagsText} onChange={(e) => setTagsText(e.target.value)} className={inputCls} placeholder={s.tagsPh} />
-          </label>
+            <span className={hintCls}>{s.tagsHint}</span>
+            {existingTags.length > 0 &&
+              (() => {
+                const current = new Set(
+                  tagsText.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
+                );
+                const unused = existingTags.filter((t) => !current.has(t.toLowerCase()));
+                if (unused.length === 0) return null;
+                return (
+                  <span className="mt-2 block">
+                    <span className="block text-xs font-medium text-text-muted">{s.tagsExistingLabel}</span>
+                    <span className="mt-1.5 flex flex-wrap gap-1.5">
+                      {unused.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() =>
+                            setTagsText((prev) =>
+                              prev.trim() === "" ? tag : `${prev.replace(/,\s*$/, "")}, ${tag}`,
+                            )
+                          }
+                          className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-card px-3 text-xs font-medium transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </span>
+                  </span>
+                );
+              })()}
+          </div>
             </div>
           </section>
           <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs sm:p-5">
@@ -2662,8 +2801,62 @@ export function ProductEditor({
                       {s.deleteBtn}
                     </button>
                     {matchedSet ? (
-                      <span className="w-full text-[11px] leading-relaxed text-text-subtle">
-                        {interpolate(s.librarySetNote, { label: matchedSet.labelBn })}
+                      <span className="w-full">
+                        <span className="block text-[11px] leading-relaxed text-text-subtle">
+                          {interpolate(s.librarySetNote, { label: matchedSet.labelBn })}
+                        </span>
+                        {/* L1-A: the datalist alone cannot complete a
+                            comma list — chips toggle values in/out. */}
+                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                          {matchedSet.values.map((v) => {
+                            const chosen = row.valuesText
+                              .split(",")
+                              .map((x) => x.trim())
+                              .filter(Boolean);
+                            const on = chosen.includes(v);
+                            return (
+                              <button
+                                key={v}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() =>
+                                  updateAttrRow(row.rowId, {
+                                    valuesText: (on
+                                      ? chosen.filter((x) => x !== v)
+                                      : [...chosen, v]
+                                    ).join(", "),
+                                  })
+                                }
+                                className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium transition duration-fast ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+                                  on
+                                    ? "border-primary bg-brand-soft text-primary-strong"
+                                    : "border-border bg-card hover:border-primary hover:bg-brand-soft"
+                                }`}
+                              >
+                                {on ? "✓ " : "+ "}
+                                {v}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      </span>
+                    ) : attributeSets.length > 0 && row.name.trim() === "" ? (
+                      <span className="w-full">
+                        <span className="block text-[11px] font-medium text-text-muted">
+                          {s.attrKeyPickLabel}
+                        </span>
+                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                          {attributeSets.map((set) => (
+                            <button
+                              key={set.key}
+                              type="button"
+                              onClick={() => updateAttrRow(row.rowId, { name: set.key })}
+                              className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-card px-3 text-xs font-medium transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                            >
+                              {locale === "en" ? set.labelEn : set.labelBn} ({set.key})
+                            </button>
+                          ))}
+                        </span>
                       </span>
                     ) : null}
                   </div>
@@ -2722,6 +2915,20 @@ export function ProductEditor({
               {s.generateNote}
               {mode === "edit" && s.generateNoteEditSuffix}
             </p>
+            {/* L1-A silent gates: all-inactive / zero-stock variants
+                make an ACTIVE product unbuyable with no other signal. */}
+            {rows.length > 0 && rows.every((r) => !r.isActive) ? (
+              <p role="status" className="mt-3 rounded-md border border-warning-solid/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium leading-relaxed text-warning-solid">
+                {s.variantInactiveHint}
+              </p>
+            ) : rows.some((r) => r.isActive) &&
+              rows.filter((r) => r.isActive).every((r) => (Number(r.stock) || 0) <= 0) &&
+              productType !== "DIGITAL" &&
+              productType !== "PREORDER" ? (
+              <p role="status" className="mt-3 rounded-md border border-warning-solid/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium leading-relaxed text-warning-solid">
+                {s.variantStockZeroHint}
+              </p>
+            ) : null}
           </section>
           <div className="hidden overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-xs md:block">
             <table className="w-full min-w-[980px] text-left text-sm">
@@ -3297,6 +3504,9 @@ export function ProductEditor({
             );
           })}
         </ul>
+        {mode === "create" ? (
+          <p className="mt-3 text-xs leading-relaxed text-text-subtle">{s.relatedCreateHint}</p>
+        ) : null}
       </div>
     </div>
   );

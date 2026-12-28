@@ -54,9 +54,24 @@ export const heroSlideSchema = z.object({
   active: z.boolean().default(true),
 });
 
+export const stripStartItemSchema = menuChildSchema;
+
+/** Homepage brand pick: brand slugs in display (selection) order.
+ *  Duplicates are dropped keeping first occurrence, so a hand-edited
+ *  or double-submitted list can never render a brand twice. */
+export const homeBrandSlugsSchema = z
+  .array(z.string().trim().min(1).max(200))
+  .max(24)
+  .transform((slugs) => [...new Set(slugs)]);
+
 export const siteContentInputSchema = z.object({
+  // Wave J1; default keeps pre-J1 clients (no such field) valid.
+  stripStartItems: z.array(stripStartItemSchema).max(12).default([]),
   headerMenu: z.array(siteMenuItemSchema).max(30),
   footerMenu: z.array(footerMenuGroupSchema).max(10),
   heroSlides: z.array(heroSlideSchema).max(12),
+  // Default keeps pre-picker clients (no such field) valid; empty =
+  // homepage shows all brands with products.
+  homeBrandSlugs: homeBrandSlugsSchema.default([]),
 });
 export type SiteContentInput = z.infer<typeof siteContentInputSchema>;

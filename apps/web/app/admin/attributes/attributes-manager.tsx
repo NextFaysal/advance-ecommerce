@@ -77,6 +77,9 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
   // duplicate clicks (second delete errored "not found").
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // L1-A bulk delete (sibling of the products bulk bar).
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Background reconcile after a mutation: the list is already updated
   // from the mutation response, so a slow/failed refetch must not
@@ -162,6 +165,41 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
     }
   }
 
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function bulkDelete() {
+    if (bulkBusy || selected.size === 0) return;
+    setBulkBusy(true);
+    let ok = 0;
+    let failed = 0;
+    for (const id of [...selected]) {
+      try {
+        await apiL(`/api/v1/admin/attributes/${id}`, { method: "DELETE" });
+        setSets((prev) => prev.filter((x) => x.id !== id));
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkBusy(false);
+    setSelected(new Set());
+    setNotice({
+      tone: failed > 0 ? "error" : "success",
+      text: interpolate(s.bulkSummary, {
+        ok,
+        failPart: failed > 0 ? interpolate(s.bulkSummaryFailPart, { count: failed }) : "",
+      }),
+    });
+    void refresh();
+  }
+
   return (
     <div>
       {notice ? (
@@ -191,6 +229,35 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
         </Button>
       </div>
 
+      {sets.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={selected.size === sets.length && sets.length > 0}
+              onChange={(e) =>
+                setSelected(e.target.checked ? new Set(sets.map((x) => x.id)) : new Set())
+              }
+              className="h-5 w-5 accent-primary"
+            />
+            {s.selectAll}
+          </label>
+          {selected.size > 0 ? (
+            <>
+              <span className="text-sm font-semibold text-text-main">
+                {interpolate(s.selectedCount, { count: selected.size })}
+              </span>
+              <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => void bulkDelete()}>
+                {s.bulkDelete}
+              </Button>
+              <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSelected(new Set())}>
+                {s.bulkClear}
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       {sets.length === 0 ? (
         <EmptyState title={s.pageTitle} description={s.empty} actionLabel={s.newSet} onAction={openCreate} />
       ) : (
@@ -210,8 +277,19 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                 {sets.map((set) => (
                   <tr key={set.id} className="border-t border-border/60 transition duration-fast ease-smooth first:border-t-0 hover:bg-brand-soft/60">
                     <td className="px-4 py-3">
-                      <span className="block font-medium text-text-main">{set.labelBn}</span>
-                      <span className="block text-xs text-text-muted">{set.labelEn}</span>
+                      <span className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(set.id)}
+                          onChange={(e) => toggleSelected(set.id, e.target.checked)}
+                          aria-label={interpolate(s.selectAria, { name: set.labelBn })}
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                        />
+                        <span>
+                          <span className="block font-medium text-text-main">{set.labelBn}</span>
+                          <span className="block text-xs text-text-muted">{set.labelEn}</span>
+                        </span>
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 font-mono text-xs text-text-muted ring-1 ring-inset ring-border/60">
@@ -219,6 +297,12 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                       </span>
                     </td>
                     <td className="px-4 py-3">
+                      <span className="tnum mb-1 block text-xs text-text-muted">
+                        {interpolate(s.valuesCount, { count: set.values.length })}
+                      </span>
+                      {set.values.length === 0 ? (
+                        <span className="block text-xs text-warning-solid">{s.noValuesHint}</span>
+                      ) : null}
                       <span className="flex max-w-md flex-wrap gap-1.5">
                         {set.values.map((v) => (
                           <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-primary-strong ring-1 ring-inset ring-brand-ink/10">
@@ -248,6 +332,13 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
             {sets.map((set) => (
               <li key={set.id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
                 <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(set.id)}
+                    onChange={(e) => toggleSelected(set.id, e.target.checked)}
+                    aria-label={interpolate(s.selectAria, { name: set.labelBn })}
+                    className="h-5 w-5 shrink-0 accent-primary"
+                  />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-text-main">{set.labelBn}</span>
                     <span className="block truncate text-xs text-text-muted">{set.labelEn}</span>
@@ -256,6 +347,12 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
                     {set.key}
                   </span>
                 </div>
+                <p className="tnum mt-2 text-xs text-text-muted">
+                  {interpolate(s.valuesCount, { count: set.values.length })}
+                  {set.values.length === 0 ? (
+                    <span className="block text-warning-solid">{s.noValuesHint}</span>
+                  ) : null}
+                </p>
                 <span className="mt-2.5 flex flex-wrap gap-1.5">
                   {set.values.map((v) => (
                     <span key={v} className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2.5 text-xs font-medium text-primary-strong ring-1 ring-inset ring-brand-ink/10">
@@ -289,6 +386,34 @@ export function AttributesManager({ initial }: { initial: AdminAttributeSet[] })
         }
       >
         <div className="grid gap-3">
+          {!editing ? (
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-text-muted">{s.presetLabel}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { key: "size", labelBn: "সাইজ", labelEn: "Size" },
+                  { key: "color", labelBn: "রং", labelEn: "Color" },
+                  { key: "material", labelBn: "উপাদান", labelEn: "Material" },
+                  { key: "shoe-size", labelBn: "জুতার সাইজ", labelEn: "Shoe size" },
+                  { key: "storage", labelBn: "স্টোরেজ", labelEn: "Storage" },
+                  { key: "weight", labelBn: "ওজন", labelEn: "Weight" },
+                ]
+                  .filter((p) => !sets.some((x) => x.key === p.key))
+                  .map((p) => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, key: p.key, labelBn: p.labelBn, labelEn: p.labelEn }))
+                      }
+                      className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-card px-3 text-xs font-medium transition duration-fast ease-smooth hover:border-primary hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                    >
+                      {locale === "en" ? p.labelEn : p.labelBn} ({p.key})
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ) : null}
           <Input
             label={s.keyLabel}
             name="key"

@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { setReviewStatusSchema } from "@/reviews/schema";
 import { setReviewStatus } from "@/reviews/store";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // PATCH /api/v1/admin/reviews/[id] — approve / reject / re-pend.
 // RBAC: content.page. A status change re-syncs the product's
 // denormalized ratingAverage / reviewCount in the same call, so the
 // storefront (cards, PDP) reflects the decision immediately.
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
 

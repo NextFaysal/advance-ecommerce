@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cmsStore as store, pageInputSchema } from "@/reports/cms";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { isReservedLegalSlug } from "@/legal/pages";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // CMS pages/blog — Step 29. RBAC: content.page.
 // DB-backed store (Prisma CmsPage/CmsPost); slug uniqueness +
@@ -15,6 +16,7 @@ export async function GET(req: Request) {
   return NextResponse.json({ data: { pages, redirects: await store.listRedirects() }, meta: { persistence: "database" } });
 }
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

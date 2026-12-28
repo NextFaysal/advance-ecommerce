@@ -79,7 +79,7 @@ async function applyThemePick(themeId: string | null): Promise<void> {
   }
   document.cookie = `${THEME_COOKIE}=${themeId}; path=/; max-age=31536000; SameSite=Lax`;
   try {
-    const res = await fetch("/api/v1/themes");
+    const res = await fetch("/api/v1/themes", { cache: "no-store" });
     const json = (await res.json()) as {
       data?: AppTheme[];
       meta?: { storeDefaultTheme?: AppTheme | null };

@@ -50,6 +50,11 @@ import { interpolate, intlLocale, pick, type Locale } from "../../../src/i18n/lo
 import { useLocale } from "../../../src/i18n/LocaleProvider";
 import { ORDER_STRINGS } from "./strings";
 import { apiErrorText } from "@/admin/api-error";
+import {
+  districtsOf,
+  upazilasOf,
+  type GeoTree,
+} from "../../../src/checkout/geo-tree";
 
 const inputCls =
   "h-11 w-full rounded-md border border-border bg-card px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
@@ -159,6 +164,31 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
   useEffect(() => {
     addressRef.current = { division, district, upazila, addressLine };
   }, [division, district, upazila, addressLine]);
+  // Wave L1-C: division/district/upazila were hand-typed free text,
+  // so a typo (e.g. "Dacca") silently broke the delivery-zone rule
+  // and courier booking that key off the canonical district name.
+  // Same cascade as checkout (GET /api/v1/public/geo); if the tree
+  // fails to load the fields fall back to the old text inputs, and a
+  // prefilled non-canonical value rides as an extra option so it is
+  // never silently dropped.
+  const [geoTree, setGeoTree] = useState<GeoTree | null>(null);
+  const [geoFailed, setGeoFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/public/geo")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("geo fetch failed"))))
+      .then((json: { data?: GeoTree }) => {
+        if (cancelled) return;
+        if (Array.isArray(json.data)) setGeoTree(json.data);
+        else setGeoFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setGeoFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // Items
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ProductHit[]>([]);
@@ -855,23 +885,111 @@ export function ManualOrderBuilder({ onCreated }: { onCreated: () => void | Prom
               className={inputCls}
             />
           </div>
-          <div>
-            <label className={labelCls} htmlFor="mob-division">{s.mobDivision}</label>
-            <input id="mob-division" value={division} onChange={(e) => setDivision(e.target.value)} placeholder={s.mobDivision} required className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="mob-district">{s.mobDistrict}</label>
-            <input id="mob-district" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder={s.mobDistrict} required className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="mob-upazila">{s.mobUpazila}</label>
-            <input id="mob-upazila" value={upazila} onChange={(e) => setUpazila(e.target.value)} placeholder={s.mobUpazila} required className={inputCls} />
-          </div>
+          {geoFailed ? (
+            <>
+              <div>
+                <label className={labelCls} htmlFor="mob-division">{s.mobDivision}</label>
+                <input id="mob-division" value={division} onChange={(e) => setDivision(e.target.value)} placeholder={s.mobDivision} required className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="mob-district">{s.mobDistrict}</label>
+                <input id="mob-district" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder={s.mobDistrict} required className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="mob-upazila">{s.mobUpazila}</label>
+                <input id="mob-upazila" value={upazila} onChange={(e) => setUpazila(e.target.value)} placeholder={s.mobUpazila} required className={inputCls} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className={labelCls} htmlFor="mob-division">{s.mobDivision}</label>
+                <select
+                  id="mob-division"
+                  value={division}
+                  required
+                  disabled={geoTree === null}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setDivision(next);
+                    // Keep a still-valid district/upazila; clear the
+                    // rest so a stale pair can never be submitted.
+                    if (geoTree && !districtsOf(geoTree, next).some((d) => d.nameEn === district)) {
+                      setDistrict("");
+                      setUpazila("");
+                    }
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">{s.mobPickDivision}</option>
+                  {division !== "" && geoTree !== null && !geoTree.some((d) => d.nameEn === division) && (
+                    <option value={division}>{division}</option>
+                  )}
+                  {(geoTree ?? []).map((d) => (
+                    <option key={d.nameEn} value={d.nameEn}>{locale === "bn" ? d.nameBn : d.nameEn}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="mob-district">{s.mobDistrict}</label>
+                <select
+                  id="mob-district"
+                  value={district}
+                  required
+                  disabled={geoTree === null || division === ""}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setDistrict(next);
+                    if (geoTree && !upazilasOf(geoTree, division, next).some((u) => u.nameEn === upazila)) {
+                      setUpazila("");
+                    }
+                    // Zone follows the district (checkout rule); staff
+                    // can still override the delivery method below.
+                    if (next !== "") {
+                      setShippingMethod((prev) =>
+                        prev === "pickup" ? prev : next === "Dhaka" ? "inside_dhaka" : "outside_dhaka",
+                      );
+                    }
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">{division === "" ? s.mobPickDivision : s.mobPickDistrict}</option>
+                  {district !== "" && geoTree !== null && !districtsOf(geoTree, division).some((d) => d.nameEn === district) && (
+                    <option value={district}>{district}</option>
+                  )}
+                  {(geoTree ? districtsOf(geoTree, division) : []).map((d) => (
+                    <option key={d.nameEn} value={d.nameEn}>{locale === "bn" ? d.nameBn : d.nameEn}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="mob-upazila">{s.mobUpazila}</label>
+                <select
+                  id="mob-upazila"
+                  value={upazila}
+                  required
+                  disabled={geoTree === null || district === ""}
+                  onChange={(e) => setUpazila(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">{district === "" ? s.mobPickDistrictFirst : s.mobPickUpazila}</option>
+                  {upazila !== "" && geoTree !== null && !upazilasOf(geoTree, division, district).some((u) => u.nameEn === upazila) && (
+                    <option value={upazila}>{upazila}</option>
+                  )}
+                  {(geoTree ? upazilasOf(geoTree, division, district) : []).map((u) => (
+                    <option key={u.nameEn} value={u.nameEn}>{locale === "bn" ? u.nameBn : u.nameEn}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
           <div>
             <label className={labelCls} htmlFor="mob-address">{s.mobAddressLabel}</label>
             <input id="mob-address" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} placeholder={s.mobAddressPlaceholder} required className={inputCls} />
           </div>
         </div>
+
+        <p className="mt-2 text-caption leading-relaxed text-text-muted">{s.mobGeoHint}</p>
 
         {/* Lookup outcome */}
         {lookupState === "searching" && (

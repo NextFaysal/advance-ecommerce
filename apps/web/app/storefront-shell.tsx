@@ -19,6 +19,7 @@ import type {
   FooterMenuGroup,
   SiteContentConfigured,
   SiteMenuItem,
+  StripStartItem,
 } from "@/cms/site-content-types";
 import type { SocialLinks } from "@/identity/types";
 import ResellerRefCapture from "@/reseller/RefCapture";
@@ -91,8 +92,13 @@ const AffiliateStrip = dynamic(
 const HIDDEN_PREFIXES = ["/admin", "/offline"];
 
 interface SiteContentResponse {
+  stripStartItems?: StripStartItem[];
   headerMenu: SiteMenuItem[];
   footerMenu: FooterMenuGroup[];
+  // Homepage brands pick (slugs) — the homepage reads it server-side;
+  // declared here only so the payload type stays complete. Optional
+  // for pre-picker API payloads.
+  homeBrandSlugs?: string[];
   configured: SiteContentConfigured;
 }
 
@@ -111,6 +117,9 @@ interface PublicSettings {
   whatsappNumber?: string;
   tradeLicence?: string;
   socialLinks?: SocialLinks;
+  /** Allowlisted settings map (public settings route) — presence
+   *  distinguishes a real payload from the error fallback. */
+  settings?: Record<string, string>;
 }
 
 export default function StorefrontShell({
@@ -192,6 +201,15 @@ export default function StorefrontShell({
           const fetched = json.data;
           setSettings((prev) => {
             if (!prev) return fetched;
+            // Wave I1: a TRUSTED payload (real settings map present)
+            // reporting an explicitly empty logo/favicon means the
+            // owner REMOVED it — clear the old one instead of
+            // resurrecting it forever. The error fallback (empty
+            // map, everything blank) stays untrusted, so a transient
+            // failure still cannot blank the identity.
+            const trusted =
+              fetched.settings !== undefined &&
+              Object.keys(fetched.settings).length > 0;
             const merged: PublicSettings = { ...prev };
             for (const [key, value] of Object.entries(fetched)) {
               const empty =
@@ -200,7 +218,9 @@ export default function StorefrontShell({
                 (value !== null &&
                   typeof value === "object" &&
                   Object.values(value).every((v) => !v));
-              if (!empty) {
+              const explicitClear =
+                trusted && value === "" && (key === "logoUrl" || key === "faviconUrl");
+              if (!empty || explicitClear) {
                 (merged as Record<string, unknown>)[key] = value;
               }
             }
@@ -277,6 +297,8 @@ export default function StorefrontShell({
     socialLinks: settings?.socialLinks,
     categories,
     headerMenu: siteContent?.configured.headerMenu ? siteContent.headerMenu : undefined,
+    // Wave J1: empty/absent = strip unchanged, so no configured gate.
+    stripStartItems: siteContent?.stripStartItems,
   };
   const footerProps = {
     brandName: settings?.storeName || undefined,

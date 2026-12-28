@@ -4,6 +4,7 @@ import { landingPageInputSchema, validateLandingPage } from "@/landing/validate"
 import { landingCatalogQueries, referencedProductIds, resolveLandingCollections } from "@/landing/catalog";
 import { tryCatalogRepository } from "@/catalog/server-read";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Landing pages — Agent 53. RBAC: content.page (same convention as the
 // CMS Pages API — landing is a marketing-content surface, no dedicated
@@ -20,6 +21,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

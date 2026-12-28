@@ -44,6 +44,11 @@ const PUBLIC_READ_TTL_MS = 30_000;
 const PUBLIC_READ_CACHE_MAX = 200;
 const publicReadCache = new Map<string, { at: number; promise: Promise<unknown> }>();
 
+/** Wave I2: drop all public-read entries after an admin catalog mutation. */
+export function evictPublicReadCache(): void {
+  publicReadCache.clear();
+}
+
 async function cachedPublicRead<T>(key: string, load: () => Promise<T>): Promise<T> {
   const hit = publicReadCache.get(key);
   if (hit && Date.now() - hit.at < PUBLIC_READ_TTL_MS) {
@@ -355,18 +360,3 @@ export async function getProductForAdminEdit(id: string): Promise<Product | null
   return repo.getProductById(id);
 }
 
-/**
- * Brand names already used by live products, for the editor's brand
- * datalist. The catalog repository has no brand-list method (brands
- * are find-or-create by name inside create/update), so the suggestion
- * set is derived from the products themselves; a merchant can always
- * type a brand-new name and the server will create it.
- */
-export async function listBrandNames(): Promise<string[]> {
-  const products = await listAllProducts();
-  const names = new Set<string>();
-  for (const p of products) {
-    if (p.brandName) names.add(p.brandName);
-  }
-  return [...names].sort((a, b) => a.localeCompare(b));
-}

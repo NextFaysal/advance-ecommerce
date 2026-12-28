@@ -8,6 +8,7 @@ import { listCampaignsDb } from "@/marketing/bulk-send";
 import type { CouponRecord } from "@/marketing/service";
 import type { Campaign } from "@/marketing/campaign";
 import { listAllProducts } from "@/catalog/server-read";
+import { loyaltyStore } from "@/loyalty/db-store";
 import { getRequestLocale } from "@/i18n/server";
 import { checkPagePermission } from "@/lib/page-auth";
 import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
@@ -103,6 +104,14 @@ export default async function AdminMarketingPage() {
     })),
   }));
 
+  // Affiliate partners for the coupon form's picker (slim: code +
+  // name + status only — never phone). Fail-safe [] keeps the
+  // hand-typed code field working.
+  const affiliates = (await loyaltyStore.listAffiliates().catch(() => [])).map((a) => ({
+    code: a.code,
+    name: a.name,
+    status: a.status,
+  }));
   const activeCoupons = coupons.filter((c) => c.isActive).length;
   const openCampaigns = campaigns.filter((c) => c.status === "draft" || c.status === "scheduled").length;
 
@@ -135,7 +144,7 @@ export default async function AdminMarketingPage() {
       <CouponManager initialCoupons={coupons} dbReady={couponsDbReady} />
 
       <div className="mt-6">
-        <CouponForm />
+        <CouponForm affiliates={affiliates} />
       </div>
 
       <h2 className="mb-3 mt-8 text-lg font-semibold text-text-main">ফ্ল্যাশ সেল</h2>

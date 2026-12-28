@@ -54,6 +54,13 @@ const bn = {
   acceptTargetLabel: "গ্রহণ করলে যাবে", declineTargetLabel: "প্রত্যাখ্যান করলে যাবে", chooseTarget: "— পরের ধাপ বেছে নিন —",
   targetNote: "লক্ষ্য শুধু পরের ধাপ হতে পারে (আগের ধাপ বা নিজে নয়) — গ্রাফের নিয়ম সার্ভারেও যাচাই হয়।",
   publicLinkLabel: "পাবলিক লিংক",
+  funnelsEmpty: "এখনো কোনো ফানেল নেই — '+ নতুন ফানেল' দিয়ে প্রথমটি তৈরি করুন। ফানেলের প্রতিটি ধাপ একটি ল্যান্ডিং পেজ, তাই আগে Admin → Landing-এ ধাপের পেজগুলো বানিয়ে প্রকাশ করে রাখুন।",
+  stepsEmpty: "এই ফানেলে এখনো কোনো ধাপ নেই — উপরে ধাপের ধরন বেছে '+ ধাপ যোগ করুন' চাপুন। অন্তত একটি ধাপ ছাড়া ফানেল প্রকাশ করা যাবে না।",
+  draftHint: "খসড়া — পাবলিক URL (/f/…) এখন 404 দেখাবে। 'প্রকাশ করুন' চাপলে লাইভ হবে।",
+  archivedHint: "আর্কাইভ করা — পাবলিক URL এখন 404 দেখাবে। আবার চালু করতে 'খসড়া হিসেবে ফেরত আনুন', তারপর প্রকাশ করুন।",
+  stepPageNotPublished: "⚠ এই ধাপের পেজটি প্রকাশিত নয় — ফানেল প্রকাশিত থাকলেও এই ধাপ পাবলিকে খুলবে না। Admin → Landing থেকে পেজটি প্রকাশ করুন।",
+  stepPageMissing: "⚠ এই ধাপের পেজটি আর খুঁজে পাওয়া যাচ্ছে না — অন্য একটি ল্যান্ডিং পেজ বেছে নিন।",
+  noLandingPages: "কোনো ল্যান্ডিং পেজ নেই — আগে Admin → Landing-এ পেজ বানিয়ে প্রকাশ করুন, তারপর এখানে ধাপে বসান।",
 };
 
 export type FunnelAdminStrings = { [K in keyof typeof bn]: string };
@@ -105,6 +112,13 @@ const en: FunnelAdminStrings = {
   acceptTargetLabel: "On accept, go to", declineTargetLabel: "On decline, go to", chooseTarget: "— Choose a later step —",
   targetNote: "Targets must be LATER steps (never an earlier step or the step itself) — the graph rules are also verified server-side.",
   publicLinkLabel: "Public link",
+  funnelsEmpty: "No funnels yet — create the first one with '+ New funnel'. Every funnel step is a landing page, so build and publish the step pages in Admin → Landing first.",
+  stepsEmpty: "This funnel has no steps yet — pick a step kind above and press '+ Add step'. A funnel needs at least one step to publish.",
+  draftHint: "Draft — the public URL (/f/…) currently returns 404. Press 'Publish' to go live.",
+  archivedHint: "Archived — the public URL currently returns 404. Use 'Restore as draft', then publish, to bring it back.",
+  stepPageNotPublished: "⚠ This step's page is not published — even with the funnel published, this step will not open in public. Publish the page in Admin → Landing.",
+  stepPageMissing: "⚠ This step's page can no longer be found — choose another landing page.",
+  noLandingPages: "No landing pages exist — build and publish pages in Admin → Landing first, then assign them to steps here.",
 };
 
 export const FUNNEL_ADMIN_STRINGS: Record<Locale, FunnelAdminStrings> = { bn, en };

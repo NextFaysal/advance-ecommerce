@@ -407,7 +407,11 @@ export function ShopBrowser() {
         fetchJsonData<CategoryApiNode>("/api/v1/public/categories").catch(
           (): CategoryApiNode[] => [],
         ),
-        fetchJsonData<PublicBrand>("/api/v1/public/brands").catch((): PublicBrand[] => []),
+        // Public API includes empty brands for the directory; the
+        // shop facet stays gated to brands with live products.
+        fetchJsonData<PublicBrand>("/api/v1/public/brands")
+          .then((rows) => rows.filter((b) => b.productCount > 0))
+          .catch((): PublicBrand[] => []),
         fetchJsonData<AdminAttributeSet>("/api/v1/public/catalog/attribute-sets").catch(
           (): AdminAttributeSet[] => [],
         ),

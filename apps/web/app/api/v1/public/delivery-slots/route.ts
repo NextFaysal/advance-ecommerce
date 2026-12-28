@@ -26,6 +26,6 @@ export async function GET() {
       data: { slots },
       meta: { db: "PRISMA", source: "SETTINGS" },
     },
-    { headers: catalogCacheHeaders(300, 600) },
+    { headers: catalogCacheHeaders(60, 120) },
   );
 }

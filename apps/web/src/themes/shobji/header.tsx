@@ -76,6 +76,7 @@ export default function ShobjiHeader({
   cartCount,
   categories,
   headerMenu,
+  stripStartItems,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -129,6 +130,7 @@ export default function ShobjiHeader({
           brandName={brandName}
           logoUrl={logoUrl}
           headerMenu={headerMenu}
+          stripStartItems={stripStartItems}
           categories={categories}
           footer={<LanguageSwitcher />}
           triggerClassName="-ml-1.5 shrink-0"
@@ -232,7 +234,7 @@ export default function ShobjiHeader({
         (only the main tier sticks); the /shop-context rail is
         R5's. The desktop sidebar lives in HomeSections /
         ShopChrome and is untouched. */}
-    {showSidebar && roots.length > 0 ? (
+    {showSidebar && (roots.length > 0 || (stripStartItems ?? []).length > 0) ? (
       <nav aria-label={s.categories} className="border-b border-border bg-card lg:hidden">
         <div className={`scrollbar-none flex items-center gap-1.5 overflow-x-auto px-4 py-1 sm:px-6 ${RAIL_FADE_CLASS}`}>
           <Link
@@ -241,6 +243,19 @@ export default function ShobjiHeader({
           >
             {s.allProducts}
           </Link>
+          {(stripStartItems ?? []).map((item) => {
+            const external = /^https?:\/\//.test(item.href);
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full bg-secondary px-3.5 text-sm font-bold text-secondary-foreground transition hover:bg-muted"
+              >
+                {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
+              </Link>
+            );
+          })}
           {roots.map((c) => (
             <Link
               key={c.slug}

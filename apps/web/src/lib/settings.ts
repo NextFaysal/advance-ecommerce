@@ -661,18 +661,21 @@ import { getCachedValue, setCachedValue, invalidateCacheKey } from "./redis";
 /* checkout path alone fans out to ~14 keys) into Map lookups. The   */
 /* resolved value is memoised even when it is null (negative result) */
 /* so keys with no DB row, no env fallback and no default stop       */
-/* paying a Redis GET + DB findUnique on every single call. 5 min   */
-/* TTL (speed wave S3 — was 30 s, which made any human pause         */
-/* between clicks repay the whole chain; the Redis layer below it   */
-/* already used 300 s) bounds staleness for writes that bypass       */
+/* paying a Redis GET + DB findUnique on every single call. 30 s    */
+/* TTL (wave I1 — was 300 s: a logo/store-name edit on one isolate  */
+/* stayed invisible on every OTHER warm isolate for up to 5 min,    */
+/* stacking with CDN TTLs into the owner's "change takes forever"   */
+/* complaint. 30 s still absorbs request bursts; the Redis layer    */
+/* below is invalidated on save, so the re-resolve is one GET)      */
+/* bounds staleness for writes that bypass                          */
 /* setSetting (direct DB edits); setSetting() clears the entry       */
 /* immediately via invalidateSettingCache().                         */
-const SETTING_MEMO_TTL_MS = 300_000;
+const SETTING_MEMO_TTL_MS = 30_000;
 const settingMemo = new Map<string, { value: string | null; at: number }>();
 
 /* Whole-map memo for getPublicSettings() (perf wave, 2026-12-06):    */
 /* the public settings route is hit on every storefront page load    */
-/* and used to run a full isPublic findMany per request. Same 5 min  */
+/* and used to run a full isPublic findMany per request. Same 30 s   */
 /* TTL + invalidation discipline as the per-key memo above —         */
 /* setSetting() clears it through invalidateSettingCache().          */
 let publicSettingsMemo: { value: Record<string, string>; at: number } | null = null;
@@ -680,7 +683,7 @@ let publicSettingsMemo: { value: Record<string, string>; at: number } | null = n
 /* Whole-result memo for getIntegrationStatus() (speed wave S1): the  */
 /* status computation fans out over every provider's credential keys, */
 /* so its result is memoised per (category, providers) for the same   */
-/* 5 min TTL. setSetting() clears it through invalidateSettingCache() */
+/* 30 s TTL. setSetting() clears it through invalidateSettingCache() */
 /* below, so a just-saved credential never reads stale.               */
 const integrationStatusMemo = new Map<string, { value: IntegrationStatus[]; at: number }>();
 
@@ -692,6 +695,7 @@ export function invalidateSettingCache(key?: string): void {
   }
   publicSettingsMemo = null;
   integrationStatusMemo.clear();
+  settingsVersionMemo.clear();
   invalidateCacheKey(key).catch(() => {});
 }
 
@@ -856,7 +860,7 @@ export async function setSetting(input: {
 
 /** Public (non-secret) settings only — safe for admin list / client use. */
 export async function getPublicSettings(): Promise<Record<string, string>> {
-  // Perf wave (2026-12-06): served from the 5 min in-process memo on a
+  // Perf wave (2026-12-06): served from the 30 s in-process memo on a
   // warm isolate (see publicSettingsMemo above); the map is returned
   // untrimmed apart from the secret exclusion below — consumers read
   // keys this layer does not know about. The memo is a copy-on-read
@@ -882,6 +886,36 @@ export async function getPublicSettings(): Promise<Record<string, string>> {
   }
   publicSettingsMemo = { value: out, at: Date.now() };
   return out;
+}
+
+/* Settings-row version for branding asset URLs (wave I1): the      */
+/* newest updatedAt across the given keys, as a short base36 stamp.  */
+/* Render sites append it as ?v= (src/identity/asset-url.ts) so a    */
+/* logo replaced at the same URL busts browser/CDN caches on the     */
+/* next paint. Memoised on the same 30 s TTL + invalidation as the   */
+/* value memos — the saving isolate re-reads immediately, other      */
+/* isolates converge within the TTL. Fail-soft: "" = no version.     */
+const settingsVersionMemo = new Map<string, { value: string; at: number }>();
+
+export async function getSettingsVersion(keys: readonly string[]): Promise<string> {
+  const memoKey = keys.join(",");
+  const memoised = settingsVersionMemo.get(memoKey);
+  if (memoised !== undefined && Date.now() - memoised.at < SETTING_MEMO_TTL_MS) {
+    return memoised.value;
+  }
+  let value = "";
+  try {
+    const rows = await prisma.setting.findMany({
+      where: { key: { in: [...keys] } },
+      select: { updatedAt: true },
+    });
+    const newest = rows.reduce((max, row) => Math.max(max, row.updatedAt.getTime()), 0);
+    if (newest > 0) value = Math.floor(newest / 1000).toString(36);
+  } catch {
+    value = "";
+  }
+  settingsVersionMemo.set(memoKey, { value, at: Date.now() });
+  return value;
 }
 
 export interface IntegrationStatus {

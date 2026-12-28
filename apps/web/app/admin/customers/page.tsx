@@ -237,6 +237,26 @@ export default function AdminCustomersPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [draftFilters, setDraftFilters] = useState<CustomerFiltersState>(EMPTY_FILTERS);
+  // Wave L1-C: district filter was blind free text (server matches
+  // contains/insensitive, so a wrong spelling just returns nobody).
+  // Offer the canonical 64 districts as a datalist; typing a partial
+  // name still works.
+  const [districtOptions, setDistrictOptions] = useState<{ nameEn: string; nameBn: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/public/geo")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("geo"))))
+      .then((json: { data?: { districts: { nameEn: string; nameBn: string }[] }[] }) => {
+        if (cancelled || !Array.isArray(json.data)) return;
+        setDistrictOptions(json.data.flatMap((d) => d.districts));
+      })
+      .catch(() => {
+        // Datalist is a hint only; the text filter keeps working.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [filters, setFilters] = useState<CustomerFiltersState>(EMPTY_FILTERS);
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<null | "create" | "edit" | "merge" | "anonymize" | "import">(null);
@@ -948,8 +968,14 @@ export default function AdminCustomersPage() {
             <input
               value={draftFilters.tag}
               onChange={(e) => setDraftFilters({ ...draftFilters, tag: e.target.value })}
+              list="customer-tag-options"
               className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
+            <datalist id="customer-tag-options">
+              {[...new Set(customers.flatMap((c) => c.tags))].sort().map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
           </label>
           <label className="block text-caption text-text-muted">
             {s.filterBlocked}
@@ -980,8 +1006,15 @@ export default function AdminCustomersPage() {
             <input
               value={draftFilters.district}
               onChange={(e) => setDraftFilters({ ...draftFilters, district: e.target.value })}
+              list="customer-district-options"
+              placeholder={s.filterDistrictHint}
               className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-card px-2.5 text-sm text-text-main outline-none focus:border-ring"
             />
+            <datalist id="customer-district-options">
+              {districtOptions.map((d) => (
+                <option key={d.nameEn} value={d.nameEn} label={d.nameBn} />
+              ))}
+            </datalist>
           </label>
           <label className="block text-caption text-text-muted">
             {s.filterMinSpend}
@@ -1072,17 +1105,38 @@ export default function AdminCustomersPage() {
         </div>
       )}
 
-      {loadState === "ready" && visible.length === 0 && (
-        <div role="status">
-          <EmptyState title={s.emptyTitle} description={s.emptyText}>
-            {search.trim() !== "" && (
-              <Button variant="outline" className="mt-5" onClick={() => setSearch("")}>
-                {s.clearSearch}
-              </Button>
-            )}
-          </EmptyState>
-        </div>
-      )}
+      {loadState === "ready" && visible.length === 0 && (() => {
+        const hasActiveFilter =
+          search.trim() !== "" ||
+          Object.values(filters).some((v) => v.trim() !== "");
+        return (
+          <div role="status">
+            <EmptyState
+              title={s.emptyTitle}
+              description={hasActiveFilter ? s.emptyTextFiltered : s.emptyTextNone}
+            >
+              {hasActiveFilter ? (
+                <Button
+                  variant="outline"
+                  className="mt-5"
+                  onClick={() => {
+                    setDraftFilters(EMPTY_FILTERS);
+                    setFilters(EMPTY_FILTERS);
+                    setSearch("");
+                    setPage(1);
+                  }}
+                >
+                  {s.clearFilters}
+                </Button>
+              ) : (
+                <Button className="mt-5" onClick={openCreate}>
+                  {s.addCustomer}
+                </Button>
+              )}
+            </EmptyState>
+          </div>
+        );
+      })()}
 
       {loadState === "ready" && visible.length > 0 && (
         <>

@@ -76,6 +76,7 @@ export default function NeelHeader({
   cartCount,
   categories,
   headerMenu,
+  stripStartItems,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -153,6 +154,7 @@ export default function NeelHeader({
           <MobileMenuDrawer
             brandName={brandName}
             headerMenu={headerMenu}
+            stripStartItems={stripStartItems}
             categories={categories}
             triggerClassName="shrink-0 text-white hover:bg-white/10"
             footer={<LanguageSwitcher />}

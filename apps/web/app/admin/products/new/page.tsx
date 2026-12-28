@@ -1,11 +1,11 @@
 // Admin product CREATE page — server wrapper around the shared
 // ProductEditor (client). The server loads the live category list and
-// existing brand names from the real catalog DB (src/catalog/server-read)
+// the brand list from the real catalog DB (src/catalog/taxonomy-admin)
 // and hands the client component plain serializable props only.
 // Saving goes through POST /api/v1/admin/products (Zod-validated,
 // audit-logged, initial stock booked in the stock_movements ledger);
 // on success the editor redirects to the new product's edit page.
-import { listBrandNames, listCategories } from "@/catalog/server-read";
+import { listBrandsAdmin, listCategoryOptionsAdmin, listExistingTagsAdmin } from "@/catalog/taxonomy-admin";
 import { listAttributeSetsAdmin, type AdminAttributeSet } from "@/catalog/attributes-admin";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { PageHeader } from "@/admin-shell/PageHeader";
@@ -36,13 +36,17 @@ export default async function NewProductPage() {
   const gate = await checkPagePermission("products.view");
   if (!gate.allowed) return (<main className="min-w-0"><NoPermissionPanel permission="products.view" locale={locale} /></main>);
   const s = pick(locale, PRODUCTS_STRINGS);
-  const [categories, brandNames, attributeSetsRaw] = await Promise.all([
-    listCategories(),
-    listBrandNames(),
+  const [categories, brandsRaw, attributeSetsRaw, existingTags] = await Promise.all([
+    // L1-A: ALL categories (disabled flagged) in tree order — the
+    // public list hid disabled categories from the editor select.
+    listCategoryOptionsAdmin().catch(() => []),
+    listBrandsAdmin().catch(() => []),
     // Attribute-set library (Wave 16-1): feeds the variant editor's
     // key/value datalists. A library outage must never block product
     // creation — degrade to no suggestions.
     listAttributeSetsAdmin().catch((): AdminAttributeSet[] => []),
+    // L1-A: click-to-add tag chips; degrade to none on failure.
+    listExistingTagsAdmin().catch((): string[] => []),
   ]);
   const attributeSets: AttributeSetOption[] = attributeSetsRaw.map((s) => ({
     key: s.key,
@@ -53,11 +57,7 @@ export default async function NewProductPage() {
   // Product types (wave 15, doc 16 §P7): the editor shows the type
   // selector + per-type panels only when the module flag is on.
   const productTypesEnabled = isFeatureEnabled("module.product_types");
-  const categoryOptions: CategoryOption[] = categories.map((c) => ({
-    slug: c.slug,
-    nameBn: c.name.bn,
-    nameEn: c.name.en,
-  }));
+  const categoryOptions: CategoryOption[] = categories;
   return (
     <main className="min-w-0">
       <PageHeader
@@ -69,8 +69,9 @@ export default async function NewProductPage() {
       <ProductEditor
         mode="create"
         categories={categoryOptions}
-        brandNames={brandNames}
+        brands={brandsRaw.map((b) => ({ name: b.name, slug: b.slug, logoUrl: b.logoUrl }))}
         attributeSets={attributeSets}
+        existingTags={existingTags}
         initial={null}
         productTypesEnabled={productTypesEnabled}
       />

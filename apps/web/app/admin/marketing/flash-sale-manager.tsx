@@ -72,13 +72,17 @@ function formatDhaka(iso: string, locale: Locale): string {
   }).format(new Date(iso));
 }
 
-function statusMeta(s: MarketingStrings): Record<string, { label: string; tone: "success" | "info" | "neutral" | "warning" }> {
+function statusMeta(s: MarketingStrings): Record<string, { label: string; tone: "success" | "info" | "neutral" | "warning"; hint: string }> {
   return {
-    live: { label: s.flashStatusLive, tone: "success" },
-    upcoming: { label: s.flashStatusUpcoming, tone: "info" },
-    ended: { label: s.flashStatusEnded, tone: "neutral" },
-    inactive: { label: s.flashStatusInactive, tone: "warning" },
+    live: { label: s.flashStatusLive, tone: "success", hint: s.flashHintLive },
+    upcoming: { label: s.flashStatusUpcoming, tone: "info", hint: s.flashHintUpcoming },
+    ended: { label: s.flashStatusEnded, tone: "neutral", hint: s.flashHintEnded },
+    inactive: { label: s.flashStatusInactive, tone: "warning", hint: s.flashHintInactive },
   };
+}
+
+function productStatusLabel(status: string, s: MarketingStrings): string {
+  return status === "ACTIVE" ? s.productStatusActive : status === "DRAFT" ? s.productStatusDraft : status === "ARCHIVED" ? s.productStatusArchived : status;
 }
 
 const inputClass = "mt-1 min-h-[44px] w-full rounded-xl border border-border bg-card px-3 py-2 text-text-main";
@@ -330,6 +334,8 @@ export default function FlashSaleManager({
               </div>
               {products.length === 0 ? (
                 <p className="text-sm text-text-muted">{s.flashNoProducts}</p>
+              ) : itemRows.length === 0 ? (
+                <p className="text-sm text-text-muted">{s.flashItemsEmpty}</p>
               ) : null}
               <div className="grid gap-3">
                 {itemRows.map((row, i) => {
@@ -345,7 +351,7 @@ export default function FlashSaleManager({
                         >
                           {products.map((p) => (
                             <option key={p.id} value={p.id}>
-                              {locale === "en" ? p.titleEn : p.titleBn} ({p.status})
+                              {locale === "en" ? p.titleEn : p.titleBn} ({productStatusLabel(p.status, s)})
                             </option>
                           ))}
                         </select>
@@ -390,6 +396,16 @@ export default function FlashSaleManager({
                           required
                         />
                       </label>
+                      {product && product.status !== "ACTIVE" ? (
+                        <p className="text-xs font-medium text-warning-solid sm:col-span-2">{s.flashProductNotActive}</p>
+                      ) : null}
+                      {(() => {
+                        const variant = product?.variants.find((v) => v.id === row.variantId);
+                        const salePoisha = Math.round(Number.parseFloat(row.salePriceTaka) * 100);
+                        return variant && Number.isFinite(salePoisha) && salePoisha >= variant.pricePoisha ? (
+                          <p className="text-xs font-medium text-warning-solid sm:col-span-2">{s.flashPriceNotLower}</p>
+                        ) : null;
+                      })()}
                       <div className="sm:col-span-2">
                         <Button
                           type="button"
@@ -441,6 +457,9 @@ export default function FlashSaleManager({
                   </div>
                   <Badge tone={meta.tone}>{meta.label}</Badge>
                 </div>
+                <p className={`mt-1 text-xs ${st === "live" ? "text-text-muted" : "font-medium text-warning-solid"}`}>
+                  {st === "live" ? meta.hint : `⚠ ${meta.hint}`}
+                </p>
 
                 <ul className="mt-3 grid gap-1.5 text-sm">
                   {sale.items.map((item) => (

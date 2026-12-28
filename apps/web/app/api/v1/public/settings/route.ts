@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { getPublicSettings } from "@/lib/settings";
+import { getPublicSettings, getSettingsVersion } from "@/lib/settings";
+import { versionedAssetUrl } from "@/identity/asset-url";
 import { catalogCacheHeaders } from "@/lib/http-cache";
 
 // Perf wave (2026-12-06): the payload is identical for every
-// visitor, so the CDN may cache it (300s fresh + 600s SWR, the same
-// window as the public catalog routes), and getPublicSettings()
-// itself is backed by a 30s in-process memo. Settings edits
-// tolerate this staleness exactly like the other public routes:
-// display data only, nothing here gates a write. The error fallback
+// visitor, so the CDN may cache it. Wave I1 (2026-12-29): TTL cut
+// 300+600 → 30s fresh + 60s SWR — this payload carries the store
+// name/logo/menus, and the owner watched edits take 5–15 min to
+// appear as memo + ISR + CDN windows stacked. 30s still absorbs
+// page-load bursts at the edge; origin cost is one memoised read. The error fallback
 // below keeps NO cache headers, so a transient failure never gets
 // pinned at the edge.
 //
@@ -89,12 +90,20 @@ function allowlistedSettings(settings: Record<string, string>): Record<string, s
 export async function GET() {
   try {
     const settings = await getPublicSettings();
+    // Wave I1: ?v=<branding rows' updatedAt> so a logo/favicon
+    // replaced at the same URL busts browser/CDN image caches.
+    const brandingVersion = await getSettingsVersion([
+      "branding.logo_url",
+      "branding.favicon_url",
+    ]);
+    const logoUrl = versionedAssetUrl(settings["branding.logo_url"] || "", brandingVersion);
+    const faviconUrl = versionedAssetUrl(settings["branding.favicon_url"] || "", brandingVersion);
     return NextResponse.json(
       {
         data: {
           storeName: settings["general.store_name"] || "",
-          logoUrl: settings["branding.logo_url"] || "",
-          faviconUrl: settings["branding.favicon_url"] || "",
+          logoUrl,
+          faviconUrl,
           supportPhone: settings["general.support_phone"] || "",
           supportEmail: settings["general.support_email"] || "",
           storeAddress: settings["general.store_address"] || "",
@@ -112,10 +121,14 @@ export async function GET() {
           },
           currency: settings["general.currency"] || "BDT",
           locale: settings["general.locale"] || "bn",
-          settings: allowlistedSettings(settings),
+          settings: {
+            ...allowlistedSettings(settings),
+            ...(settings["branding.logo_url"] ? { "branding.logo_url": logoUrl } : {}),
+            ...(settings["branding.favicon_url"] ? { "branding.favicon_url": faviconUrl } : {}),
+          },
         },
       },
-      { headers: catalogCacheHeaders(300, 600) },
+      { headers: catalogCacheHeaders(30, 60) },
     );
   } catch (err) {
     return NextResponse.json({

@@ -6,9 +6,13 @@
 // client components can import this module without bundling zod.
 //
 // What lives in "site content":
+//   - strip start items — owner links pinned at the START of the
+//     category strip (wave J1: e.g. 3 brands before the categories)
 //   - header menu  — storefront top navigation (one level of children)
 //   - footer menu  — storefront footer link groups
 //   - hero slides  — homepage campaign slides (src/cms/HeroSlides)
+//   - home brand slugs — owner-picked brands for the homepage brands
+//     rail, in display order (empty = all brands with products)
 //
 // DEFAULTS POLICY (honesty rule): the DEFAULT_* constants below are
 // the built-in fallback copy, used ONLY until the owner saves their
@@ -32,6 +36,11 @@ export interface SiteMenuChild {
 export interface SiteMenuItem extends SiteMenuChild {
   children: SiteMenuChild[];
 }
+
+/** One owner link pinned at the start of the category strip (wave
+ *  J1) — same shape as a menu child: bn/en label, href, visibility.
+ *  Typical use: brand landings ("/brand/<slug>") before categories. */
+export type StripStartItem = SiteMenuChild;
 
 export interface FooterMenuLink {
   id: string;
@@ -67,16 +76,23 @@ export interface HeroSlide {
 }
 
 export interface SiteContent {
+  stripStartItems: StripStartItem[];
   headerMenu: SiteMenuItem[];
   footerMenu: FooterMenuGroup[];
   heroSlides: HeroSlide[];
+  /** Brand slugs picked for the homepage brands rail, in the order
+   *  the owner selected them. Empty = no pick: the homepage shows
+   *  every brand that has live products (the pre-picker behaviour). */
+  homeBrandSlugs: string[];
 }
 
 /** Which sections the owner has actually saved (vs. built-in defaults). */
 export interface SiteContentConfigured {
+  stripStartItems: boolean;
   headerMenu: boolean;
   footerMenu: boolean;
   heroSlides: boolean;
+  homeBrandSlugs: boolean;
 }
 
 /* ----------------------------- defaults ----------------------------- */
@@ -136,6 +152,14 @@ export const DEFAULT_FOOTER_MENU: FooterMenuGroup[] = [
 // renders its static editorial content — there is no "default campaign".
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [];
 
+// No built-in strip start items (wave J1): empty means the category
+// strip renders exactly as before — All Categories, then categories.
+export const DEFAULT_STRIP_START_ITEMS: StripStartItem[] = [];
+
+// No built-in homepage brand pick: empty means the homepage brands
+// rail shows every brand with live products, exactly as before.
+export const DEFAULT_HOME_BRAND_SLUGS: string[] = [];
+
 /* ------------------------- storefront shaping ------------------------ */
 
 /** Visible-only view for the storefront: hidden items/groups/links and
@@ -155,6 +179,10 @@ export function visibleFooterMenu(groups: readonly FooterMenuGroup[]): FooterMen
 
 export function activeHeroSlides(slides: readonly HeroSlide[]): HeroSlide[] {
   return slides.filter((s) => s.active);
+}
+
+export function visibleStripStartItems(items: readonly StripStartItem[]): StripStartItem[] {
+  return items.filter((i) => i.visible);
 }
 
 let idCounter = 0;

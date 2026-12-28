@@ -140,7 +140,9 @@ interface ThemesApiPayload {
  */
 export async function applyStoreDefaultThemeCss(): Promise<boolean> {
   try {
-    const res = await fetch("/api/v1/themes");
+    // no-store: never let the BROWSER cache answer — the CDN's
+    // s-maxage=30 is the intended shared cache (wave I3).
+    const res = await fetch("/api/v1/themes", { cache: "no-store" });
     const json = (await res.json()) as ThemesApiPayload;
     const theme =
       json.meta?.storeDefaultTheme ??
@@ -171,6 +173,11 @@ export function readSelectedThemeId(): string | null {
   return match.slice(THEME_COOKIE.length + 1) || null;
 }
 
+/** How often an OPEN tab re-checks for a theme change (wave I3).
+ *  Matches the themes API CDN s-maxage, so a poll never beats the
+ *  CDN by more than one window and costs one tiny JSON fetch. */
+const THEME_SYNC_POLL_MS = 30_000;
+
 export default function ThemeStyleSync() {
   const pathname = usePathname();
   useEffect(() => {
@@ -183,7 +190,11 @@ export default function ThemeStyleSync() {
     // from an admin path to a storefront path.
     if (pathname?.startsWith("/admin")) return;
     let cancelled = false;
-    (async () => {
+    let inFlight = false;
+
+    const resolve = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const themeId = readSelectedThemeId();
         if (!themeId) {
@@ -199,14 +210,33 @@ export default function ThemeStyleSync() {
         // No id-only cache shortcut here: the cached CSS is only
         // current if it was computed from the theme's latest
         // updatedAt, which needs the catalog fetch below.
-        const res = await fetch("/api/v1/themes");
+        const res = await fetch("/api/v1/themes", { cache: "no-store" });
         const json = (await res.json()) as ThemesApiPayload;
         if (cancelled) return;
         const storeDefault = json.meta?.storeDefaultTheme ?? null;
         const theme =
           (json.data ?? []).find((t) => t.id === themeId) ??
           (storeDefault && storeDefault.id === themeId ? storeDefault : undefined);
-        if (!theme) return; // Unknown id — leave bootstrap CSS as-is.
+        if (!theme) {
+          // Wave I3: the picked theme was deleted/unpublished —
+          // fall back to the store default (or clear) instead of
+          // keeping its CSS forever.
+          if (storeDefault) {
+            if (
+              readCache(THEME_CSS_FOR_STORAGE_KEY) !==
+                themeCacheKey(storeDefault) ||
+              !readCache(THEME_CSS_STORAGE_KEY)
+            ) {
+              storeAndApplyThemeCss(
+                themeCacheKey(storeDefault),
+                themeToFullStyleString(storeDefault),
+              );
+            }
+          } else {
+            clearThemeCss();
+          }
+          return;
+        }
         if (
           readCache(THEME_CSS_FOR_STORAGE_KEY) === themeCacheKey(theme) &&
           readCache(THEME_CSS_STORAGE_KEY)
@@ -217,10 +247,29 @@ export default function ThemeStyleSync() {
       } catch {
         // Defensive: theme sync must never break the page; whatever
         // the bootstrap applied stays in place.
+      } finally {
+        inFlight = false;
       }
-    })();
+    };
+
+    void resolve();
+    // Wave I3: an open tab used to keep the old theme until the
+    // next navigation. Re-check on focus/visibility return and on
+    // a 30s poll while visible, so a merchant's switch/colour edit
+    // lands in open tabs within ~30s (CDN window) without reload.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void resolve();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void resolve();
+    }, THEME_SYNC_POLL_MS);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.clearInterval(timer);
     };
   }, [pathname]);
 

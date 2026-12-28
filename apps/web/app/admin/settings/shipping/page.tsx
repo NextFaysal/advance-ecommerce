@@ -102,15 +102,37 @@ const PROVIDER_FIELDS: Record<ProviderKey, FieldDef[]> = {
   ],
 };
 
-const ZONE_KEYS = ["inside_dhaka", "outside_dhaka", "district"] as const;
+/* Wave L1-C: the zone rates below write the REAL shipping-engine
+ * keys (src/checkout/shipping.ts loadShippingRates). The previous
+ * courier.<zone>.charge_poisha keys had no consumer anywhere, so
+ * saving zone charges silently changed nothing at checkout; the
+ * inputs also never preloaded the saved values. Amounts are typed
+ * in TAKA here and stored as integer poisha. */
+const RATE_FIELDS = [
+  { key: "shipping.inside_dhaka_poisha", labelKey: "shipZoneInside" },
+  { key: "shipping.outside_dhaka_poisha", labelKey: "shipZoneOutside" },
+  { key: "shipping.pickup_poisha", labelKey: "shipZonePickup" },
+  { key: "shipping.free_above_poisha", labelKey: "shipFreeAbove" },
+  { key: "shipping.cod_fee_poisha", labelKey: "shipCodFee" },
+] as const;
 
-function zoneLabel(s: SettingsStrings, key: (typeof ZONE_KEYS)[number]): string {
-  return { inside_dhaka: s.shipZoneInside, outside_dhaka: s.shipZoneOutside, district: s.shipZoneDistrict }[key];
+function poishaToTakaInput(raw: string | undefined): string {
+  const n = Number(raw);
+  if (raw === undefined || raw.trim() === "" || !Number.isFinite(n) || n < 0) return "";
+  return (n / 100).toFixed(2).replace(/\.?0+$/, "");
+}
+
+function takaToPoisha(raw: string): number | null {
+  const n = Number(raw.trim());
+  if (raw.trim() === "" || !Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100);
 }
 
 interface SettingsLoad {
   values: Record<string, string>;
   configured: Record<string, boolean>;
+  /** Public settings map — carries the shipping.* rate keys. */
+  publicSettings: Record<string, string>;
 }
 
 async function postJson(url: string, body: Record<string, string>, s: SettingsStrings, locale: Locale): Promise<{ ok: boolean; message: string }> {
@@ -263,80 +285,80 @@ function ProviderSection({
   );
 }
 
-function ZonesSection() {
+function ZonesSection({ load, reload }: { load: SettingsLoad | null; reload: () => void }) {
   const { locale } = useLocale();
   const s = pick(locale, SETTINGS_STRINGS);
-  const [charges, setCharges] = useState<Record<string, string>>({});
-  const [thresholds, setThresholds] = useState<Record<string, string>>({});
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  // Hydrate once the saved rates arrive; never clobber typed edits
+  // on a later reload (dirty flag, same guard as provider secrets).
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!load || dirty) return;
+    const next: Record<string, string> = {};
+    for (const f of RATE_FIELDS) next[f.key] = poishaToTakaInput(load.publicSettings[f.key]);
+    setAmounts(next);
+  }, [load, dirty]);
 
   async function handleSave() {
-    for (const zoneKey of ZONE_KEYS) {
-      const zone = { key: zoneKey };
-      const charge = charges[zone.key] ?? "";
-      const freeAbove = thresholds[zone.key] ?? "";
-      if (charge !== "") {
-        const result = await postJson("/api/v1/admin/settings", {
-          key: `courier.${zone.key}.charge_poisha`,
-          value: charge,
-          reason: s.shipReasonCharge,
-        }, s, locale);
-        if (!result.ok) {
-          setStatus(result.message);
-          return;
-        }
-      }
-      if (freeAbove !== "") {
-        const result = await postJson("/api/v1/admin/settings", {
-          key: `courier.${zone.key}.free_above_poisha`,
-          value: freeAbove,
-          reason: s.shipReasonFree,
-        }, s, locale);
-        if (!result.ok) {
-          setStatus(result.message);
-          return;
-        }
+    setSaving(true);
+    for (const f of RATE_FIELDS) {
+      const poisha = takaToPoisha(amounts[f.key] ?? "");
+      if (poisha === null) continue; // blank/invalid = keep saved value
+      const result = await postJson("/api/v1/admin/settings", {
+        key: f.key,
+        value: String(poisha),
+        reason: s.shipReasonCharge,
+      }, s, locale);
+      if (!result.ok) {
+        setSaving(false);
+        setStatus(result.message);
+        return;
       }
     }
+    setSaving(false);
+    setDirty(false);
     setStatus(s.shipSaved);
+    reload();
   }
 
   return (
     <section className="rounded-3xl border border-border/60 bg-card p-5 shadow-card">
       <h2 className="font-display text-base font-semibold text-text-main">{s.shipZonesTitle}</h2>
-      <div className="mt-4 space-y-3">
-        {ZONE_KEYS.map((zoneKey) => {
-          const zone = { key: zoneKey, label: zoneLabel(s, zoneKey) };
-          return (
-            <div key={zone.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-              <span className="w-36 shrink-0 font-medium text-text-main">{zone.label}</span>
-              <label className="flex items-center gap-2 text-text-muted">
-                {s.shipCharge}
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={charges[zone.key] ?? ""}
-                  onChange={(e) => setCharges((c) => ({ ...c, [zone.key]: e.target.value }))}
-                  className={zoneInputCls}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-text-muted">
-                {s.shipFreeAbove}
-                <input
-                  type="number"
-                  placeholder="—"
-                  value={thresholds[zone.key] ?? ""}
-                  onChange={(e) => setThresholds((t) => ({ ...t, [zone.key]: e.target.value }))}
-                  className={zoneInputCls}
-                />
-              </label>
+      <p className="mt-1 max-w-2xl text-sm leading-relaxed text-text-muted">{s.shipZonesHint}</p>
+      {load === null ? (
+        <p className="mt-4 text-sm text-text-muted">{s.shipZonesLoading}</p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          {RATE_FIELDS.map((f) => (
+            <div key={f.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <span className="w-44 shrink-0 font-medium text-text-main">
+                {f.key === "shipping.free_above_poisha" || f.key === "shipping.cod_fee_poisha"
+                  ? s[f.labelKey]
+                  : `${s[f.labelKey]} — ${s.shipCharge}`}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                placeholder="0"
+                aria-label={s[f.labelKey]}
+                value={amounts[f.key] ?? ""}
+                onChange={(e) => {
+                  setDirty(true);
+                  setAmounts((a) => ({ ...a, [f.key]: e.target.value }));
+                }}
+                className={zoneInputCls}
+              />
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
         {status !== "" && <p className="mr-auto text-sm text-text-muted">{s.shipStatusPrefix}{status}</p>}
-        <button type="button" onClick={handleSave} className={`${saveBtnCls} ml-auto`}>
+        <button type="button" onClick={() => void handleSave()} disabled={saving || load === null} className={`${saveBtnCls} ml-auto disabled:opacity-50`}>
           {s.shipSaveZones}
         </button>
       </div>
@@ -356,14 +378,15 @@ export default function ShippingSettingsPage() {
       const data = (await res.json().catch(() => ({}))) as {
         data?: {
           integrationValues?: Record<string, string>;
+          publicSettings?: Record<string, string>;
           integrations?: { courier?: Array<{ provider: string; configured: boolean }> };
         };
       };
       const configured: Record<string, boolean> = {};
       for (const row of data.data?.integrations?.courier ?? []) configured[row.provider] = row.configured;
-      setLoad({ values: data.data?.integrationValues ?? {}, configured });
+      setLoad({ values: data.data?.integrationValues ?? {}, configured, publicSettings: data.data?.publicSettings ?? {} });
     } catch {
-      setLoad({ values: {}, configured: {} });
+      setLoad({ values: {}, configured: {}, publicSettings: {} });
     }
   }, []);
 
@@ -378,7 +401,7 @@ export default function ShippingSettingsPage() {
         {PROVIDERS.map((provider) => (
           <ProviderSection key={provider.key} providerKey={provider.key} label={provider.label} load={load} reload={reload} />
         ))}
-        <ZonesSection />
+        <ZonesSection load={load} reload={reload} />
       </div>
     </main>
   );

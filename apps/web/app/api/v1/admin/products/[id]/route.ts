@@ -13,6 +13,7 @@ import { productUpdateSchema } from "@/catalog/service";
 import { cmsStore } from "@/reports/cms";
 import { productTypePayloadLocked } from "@/catalog/product-types";
 import { getEntityCustomFieldValues } from "@/extensibility/custom-fields-store";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // GET /api/v1/admin/products/[id]
 // Cost masking (ADV-27): variant costs are returned only to holders
@@ -48,6 +49,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 // PATCH /api/v1/admin/products/[id] — update. If any variant price
 // changes, `reason` is required (sensitive action products.price_change).
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   await ensureDbFeatureFlags();
@@ -153,6 +155,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 // soft-deleted product is an idempotent success (alreadyDeleted: true),
 // never an error; a missing product is a 404.
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   if (!hasPermission(session.permissions, "products.delete")) {

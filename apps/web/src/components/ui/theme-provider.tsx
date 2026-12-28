@@ -79,7 +79,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Fetch public theme catalog.
   useEffect(() => {
     setIsLoading(true);
-    fetch("/api/v1/themes")
+    fetch("/api/v1/themes", { cache: "no-store" })
       .then((r) => r.json())
       .then((json: { data?: AppTheme[] }) => {
         setThemes(json.data ?? []);

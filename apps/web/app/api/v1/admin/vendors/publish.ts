@@ -45,6 +45,40 @@ export type ProductDecisionResult =
   | { ok: true; product: VendorProduct; publish: PublishOutcome }
   | { ok: false; status: number; code: string; message: string };
 
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * Find-or-create the catalog Brand for a vendor-chosen brandName,
+ * mirroring catalog service resolveBrandId (name, then slug). One
+ * deliberate difference: soft-deleted rows are matched and restored
+ * instead of filtered out — Brand.name/slug are unique, so filtering
+ * would make the create below crash the approval transaction when a
+ * previously deleted brand shares the name/slug. The vendor picking
+ * (or typing) the name is the intent to sell under it again.
+ */
+async function resolveBrandId(tx: Tx, brandName: string): Promise<string> {
+  const byName = await tx.brand.findFirst({
+    where: { name: brandName },
+    select: { id: true, deletedAt: true },
+  });
+  const slug = slugify(brandName) || "brand";
+  const hit = byName ?? await tx.brand.findFirst({
+    where: { slug },
+    select: { id: true, deletedAt: true },
+  });
+  if (hit) {
+    if (hit.deletedAt) {
+      await tx.brand.update({ where: { id: hit.id }, data: { deletedAt: null } });
+    }
+    return hit.id;
+  }
+  const created = await tx.brand.create({
+    data: { name: brandName, slug },
+    select: { id: true },
+  });
+  return created.id;
+}
+
 async function uniqueProductSlug(name: string): Promise<string> {
   const base = slugify(name) || "vendor-product";
   let candidate = base;
@@ -150,10 +184,19 @@ export async function decideVendorProduct(input: {
     let published = false;
 
     if (input.to === "APPROVED") {
+      // Vendor brand: undefined = never chosen, leave catalog brand
+      // alone; null = explicitly no brand, clear it; string =
+      // find-or-create. Resolved inside the approval transaction.
+      const brandId =
+        product.brandName === undefined
+          ? undefined
+          : product.brandName
+            ? await resolveBrandId(tx, product.brandName)
+            : null;
       if (productId) {
         const catalog = await tx.product.update({
           where: { id: productId },
-          data: { status: "ACTIVE", deletedAt: null },
+          data: { status: "ACTIVE", deletedAt: null, brandId },
           select: { slug: true },
         });
         slug = catalog.slug;
@@ -194,6 +237,7 @@ export async function decideVendorProduct(input: {
             descriptionBn: product.descriptionBn ?? product.productName,
             descriptionEn: product.descriptionEn ?? product.productName,
             categoryId: product.categoryId,
+            brandId: brandId ?? null,
             status: "ACTIVE",
             tags: [],
             weightGrams: product.weightGrams ?? null,

@@ -39,15 +39,15 @@ export function themeOptionsSettingKey(instanceId: string): string {
   return `theme.options.${instanceId}`;
 }
 
-/* 5 min in-process TTL cache around the options read (perf wave,   */
-/* 2026-12-06; TTL raised 60s → 5 min by speed wave S3) — the same   */
-/* pattern as the theme catalog cache in                             */
-/* src/lib/theme-repository.ts: resolution runs on every storefront  */
-/* render, and options are store-global data that change only via    */
-/* the admin save path. A DB ERROR is not cached, so a transient      */
-/* failure never masks recovery for the whole TTL; setThemeOptions() */
-/* deletes the entry so a save in this process applies immediately.  */
-const THEME_OPTIONS_CACHE_TTL_MS = 300_000;
+/* 30s in-process TTL cache around the options read (perf wave,      */
+/* 2026-12-06; TTL raised 60s → 5 min by speed wave S3, lowered      */
+/* back to 30s by wave I3 — this TTL is how long OTHER isolates      */
+/* keep serving pre-save options) — the same pattern as the theme    */
+/* catalog cache in src/lib/theme-repository.ts. A DB ERROR is not   */
+/* cached, so a transient failure never masks recovery for the       */
+/* whole TTL; setThemeOptions() deletes the entry so a save in       */
+/* this process applies immediately.                                 */
+const THEME_OPTIONS_CACHE_TTL_MS = 30_000;
 const themeOptionsCache = new Map<
   string,
   { at: number; value: Record<string, ThemeOptionValue> }

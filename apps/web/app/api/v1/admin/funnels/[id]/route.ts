@@ -3,6 +3,7 @@ import { z } from "zod";
 import { funnelStore as store, validateFunnelForPublish } from "@/funnels/store";
 import { funnelInputSchema, validateFunnelGraph } from "@/funnels/validate";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // /api/v1/admin/funnels/[id] — doc 34 §3.7. RBAC: content.page.
 // PATCH accepts two body shapes (the landing [id] convention):
@@ -31,6 +32,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const funnel = await store.get(params.id);
@@ -104,6 +106,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const funnel = await store.get(params.id);

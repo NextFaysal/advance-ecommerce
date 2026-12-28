@@ -9,6 +9,7 @@ import {
   getCategoryAdmin,
   updateCategoryAdmin,
 } from "@/catalog/taxonomy-admin";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Category by id (Wave P2a) — PATCH products.edit, DELETE
 // products.delete. DELETE is a soft delete (deletedAt) and is REFUSED
@@ -26,6 +27,7 @@ function taxonomyFailure(e: unknown): NextResponse {
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("products.edit");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));
@@ -68,6 +70,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("products.delete");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   try {

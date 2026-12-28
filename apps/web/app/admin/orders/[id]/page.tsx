@@ -56,7 +56,7 @@ import {
 } from "../../../../src/orders/components/labels";
 import { interpolate, pick, type Locale } from "../../../../src/i18n/locale";
 import { useLocale } from "../../../../src/i18n/LocaleProvider";
-import { ORDER_STRINGS } from "../strings";
+import { ORDER_STRINGS, type OrderStrings } from "../strings";
 import { MoneyBreakdown } from "../../../../src/orders/components/MoneyBreakdown";
 import { ORDER_DENSITY } from "../../../../src/orders/components/density";
 import { orderAgeLabel, previewMoneyProps } from "../list-helpers";
@@ -188,6 +188,27 @@ const NEXT_STEP_LABEL: Partial<Record<OrderStatus, Record<Locale, string>>> = {
   SHIPPED: { bn: "শিপ করুন", en: "Ship" },
   DELIVERED: { bn: "ডেলিভারি সম্পন্ন করুন", en: "Mark Delivered" },
   RETURN_REQUESTED: { bn: "রিটার্ন অনুরোধ করুন", en: "Request Return" },
+};
+
+/** Wave L1-C: what the CURRENT status means / what happens next.
+ *  Terminal statuses (CANCELLED/REFUNDED/EXCHANGED) have no legal
+ *  transition, so without this line the status card showed an empty
+ *  button row with no explanation. */
+const STATUS_HINT_KEY: Record<OrderStatus, keyof OrderStrings> = {
+  INCOMPLETE: "dtStatusHintIncomplete",
+  PENDING: "dtStatusHintPending",
+  CONFIRMED: "dtStatusHintConfirmed",
+  PROCESSING: "dtStatusHintProcessing",
+  PACKED: "dtStatusHintPacked",
+  SHIPPED: "dtStatusHintShipped",
+  DELIVERED: "dtStatusHintDelivered",
+  FAILED: "dtStatusHintFailed",
+  RETURN_REQUESTED: "dtStatusHintReturnRequested",
+  RETURNING: "dtStatusHintReturning",
+  RETURNED: "dtStatusHintReturned",
+  CANCELLED: "dtStatusHintCancelled",
+  REFUNDED: "dtStatusHintRefunded",
+  EXCHANGED: "dtStatusHintExchanged",
 };
 
 function SectionTitle({ children, sub }: { children: React.ReactNode; sub?: string }) {
@@ -764,6 +785,9 @@ export default function AdminOrderDetailPage({ params }: { params: { id: string 
                       <SectionTitle sub={s.dtStatusChangeSub}>
                         {s.dtStatusChangeTitle}
                       </SectionTitle>
+                      <p className="mb-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-small leading-relaxed">
+                        {s[STATUS_HINT_KEY[order.status]]}
+                      </p>
                       <label className="mb-1.5 block text-small font-medium" htmlFor="transition-reason">
                         {s.dtReasonLabel}
                       </label>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { guardError, requireAdmin } from "@/reports/guard";
 import { setSetting } from "@/lib/settings";
@@ -87,6 +88,8 @@ export async function POST(req: Request) {
     );
   }
 
+  // Wave I1: setup writes store identity — flush ISR immediately.
+  revalidatePath("/", "layout");
   return NextResponse.json(
     {
       data: { submissionId, settings, persisted: true },

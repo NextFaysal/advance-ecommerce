@@ -126,6 +126,7 @@ export default function CircuitHeader({
   cartCount,
   categories,
   headerMenu,
+  stripStartItems,
 }: ThemeHeaderProps) {
   const themeView = useThemeView();
   const showFloatingActions = themeView.options.showFloatingActions !== false;
@@ -171,6 +172,7 @@ export default function CircuitHeader({
             <MobileMenuDrawer
               brandName={brandName}
               headerMenu={headerMenu}
+              stripStartItems={stripStartItems}
               categories={categories}
               triggerClassName="shrink-0 text-white hover:bg-white/10"
               footer={<LanguageSwitcher />}
@@ -286,6 +288,19 @@ export default function CircuitHeader({
             <Icon name="grid" size={16} />
             {s.allCategories}
           </Link>
+          {(stripStartItems ?? []).map((item) => {
+            const external = /^https?:\/\//.test(item.href);
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="shrink-0 whitespace-nowrap px-3 py-3 text-sm font-bold text-text-main transition hover:text-primary lg:py-2.5"
+              >
+                {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
+              </Link>
+            );
+          })}
           {(categories ?? []).map((c) => (
             <Link
               key={c.slug}

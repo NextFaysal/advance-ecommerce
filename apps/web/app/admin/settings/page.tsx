@@ -747,6 +747,7 @@ export default async function AdminSettingsPage() {
           {dbReady ? s.idxSummaryDbReady : s.idxSummaryDbDown}
           {s.idxSummarySecret}
         </p>
+        <p className="mt-1 text-sm text-text-muted">{s.idxLockedHint}</p>
       </Card>
 
       <div className="mb-6">

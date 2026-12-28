@@ -16,7 +16,8 @@
 //
 // Power tools:
 //  - Row selection + bulk bar -> POST /api/v1/admin/products/bulk
-//    (status / price-adjust % with REQUIRED reason / soft delete
+//    (status / price-adjust % with REQUIRED reason / brand assign
+//    incl. new-brand find-or-create and clear / soft delete
 //    with REQUIRED reason). The result summary lists every failure.
 //  - Quick edit: price (first variant, taka input, reason collected
 //    in an inline prompt row — mirroring the product editor), total
@@ -61,6 +62,14 @@ export interface ProductRow {
   stock: number;
   status: string;
   variantCount: number;
+  /** L1-A silent-gate hint inputs (see service ProductListItem). */
+  publishAt: string | null;
+  categoryNameBn: string;
+  categoryNameEn: string;
+  categoryIsActive: boolean;
+  brandName: string | null;
+  imageCount: number;
+  activeVariantCount: number;
 }
 
 const PAGE_SIZE = 25;
@@ -99,6 +108,21 @@ const HIDEABLE_KEYS = ["price", "stock", "status"] as const;
 interface CategoryOption {
   slug: string;
   nameBn: string;
+  nameEn: string;
+  isActive: boolean;
+}
+
+/** One existing brand for the bulk-bar brand <select>, slimmed by
+ *  page.tsx from listBrandsAdmin (src/catalog/taxonomy-admin) — the
+ *  same shape the product editor receives. The bulk payload contract
+ *  is brandName (find-or-create server-side), so the option VALUE is
+ *  the brand name; slug/logo are display only. Defined locally (not
+ *  imported from product-editor) so the heavy editor chunk never
+ *  rides along with the list table. */
+export interface BrandOption {
+  name: string;
+  slug: string;
+  logoUrl: string | null;
 }
 
 interface BulkResultItem {
@@ -118,6 +142,11 @@ interface SlimListProduct {
   title: { bn: string; en: string };
   status: string;
   variants: Array<{ pricePoisha: number; stock: number; isActive: boolean }>;
+  publishAt: string | null;
+  categoryName: { bn: string; en: string };
+  categoryIsActive: boolean;
+  brandName: string | null;
+  imageCount: number;
 }
 
 function toRow(p: SlimListProduct): ProductRow {
@@ -129,6 +158,13 @@ function toRow(p: SlimListProduct): ProductRow {
     stock: p.variants.reduce((s, v) => s + v.stock, 0),
     status: p.status,
     variantCount: p.variants.length,
+    publishAt: p.publishAt ?? null,
+    categoryNameBn: p.categoryName?.bn ?? "",
+    categoryNameEn: p.categoryName?.en ?? "",
+    categoryIsActive: p.categoryIsActive !== false,
+    brandName: p.brandName ?? null,
+    imageCount: p.imageCount ?? 0,
+    activeVariantCount: p.variants.filter((v) => v.isActive).length,
   };
 }
 
@@ -228,10 +264,12 @@ export function ProductsTable({
   canDelete,
   canEdit,
   canCreate,
+  brands,
 }: {
   canDelete: boolean;
   canEdit: boolean;
   canCreate: boolean;
+  brands: BrandOption[];
 }) {
   const { locale } = useLocale();
   const s = pick(locale, PRODUCTS_STRINGS);
@@ -277,6 +315,14 @@ export function ProductsTable({
   const [bulkPercent, setBulkPercent] = useState("");
   const [bulkReason, setBulkReason] = useState("");
   const [bulkModalError, setBulkModalError] = useState("");
+  // Bulk brand assign: "" = nothing chosen yet, "__new__" reveals the
+  // free-text name, "__clear__" removes the brand, anything else is an
+  // existing brand's name (the editor's sentinel pattern).
+  const [bulkBrandChoice, setBulkBrandChoice] = useState("");
+  const [bulkBrandNewName, setBulkBrandNewName] = useState("");
+  // Bulk category assign (L1-A, sibling of bulk brand): "" = nothing
+  // chosen yet, anything else is a category slug from the filter list.
+  const [bulkCategoryChoice, setBulkCategoryChoice] = useState("");
   const [deleteModal, setDeleteModal] = useState(false);
   const [bulkDeleteReason, setBulkDeleteReason] = useState("");
   const [bulkDeleteError, setBulkDeleteError] = useState("");
@@ -407,10 +453,10 @@ export function ProductsTable({
       try {
         const res = await fetch("/api/v1/admin/categories", { cache: "no-store" });
         const body = (await res.json().catch(() => null)) as
-          | { data?: { categories?: { slug: string; nameBn: string }[] } }
+          | { data?: { categories?: { slug: string; nameBn: string; nameEn: string; isActive: boolean }[] } }
           | null;
         if (alive && res.ok && body?.data?.categories) {
-          setCategories(body.data.categories.map((c) => ({ slug: c.slug, nameBn: c.nameBn })));
+          setCategories(body.data.categories.map((c) => ({ slug: c.slug, nameBn: c.nameBn, nameEn: c.nameEn, isActive: c.isActive !== false })));
         }
       } catch {
         // Category filter is best-effort — the list works without it.
@@ -624,6 +670,25 @@ export function ProductsTable({
     setBulkDeleteError("");
     void callBulk({ ids: [...selected], action: "delete", reason: bulkDeleteReason.trim() });
     setBulkDeleteReason("");
+  }
+
+  function applyBulkBrand() {
+    // null clears the brand; a name is find-or-created server-side.
+    const brandName =
+      bulkBrandChoice === "__clear__"
+        ? null
+        : bulkBrandChoice === "__new__"
+          ? bulkBrandNewName.trim()
+          : bulkBrandChoice;
+    if (brandName === "") return; // nothing chosen / blank new name
+    void callBulk({ ids: [...selected], action: "brand", brandName });
+    setBulkBrandChoice("");
+    setBulkBrandNewName("");
+  }
+
+  function applyBulkCategory() {
+    if (bulkCategoryChoice === "") return;
+    void callBulk({ ids: [...selected], action: "category", categorySlug: bulkCategoryChoice });
   }
 
   /* ---------------------------- quick edit ---------------------------- */
@@ -963,6 +1028,42 @@ export function ProductsTable({
     );
   }
 
+  /** L1-A: why this product may be invisible/unbuyable in the store,
+   *  in plain words under the title — the gates that used to be
+   *  silent (draft/archived, future publishAt, disabled category,
+   *  no image, no active variant). */
+  function renderRowMeta(row: ProductRow) {
+    const hints: string[] = [];
+    if (row.status !== "ACTIVE") hints.push(s.hintNotLive);
+    else if (row.publishAt && new Date(row.publishAt).getTime() > Date.now()) hints.push(s.hintScheduled);
+    if (!row.categoryIsActive) hints.push(s.hintCategoryInactive);
+    if (row.imageCount === 0) hints.push(s.hintNoImage);
+    if (row.activeVariantCount === 0) hints.push(s.hintNoActiveVariant);
+    const categoryName = locale === "en" ? row.categoryNameEn : row.categoryNameBn;
+    return (
+      <>
+        <span className="mt-0.5 block text-caption text-text-subtle">
+          {categoryName}
+          {row.categoryIsActive ? "" : s.catInactiveSuffix}
+          {" · "}
+          {row.brandName ?? s.rowNoBrand}
+        </span>
+        {hints.length > 0 ? (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {hints.map((h) => (
+              <span
+                key={h}
+                className="inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium leading-snug text-warning-solid ring-1 ring-inset ring-warning-solid/25"
+              >
+                {h}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
   function renderRowActions(row: ProductRow) {
     if (!showActions) return null;
     return (
@@ -1008,7 +1109,8 @@ export function ProductsTable({
             <option value="">{s.allCategories}</option>
             {categories.map((c) => (
               <option key={c.slug} value={c.slug}>
-                {c.nameBn}
+                {locale === "en" ? c.nameEn : c.nameBn}
+                {c.isActive ? "" : s.catInactiveSuffix}
               </option>
             ))}
           </select>
@@ -1112,6 +1214,79 @@ export function ProductsTable({
               >
                 {s.bulkPriceAdjust}
               </button>
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkBrandChoice}
+                  disabled={bulkBusy}
+                  onChange={(e) => setBulkBrandChoice(e.target.value)}
+                  aria-label={s.bulkBrand}
+                  className="h-11 max-w-[220px] rounded-xl border border-border bg-card px-2.5 text-small font-semibold shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary disabled:opacity-50"
+                >
+                  <option value="">{s.bulkBrandPlaceholder}</option>
+                  {brands.map((b) => (
+                    <option key={b.slug} value={b.name}>
+                      {b.name}
+                    </option>
+                  ))}
+                  <option value="__new__">{s.bulkBrandNew}</option>
+                  <option value="__clear__">{s.bulkBrandClear}</option>
+                </select>
+                {bulkBrandChoice === "__new__" ? (
+                  <input
+                    autoFocus
+                    value={bulkBrandNewName}
+                    disabled={bulkBusy}
+                    onChange={(e) => setBulkBrandNewName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyBulkBrand();
+                      }
+                    }}
+                    placeholder={s.bulkBrandNewPh}
+                    aria-label={s.bulkBrandNew}
+                    maxLength={128}
+                    className="h-11 w-52 max-w-full rounded-xl border border-border bg-card px-3 text-small shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary disabled:opacity-50"
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  disabled={
+                    bulkBusy ||
+                    bulkBrandChoice === "" ||
+                    (bulkBrandChoice === "__new__" && bulkBrandNewName.trim() === "")
+                  }
+                  onClick={applyBulkBrand}
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50"
+                >
+                  {s.bulkBrandApply}
+                </button>
+              </span>
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkCategoryChoice}
+                  disabled={bulkBusy}
+                  onChange={(e) => setBulkCategoryChoice(e.target.value)}
+                  aria-label={s.bulkCategory}
+                  className="h-11 max-w-[220px] rounded-xl border border-border bg-card px-2.5 text-small font-semibold shadow-xs outline-none transition duration-base ease-smooth focus:border-brand-ink focus:ring-[3px] focus:ring-brand-ink/15 hover:border-primary disabled:opacity-50"
+                >
+                  <option value="">{s.bulkCategoryPlaceholder}</option>
+                  {categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {locale === "en" ? c.nameEn : c.nameBn}
+                      {c.isActive ? "" : s.catInactiveSuffix}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={bulkBusy || bulkCategoryChoice === ""}
+                  onClick={applyBulkCategory}
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-card px-3.5 text-small font-semibold shadow-xs transition duration-fast ease-smooth hover:border-primary disabled:opacity-50"
+                >
+                  {s.bulkCategoryApply}
+                </button>
+              </span>
             </>
           ) : null}
           {canDelete ? (
@@ -1130,7 +1305,12 @@ export function ProductsTable({
           <button
             type="button"
             disabled={bulkBusy}
-            onClick={() => setSelected(new Set())}
+            onClick={() => {
+              setSelected(new Set());
+              setBulkBrandChoice("");
+              setBulkBrandNewName("");
+              setBulkCategoryChoice("");
+            }}
             className="ml-auto inline-flex min-h-[44px] items-center rounded-xl px-3.5 text-small font-semibold text-text-muted transition duration-fast ease-smooth hover:text-text-main disabled:opacity-50"
           >
             {s.bulkClear}
@@ -1293,6 +1473,7 @@ export function ProductsTable({
                         >
                           /{p.slug}
                         </Link>
+                        {renderRowMeta(p)}
                       </td>
                       {cols.isVisible("price") ? (
                         <td className="px-4 py-3 align-top">{renderPriceCell(p)}</td>
@@ -1361,6 +1542,7 @@ export function ProductsTable({
                       >
                         /{p.slug}
                       </Link>
+                      {renderRowMeta(p)}
                     </div>
                   </div>
                   {renderStatusCell(p)}

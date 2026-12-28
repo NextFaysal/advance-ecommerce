@@ -48,7 +48,7 @@ import { NumeralsToggle, useDigitText } from "@/components/ui/numerals";
 import type { PublicProduct } from "@/catalog/types";
 import type { PublicCategoryNode } from "@/catalog/category-tree";
 import { minVariantPricePoisha } from "@/catalog/types";
-import { DEFAULT_HEADER_MENU, type SiteMenuItem } from "@/cms/site-content-types";
+import { DEFAULT_HEADER_MENU, type SiteMenuItem, type StripStartItem } from "@/cms/site-content-types";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
@@ -85,6 +85,10 @@ export interface SiteHeaderProps {
    *  to render the built-in default menu (DEFAULT_HEADER_MENU) —
    *  identical links, so the header never waits on the CMS fetch. */
   headerMenu?: ReadonlyArray<SiteMenuItem>;
+  /** Owner links pinned at the start of the category strip (wave
+   *  J1, Admin → Content → মেনুর শুরুতে), already visible-filtered.
+   *  Undefined/empty = strip renders exactly as before. */
+  stripStartItems?: ReadonlyArray<StripStartItem>;
 }
 
 // Sensible BD storefront trending terms live in ./strings as
@@ -328,7 +332,7 @@ function SearchPanelContent({
   );
 }
 
-export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCount, categories, headerMenu }: SiteHeaderProps) {
+export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCount, categories, headerMenu, stripStartItems }: SiteHeaderProps) {
   const { locale, t } = useLocale();
   // Merchant identity: configured store name, else the neutral
   // localized fallback — never the platform name.
@@ -665,6 +669,7 @@ export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCoun
               brandName={brandName}
               logoUrl={logoUrl}
               headerMenu={headerMenu}
+              stripStartItems={stripStartItems}
               categories={categories}
               footer={<LanguageSwitcher />}
             />
@@ -695,6 +700,19 @@ export default function SiteHeader({ brandName: brandNameProp, logoUrl, cartCoun
                 {s.allCategories}
                 <ChevronDownIcon />
               </button>
+              {(stripStartItems ?? []).map((item) => {
+                const external = /^https?:\/\//.test(item.href);
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                    className="rounded-lg px-3 py-2 text-sm font-semibold text-text-main transition hover:text-primary"
+                  >
+                    {locale === "bn" ? item.labelBn : item.labelEn || item.labelBn}
+                  </a>
+                );
+              })}
               <a href="/shop" className="rounded-lg px-3 py-2 text-sm font-medium text-text-muted transition hover:text-primary">
                 {t.allProducts}
               </a>

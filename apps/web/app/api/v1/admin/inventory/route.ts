@@ -9,6 +9,7 @@ import {
 } from "@/inventory/repository";
 import { writeAudit } from "@/lib/audit";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // GET /api/v1/admin/inventory — list + low stock + valuation (DB, Prisma)
 // POST — a stock movement via the ledger (never a direct quantity edit).
@@ -70,6 +71,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("inventory.adjust");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { setCouponActiveDb } from "@/marketing/repository";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Coupon detail — PATCH ({ isActive } toggle) only. There is no full
 // update or delete endpoint: definitions are created via the collection
@@ -12,6 +13,7 @@ import { guardError, requireAdmin } from "@/reports/guard";
 const couponActiveSchema = z.object({ isActive: z.boolean() });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("marketing.coupon");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

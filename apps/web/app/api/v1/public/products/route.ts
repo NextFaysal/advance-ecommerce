@@ -91,7 +91,7 @@ export async function GET(req: Request) {
       // a cold origin generation of the pageSize=100 variant takes
       // ~5s on Neon, so the fresh window is kept wide; the data is
       // display-only and checkout re-validates price/stock live.
-      { headers: catalogCacheHeaders(300, 900) },
+      { headers: catalogCacheHeaders(60, 300) },
     );
   } catch (error) {
     return handleServiceError(error);

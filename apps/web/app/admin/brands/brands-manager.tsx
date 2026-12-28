@@ -67,6 +67,10 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
   // duplicate clicks (second delete errored "not found").
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // L1-A bulk delete (sibling of the products bulk bar) over the
+  // same guarded per-item DELETE, with an ok/failed summary.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Background reconcile after a mutation: the list is already updated
   // from the mutation response, so a slow/failed refetch must not
@@ -154,6 +158,41 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
     }
   }
 
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function bulkDelete() {
+    if (bulkBusy || selected.size === 0) return;
+    setBulkBusy(true);
+    let ok = 0;
+    let failed = 0;
+    for (const id of [...selected]) {
+      try {
+        await apiL(`/api/v1/admin/brands/${id}`, { method: "DELETE" });
+        setBrands((prev) => prev.filter((b) => b.id !== id));
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkBusy(false);
+    setSelected(new Set());
+    setNotice({
+      tone: failed > 0 ? "error" : "success",
+      text: interpolate(s.bulkSummary, {
+        ok,
+        failPart: failed > 0 ? interpolate(s.bulkSummaryFailPart, { count: failed }) : "",
+      }),
+    });
+    void refresh();
+  }
+
   return (
     <div>
       {notice ? (
@@ -173,6 +212,35 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
           <Icon name="plus" size={16} /> {s.newBrand}
         </Button>
       </div>
+
+      {brands.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={selected.size === brands.length && brands.length > 0}
+              onChange={(e) =>
+                setSelected(e.target.checked ? new Set(brands.map((b) => b.id)) : new Set())
+              }
+              className="h-5 w-5 accent-primary"
+            />
+            {s.selectAll}
+          </label>
+          {selected.size > 0 ? (
+            <>
+              <span className="text-sm font-semibold text-text-main">
+                {interpolate(s.selectedCount, { count: selected.size })}
+              </span>
+              <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => void bulkDelete()}>
+                {s.bulkDelete}
+              </Button>
+              <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSelected(new Set())}>
+                {s.bulkClear}
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {brands.length === 0 ? (
         <EmptyState title={s.pageTitle} description={s.empty} actionLabel={s.newBrand} onAction={openCreate} />
@@ -194,6 +262,13 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
                   <tr key={brand.id} className="border-t border-border/60 transition duration-fast ease-smooth first:border-t-0 hover:bg-brand-soft/60">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(brand.id)}
+                          onChange={(e) => toggleSelected(brand.id, e.target.checked)}
+                          aria-label={interpolate(s.selectAria, { name: brand.name })}
+                          className="h-5 w-5 shrink-0 accent-primary"
+                        />
                         {brand.logoUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={brand.logoUrl} alt="" className="h-11 w-11 rounded-xl bg-surface-2 object-contain ring-1 ring-border" />
@@ -207,11 +282,19 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
                           {brand.description ? (
                             <span className="block max-w-md truncate text-xs text-text-muted">{brand.description}</span>
                           ) : null}
+                          {!brand.logoUrl ? (
+                            <span className="block text-xs text-text-muted">{s.noLogoHint}</span>
+                          ) : null}
                         </span>
                       </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-text-muted">{brand.slug}</td>
-                    <td className="tnum px-4 py-3">{interpolate(s.productsCount, { count: brand.productCount })}</td>
+                    <td className="tnum px-4 py-3">
+                      {interpolate(s.productsCount, { count: brand.productCount })}
+                      {brand.productCount === 0 ? (
+                        <span className="mt-0.5 block max-w-[240px] whitespace-normal text-xs font-normal text-text-muted">{s.emptyHint}</span>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="secondary" onClick={() => openEdit(brand)}>
@@ -233,6 +316,13 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
             {brands.map((brand) => (
               <li key={brand.id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
                 <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(brand.id)}
+                    onChange={(e) => toggleSelected(brand.id, e.target.checked)}
+                    aria-label={interpolate(s.selectAria, { name: brand.name })}
+                    className="h-5 w-5 shrink-0 accent-primary"
+                  />
                   {brand.logoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={brand.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-surface-2 object-contain ring-1 ring-border" />
@@ -251,6 +341,12 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
                 </div>
                 {brand.description ? (
                   <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-text-muted">{brand.description}</p>
+                ) : null}
+                {!brand.logoUrl ? (
+                  <p className="mt-2 text-xs leading-relaxed text-text-muted">{s.noLogoHint}</p>
+                ) : null}
+                {brand.productCount === 0 ? (
+                  <p className="mt-2 text-xs leading-relaxed text-text-muted">{s.emptyHint}</p>
                 ) : null}
                 <div className="mt-3 flex gap-1.5 [&>*]:flex-1">
                   <Button size="sm" variant="secondary" onClick={() => openEdit(brand)}>
@@ -292,6 +388,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
             value={form.slug}
             onChange={(e) => setForm({ ...form, slug: e.target.value })}
             placeholder={s.slugPh}
+            helper={s.slugHelper}
           />
           <Input
             label={s.logoUrl}
@@ -299,6 +396,7 @@ export function BrandsManager({ initial }: { initial: AdminBrand[] }) {
             value={form.logoUrl}
             onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
             placeholder={s.logoPh}
+            helper={s.logoHelper}
           />
           <div>
             <MediaFieldButton onSelect={(url) => setForm({ ...form, logoUrl: url })} />

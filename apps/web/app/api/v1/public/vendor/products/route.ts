@@ -67,7 +67,11 @@ export async function POST(req: Request) {
       descriptionEn: input.descriptionEn ?? null,
       categoryId: input.categoryId ?? null,
       imageUrls: input.imageUrls,
-      attributes: { nameBn: input.nameBn, nameEn: input.nameEn },
+      attributes: {
+        nameBn: input.nameBn,
+        nameEn: input.nameEn,
+        brandName: input.brandName?.trim() || null,
+      },
       approval: "PENDING_REVIEW",
       rejectionReason: null,
       submittedAt: now,

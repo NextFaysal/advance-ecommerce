@@ -34,7 +34,7 @@ export default async function VendorProductsPage() {
   const catalog = catalogIds.length
     ? await prisma.product.findMany({
         where: { id: { in: catalogIds } },
-        select: { id: true, slug: true, status: true },
+        select: { id: true, slug: true, status: true, brand: { select: { name: true } } },
       })
     : [];
   const catalogById = new Map(catalog.map((c) => [c.id, c]));
@@ -42,7 +42,7 @@ export default async function VendorProductsPage() {
   const products: VendorProductItem[] = rows.map((row) => {
     const attrs =
       row.attributes && typeof row.attributes === "object" && !Array.isArray(row.attributes)
-        ? (row.attributes as { nameBn?: string; nameEn?: string })
+        ? (row.attributes as { nameBn?: string; nameEn?: string; brandName?: string | null })
         : {};
     const cat = row.productId ? catalogById.get(row.productId) : undefined;
     const published = row.approval === "APPROVED" && cat?.status === "ACTIVE";
@@ -58,6 +58,10 @@ export default async function VendorProductsPage() {
       descriptionBn: row.descriptionBn,
       descriptionEn: row.descriptionEn,
       categoryId: row.categoryId,
+      // Vendor-chosen brand; catalog brand fallback for older listings.
+      brandName:
+        (typeof attrs.brandName === "string" && attrs.brandName.trim() ? attrs.brandName : null)
+        ?? cat?.brand?.name ?? null,
       imageUrls: row.imageUrls ?? [],
       approval: row.approval,
       rejectionReason: row.rejectionReason,

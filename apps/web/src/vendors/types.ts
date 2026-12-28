@@ -58,6 +58,11 @@ export interface VendorProduct {
   stock?: number;
   imageUrls?: string[];
   categoryId?: string | null;
+  /** Vendor-chosen brand name, from VendorProduct.attributes.brandName
+   *  (no column). Undefined = never set (publish leaves the catalog
+   *  product's brand alone); null = explicitly no brand (publish
+   *  clears it); string = find-or-create that catalog Brand. */
+  brandName?: string | null;
   compareAtPoisha?: number | null;
   weightGrams?: number | null;
   submittedAt?: string | null;

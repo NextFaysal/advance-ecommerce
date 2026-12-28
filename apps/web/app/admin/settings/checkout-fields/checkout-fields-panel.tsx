@@ -36,6 +36,7 @@ import {
   type CheckoutFieldsConfig,
 } from "@/checkout/fields";
 import { apiErrorText } from "@/admin/api-error";
+import { PAYMENT_METHOD_CAPABILITIES } from "@/checkout/payment-methods";
 
 const INPUT_CLASS =
   "w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-text-main outline-none transition placeholder:text-text-subtle focus:border-ring focus:ring-2 focus:ring-ring/30";
@@ -79,6 +80,46 @@ const CONDITION_VALUE_HINTS: Record<string, string> = {
   shippingMethod: "inside_dhaka, outside_dhaka, pickup",
   division: "Dhaka, Chattogram",
 };
+
+/* Wave L1-C: condition values are enums, but were hand-typed comma
+ * text — one typo ("bkahs", "Chittagong") and the condition silently
+ * never matches. Offer the canonical values as toggle chips; the
+ * text input stays for anything custom. Division names are the
+ * canonical nameEn set from the BD geo dataset (8 divisions). */
+const DIVISION_OPTIONS: { value: string; labelBn: string }[] = [
+  { value: "Dhaka", labelBn: "ঢাকা" },
+  { value: "Chattogram", labelBn: "চট্টগ্রাম" },
+  { value: "Rajshahi", labelBn: "রাজশাহী" },
+  { value: "Khulna", labelBn: "খুলনা" },
+  { value: "Mymensingh", labelBn: "ময়মনসিংহ" },
+  { value: "Rangpur", labelBn: "রংপুর" },
+  { value: "Barishal", labelBn: "বরিশাল" },
+  { value: "Sylhet", labelBn: "সিলেট" },
+];
+
+function conditionValueOptions(
+  source: ConditionSource,
+  s: { shipZoneInside: string; shipZoneOutside: string; shipZonePickup: string },
+  locale: string,
+): { value: string; label: string }[] {
+  if (source === "paymentMethod") {
+    return PAYMENT_METHOD_CAPABILITIES.map((m) => ({ value: m.method, label: m.label }));
+  }
+  if (source === "shippingMethod") {
+    return [
+      { value: "inside_dhaka", label: s.shipZoneInside },
+      { value: "outside_dhaka", label: s.shipZoneOutside },
+      { value: "pickup", label: s.shipZonePickup },
+    ];
+  }
+  if (source === "division") {
+    return DIVISION_OPTIONS.map((d) => ({
+      value: d.value,
+      label: locale === "bn" ? d.labelBn : d.value,
+    }));
+  }
+  return [];
+}
 
 /** Comma-separated editor text → clean value list (trim, drop empties, de-dupe). */
 function parseConditionValues(text: string): string[] {
@@ -163,6 +204,34 @@ function ConditionEditor({
       </select>
       {isValues && (
         <>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {conditionValueOptions(source, s, locale).map((opt) => {
+              const selected = parseConditionValues(draft).some(
+                (v) => v.toLowerCase() === opt.value.toLowerCase(),
+              );
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    const current = parseConditionValues(draft);
+                    const next = selected
+                      ? current.filter((v) => v.toLowerCase() !== opt.value.toLowerCase())
+                      : [...current, opt.value];
+                    onValuesText(next.join(", "));
+                  }}
+                  className={
+                    selected
+                      ? "min-h-[36px] rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
+                      : "min-h-[36px] rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-text-main hover:bg-surface-2"
+                  }
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           <input
             value={draft}
             onChange={(e) => onValuesText(e.target.value)}

@@ -71,6 +71,7 @@ export default function HaatHeader({
   cartCount,
   categories,
   headerMenu,
+  stripStartItems,
 }: ThemeHeaderProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -153,6 +154,7 @@ export default function HaatHeader({
           <MobileMenuDrawer
             brandName={brandName}
             headerMenu={headerMenu}
+            stripStartItems={stripStartItems}
             categories={categories}
             footer={<LanguageSwitcher />}
             triggerClassName="order-1 -ml-1.5 shrink-0 bg-white shadow-sm"

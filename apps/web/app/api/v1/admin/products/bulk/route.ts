@@ -10,12 +10,22 @@ import {
 import { hasPermission } from "@/lib/rbac";
 import { CatalogValidationError, DbNotReadyError } from "@/catalog/service";
 import type { Product } from "@/catalog/types";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // POST /api/v1/admin/products/bulk — list power tools (Wave 13-3).
 // One call applies ONE action to many products, composing the SAME
 // repository operations the single-product routes use, so every
 // invariant is inherited rather than re-implemented:
 //   - "status"       -> repo.updateProduct({ status })         (products.edit)
+//   - "category"     -> repo.updateProduct({ categorySlug })   (products.edit)
+//     `categorySlug` is REQUIRED and must resolve to a live category
+//     (the service throws otherwise — reported per id, never hidden).
+//     A disabled category is allowed on purpose (pre-launch staging);
+//     the list/editor hint chips say it stays out of store menus.
+//   - "brand"        -> repo.updateProduct({ brandName })      (products.edit)
+//     `brandName` is REQUIRED: null / "" clears the brand, any other
+//     name is find-or-created by the service (resolveBrandId), exactly
+//     like the single-product editor payload.
 //   - "price-adjust" -> repo.updateProduct({ variants, reason }) (products.edit)
 //     Every variant price moves by `percent`; the service's
 //     price-change rule still fires — `reason` is REQUIRED here and
@@ -31,8 +41,10 @@ import type { Product } from "@/catalog/types";
 
 const bulkRequestSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(100),
-  action: z.enum(["status", "price-adjust", "delete"]),
+  action: z.enum(["status", "price-adjust", "brand", "category", "delete"]),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
+  brandName: z.string().max(128).nullable().optional(),
+  categorySlug: z.string().trim().min(1).max(160).optional(),
   percent: z.number().finite().gt(-100).lte(1000).optional(),
   reason: z.string().max(500).optional(),
 });
@@ -75,6 +87,7 @@ function variantInputs(product: Product, pricePoishaBySku?: Map<string, number>)
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   const body = await req.json().catch(() => ({}));
@@ -98,6 +111,22 @@ export async function POST(req: Request) {
   }
   if (input.action === "status" && input.status === undefined) {
     return apiError("VALIDATION_ERROR", "status is required for the status action.", 400);
+  }
+  if (input.action === "brand" && input.brandName === undefined) {
+    return apiError(
+      "VALIDATION_ERROR",
+      "brandName is required for the brand action (null clears the brand).",
+      400,
+    );
+  }
+  // Brand target: null / "" (or whitespace-only) clears; anything else
+  // is the trimmed name the service find-or-creates.
+  const brandTarget =
+    typeof input.brandName === "string" && input.brandName.trim() !== ""
+      ? input.brandName.trim()
+      : null;
+  if (input.action === "category" && input.categorySlug === undefined) {
+    return apiError("VALIDATION_ERROR", "categorySlug is required for the category action.", 400);
   }
   if (input.action === "price-adjust") {
     if (input.percent === undefined) {
@@ -183,6 +212,56 @@ export async function POST(req: Request) {
             userAgent,
           });
           results.push({ id, ok: true, changed: true });
+        } else if (input.action === "brand") {
+          const before = await repo.getProductById(id);
+          if (!before) {
+            results.push({ id, ok: false, code: "NOT_FOUND", message: "Product not found." });
+            continue;
+          }
+          if ((before.brandName ?? null) === brandTarget) {
+            results.push({ id, ok: true, changed: false });
+            continue;
+          }
+          const { product } = await repo.updateProduct(
+            id,
+            { brandName: brandTarget },
+            session.userId,
+          );
+          await writeCatalogAudit({
+            actorId: session.userId,
+            action: "products.edit",
+            entityId: product.id,
+            beforeJson: { slug: before.slug, brandName: before.brandName ?? null },
+            afterJson: { slug: product.slug, brandName: product.brandName ?? null },
+            ip,
+            userAgent,
+          });
+          results.push({ id, ok: true, changed: true });
+        } else if (input.action === "category") {
+          const before = await repo.getProductById(id);
+          if (!before) {
+            results.push({ id, ok: false, code: "NOT_FOUND", message: "Product not found." });
+            continue;
+          }
+          if (before.categorySlug === input.categorySlug) {
+            results.push({ id, ok: true, changed: false });
+            continue;
+          }
+          const { product } = await repo.updateProduct(
+            id,
+            { categorySlug: input.categorySlug },
+            session.userId,
+          );
+          await writeCatalogAudit({
+            actorId: session.userId,
+            action: "products.edit",
+            entityId: product.id,
+            beforeJson: { slug: before.slug, categorySlug: before.categorySlug },
+            afterJson: { slug: product.slug, categorySlug: product.categorySlug },
+            ip,
+            userAgent,
+          });
+          results.push({ id, ok: true, changed: true });
         } else {
           // action === "delete" — same soft-delete + audit shape as
           // DELETE /api/v1/admin/products/[id].
@@ -219,6 +298,8 @@ export async function POST(req: Request) {
         bulkAction: input.action,
         ...(input.action === "status" ? { status: input.status } : {}),
         ...(input.action === "price-adjust" ? { percent: input.percent } : {}),
+        ...(input.action === "brand" ? { brandName: brandTarget } : {}),
+        ...(input.action === "category" ? { categorySlug: input.categorySlug } : {}),
         requested: ids.length,
         succeeded,
         failed: ids.length - succeeded,

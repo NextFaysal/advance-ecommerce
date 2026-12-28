@@ -30,6 +30,7 @@ export interface VendorProductItem {
   descriptionBn: string | null;
   descriptionEn: string | null;
   categoryId: string | null;
+  brandName: string | null;
   imageUrls: string[];
   approval: string;
   rejectionReason: string | null;
@@ -49,6 +50,8 @@ const T = {
     newProduct: "নতুন পণ্য জমা দিন", editProduct: "পণ্য সম্পাদনা", nameBn: "নাম (বাংলা)",
     nameEn: "নাম (ইংরেজি)", descBn: "বিবরণ (বাংলা)", descEn: "বিবরণ (ইংরেজি)",
     category: "ক্যাটাগরি", noCategory: "ক্যাটাগরি ছাড়া (প্রকাশের জন্য ক্যাটাগরি লাগবে)",
+    brand: "ব্র্যান্ড (ঐচ্ছিক)", noBrand: "ব্র্যান্ড ছাড়া", newBrand: "নতুন ব্র্যান্ড যোগ করুন…",
+    newBrandName: "নতুন ব্র্যান্ডের নাম",
     sku: "SKU", price: "দাম (টাকা)", compareAt: "আগের দাম / Compare-at (টাকা, ঐচ্ছিক)",
     stock: "স্টক", weight: "ওজন (গ্রাম, ঐচ্ছিক)", images: "ছবি",
     uploadImage: "ছবি আপলোড", library: "আমার ছবির লাইব্রেরি", imageUrl: "ছবির URL যোগ করুন",
@@ -67,6 +70,8 @@ const T = {
     newProduct: "Submit a new product", editProduct: "Edit product", nameBn: "Name (Bangla)",
     nameEn: "Name (English)", descBn: "Description (Bangla)", descEn: "Description (English)",
     category: "Category", noCategory: "No category (a category is needed to publish)",
+    brand: "Brand (optional)", noBrand: "No brand", newBrand: "Add a new brand…",
+    newBrandName: "New brand name",
     sku: "SKU", price: "Price (taka)", compareAt: "Compare-at price (taka, optional)",
     stock: "Stock", weight: "Weight (grams, optional)", images: "Images",
     uploadImage: "Upload image", library: "My image library", imageUrl: "Add image URL",
@@ -83,14 +88,18 @@ const T = {
   },
 };
 
+const NEW_BRAND = "__new__";
+
 interface FormState {
   nameBn: string; nameEn: string; descriptionBn: string; descriptionEn: string;
-  categoryId: string; sku: string; price: string; compareAt: string;
+  categoryId: string; brand: string; newBrand: string;
+  sku: string; price: string; compareAt: string;
   stock: string; weight: string; imageUrls: string[];
 }
 
 const EMPTY: FormState = {
   nameBn: "", nameEn: "", descriptionBn: "", descriptionEn: "", categoryId: "",
+  brand: "", newBrand: "",
   sku: "", price: "", compareAt: "", stock: "0", weight: "", imageUrls: [],
 };
 
@@ -112,6 +121,7 @@ export default function VendorProductManager({
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [library, setLibrary] = useState<{ id: string; url: string; filename: string }[]>([]);
+  const [brands, setBrands] = useState<{ name: string; slug: string }[]>([]);
   const [urlInput, setUrlInput] = useState("");
 
   const loadLibrary = useCallback(async () => {
@@ -121,6 +131,19 @@ export default function VendorProductManager({
     setLibrary(body.data?.assets ?? []);
   }, []);
   useEffect(() => { void loadLibrary(); }, [loadLibrary]);
+  useEffect(() => {
+    // Public brand list (includes brands with no products yet):
+    // { data: [{ name, slug, logoUrl, description, productCount }] }
+    void fetch("/api/v1/public/brands")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const body = (await res.json().catch(() => ({}))) as {
+          data?: { name: string; slug: string }[];
+        };
+        setBrands(Array.isArray(body.data) ? body.data : []);
+      })
+      .catch(() => {});
+  }, []);
 
   function startCreate() {
     setEditing(null); setForm(EMPTY); setShowForm(true); setError(null); setDone(null);
@@ -130,7 +153,8 @@ export default function VendorProductManager({
     setForm({
       nameBn: p.nameBn, nameEn: p.nameEn,
       descriptionBn: p.descriptionBn ?? "", descriptionEn: p.descriptionEn ?? "",
-      categoryId: p.categoryId ?? "", sku: p.sku,
+      categoryId: p.categoryId ?? "",
+      brand: p.brandName ?? "", newBrand: "", sku: p.sku,
       price: poishaToTakaInput(p.pricePoisha),
       compareAt: poishaToTakaInput(p.compareAtPoisha),
       stock: String(p.stock), weight: p.weightGrams ? String(p.weightGrams) : "",
@@ -162,7 +186,11 @@ export default function VendorProductManager({
     const payload = {
       nameBn: form.nameBn, nameEn: form.nameEn,
       descriptionBn: form.descriptionBn || null, descriptionEn: form.descriptionEn || null,
-      categoryId: form.categoryId || null, imageUrls: form.imageUrls,
+      categoryId: form.categoryId || null,
+      brandName: form.brand === NEW_BRAND
+        ? form.newBrand.trim() || null
+        : form.brand || null,
+      imageUrls: form.imageUrls,
       sku: form.sku, pricePoisha, compareAtPoisha,
       stock: Math.max(0, Math.trunc(Number(form.stock) || 0)),
       weightGrams: form.weight.trim() ? Math.trunc(Number(form.weight)) : null,
@@ -215,7 +243,7 @@ export default function VendorProductManager({
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-text-main">{locale === "en" ? p.nameEn : p.nameBn}</p>
                   <p className="text-xs text-text-muted">
-                    {p.sku} · {formatBdt(p.pricePoisha)}
+                    {p.sku}{p.brandName ? ` · ${p.brandName}` : ""} · {formatBdt(p.pricePoisha)}
                     {p.compareAtPoisha ? ` · ${formatBdt(p.compareAtPoisha)}` : ""} · {t.stock}: {p.stock}
                   </p>
                   <p className="mt-1 text-sm text-text-main">
@@ -289,6 +317,29 @@ export default function VendorProductManager({
                 ))}
               </select>
             </label>
+            <label className={labelClass}>{t.brand}
+              <select className={inputClass} value={form.brand}
+                onChange={(e) => setForm({ ...form, brand: e.target.value })}>
+                <option value="">{t.noBrand}</option>
+                {brands.map((b) => (
+                  <option key={b.slug} value={b.name}>{b.name}</option>
+                ))}
+                {/* Current brand not in the fetched list yet (still
+                    loading, or since deleted): keep it selectable so
+                    editing never silently drops it. */}
+                {form.brand && form.brand !== NEW_BRAND
+                  && !brands.some((b) => b.name === form.brand) ? (
+                  <option value={form.brand}>{form.brand}</option>
+                ) : null}
+                <option value={NEW_BRAND}>{t.newBrand}</option>
+              </select>
+            </label>
+            {form.brand === NEW_BRAND ? (
+              <label className={labelClass}>{t.newBrandName}
+                <input className={inputClass} value={form.newBrand} required maxLength={128}
+                  onChange={(e) => setForm({ ...form, newBrand: e.target.value })} />
+              </label>
+            ) : null}
             <label className={labelClass}>{t.sku}
               <input className={inputClass} value={form.sku} required maxLength={64}
                 onChange={(e) => setForm({ ...form, sku: e.target.value })} />

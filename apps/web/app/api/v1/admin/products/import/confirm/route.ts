@@ -11,6 +11,7 @@ import { hasPermission } from "@/lib/rbac";
 import { parseCsv, previewImportRows, type ImportRow } from "@/catalog/import";
 import { parseXlsxTable } from "@/catalog/import-xlsx";
 import { productInputSchema, validateCreateInput, type ProductInput } from "@/catalog/service";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // POST /api/v1/admin/products/import/confirm — P4 confirm step; XLSX
 // accepted since wave 16.
@@ -62,6 +63,7 @@ interface RowOutcome {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   if (!hasPermission(session.permissions, "products.import")) {

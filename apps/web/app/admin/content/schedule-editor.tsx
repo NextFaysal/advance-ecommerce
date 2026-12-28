@@ -103,7 +103,7 @@ function ScheduleRow({ item, s, locale }: { item: CmsPage; s: ContentStrings; lo
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-text-main">{item.titleBn}</p>
         <p className="text-xs text-text-muted">
-          /{item.slug} ·{" "}
+          {item.kind === "page" ? `/pages/${item.slug}` : `/blog/${item.slug}`} ·{" "}
           {item.scheduledAt
             ? interpolate(s.scheduleCurrent, { when: formatDhaka(item.scheduledAt, locale) })
             : s.scheduleNone}

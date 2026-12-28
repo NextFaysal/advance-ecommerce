@@ -6,6 +6,7 @@
  *        Body: Omit<AppTheme, "id"|"createdAt"|"updatedAt">
  */
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
@@ -78,6 +79,13 @@ export async function POST(req: Request) {
       packageId: typeof input.packageId === "string" ? input.packageId : undefined,
       tokens: input.tokens as AppTheme["tokens"],
     });
+    // Wave I3: a created instance can be published (isActive) at
+    // once — flush ISR so picker/shell see it on the next request.
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Best-effort; ISR windows remain the backstop.
+    }
     return NextResponse.json({ data: theme }, { status: 201 });
   } catch (e) {
     return err(

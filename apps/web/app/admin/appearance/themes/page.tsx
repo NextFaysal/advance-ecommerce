@@ -69,6 +69,10 @@ export default function AdminThemesPage() {
   const [applyReason, setApplyReason] = useState("");
   const [applying, setApplying] = useState(false);
   const [addingPackageId, setAddingPackageId] = useState<string | null>(null);
+  // Inline save feedback (wave L1-B) — duplicate/import/add/apply
+  // used to succeed silently (only a list reload below the fold)
+  // and fail via alert().
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   function loadThemes() {
     setLoading(true);
@@ -103,12 +107,13 @@ export default function AdminThemesPage() {
         }),
       });
       if (res.ok) {
+        setNotice({ tone: "success", text: t.noticeDuplicated });
         loadThemes();
       } else {
-        alert(t.duplicateFailed);
+        setNotice({ tone: "error", text: t.duplicateFailed });
       }
     } catch {
-      alert(t.networkError);
+      setNotice({ tone: "error", text: t.networkError });
     } finally {
       setCloningId(null);
     }
@@ -133,10 +138,10 @@ export default function AdminThemesPage() {
       if (res.ok) {
         setPreviewNoteId(theme.id);
       } else {
-        alert(apiErrorText(json?.error, locale, t.previewGrantFailed));
+        setNotice({ tone: "error", text: apiErrorText(json?.error, locale, t.previewGrantFailed) });
       }
     } catch {
-      alert(t.networkError);
+      setNotice({ tone: "error", text: t.networkError });
     } finally {
       setPreviewingId(null);
     }
@@ -146,7 +151,7 @@ export default function AdminThemesPage() {
   // the theme every visitor sees unless they picked their own.
   async function handleApplyToStore(theme: AppTheme) {
     if (applyReason.trim() === "") {
-      alert(t.reasonRequired);
+      setNotice({ tone: "error", text: t.reasonRequired });
       return;
     }
     setApplying(true);
@@ -160,12 +165,13 @@ export default function AdminThemesPage() {
       if (res.ok) {
         setApplyingId(null);
         setApplyReason("");
+        setNotice({ tone: "success", text: t.noticeApplied });
         loadThemes();
       } else {
-        alert(apiErrorText(json?.error, locale, t.applyFailed));
+        setNotice({ tone: "error", text: apiErrorText(json?.error, locale, t.applyFailed) });
       }
     } catch {
-      alert(t.networkError);
+      setNotice({ tone: "error", text: t.networkError });
     } finally {
       setApplying(false);
     }
@@ -193,13 +199,14 @@ export default function AdminThemesPage() {
         }),
       });
       if (res.ok) {
+        setNotice({ tone: "success", text: t.noticePackageAdded });
         loadThemes();
       } else {
         const json = await res.json().catch(() => null);
-        alert(apiErrorText(json?.error, locale, t.addPackageFailed));
+        setNotice({ tone: "error", text: apiErrorText(json?.error, locale, t.addPackageFailed) });
       }
     } catch {
-      alert(t.networkError);
+      setNotice({ tone: "error", text: t.networkError });
     } finally {
       setAddingPackageId(null);
     }
@@ -234,7 +241,7 @@ export default function AdminThemesPage() {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (!parsed.name || !parsed.tokens) {
-          alert(t.importFormatError);
+          setNotice({ tone: "error", text: t.importFormatError });
           return;
         }
         const res = await fetch("/api/v1/admin/themes", {
@@ -249,12 +256,13 @@ export default function AdminThemesPage() {
           }),
         });
         if (res.ok) {
+          setNotice({ tone: "success", text: t.noticeImported });
           loadThemes();
         } else {
-          alert(t.importFailed);
+          setNotice({ tone: "error", text: t.importFailed });
         }
       } catch {
-        alert(t.importParseFailed);
+        setNotice({ tone: "error", text: t.importParseFailed });
       }
     };
     reader.readAsText(file);
@@ -293,6 +301,14 @@ export default function AdminThemesPage() {
         <div className="mt-6 rounded-xl border border-destructive/20 bg-destructive/10 px-5 py-4 text-sm text-destructive">
           {error}
         </div>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className={`mt-6 rounded-xl px-5 py-4 text-sm font-medium ${notice.tone === "success" ? "bg-success-soft text-success-solid" : "border border-destructive/20 bg-destructive/10 text-destructive"}`}
+        >
+          {notice.text}
+        </p>
       )}
 
       {/* Theme packages (doc 25) — the built-in code packages every
@@ -440,15 +456,22 @@ export default function AdminThemesPage() {
                         {t.storeThemeBadge}
                       </span>
                     )}
-                  {theme.isActive && (
+                  {theme.isActive ? (
                     <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[11px] font-bold text-success">
                       {t.activeBadge}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-text-muted">
+                      {t.inactiveBadge}
                     </span>
                   )}
                   </span>
                 </div>
                 {theme.description && (
                   <p className="mt-1 line-clamp-2 text-xs text-text-muted">{theme.description}</p>
+                )}
+                {!theme.isActive && !theme.isStoreDefault && (
+                  <p className="mt-2 text-[11px] leading-5 text-warning-solid">⚠ {t.inactiveHint}</p>
                 )}
 
                 {/* Colour swatches (the preview band above carries the visual) */}

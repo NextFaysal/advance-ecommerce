@@ -8,6 +8,7 @@ import {
   confirmMediaAsset,
   listMediaAssets,
 } from "@/media/service";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Media Library collection routes (wave W1).
 //   GET  /api/v1/admin/media — list/search assets (media.view);
@@ -90,6 +91,7 @@ const confirmRequestSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   if (!hasPermission(session.permissions, "media.manage")) {

@@ -136,11 +136,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    // Brand landings (brand experience wave, 2026-12-09): only
-    // brands the /brand/[slug] page itself would resolve — the
-    // listPublicBrands live gate (non-deleted brand with ≥1 ACTIVE,
-    // non-deleted, already-published product) — so the map never
-    // advertises a 404.
+    // Brand landings (brand experience wave, 2026-12-09): the page
+    // resolves any non-deleted brand, but the map advertises only
+    // brands with ≥1 ACTIVE, non-deleted, already-published
+    // product (gated default) — no empty landings in the sitemap.
     const now = new Date();
     const brands = await prisma.brand.findMany({
       where: {

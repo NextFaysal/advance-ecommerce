@@ -17,7 +17,7 @@ import { NextResponse } from "next/server";
 import { validateSessionToken } from "@/lib/auth";
 import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
-import { getThemeById } from "@/lib/theme-repository";
+import { getThemeById, touchTheme } from "@/lib/theme-repository";
 import {
   getThemePackageOrDefault,
   overlayThemeOptions,
@@ -118,6 +118,9 @@ export async function PUT(req: Request, { params }: RouteParams) {
   try {
     const before = await getThemeOptions(id);
     await setThemeOptions(id, validation.values);
+    // Wave I3: options live outside the catalog doc — bump the
+    // instance's updatedAt so client CSS cache identity moves too.
+    await touchTheme(id).catch(() => {});
     await writeAudit({
       actorId: auth.session.user.id,
       action: "themes.options.update",

@@ -8,9 +8,10 @@
  * cluster, Brand + ItemList JSON-LD, and the brand's products in
  * the standard themed card grid.
  *
- * Visibility: only a non-deleted brand with ≥1 live product
- * resolves (the exact gate listPublicBrands applies) — anything
- * else is a real 404. Unlike categories, brand renames record no
+ * Visibility: any non-deleted brand resolves, even with no live
+ * product yet (empty state below) — only a missing/deleted brand
+ * is a real 404. (Sitemap still advertises only brands with live
+ * products.) Unlike categories, brand renames record no
  * SeoRedirect (the taxonomy admin writes none for brands), so
  * there is no redirect-following here. Rendering mirrors the
  * category landing: ISR + force-static, published slugs
@@ -76,8 +77,9 @@ interface BrandRow {
   productCount: number;
 }
 
-/** The live-product gate, identical to listPublicBrands (F4):
- *  ACTIVE, non-deleted, publishAt null-or-past. */
+/** Live-product predicate for the count, identical to
+ *  listPublicBrands (F4): ACTIVE, non-deleted, publishAt
+ *  null-or-past. No longer a visibility gate. */
 function liveProduct() {
   return {
     deletedAt: null,
@@ -86,10 +88,10 @@ function liveProduct() {
   };
 }
 
-async function getLiveBrand(slug: string): Promise<BrandRow | null> {
+async function getBrand(slug: string): Promise<BrandRow | null> {
   try {
     const row = await prisma.brand.findFirst({
-      where: { slug, deletedAt: null, products: { some: liveProduct() } },
+      where: { slug, deletedAt: null },
       select: {
         name: true,
         slug: true,
@@ -98,7 +100,7 @@ async function getLiveBrand(slug: string): Promise<BrandRow | null> {
         _count: { select: { products: { where: liveProduct() } } },
       },
     });
-    if (!row || row._count.products === 0) return null;
+    if (!row) return null;
     return {
       name: row.name,
       slug: row.slug,
@@ -114,7 +116,7 @@ async function getLiveBrand(slug: string): Promise<BrandRow | null> {
 export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
   try {
     const rows = await prisma.brand.findMany({
-      where: { deletedAt: null, products: { some: liveProduct() } },
+      where: { deletedAt: null },
       select: { slug: true },
       orderBy: { name: "asc" },
       take: 500,
@@ -130,7 +132,7 @@ export async function generateMetadata({
 }: {
   params: { locale: string; slug: string };
 }): Promise<Metadata> {
-  const brand = await getLiveBrand(params.slug);
+  const brand = await getBrand(params.slug);
   if (!brand) return { title: pick(pageLocale(params), STRINGS).notFoundTitle };
   const locale = pageLocale(params);
   const s = pick(locale, STRINGS);
@@ -159,7 +161,7 @@ export default async function BrandPage({
 }) {
   const locale = pageLocale(params);
   const s = pick(locale, STRINGS);
-  const brand = await getLiveBrand(params.slug);
+  const brand = await getBrand(params.slug);
   if (!brand) notFound();
   const { products } = await listPublicProducts({
     brandName: brand.name,

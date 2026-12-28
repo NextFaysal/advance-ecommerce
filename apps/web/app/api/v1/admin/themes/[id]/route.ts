@@ -83,6 +83,13 @@ export async function DELETE(_req: Request, { params }: RouteParams) {
 
   try {
     await deleteTheme(id);
+    // Wave I3: deleting the store-default/active instance must not
+    // leave ISR pages rendering its shell until their next window.
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Best-effort; ISR windows remain the backstop.
+    }
     return NextResponse.json({ data: { id } });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Failed to delete theme.";

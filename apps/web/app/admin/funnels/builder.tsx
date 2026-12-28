@@ -403,6 +403,7 @@ export default function FunnelBuilder({
             {s.newFunnel}
           </Button>
         </div>
+        {funnels.length === 0 ? <p className="text-sm leading-6 text-text-muted">{s.funnelsEmpty}</p> : null}
         <ul className="space-y-2">
           {funnels.map((f) => (
             <li key={f.id}>
@@ -504,6 +505,11 @@ export default function FunnelBuilder({
                   </Button>
                 </span>
               </div>
+              {selected.status !== "PUBLISHED" ? (
+                <p className="text-xs font-medium text-warning-solid">
+                  ⚠ {selected.status === "ARCHIVED" ? s.archivedHint : s.draftHint}
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
                 <Button type="button" onClick={() => void save()} disabled={busy}>
                   {busy ? s.saving : s.save}
@@ -534,6 +540,12 @@ export default function FunnelBuilder({
                 </span>
               </div>
 
+              {selected.steps.length === 0 ? (
+                <p className="rounded-xl bg-warning-soft p-3 text-sm text-warning-solid">{s.stepsEmpty}</p>
+              ) : null}
+              {landingPages.length === 0 ? (
+                <p className="rounded-xl bg-warning-soft p-3 text-sm text-warning-solid">⚠ {s.noLandingPages}</p>
+              ) : null}
               {selected.steps.map((step, idx) => (
                 <div key={step.id} className="space-y-3 rounded-xl border border-border p-4">
                   <div className="flex flex-wrap items-center gap-2">
@@ -619,6 +631,12 @@ export default function FunnelBuilder({
                       </select>
                     </div>
                   </div>
+                  {step.pageId && !landingPages.some((p) => p.id === step.pageId) ? (
+                    <p className="text-xs font-medium text-warning-solid">{s.stepPageMissing}</p>
+                  ) : step.pageId &&
+                    landingPages.find((p) => p.id === step.pageId)?.status !== "PUBLISHED" ? (
+                    <p className="text-xs font-medium text-warning-solid">{s.stepPageNotPublished}</p>
+                  ) : null}
 
                   {step.kind === "order" ? (
                     <div className="space-y-3 rounded-lg bg-surface-2 p-3.5">

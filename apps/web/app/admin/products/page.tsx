@@ -11,6 +11,7 @@ import { ProductsExportButton } from "./export-button";
 import { getRequestLocale } from "@/i18n/server";
 import { pick } from "@/i18n/locale";
 import { PRODUCTS_STRINGS } from "./strings";
+import { listBrandsAdmin } from "@/catalog/taxonomy-admin";
 
 // Admin product list — staff view of the real catalog DB, ALL statuses
 // (admins legitimately see DRAFT/ARCHIVED here; the public read path
@@ -50,7 +51,15 @@ export default async function AdminProductsPage() {
   // chained in front of a session validation). Run them together;
   // both helpers are fail-soft exactly as before ([] permissions /
   // fallback locale), so the rendered flags are unchanged.
-  const [locale, permissions] = await Promise.all([getRequestLocale(), viewerPermissions()]);
+  const [locale, permissions, brandsRaw] = await Promise.all([
+    getRequestLocale(),
+    viewerPermissions(),
+    // Bulk brand assign: existing brands for the bulk-bar select,
+    // slimmed like the editor pages. Fail-soft — a taxonomy outage
+    // degrades to "new brand / remove brand" only, never blocks the list.
+    listBrandsAdmin().catch(() => []),
+  ]);
+  const brands = brandsRaw.map((b) => ({ name: b.name, slug: b.slug, logoUrl: b.logoUrl }));
   const s = pick(locale, PRODUCTS_STRINGS);
   const canDelete = hasPermission(permissions, "products.delete");
   const canEdit = hasPermission(permissions, "products.edit");
@@ -90,7 +99,7 @@ export default async function AdminProductsPage() {
         }
       />
 
-      <ProductsTable canDelete={canDelete} canEdit={canEdit} canCreate={canCreate} />
+      <ProductsTable canDelete={canDelete} canEdit={canEdit} canCreate={canCreate} brands={brands} />
       <p className="mt-4 rounded-2xl border border-border/60 bg-surface-2/60 px-4 py-3 text-caption leading-relaxed text-text-subtle">
         {s.listFooter}
       </p>

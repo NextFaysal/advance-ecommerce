@@ -211,6 +211,75 @@ function mapBrand(row: {
 /* Categories                                                          */
 /* ------------------------------------------------------------------ */
 
+/** One category for the product editor's <select> (wave L1-A):
+ *  ALL live categories — disabled ones included, flagged — in tree
+ *  order with depth, so a merchant staging products into a
+ *  not-yet-launched category can pick it and sees why it is not in
+ *  the store menus yet. Previously the editor read the PUBLIC
+ *  category list (active only), so a disabled category silently
+ *  vanished from the dropdown. */
+export interface AdminCategoryOption {
+  slug: string;
+  nameBn: string;
+  nameEn: string;
+  isActive: boolean;
+  productCount: number;
+  depth: number;
+}
+
+export async function listCategoryOptionsAdmin(): Promise<AdminCategoryOption[]> {
+  const all = await listCategoriesAdmin();
+  const ids = new Set(all.map((c) => c.id));
+  const byParent = new Map<string | null, AdminCategory[]>();
+  for (const c of all) {
+    const key = c.parentId && ids.has(c.parentId) ? c.parentId : null;
+    const arr = byParent.get(key) ?? [];
+    arr.push(c);
+    byParent.set(key, arr);
+  }
+  const out: AdminCategoryOption[] = [];
+  const walk = (parentId: string | null, depth: number) => {
+    for (const c of byParent.get(parentId) ?? []) {
+      out.push({
+        slug: c.slug,
+        nameBn: c.nameBn,
+        nameEn: c.nameEn,
+        isActive: c.isActive,
+        productCount: c.productCount,
+        depth,
+      });
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** Tags already used on live products, most-used first (wave L1-A).
+ *  Tags have no registry table — free text only — so the editor
+ *  offers these as click-to-add chips to stop spelling drift
+ *  ("ঈদ" vs "Eid" becoming two tags). Bounded read: the 300 most
+ *  recently updated tagged products, top 24 tags. */
+export async function listExistingTagsAdmin(): Promise<string[]> {
+  const rows = await prisma.product.findMany({
+    where: { deletedAt: null, tags: { isEmpty: false } },
+    select: { tags: true },
+    orderBy: { updatedAt: "desc" },
+    take: 300,
+  });
+  const freq = new Map<string, number>();
+  for (const r of rows) {
+    for (const tag of r.tags) {
+      const t = tag.trim();
+      if (t) freq.set(t, (freq.get(t) ?? 0) + 1);
+    }
+  }
+  return [...freq.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 24)
+    .map(([tag]) => tag);
+}
+
 export async function listCategoriesAdmin(): Promise<AdminCategory[]> {
   const rows = await prisma.category.findMany({
     where: { deletedAt: null },

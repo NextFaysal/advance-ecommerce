@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { funnelStore as store, validateFunnelForPublish } from "@/funnels/store";
 import { funnelInputSchema, validateFunnelGraph } from "@/funnels/validate";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Funnels — doc 34 §3.7 (CartFlows layer, data layer first).
 // RBAC: content.page (same convention as the Landing/CMS Pages APIs —
@@ -20,6 +21,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

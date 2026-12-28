@@ -87,6 +87,25 @@ export default function SegmentManager({ s }: { s: SegmentStrings }) {
     { field: "totalSpendPoisha", op: "gte", value: "" },
   ]);
   const [preview, setPreview] = useState<SegmentPreview | null>(null);
+  // Wave L1-C: district condition value was blind free text matched
+  // case-insensitively server-side — a misspelling silently matches
+  // nobody. Offer the canonical districts as a datalist.
+  const [districtOptions, setDistrictOptions] = useState<{ nameEn: string; nameBn: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/public/geo")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("geo"))))
+      .then((json: { data?: { districts: { nameEn: string; nameBn: string }[] }[] }) => {
+        if (cancelled || !Array.isArray(json.data)) return;
+        setDistrictOptions(json.data.flatMap((d) => d.districts));
+      })
+      .catch(() => {
+        // Datalist is a hint only; typing still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [busy, setBusy] = useState<"preview" | "save" | null>(null);
 
   const fieldLabel: Record<SegmentField, string> = {
@@ -339,6 +358,11 @@ export default function SegmentManager({ s }: { s: SegmentStrings }) {
           <h2 className="text-base font-bold text-text-main">
             {editingId ? s.builderTitleEdit : s.builderTitleNew}
           </h2>
+          <datalist id="segment-district-options">
+            {districtOptions.map((d) => (
+              <option key={d.nameEn} value={d.nameEn} label={d.nameBn} />
+            ))}
+          </datalist>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-text-main">{s.nameLabel}</span>
@@ -439,6 +463,7 @@ export default function SegmentManager({ s }: { s: SegmentStrings }) {
                     aria-label="value"
                     className={INPUT_CLASS}
                     value={row.value}
+                    list={row.field === "district" ? "segment-district-options" : undefined}
                     inputMode={
                       row.field === "tag" || row.field === "district" ? "text" : "decimal"
                     }

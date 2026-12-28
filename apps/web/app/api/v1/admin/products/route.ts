@@ -11,6 +11,7 @@ import { canSeeCostPrices, maskCatalogProduct } from "@/lib/cost-masking";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { productInputSchema, validateCreateInput } from "@/catalog/service";
 import { productTypePayloadLocked } from "@/catalog/product-types";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // GET /api/v1/admin/products — admin list. Cost price returned ONLY
 // when the caller has products.edit_cost_price; otherwise variant
@@ -83,6 +84,7 @@ export async function GET(req: Request) {
 // sync happens inside the repository (fire-and-forget, never fails
 // the create) — see PrismaCatalogRepository.createProduct.
 export async function POST(req: Request) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   await ensureDbFeatureFlags();

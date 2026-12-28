@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createFlashSaleSchema } from "@/marketing/flash-sale-server";
 import { createFlashSaleDb, listFlashSalesDb } from "@/marketing/repository";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Flash sales — list + create. RBAC: marketing.campaign (the RBAC
 // catalogue has no dedicated flash-sale key; a flash sale is a
@@ -51,6 +52,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("marketing.campaign");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

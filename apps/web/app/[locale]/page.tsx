@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { listActiveBundleProducts, listActivePublicProducts, listCategories, listTopSellingPublicProducts } from "@/catalog/server-read";
 import { listPublicBrands } from "@/catalog/public-brands";
 import { CountUp } from "@/components/ui/count-up";
-import { getActiveHeroSlides } from "@/cms/site-content";
+import { getActiveHeroSlides, getStorefrontSiteContent } from "@/cms/site-content";
 import { marketingMechanicsEnabled } from "@/marketing/docs";
 import { getRunningHeroExperiment } from "@/marketing/experiments";
 import { listHomepageReviews } from "@/reviews/store";
@@ -108,7 +108,7 @@ export async function generateMetadata({
 export default async function Home({ params }: { params: { locale: string } }) {
   const locale = pageLocale(params);
   const s = pick(locale, STORE_STRINGS);
-  const [products, topSellingProducts, bundleProducts, categories, heroSlides, customerReviews, brands] = await Promise.all([
+  const [products, topSellingProducts, bundleProducts, categories, siteContent, customerReviews] = await Promise.all([
     listActivePublicProducts(8),
     // Wave B: the "Top Selling" rails' real sales ranking (90-day
     // units sold, newest-backfilled) — packages without such a rail
@@ -119,20 +119,42 @@ export default async function Home({ params }: { params: { locale: string } }) {
     // without the rail ignore the prop.
     listActiveBundleProducts(10),
     listCategories(),
-    // CMS hero campaign slides (Admin → Content). Fail-safe: the
-    // store degrades to [] on any DB problem, and [] renders the
+    // CMS site content (Admin → Content): hero campaign slides +
+    // the homepage brands pick, in ONE read (the same store
+    // getActiveHeroSlides reads — its active-only filtering is
+    // already applied here). Fail-safe: the store degrades to
+    // defaults/[] on any DB problem, and [] slides render the
     // static hero below — byte-identical to the pre-CMS homepage.
-    getActiveHeroSlides(),
+    getStorefrontSiteContent(),
     // "Customer words" = REAL approved product reviews (rating >= 4),
     // never written-in quotes. Fail-safe to [] — and [] renders no
     // section at all, exactly like the other data-driven sections.
     listHomepageReviews(6).catch(() => []),
-    // Live Brand ENTITIES for the brands rails (Bazaar, Shobji) —
-    // the rails render from Brand rows (logo, slug, count), never
-    // from raw product brandName strings. Fail-safe [] renders no
-    // rail, like every other data-driven section.
-    listPublicBrands().catch(() => []),
   ]);
+  const heroSlides = siteContent.content.heroSlides;
+  // Live Brand ENTITIES for the brands rails (Bazaar, Shobji) —
+  // the rails render from Brand rows (logo, slug, count), never
+  // from raw product brandName strings. Owner pick (Admin →
+  // Content → homepage brands): a non-empty homeBrandSlugs shows
+  // exactly those brands in selection order — fetched with
+  // includeEmpty so a picked brand with no live products yet still
+  // shows; slugs whose brand was deleted simply drop out. Empty
+  // pick = the gated list (brands with ≥1 live product), exactly
+  // as before. Fail-safe [] renders no rail, like every other
+  // data-driven section.
+  const homeBrandSlugs = siteContent.content.homeBrandSlugs ?? [];
+  const brands =
+    homeBrandSlugs.length > 0
+      ? await listPublicBrands({ includeEmpty: true })
+          .then((all) => {
+            const bySlug = new Map(all.map((b) => [b.slug, b]));
+            return homeBrandSlugs.flatMap((slug) => {
+              const brand = bySlug.get(slug);
+              return brand ? [brand] : [];
+            });
+          })
+          .catch(() => [])
+      : await listPublicBrands().catch(() => []);
   // A/B hero experiment (ADV-18B): the per-visitor resolution now
   // happens client-side (HeroExperiment fetches
   // /api/v1/public/experiments/hero, which runs resolveHeroForVisitor

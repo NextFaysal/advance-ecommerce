@@ -7,6 +7,7 @@ import { requireVendorAdmin, vendorGuardError } from "../guard";
 import { marketplaceConfig, uniqueVendorSlug } from "../admin-helpers";
 import { assertVendorPhoneAvailable, VendorPhoneConflictError } from "@/vendors/publish";
 import { parseApplicationNote } from "@/vendors/application-note";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Vendor application review queue (Phase 2).
 // GET:   every application, newest first, phone masked (vendors.view).
@@ -59,6 +60,7 @@ const createSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  revalidateStorefront();
   const guard = await requireVendorAdmin("vendors.manage");
   if (!guard.ok) return NextResponse.json(vendorGuardError(guard), { status: guard.status });
   const parsed = createSchema.safeParse(await req.json().catch(() => ({})));
@@ -100,6 +102,7 @@ const decideSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
+  revalidateStorefront();
   const guard = await requireVendorAdmin("vendors.manage");
   if (!guard.ok) return NextResponse.json(vendorGuardError(guard), { status: guard.status });
   const parsed = decideSchema.safeParse(await req.json().catch(() => ({})));

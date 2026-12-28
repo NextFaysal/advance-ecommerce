@@ -87,6 +87,9 @@ export async function requireVendor(opts: { money?: boolean } = {}): Promise<Ven
 export interface VendorProductAttrs {
   nameBn?: string;
   nameEn?: string;
+  /** Vendor-chosen brand name (no column; catalog Brand find-or-created
+   *  by this name at publish). Null/absent = no brand. */
+  brandName?: string | null;
   [key: string]: unknown;
 }
 
@@ -113,6 +116,7 @@ export interface VendorProductView {
   descriptionBn: string | null;
   descriptionEn: string | null;
   categoryId: string | null;
+  brandName: string | null;
   imageUrls: string[];
   approval: string;
   rejectionReason: string | null;
@@ -128,7 +132,7 @@ export interface VendorProductView {
 
 export function serializeVendorProduct(
   row: VendorProductRow,
-  catalog?: { slug: string; status: string } | null,
+  catalog?: { slug: string; status: string; brandName?: string | null } | null,
 ): VendorProductView {
   const attrs = productAttrs(row.attributes);
   const published = row.approval === "APPROVED" && Boolean(row.productId) && catalog?.status === "ACTIVE";
@@ -145,6 +149,12 @@ export function serializeVendorProduct(
     descriptionBn: row.descriptionBn,
     descriptionEn: row.descriptionEn,
     categoryId: row.categoryId,
+    // Vendor's chosen brand wins; fall back to the published catalog
+    // product's brand for listings created before brand selection.
+    brandName:
+      (typeof attrs.brandName === "string" && attrs.brandName.trim()
+        ? attrs.brandName
+        : null) ?? catalog?.brandName ?? null,
     imageUrls: row.imageUrls ?? [],
     approval: row.approval,
     rejectionReason: row.rejectionReason,
@@ -161,15 +171,17 @@ export function serializeVendorProduct(
 /** Catalog slug/status for a batch of listings, one query. */
 export async function catalogByProductId(
   rows: readonly VendorProductRow[],
-): Promise<Map<string, { slug: string; status: string }>> {
+): Promise<Map<string, { slug: string; status: string; brandName: string | null }>> {
   const ids = [...new Set(rows.map((r) => r.productId).filter((v): v is string => Boolean(v)))];
-  const map = new Map<string, { slug: string; status: string }>();
+  const map = new Map<string, { slug: string; status: string; brandName: string | null }>();
   if (ids.length === 0) return map;
   const products = await prisma.product.findMany({
     where: { id: { in: ids } },
-    select: { id: true, slug: true, status: true },
+    select: { id: true, slug: true, status: true, brand: { select: { name: true } } },
   });
-  for (const p of products) map.set(p.id, { slug: p.slug, status: p.status });
+  for (const p of products) {
+    map.set(p.id, { slug: p.slug, status: p.status, brandName: p.brand?.name ?? null });
+  }
   return map;
 }
 

@@ -14,6 +14,8 @@
  */
 import { NextResponse } from "next/server";
 import { getBusinessIdentity } from "@/identity/business-identity";
+import { getSettingsVersion } from "@/lib/settings";
+import { versionedAssetUrl } from "@/identity/asset-url";
 import { displayStoreName } from "@/identity/types";
 import { getStoreDefaultLocale } from "@/i18n/server";
 
@@ -98,7 +100,10 @@ export async function GET(
   const shortName =
     segment.shortName ||
     Array.from(store.split(/\s+/)[0] ?? store).slice(0, 12).join("");
-  const logoUrl = identity?.logoUrl?.trim() ?? "";
+  const rawLogoUrl = identity?.logoUrl?.trim() ?? "";
+  const logoUrl = rawLogoUrl
+    ? versionedAssetUrl(rawLogoUrl, await getSettingsVersion(["branding.logo_url"]))
+    : "";
   return NextResponse.json(
     {
       name,
@@ -126,9 +131,9 @@ export async function GET(
     {
       headers: {
         "Content-Type": "application/manifest+json",
-        // Identity edits tolerate the same staleness as the public
-        // settings payload; no-store would defeat install caching.
-        "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+        // Wave I1: 60s (was 300) so a logo/name edit reaches new
+        // installs quickly; no-store would defeat install caching.
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
       },
     },
   );

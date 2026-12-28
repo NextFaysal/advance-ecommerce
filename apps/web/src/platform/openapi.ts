@@ -640,7 +640,7 @@ export const API_ROUTE_REGISTRY: readonly ApiRouteEntry[] = [
   r("DELETE", "/api/v1/public/account/wishlist", "public", "Remove a product from the logged-in customer's server wishlist"),
 
   // ---- Public: catalog & discovery -----------------------------------
-  r("GET", "/api/v1/public/brands", "public", "Every live brand with ≥1 ACTIVE product: { name, slug, productCount }. The /shop sidebar facet reads the same helper server-side; this route is the public contract for any other"),
+  r("GET", "/api/v1/public/brands", "public", "Every non-deleted brand, empty brands included (productCount 0): { name, slug, productCount }. The /shop sidebar facet filters to productCount > 0; this route is the public contract for any other"),
   r("POST", "/api/v1/public/catalog/age-check", "public", "Age-gate check for age-restricted catalog access (ADV-29, doc 22)"),
   r("GET", "/api/v1/public/catalog/attribute-sets", "public", "The attribute-set library the shop's filter facets are built from, in its public shape only ({ key, labelBn, labelEn, values }): this is a filter"),
   r("GET", "/api/v1/public/experiments/hero", "public", "Client-side hero A/B resolution (Wave 46 ISR conversion). The homepage itself is now statically rendered, so the per-visitor experiment resolution"),

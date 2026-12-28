@@ -50,6 +50,7 @@ export default function CouponManager({
   const [coupons, setCoupons] = useState<CouponRecord[]>(initialCoupons);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // The server page re-reads the DB after a router.refresh() (e.g. the
   // create form below succeeded) — adopt the fresh list when it changes.
@@ -60,6 +61,7 @@ export default function CouponManager({
   async function toggle(coupon: CouponRecord) {
     setBusyId(coupon.id);
     setError(null);
+    setNotice(null);
     try {
       const res = await fetch(`/api/v1/admin/coupons/${coupon.id}`, {
         method: "PATCH",
@@ -76,6 +78,7 @@ export default function CouponManager({
       }
       const updated = data.data.coupon;
       setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setNotice(updated.isActive ? s.couponToggledOn : s.couponToggledOff);
     } catch {
       setError(s.couponNetworkState);
     } finally {
@@ -98,11 +101,29 @@ export default function CouponManager({
     discount: <span className="tnum">{couponDiscountLabel(c, s)}</span>,
     minCart: c.minCartPoisha !== null ? <Money poisha={c.minCartPoisha} /> : s.noCondition,
     used: <span className="tnum">{c.usageLimit !== null ? `${c.usedCount} / ${c.usageLimit}` : `${c.usedCount}`}</span>,
-    status: c.isActive ? (
-      <Badge tone="success">{s.couponActive}</Badge>
-    ) : (
-      <Badge tone="neutral">{s.couponOff}</Badge>
-    ),
+    status: (() => {
+      // An "active" coupon can still be unusable (expired / not
+      // started / limit full) — say which, instead of a green badge
+      // that promises customers can redeem it (wave L1-B).
+      const now = Date.now();
+      const reason = !c.isActive
+        ? { label: s.couponOff, hint: s.couponHintOff, tone: "neutral" as const }
+        : c.endsAt && now > Date.parse(c.endsAt)
+          ? { label: s.couponExpired, hint: s.couponHintExpired, tone: "warning" as const }
+          : c.startsAt && now < Date.parse(c.startsAt)
+            ? { label: s.couponNotStarted, hint: s.couponHintNotStarted, tone: "info" as const }
+            : c.usageLimit !== null && c.usedCount >= c.usageLimit
+              ? { label: s.couponLimitReached, hint: s.couponHintLimit, tone: "warning" as const }
+              : null;
+      return reason ? (
+        <span>
+          <Badge tone={reason.tone}>{reason.label}</Badge>
+          <span className="mt-0.5 block max-w-[240px] whitespace-normal text-xs font-normal text-warning-solid">{reason.hint}</span>
+        </span>
+      ) : (
+        <Badge tone="success">{s.couponActive}</Badge>
+      );
+    })(),
     action: (
       <Button
         type="button"
@@ -132,6 +153,11 @@ export default function CouponManager({
       />
       {coupons.length === 0 ? (
         <p className="mt-3 text-sm text-text-muted">{s.couponEmpty}</p>
+      ) : null}
+      {notice ? (
+        <p role="status" className="mt-3 text-sm font-medium text-success-solid">
+          {notice}
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-600">

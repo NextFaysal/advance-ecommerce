@@ -41,6 +41,7 @@
  * This route does NOT change the settings.ts contract — it only wires it.
  */
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
@@ -220,6 +221,21 @@ export async function POST(req: Request) {
     // Never echo the value, and never claim the setting was saved.
     return err("SETTINGS_SAVE_FAILED", e instanceof Error ? e.message : "Settings save failed.", 503);
   }
+  // Wave I1: a public-facing edit (identity/branding/menu/SEO/
+  // shipping…) must reach the frontend on the NEXT request, not
+  // after ISR + memo + CDN windows stack up. Same layout flush
+  // the theme routes use. Scoped: secret/integration saves never
+  // flush (they change no rendered page); public defaults, an
+  // explicitly-public save, and the storefront-content prefixes
+  // do. cms.* documents (menus/hero) are not in SETTING_DEFAULTS,
+  // hence the prefix list.
+  const key = parsed.data.key;
+  const publicFacing =
+    !isSecretSettingKey(key) &&
+    (parsed.data.isPublic === true ||
+      SETTING_DEFAULTS[key]?.isPublic === true ||
+      /^(general|branding|social|seo|cms)\./.test(key));
+  if (publicFacing) revalidatePath("/", "layout");
   return NextResponse.json({
     data: { key: parsed.data.key, changed: true, valueEncrypted: isSecretSettingKey(parsed.data.key) },
     meta: { saved: true },

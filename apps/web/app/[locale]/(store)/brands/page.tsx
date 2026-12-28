@@ -1,7 +1,7 @@
 /**
  * /brands — the brand index (brand experience wave, 2026-12-09).
- * Every live Brand entity (≥1 live product, the listPublicBrands
- * gate) in one crawlable A–Z directory: letter-grouped cards with
+ * Every non-deleted Brand entity (including brands with no live
+ * product yet — includeEmpty) in one crawlable A–Z directory: letter-grouped cards with
  * the brand's recorded logo (or the shared BrandMark monogram —
  * never a drawn logo), name and live product count, each linking
  * to its /brand/<slug> landing. Chrome copy follows the URL
@@ -36,7 +36,7 @@ const STRINGS = {
     brands: "ব্র্যান্ড",
     productCount: "{count}টি পণ্য",
     emptyTitle: "এখনো কোনো ব্র্যান্ড নেই",
-    emptyBody: "ব্র্যান্ডের পণ্য যোগ হলেই তালিকাটা এখানে আসবে। ততদিন সব পণ্য শপে দেখুন।",
+    emptyBody: "Admin-এ ব্র্যান্ড যোগ হলেই তালিকাটা এখানে আসবে। ততদিন সব পণ্য শপে দেখুন।",
     shopCta: "শপে যান",
   },
   en: {
@@ -48,7 +48,7 @@ const STRINGS = {
     brands: "Brands",
     productCount: "{count} products",
     emptyTitle: "No brands yet",
-    emptyBody: "The list will appear here as soon as branded products are added. Until then, browse everything in the shop.",
+    emptyBody: "The list will appear here as soon as brands are added in Admin. Until then, browse everything in the shop.",
     shopCta: "Go to shop",
   },
 } satisfies Record<Locale, Record<string, string>>;
@@ -108,7 +108,7 @@ export default async function BrandsIndexPage({
 }) {
   const locale = pageLocale(params);
   const s = pick(locale, STRINGS);
-  const brands = await listPublicBrands().catch((): PublicBrand[] => []);
+  const brands = await listPublicBrands({ includeEmpty: true }).catch((): PublicBrand[] => []);
   const groups = groupByInitial(brands);
 
   const baseUrl = siteBaseUrl();

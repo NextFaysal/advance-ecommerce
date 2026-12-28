@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { readSiteContent, saveSiteContent } from "@/cms/site-content";
 import { siteContentInputSchema } from "@/cms/site-content-schema";
 import { guardError, requireAdmin } from "@/reports/guard";
@@ -32,6 +33,9 @@ export async function PUT(req: Request) {
     );
   }
   await saveSiteContent(parsed.data, guard.userId);
+  // Wave I1: menus/hero are storefront chrome — flush ISR so the
+  // next request renders the saved content (theme-route pattern).
+  revalidatePath("/", "layout");
   const { content, configured } = await readSiteContent();
   return NextResponse.json({
     data: { ...content, configured },

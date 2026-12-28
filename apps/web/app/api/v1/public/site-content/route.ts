@@ -10,11 +10,10 @@ import { catalogCacheHeaders } from "@/lib/http-cache";
 // for it and says so in meta.configured — defaults are never passed
 // off as owner-saved CMS content. The payload is identical for every
 // visitor and the storefront shell fetches it on every page view, so
-// it is edge-cached (perf wave 2B: s-maxage=300 + SWR 600, the
-// site-status/social-proof pattern — force-dynamic stays so the
-// origin still computes per revalidation, never frozen at build).
-// Trade-off, accepted: an admin CMS save can take up to ~5 minutes
-// to reach every visitor through the edge cache.
+// it is edge-cached (wave I1: s-maxage=30 + SWR 60 — menus/hero
+// are owner-edited chrome; the old 300+600 window made menu edits
+// take minutes to appear. force-dynamic stays so the origin still
+// computes per revalidation, never frozen at build).
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -24,6 +23,6 @@ export async function GET() {
       data: content,
       meta: { persistence: "database", configured },
     },
-    { headers: catalogCacheHeaders(300, 600) },
+    { headers: catalogCacheHeaders(30, 60) },
   );
 }

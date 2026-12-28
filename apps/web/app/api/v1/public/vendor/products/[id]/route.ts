@@ -4,7 +4,7 @@
  *
  * EDIT RULE for an APPROVED (possibly published) listing — decided
  * and enforced here:
- *  - MATERIAL changes (name bn/en, description, category, images,
+ *  - MATERIAL changes (name bn/en, description, category, brand, images,
  *    SKU, price, compare-at) send the listing back to PENDING_REVIEW
  *    and unpublish the catalog product (status DRAFT) in the same
  *    transaction, mirroring admin publish.ts pulling a live listing.
@@ -77,12 +77,18 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   const attrs = productAttrs(row.attributes);
+  // Brand: absent in body = unchanged; null/"" = explicitly no brand.
+  const existingBrand =
+    typeof attrs.brandName === "string" && attrs.brandName.trim() ? attrs.brandName : null;
+  const brandName =
+    input.brandName === undefined ? existingBrand : input.brandName?.trim() || null;
   const material =
     input.nameBn !== (attrs.nameBn ?? row.productName) ||
     input.nameEn !== (attrs.nameEn ?? row.productName) ||
     (input.descriptionBn ?? null) !== row.descriptionBn ||
     (input.descriptionEn ?? null) !== row.descriptionEn ||
     (input.categoryId ?? null) !== row.categoryId ||
+    brandName !== existingBrand ||
     input.sku !== row.sku ||
     input.pricePoisha !== row.pricePoisha ||
     (input.compareAtPoisha ?? null) !== row.compareAtPoisha ||
@@ -126,7 +132,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         descriptionEn: input.descriptionEn ?? null,
         categoryId: input.categoryId ?? null,
         imageUrls: input.imageUrls,
-        attributes: { ...attrs, nameBn: input.nameBn, nameEn: input.nameEn },
+        attributes: { ...attrs, nameBn: input.nameBn, nameEn: input.nameEn, brandName },
         approval,
         rejectionReason,
         submittedAt,

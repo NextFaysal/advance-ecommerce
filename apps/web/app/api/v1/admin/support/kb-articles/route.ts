@@ -10,6 +10,7 @@ import {
   readKbArticles,
   saveKbArticles,
 } from "@/support/docs";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // GET / PUT /api/v1/admin/support/kb-articles — the knowledge-base
 // article library behind the public /kb pages (ADV-16 remainder).
@@ -47,6 +48,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("customers.edit");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
 

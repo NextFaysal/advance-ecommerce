@@ -105,6 +105,20 @@ function rowToVendorProduct(row: AnyRow): VendorProduct {
     ...(str(row.rejectionReason) ? { rejectionReason: str(row.rejectionReason) as string } : {}),
     ...(str(row.productId) ? { productId: str(row.productId) as string } : {}),
     ...(str(row.variantId) ? { variantId: str(row.variantId) as string } : {}),
+    // Brand lives in attributes JSON; key absent = never set (undefined),
+    // explicit null/"" = no brand. See VendorProduct.brandName.
+    // (productData never writes attributes, so replaceProduct cannot
+    // clobber brandName/nameBn/nameEn.)
+    ...(row.attributes && typeof row.attributes === "object" && !Array.isArray(row.attributes)
+      && "brandName" in (row.attributes as AnyRow)
+      ? {
+          brandName:
+            typeof (row.attributes as AnyRow).brandName === "string"
+            && ((row.attributes as AnyRow).brandName as string).trim()
+              ? ((row.attributes as AnyRow).brandName as string)
+              : null,
+        }
+      : {}),
     descriptionBn: str(row.descriptionBn),
     descriptionEn: str(row.descriptionEn),
     categoryId: str(row.categoryId),

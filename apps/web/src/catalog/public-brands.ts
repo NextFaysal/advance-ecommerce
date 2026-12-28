@@ -5,8 +5,12 @@
  * shop derived its brand facet from the CURRENT RESULT SET (so brands
  * vanished as soon as a filter excluded their products, and a brand
  * whose products were all filtered out could never be discovered).
- * This read is independent of any result set: every live brand that
- * has at least one ACTIVE, non-deleted product, with that count.
+ * This read is independent of any result set: by default, every
+ * live brand that has at least one ACTIVE, non-deleted product,
+ * with that count. Directory surfaces (/brands, the public API)
+ * pass includeEmpty so a merchant-created brand is visible before
+ * its first product is assigned; discovery surfaces (home rail,
+ * shop facet, sitemap) keep the gated default.
  *
  * Talks to Prisma directly (like category-tree.ts / taxonomy-admin.ts)
  * because the catalog repository contract has no brand-list method.
@@ -27,7 +31,10 @@ export interface PublicBrand {
   productCount: number;
 }
 
-export async function listPublicBrands(): Promise<PublicBrand[]> {
+export async function listPublicBrands(
+  options: { includeEmpty?: boolean } = {},
+): Promise<PublicBrand[]> {
+  const includeEmpty = options.includeEmpty ?? false;
   // F4 (2026-12-07): the LIVE gate, identical to the product lists'
   // liveOnly predicate (buildListWhere in service.ts): a product
   // counts only when it is ACTIVE, non-deleted AND already
@@ -43,7 +50,7 @@ export async function listPublicBrands(): Promise<PublicBrand[]> {
   const rows = await prisma.brand.findMany({
     where: {
       deletedAt: null,
-      products: { some: liveProduct() },
+      ...(includeEmpty ? {} : { products: { some: liveProduct() } }),
     },
     select: {
       name: true,
@@ -64,5 +71,5 @@ export async function listPublicBrands(): Promise<PublicBrand[]> {
       description: r.description,
       productCount: r._count.products,
     }))
-    .filter((b) => b.productCount > 0);
+    .filter((b) => includeEmpty || b.productCount > 0);
 }

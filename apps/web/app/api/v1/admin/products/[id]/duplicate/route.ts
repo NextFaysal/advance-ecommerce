@@ -9,6 +9,7 @@ import {
 import { hasPermission } from "@/lib/rbac";
 import { productInputSchema, validateCreateInput, type ProductInput } from "@/catalog/service";
 import type { CatalogRepository } from "@/catalog/service";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // POST /api/v1/admin/products/[id]/duplicate — one-click product copy
 // (Wave 13-3). Reads the full admin product and creates a DRAFT copy
@@ -68,6 +69,7 @@ function copyTitle(title: string): string {
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
   if (!hasPermission(session.permissions, "products.create")) {

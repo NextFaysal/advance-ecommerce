@@ -7,7 +7,8 @@ import { catalogCacheHeaders } from "@/lib/http-cache";
 // response (300s fresh + 900s SWR since the 2026-12-06 perf wave —
 // brand edits show within ~5 minutes; display data only).
 
-// GET /api/v1/public/brands — every live brand with ≥1 ACTIVE product:
+// GET /api/v1/public/brands — every non-deleted brand (empty brands
+// included, productCount 0; the /shop sidebar filters those out):
 // { name, slug, logoUrl, description, productCount } (logoUrl /
 // description added 2026-12-09 for the brand experience wave — the
 // fields are additive; name/slug/productCount are unchanged). The
@@ -16,8 +17,8 @@ import { catalogCacheHeaders } from "@/lib/http-cache";
 // headless storefront).
 export async function GET() {
   try {
-    const brands = await listPublicBrands();
-    return NextResponse.json({ data: brands }, { headers: catalogCacheHeaders(300, 900) });
+    const brands = await listPublicBrands({ includeEmpty: true });
+    return NextResponse.json({ data: brands }, { headers: catalogCacheHeaders(60, 300) });
   } catch (error) {
     return handleServiceError(error);
   }

@@ -18,6 +18,8 @@ import { getStoreDefaultLocale } from "@/i18n/server";
 import { getStoreSeoDefaults, fallbackDescription } from "@/seo/store";
 import { displayStoreName } from "@/identity/types";
 import { getBusinessIdentity } from "@/identity/business-identity";
+import { getSettingsVersion } from "@/lib/settings";
+import { versionedAssetUrl } from "@/identity/asset-url";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 
@@ -33,10 +35,18 @@ import CustomerPreferenceSync from "@/customer-auth/preference-sync";
 // and Next keeps its relative behaviour, exactly as before.
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getStoreSeoDefaults();
+  // Wave I1: versioned favicon/OG URLs (?v=<settings updatedAt>)
+  // so a replaced-at-same-URL logo/favicon is not served stale
+  // from browser/CDN caches.
+  const brandingVersion = await getSettingsVersion([
+    "branding.logo_url",
+    "branding.favicon_url",
+    "seo.default_og_image",
+  ]);
   const storeName = displayStoreName(seo.storeName, seo.locale);
   const description =
     seo.defaultDescription || fallbackDescription(seo.storeName, seo.locale, seo.tagline);
-  const ogImage = seo.defaultOgImage || seo.logoUrl;
+  const ogImage = versionedAssetUrl(seo.defaultOgImage || seo.logoUrl, brandingVersion);
   return {
     ...(seo.baseUrl ? { metadataBase: new URL(seo.baseUrl) } : {}),
     title: { default: storeName, template: `%s | ${storeName}` },
@@ -48,7 +58,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // built-in fallback keeps its known SVG type.
     icons: [
       seo.faviconUrl
-        ? { rel: "icon", url: seo.faviconUrl }
+        ? { rel: "icon", url: versionedAssetUrl(seo.faviconUrl, brandingVersion) }
         : { rel: "icon", type: "image/svg+xml", url: "/favicon.svg" },
       // iOS home-screen icon (Safari ignores the web manifest's icons).
       { rel: "apple-touch-icon", type: "image/png", url: "/icons/icon-192.png" },
@@ -120,10 +130,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // so this adds no uncached DB work on a warm isolate. storeBin is
   // deliberately NOT forwarded — it is non-public (admin/invoice).
   const identity = await getBusinessIdentity();
+  const brandingVersion = await getSettingsVersion([
+    "branding.logo_url",
+    "branding.favicon_url",
+  ]);
   const initialSettings = {
     storeName: identity.storeName || undefined,
-    logoUrl: identity.logoUrl || undefined,
-    faviconUrl: identity.faviconUrl || undefined,
+    logoUrl: identity.logoUrl ? versionedAssetUrl(identity.logoUrl, brandingVersion) : undefined,
+    faviconUrl: identity.faviconUrl
+      ? versionedAssetUrl(identity.faviconUrl, brandingVersion)
+      : undefined,
     supportPhone: identity.supportPhone || undefined,
     supportEmail: identity.supportEmail || undefined,
     storeAddress: identity.storeAddress || undefined,

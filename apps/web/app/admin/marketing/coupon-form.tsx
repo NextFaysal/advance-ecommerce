@@ -17,7 +17,13 @@ import { apiErrorText } from "@/admin/api-error";
 
 type CouponTypeChoice = "percent" | "fixed" | "free_shipping" | "first_order";
 
-export default function CouponForm() {
+export interface CouponAffiliateOption {
+  code: string;
+  name: string;
+  status: string;
+}
+
+export default function CouponForm({ affiliates = [] }: { affiliates?: CouponAffiliateOption[] }) {
   const router = useRouter();
   const { locale } = useLocale();
   const s = pick(locale, MARKETING_STRINGS);
@@ -129,7 +135,25 @@ export default function CouponForm() {
           />
         </label>
         <label className="text-sm sm:col-span-2">
-          {s.couponAffiliateLabel}
+          {s.couponAffiliatePick}
+          <select
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
+            value={affiliates.some((a) => a.code === affiliateCode.trim().toUpperCase()) ? affiliateCode.trim().toUpperCase() : ""}
+            onChange={(e) => setAffiliateCode(e.target.value)}
+          >
+            <option value="">{s.couponAffiliateNone}</option>
+            {affiliates.map((a) => (
+              <option key={a.code} value={a.code}>
+                {a.name} ({a.code}){a.status !== "ACTIVE" ? ` · ${a.status}` : ""}
+              </option>
+            ))}
+          </select>
+          {affiliates.length === 0 ? (
+            <span className="mt-1 block text-xs text-text-muted">{s.couponAffiliateEmpty}</span>
+          ) : null}
+        </label>
+        <label className="text-sm sm:col-span-2">
+          {s.couponAffiliateOrType} — {s.couponAffiliateLabel}
           <input
             className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-card px-3 py-2 text-text-main"
             value={affiliateCode}

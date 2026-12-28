@@ -20,7 +20,7 @@
 // adapter ever read it, so this page no longer writes or asks for it
 // (rows already stored stay harmless in the Settings table).
 // UI copy: doc-30 dictionary (../strings-b) — locale-selected, no mixing.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAdapterlessGatewayMethod } from "../../../../src/checkout/payment-methods";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { apiErrorText } from "../../../../src/admin/api-error";
@@ -366,6 +366,7 @@ function MethodSection({
   label,
   s,
   presence,
+  values,
 }: {
   methodKey: MethodKey;
   label: string;
@@ -374,10 +375,35 @@ function MethodSection({
    *  the live-mode guard's only evidence; null = not loaded yet,
    *  which counts as "not present" (the guard fails closed). */
   presence: Record<string, boolean> | null;
+  /** Saved non-secret values (integrationValues). Wave L1-C: the
+   *  section used to start from enabled=false / mode=sandbox and
+   *  never preload, so a live method LOOKED off and pressing Save
+   *  silently turned it off. Hydrate from the saved values once;
+   *  a dirty flag keeps later reloads from clobbering typed edits. */
+  values: Record<string, string> | null;
 }) {
   const { locale } = useLocale();
   const [state, setState] = useState<MethodState>(() => initialState(s));
-  const set = (patch: Partial<MethodState>) => setState((prev) => ({ ...prev, ...patch }));
+  const dirtyRef = useRef(false);
+  const set = (patch: Partial<MethodState>) => {
+    dirtyRef.current = true;
+    setState((prev) => ({ ...prev, ...patch }));
+  };
+  useEffect(() => {
+    if (!values || dirtyRef.current) return;
+    const get = (field: string) => values[`payment.${methodKey}.${field}`];
+    setState((prev) => ({
+      ...prev,
+      enabled: get("enabled") === "true",
+      mode: get("mode") === "live" ? "live" : "sandbox",
+      minPoisha: get("min_poisha") ?? prev.minPoisha,
+      maxPoisha: get("max_poisha") ?? prev.maxPoisha,
+      feePoisha: get("fee_poisha") ?? prev.feePoisha,
+      merchantNumber: get("merchant_number") ?? prev.merchantNumber,
+      accountName: get("account_name") ?? prev.accountName,
+      status: s.payLoadedStatus,
+    }));
+  }, [values, methodKey, s]);
   const adapterless = isAdapterlessGatewayMethod(methodKey);
 
   async function handleSave() {
@@ -512,6 +538,7 @@ function MethodSection({
           <input type="number" placeholder="0" value={state.feePoisha} onChange={(e) => set({ feePoisha: e.target.value })} className={inputCls} />
         </label>
       </div>
+      <p className="mt-2 text-[13px] leading-relaxed text-warning-solid">{s.payLimitsNote}</p>
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
         <p className="mr-auto text-sm text-text-muted">{interpolate(s.payStatus, { status: state.status })}</p>
         <button type="button" onClick={handleSave} className={saveBtnCls}>
@@ -572,6 +599,7 @@ export default function PaymentsSettingsPage() {
             label={method.label}
             s={s}
             presence={gatewayData?.presence ?? null}
+            values={gatewayData?.values ?? null}
           />
         ))}
         <div className="space-y-6">

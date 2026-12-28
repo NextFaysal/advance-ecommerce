@@ -145,6 +145,11 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
   // duplicate clicks (second delete errored "not found").
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // L1-A bulk actions (sibling of the products bulk bar): selection +
+  // activate/deactivate/delete over the SAME per-item API, with an
+  // honest ok/failed summary — guarded deletes still refuse per item.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const rows = useMemo(() => buildTreeRows(categories), [categories]);
 
@@ -278,6 +283,49 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
     }
   }
 
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function bulkApply(action: "activate" | "deactivate" | "delete") {
+    if (bulkBusy || selected.size === 0) return;
+    setBulkBusy(true);
+    let ok = 0;
+    let failed = 0;
+    for (const id of [...selected]) {
+      try {
+        if (action === "delete") {
+          await apiL(`/api/v1/admin/categories/${id}`, { method: "DELETE" });
+          setCategories((prev) => prev.filter((c) => c.id !== id));
+        } else {
+          const { category } = await apiL<{ category: AdminCategory }>(
+            `/api/v1/admin/categories/${id}`,
+            { method: "PATCH", body: JSON.stringify({ isActive: action === "activate" }) },
+          );
+          setCategories((prev) => prev.map((c) => (c.id === category.id ? category : c)));
+        }
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkBusy(false);
+    setSelected(new Set());
+    setNotice({
+      tone: failed > 0 ? "error" : "success",
+      text: interpolate(s.bulkSummary, {
+        ok,
+        failPart: failed > 0 ? interpolate(s.bulkSummaryFailPart, { count: failed }) : "",
+      }),
+    });
+    void refresh();
+  }
+
   return (
     <div>
       {notice ? (
@@ -297,6 +345,41 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
           <Icon name="plus" size={16} /> {s.newCategory}
         </Button>
       </div>
+
+      {rows.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={selected.size === rows.length && rows.length > 0}
+              onChange={(e) =>
+                setSelected(e.target.checked ? new Set(rows.map((r) => r.cat.id)) : new Set())
+              }
+              className="h-5 w-5 accent-primary"
+            />
+            {s.selectAll}
+          </label>
+          {selected.size > 0 ? (
+            <>
+              <span className="text-sm font-semibold text-text-main">
+                {interpolate(s.selectedCount, { count: selected.size })}
+              </span>
+              <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void bulkApply("activate")}>
+                {s.bulkActivate}
+              </Button>
+              <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void bulkApply("deactivate")}>
+                {s.bulkDeactivate}
+              </Button>
+              <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => void bulkApply("delete")}>
+                {s.bulkDelete}
+              </Button>
+              <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSelected(new Set())}>
+                {s.bulkClear}
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState title={s.pageTitle} description={s.empty} actionLabel={s.newCategory} onAction={openCreate} />
@@ -323,6 +406,13 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(cat.id)}
+                    onChange={(e) => toggleSelected(cat.id, e.target.checked)}
+                    aria-label={interpolate(s.selectAria, { name: cat.nameBn })}
+                    className="h-5 w-5 shrink-0 accent-primary"
+                  />
                   <CategoryThumb imageUrl={cat.imageUrl} name={cat.nameBn || cat.nameEn} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-text-main">{cat.nameBn}</span>
@@ -339,12 +429,29 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                   <span className="tnum inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-xs text-text-muted ring-1 ring-inset ring-border/60">
                     {interpolate(s.sortOrderChip, { n: cat.sortOrder })}
                   </span>
+                  {cat.childCount > 0 ? (
+                    <span className="tnum inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-xs text-text-muted ring-1 ring-inset ring-border/60">
+                      {interpolate(s.childrenCount, { count: cat.childCount })}
+                    </span>
+                  ) : null}
+                  {!cat.imageUrl ? (
+                    <span className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-xs text-text-muted ring-1 ring-inset ring-border/60">
+                      {s.noImageHint}
+                    </span>
+                  ) : null}
                   {cat.isActive ? (
                     <Badge tone="success" dot>{s.active}</Badge>
                   ) : (
                     <Badge tone="neutral" dot>{s.inactive}</Badge>
                   )}
                 </div>
+                {!cat.isActive || cat.productCount === 0 ? (
+                  <p className="w-full text-xs leading-relaxed text-warning-solid">
+                    {!cat.isActive ? s.inactiveHint : null}
+                    {!cat.isActive && cat.productCount === 0 ? " · " : null}
+                    {cat.productCount === 0 ? s.emptyProductsHint : null}
+                  </p>
+                ) : null}
                 <div className="flex gap-1.5 max-sm:w-full max-sm:[&>*]:flex-1">
                   <Button size="sm" variant="secondary" loading={busyId === cat.id} onClick={() => toggleActive(cat)}>
                     {cat.isActive ? s.deactivate : s.activate}
@@ -408,11 +515,16 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                   className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-text-main transition duration-fast ease-smooth focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/30"
                 >
                   <option value="">{s.parentNone}</option>
-                  {parentOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nameBn} ({c.nameEn})
-                    </option>
-                  ))}
+                  {parentOptions.map((c) => {
+                    const depth = rows.find((r) => r.cat.id === c.id)?.depth ?? 0;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {"\u00A0\u00A0\u00A0".repeat(Math.min(depth, 4))}
+                        {depth ? "↳ " : ""}
+                        {c.nameBn} ({c.nameEn}){c.isActive ? "" : ` — ${s.inactive}`}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
               <Input
@@ -442,6 +554,7 @@ export function CategoriesManager({ initial }: { initial: AdminCategory[] }) {
                   />
                   <span className="text-sm text-text-main">{s.activeInStore}</span>
                 </label>
+                <p className="text-xs leading-relaxed text-text-muted min-[420px]:col-span-2">{s.activeHint}</p>
               </div>
             </div>
           </section>

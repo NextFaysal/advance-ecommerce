@@ -5,6 +5,7 @@ import { landingPageInputSchema, validateLandingPage } from "@/landing/validate"
 import { landingCatalogQueries, referencedProductIds, resolveLandingCollections } from "@/landing/catalog";
 import { tryCatalogRepository } from "@/catalog/server-read";
 import { guardError, requireAdmin } from "@/reports/guard";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // PATCH /api/v1/admin/landing/[id] — Agent 53. RBAC: content.page.
 // Two body shapes:
@@ -21,6 +22,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const page = await store.get(params.id);
@@ -114,6 +116,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 // safeguard, mirroring DELETE /api/v1/admin/pages/[id]'s response
 // shape ({ data: { deleted } }, 200/404).
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const ok = await store.delete(params.id);

@@ -5,6 +5,7 @@ import { guardError, requireAdmin } from "@/reports/guard";
 import { writeAudit } from "@/lib/audit";
 import { LEGAL_PAGE_KEYS, legalPageByKey, type LegalPageKey } from "@/legal/pages";
 import { readLegalEditorState } from "@/legal/storefront";
+import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
 // Legal pages editor — Admin → Content → Legal Pages.
 // RBAC: content.page (same convention as the CMS Pages + site
@@ -35,6 +36,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  revalidateStorefront();
   const guard = await requireAdmin("content.page");
   if (!guard.ok) return NextResponse.json(guardError(guard), { status: guard.status });
   const body = await req.json().catch(() => ({}));

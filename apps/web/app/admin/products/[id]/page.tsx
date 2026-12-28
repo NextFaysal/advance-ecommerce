@@ -8,7 +8,8 @@
 // (the editor detects and collects it). A missing/soft-deleted
 // product renders an honest not-found state, never mock data.
 import Link from "next/link";
-import { getProductForAdminEdit, listBrandNames, listCategories } from "@/catalog/server-read";
+import { getProductForAdminEdit } from "@/catalog/server-read";
+import { listBrandsAdmin, listCategoryOptionsAdmin, listExistingTagsAdmin } from "@/catalog/taxonomy-admin";
 import { listAttributeSetsAdmin, type AdminAttributeSet } from "@/catalog/attributes-admin";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { PageHeader } from "@/admin-shell/PageHeader";
@@ -85,12 +86,16 @@ export default async function EditProductPage({
     );
   }
 
-  const [categories, brandNames, attributeSetsRaw] = await Promise.all([
-    listCategories(),
-    listBrandNames(),
+  const [categories, brandsRaw, attributeSetsRaw, existingTags] = await Promise.all([
+    // L1-A: ALL categories (disabled flagged) in tree order — the
+    // public list hid disabled categories from the editor select.
+    listCategoryOptionsAdmin().catch(() => []),
+    listBrandsAdmin().catch(() => []),
     // Attribute-set library (Wave 16-1): the variant editor's
     // key/value datalist source — degrade to no suggestions on failure.
     listAttributeSetsAdmin().catch((): AdminAttributeSet[] => []),
+    // L1-A: click-to-add tag chips; degrade to none on failure.
+    listExistingTagsAdmin().catch((): string[] => []),
   ]);
   const attributeSets: AttributeSetOption[] = attributeSetsRaw.map((s) => ({
     key: s.key,
@@ -98,11 +103,7 @@ export default async function EditProductPage({
     labelEn: s.labelEn,
     values: s.values,
   }));
-  const categoryOptions: CategoryOption[] = categories.map((c) => ({
-    slug: c.slug,
-    nameBn: c.name.bn,
-    nameEn: c.name.en,
-  }));
+  const categoryOptions: CategoryOption[] = categories;
   // Related picks (Wave 14-2): resolve the stored relatedIds to
   // summaries for the picker below the editor. A pick whose product
   // was deleted stays visible (missing) so staff can remove it.
@@ -138,8 +139,9 @@ export default async function EditProductPage({
         mode="edit"
         productId={product.id}
         categories={categoryOptions}
-        brandNames={brandNames}
+        brands={brandsRaw.map((b) => ({ name: b.name, slug: b.slug, logoUrl: b.logoUrl }))}
         attributeSets={attributeSets}
+        existingTags={existingTags}
         initial={product}
         productTypesEnabled={isFeatureEnabled("module.product_types")}
       />
