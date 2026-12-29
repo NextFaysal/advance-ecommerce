@@ -95,6 +95,22 @@ const bn = {
   shareErrorNotConfiguredBody:
     "এই সার্ভারে কার্ট শেয়ার যাচাইয়ের ব্যবস্থা এখনো চালু হয়নি, তাই লিংকটি খোলা যাচ্ছে না।",
 
+  // Shared-cart landing chrome (SharedCartClient) — was hardcoded
+  // Bangla in the component; bn values are those originals verbatim.
+  sharedCartIntro:
+    "কেউ আপনার সঙ্গে এই কার্টটি শেয়ার করেছেন। দাম ও স্টক এই মুহূর্তের লাইভ তথ্য অনুযায়ী দেখানো হচ্ছে — লিংকে কোনো দাম সংরক্ষিত থাকে না।",
+  sharedProductGone: "পণ্যটি আর পাওয়া যাচ্ছে না",
+  sharedQuantity: "পরিমাণ: {count}",
+  sharedQuantityWas: "(শেয়ারে ছিল {count})",
+  sharedOutOfStock: "স্টক শেষ — এই পণ্যটি যোগ করা যাবে না।",
+  sharedNoLongerSold: "পণ্যটি এখন আর বিক্রির জন্য নেই।",
+  sharedTotalLive: "মোট (লাইভ দামে)",
+  sharedAddAll: "কার্টে যোগ করুন",
+  sharedViewYourCart: "আপনার কার্ট দেখুন",
+  sharedAddedNone: "কিছুই যোগ করা যায়নি — পণ্যগুলোর স্টক শেষ হয়ে গেছে।",
+  sharedAddedCapped: "{count}টি পণ্য আপনার কার্টে যোগ হয়েছে (কিছু পণ্য স্টক অনুযায়ী কম পরিমাণে)।",
+  sharedAdded: "{count}টি পণ্য আপনার কার্টে যোগ হয়েছে।",
+
   // Coupon rejection reasons (resolve.ts COUPON_REASON_* maps)
   couponReasonInactive: "কুপনটি এখন সক্রিয় নয়।",
   couponReasonNotStarted: "কুপনটি এখনো শুরু হয়নি।",
@@ -191,6 +207,19 @@ const en: CartStrings = {
   shareErrorNotConfiguredTitle: "Sharing is not enabled yet",
   shareErrorNotConfiguredBody:
     "Cart-share verification has not been enabled on this server yet, so the link cannot be opened.",
+  sharedCartIntro:
+    "Someone shared this cart with you. Prices and stock shown are live right now — no price is stored in the link.",
+  sharedProductGone: "This product is no longer available",
+  sharedQuantity: "Quantity: {count}",
+  sharedQuantityWas: "(shared: {count})",
+  sharedOutOfStock: "Out of stock — this item cannot be added.",
+  sharedNoLongerSold: "This product is no longer for sale.",
+  sharedTotalLive: "Total (at live prices)",
+  sharedAddAll: "Add to cart",
+  sharedViewYourCart: "View your cart",
+  sharedAddedNone: "Nothing could be added — the items are out of stock.",
+  sharedAddedCapped: "{count} item(s) added to your cart (some in a smaller quantity based on stock).",
+  sharedAdded: "{count} item(s) added to your cart.",
 
   // Coupon rejection reasons (resolve.ts COUPON_REASON_* maps)
   couponReasonInactive: "This coupon is not active right now.",

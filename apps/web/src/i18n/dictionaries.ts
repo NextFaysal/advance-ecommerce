@@ -31,6 +31,9 @@ const bn = {
   register: "রেজিস্টার",
   logout: "লগআউট",
   trackOrder: "অর্ডার ট্র্যাক করুন",
+  // Short form for narrow tiles (mobile menu quick actions), where
+  // the full "…করুন" label truncated.
+  trackOrderShort: "অর্ডার ট্র্যাক",
   offers: "অফার",
   menu: "মেনু",
   close: "বন্ধ করুন",
@@ -166,6 +169,7 @@ const en: CommonStrings = {
   register: "Register",
   logout: "Logout",
   trackOrder: "Track Order",
+  trackOrderShort: "Track Order",
   offers: "Offers",
   menu: "Menu",
   close: "Close",

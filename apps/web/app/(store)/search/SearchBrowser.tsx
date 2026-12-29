@@ -20,7 +20,7 @@ import { STORE_STRINGS } from "../store-strings";
 import { SEARCH_STRINGS } from "./strings";
 import { usePublicIdentity } from "@/identity/use-public-identity";
 import { displayStoreName } from "@/identity/types";
-import { SearchResultsSkeleton } from "./SearchSkeleton";
+import { SearchPageSkeleton, SearchResultsSkeleton } from "./SearchSkeleton";
 
 /** Primary CTA link style shared by the search state panels (kit
  *  Button language: brand gradient, glow, 44px target, focus ring). */
@@ -75,6 +75,19 @@ export function SearchBrowser() {
   const searchParams = useSearchParams();
   const q = searchParams?.get("q") ?? "";
   const [state, setState] = useState<SearchState>({ status: "idle" });
+  // Hydration guard (React #425/#422 on /search): this page is a
+  // force-static shell and useSearchParams bails out of prerender,
+  // so the served HTML is the Suspense fallback skeleton. Rendering
+  // the query heading/form on the very first client render made
+  // that render differ from the fallback HTML inside the boundary
+  // (text mismatch, boundary re-rendered client-side). The first
+  // client render therefore repeats the exact fallback; the real
+  // UI swaps in right after mount. The fetch effect below is NOT
+  // gated, so results still start loading immediately.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Wave C (2026-12-28): the static shell's generateMetadata can only
   // carry the store-default title (reading cookies would break the
@@ -104,6 +117,14 @@ export function SearchBrowser() {
       active = false;
     };
   }, [q]);
+
+  if (!mounted) {
+    return (
+      <main className="mx-auto min-w-0 max-w-7xl px-4 py-6">
+        <SearchPageSkeleton />
+      </main>
+    );
+  }
 
   const mapped = state.status === "done" ? state.mapped : [];
   const products = state.status === "done" ? state.products : [];

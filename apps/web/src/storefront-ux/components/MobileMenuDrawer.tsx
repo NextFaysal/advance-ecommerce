@@ -209,7 +209,7 @@ export function MobileMenuDrawer({
     icon: IconName;
     badge?: number;
   }> = [
-    { href: "/track", label: t.trackOrder, icon: "package" },
+    { href: "/track", label: t.trackOrderShort, icon: "package" },
     { href: "/wishlist", label: t.wishlist, icon: "heart", badge: wishlistCount },
     { href: "/cart", label: t.cart, icon: "cart", badge: cartCount },
     { href: "/account", label: t.account, icon: "user" },
@@ -242,7 +242,7 @@ export function MobileMenuDrawer({
             role="dialog"
             aria-modal="true"
             aria-label={t.menu}
-            className={`anim-drawer-in-left absolute left-0 top-0 flex h-full w-[88vw] max-w-[340px] flex-col overflow-hidden rounded-r-[28px] bg-card shadow-2xl ${panelClassName}`}
+            className={`anim-drawer-in-left absolute left-0 top-0 flex h-[100dvh] max-h-full w-[88vw] max-w-[340px] flex-col overflow-hidden rounded-r-[28px] bg-card shadow-2xl ${panelClassName}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Brand zone — theme soft gradient, dark-safe via tokens. */}
@@ -294,7 +294,7 @@ export function MobileMenuDrawer({
                     href={a.href}
                     style={rise(i)}
                     aria-current={isActive(a.href) ? "page" : undefined}
-                    className={`anim-fade-in focus-ring flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl px-1 py-2.5 text-center shadow-sm ring-1 transition active:scale-[0.97] ${
+                    className={`anim-fade-in focus-ring flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl px-1 py-2.5 text-center shadow-sm ring-1 transition active:scale-[0.97] ${
                       isActive(a.href)
                         ? "bg-secondary ring-primary/40"
                         : "bg-card/90 ring-border/60 hover:bg-card"
@@ -306,7 +306,7 @@ export function MobileMenuDrawer({
                         <CountBadge count={a.badge} digits={digits} />
                       ) : null}
                     </span>
-                    <span className="w-full break-words text-[10.5px] font-semibold leading-[1.2] text-text-main">
+                    <span className="w-full text-[10.5px] font-semibold leading-[1.3] text-text-main">
                       {a.label}
                     </span>
                   </Link>

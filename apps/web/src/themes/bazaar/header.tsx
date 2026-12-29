@@ -638,8 +638,12 @@ export default function BazaarHeader({
 
       {/* Floating support buttons — call/chat; both route to
           /contact (see header comment: no public phone/WhatsApp
-          setting reaches the header). */}
-      {showSupportButtons && !onBuySurface ? (
+          setting reaches the header). They stand down while a
+          drawer/sheet/modal holds the body scroll lock (same
+          bodyScrollLocked signal as the floating cart tab) or the
+          search sheet is open, so they never float sharp above a
+          dimmed backdrop. */}
+      {showSupportButtons && !onBuySurface && !bodyScrollLocked && !searchOpen ? (
         <div className="fixed bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 flex flex-col gap-2 lg:bottom-[max(1.5rem,env(safe-area-inset-bottom))]">
           <Link
             href="/contact"
@@ -678,7 +682,10 @@ export default function BazaarHeader({
           predicate so the bar never covers footer content. Labels
           come from the common dictionary (useLocale().t) — no new
           theme strings needed. */}
-      {showBottomNav ? (
+      {/* Hidden while a drawer/sheet holds the body scroll lock:
+          the tab bar must never cover the menu drawer's language
+          footer (or sit sharp above a search-sheet backdrop). */}
+      {showBottomNav && !bodyScrollLocked && !searchOpen ? (
         <nav
           aria-label={t.menu}
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_12px_rgba(30,42,50,0.08)] lg:hidden"

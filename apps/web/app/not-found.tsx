@@ -7,7 +7,10 @@
  * store default). Below the message: a plain GET search form (the
  * same /search?q= contract the header uses), category shortcuts from
  * the cached public catalog read (name picked [locale] || bn), and
- * useful-link shortcuts from the shared dictionary. Everything here
+ * useful-link shortcuts from the shared dictionary. Colours are
+ * theme tokens only (primary / primary-strong) — the old static
+ * indigo brand-* scale and brand-gradient clashed with merchant
+ * themes (Bazaar orange/green) and dark mode. Everything here
  * degrades gracefully: with no catalog repository the category row
  * simply doesn't render.
  */
@@ -35,7 +38,7 @@ export default async function NotFound() {
 
   return (
     <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-      <p className="brand-gradient bg-clip-text text-7xl font-extrabold text-transparent">404</p>
+      <p className="text-7xl font-extrabold text-primary-strong">404</p>
       <h1 className="mt-4 text-2xl font-bold text-text-main">{t.notFoundTitle}</h1>
       <p className="mt-2 max-w-md text-sm leading-relaxed text-text-muted">{t.notFoundBody}</p>
 
@@ -43,7 +46,7 @@ export default async function NotFound() {
         <label className="sr-only" htmlFor="not-found-search">
           {t.search}
         </label>
-        <div className="flex items-center gap-2 rounded-full border border-border bg-card p-1.5 shadow-card transition focus-within:border-brand-400">
+        <div className="flex items-center gap-2 rounded-full border border-border bg-card p-1.5 shadow-card transition focus-within:border-primary">
           <span aria-hidden="true" className="pl-2.5 text-text-subtle">
             <Icon name="search" size={18} />
           </span>
@@ -57,7 +60,7 @@ export default async function NotFound() {
           />
           <button
             type="submit"
-            className="brand-gradient focus-ring flex min-h-[44px] shrink-0 items-center rounded-full px-5 text-sm font-semibold text-white shadow-md transition hover:opacity-90"
+            className="bg-primary-strong focus-ring flex min-h-[44px] shrink-0 items-center rounded-full px-5 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
           >
             {t.search}
           </button>
@@ -67,7 +70,7 @@ export default async function NotFound() {
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/shop"
-          className="brand-gradient focus-ring flex min-h-[44px] items-center rounded-xl px-6 text-sm font-semibold text-white shadow-md transition hover:opacity-90"
+          className="bg-primary-strong focus-ring flex min-h-[44px] items-center rounded-xl px-6 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
         >
           {t.notFoundShopCta}
         </Link>
@@ -89,7 +92,7 @@ export default async function NotFound() {
               <li key={c.slug}>
                 <Link
                   href={`/shop?category=${c.slug}`}
-                  className="focus-ring inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-text-main transition hover:border-brand-300 hover:text-brand-700"
+                  className="focus-ring inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-text-main transition hover:border-primary/60 hover:text-primary-strong"
                 >
                   {c.name[locale] || c.name.bn}
                 </Link>
@@ -105,7 +108,7 @@ export default async function NotFound() {
             <li key={s.href}>
               <Link
                 href={s.href}
-                className="focus-ring inline-flex min-h-[44px] items-center text-sm font-medium text-brand-700 underline-offset-2 transition hover:underline"
+                className="focus-ring inline-flex min-h-[44px] items-center text-sm font-medium text-primary-strong underline-offset-2 transition hover:underline"
               >
                 {s.label}
               </Link>

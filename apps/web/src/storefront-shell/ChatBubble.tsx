@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { displayStoreName } from "@/identity/types";
@@ -23,6 +23,24 @@ export function ChatBubble({
   logoUrl,
 }: ChatBubbleProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // Stand down while a drawer/sheet/modal is open: every platform
+  // overlay (mobile menu, cart drawer, search sheet, modal) locks
+  // body scroll for its whole lifetime, so observing that style is
+  // the shared signal (same pattern as the Bazaar floating cart
+  // tab). Without this the bubble floated sharp above dimmed
+  // drawer/search backdrops.
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      const locked = document.body.style.overflow === "hidden";
+      setOverlayOpen(locked);
+      if (locked) setIsOpen(false);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
   // Doc 30: shared words come from COMMON_STRINGS via useLocale().t;
   // chat-specific copy from the shell slice dictionary.
   const { locale, t } = useLocale();
@@ -34,7 +52,7 @@ export function ChatBubble({
   const effectiveWhatsapp = whatsappNumber?.trim() || supportPhone;
   // If neither a WhatsApp number nor a support phone is configured,
   // keep it minimal or hide.
-  if (!effectiveWhatsapp) return null;
+  if (!effectiveWhatsapp || overlayOpen) return null;
 
   // wa.me needs the full international number: a local BD number
   // entered as 01XXXXXXXXX gains the 880 country code.

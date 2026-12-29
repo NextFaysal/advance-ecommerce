@@ -19,6 +19,9 @@ import { Icon } from "@/components/ui/icon";
 import type { PublicProduct } from "@/catalog/types";
 import { addItemToGuestCart, CART_UPDATED_EVENT } from "@/cart/components/AddToCartButton";
 import type { CartShareLine } from "../token";
+import { useLocale } from "@/i18n/LocaleProvider";
+import { interpolate, pick } from "@/i18n/locale";
+import { CART_STRINGS } from "@/cart/strings";
 
 interface SharedCartClientProps {
   lines: CartShareLine[];
@@ -34,6 +37,8 @@ interface ResolvedShareLine {
 }
 
 export function SharedCartClient({ lines, catalogProducts }: SharedCartClientProps) {
+  const { locale } = useLocale();
+  const s = pick(locale, CART_STRINGS);
   const [added, setAdded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -89,20 +94,15 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
     setAdded(true);
     setNotice(
       addedCount === 0
-        ? "কিছুই যোগ করা যায়নি — পণ্যগুলোর স্টক শেষ হয়ে গেছে।"
-        : capped
-          ? `${addedCount}টি পণ্য আপনার কার্টে যোগ হয়েছে (কিছু পণ্য স্টক অনুযায়ী কম পরিমাণে)।`
-          : `${addedCount}টি পণ্য আপনার কার্টে যোগ হয়েছে।`,
+        ? s.sharedAddedNone
+        : interpolate(capped ? s.sharedAddedCapped : s.sharedAdded, { count: addedCount }),
     );
   }
 
   return (
     <main className="mx-auto w-full max-w-[720px] px-4 pb-24 pt-6 sm:px-6">
-      <h1 className="font-display text-h1">শেয়ার করা কার্ট</h1>
-      <p className="mt-2 text-sm leading-6 text-text-muted">
-        কেউ আপনার সঙ্গে এই কার্টটি শেয়ার করেছেন। দাম ও স্টক এই মুহূর্তের লাইভ তথ্য অনুযায়ী
-        দেখানো হচ্ছে — লিংকে কোনো দাম সংরক্ষিত থাকে না।
-      </p>
+      <h1 className="font-display text-h1">{s.sharedCartMetaTitle}</h1>
+      <p className="mt-2 text-sm leading-6 text-text-muted">{s.sharedCartIntro}</p>
 
       <Card className="mt-6 p-5">
         <ul className="divide-y divide-border">
@@ -110,7 +110,7 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
             <li key={r.line.variantId} className="flex items-start justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className={`text-sm font-medium ${r.available ? "text-text-main" : "text-text-muted line-through"}`}>
-                  {r.product ? r.product.title.bn : "পণ্যটি আর পাওয়া যাচ্ছে না"}
+                  {r.product ? r.product.title[locale] || r.product.title.bn : s.sharedProductGone}
                 </p>
                 {r.variant ? (
                   <p className="mt-0.5 text-xs text-text-muted">
@@ -118,13 +118,15 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
                     {Object.values(r.variant.attributes).length > 0
                       ? ` · ${Object.values(r.variant.attributes).join(" · ")}`
                       : ""}
-                    {" "}· পরিমাণ: {r.cappedQuantity}
-                    {r.cappedQuantity < r.line.quantity ? ` (শেয়ারে ছিল ${r.line.quantity})` : ""}
+                    {" "}· {interpolate(s.sharedQuantity, { count: r.cappedQuantity })}
+                    {r.cappedQuantity < r.line.quantity
+                      ? ` ${interpolate(s.sharedQuantityWas, { count: r.line.quantity })}`
+                      : ""}
                   </p>
                 ) : null}
                 {!r.available && (
                   <p className="mt-0.5 text-xs text-rose-600">
-                    {r.variant ? "স্টক শেষ — এই পণ্যটি যোগ করা যাবে না।" : "পণ্যটি এখন আর বিক্রির জন্য নেই।"}
+                    {r.variant ? s.sharedOutOfStock : s.sharedNoLongerSold}
                   </p>
                 )}
               </div>
@@ -138,7 +140,7 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
         </ul>
 
         <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
-          <span className="text-sm text-text-muted">মোট (লাইভ দামে)</span>
+          <span className="text-sm text-text-muted">{s.sharedTotalLive}</span>
           <span className="text-base font-bold tabular-nums">
             <Money poisha={totalPoisha} />
           </span>
@@ -152,14 +154,14 @@ export function SharedCartClient({ lines, catalogProducts }: SharedCartClientPro
 
         <div className="mt-5 flex flex-wrap gap-3">
           <Button onClick={addAll} disabled={added || availableLines.length === 0} className="min-h-[44px]">
-            <Icon name="cart" size={16} /> কার্টে যোগ করুন
+            <Icon name="cart" size={16} /> {s.sharedAddAll}
           </Button>
           {added && (
             <Link
               href="/cart"
               className="brand-gradient inline-flex min-h-[44px] items-center rounded-md px-5 text-sm font-semibold text-white shadow-md transition hover:opacity-90"
             >
-              আপনার কার্ট দেখুন
+              {s.sharedViewYourCart}
             </Link>
           )}
         </div>
