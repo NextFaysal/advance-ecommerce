@@ -43,6 +43,7 @@ const V1_STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "/brands", priority: 0.6 },
   { path: "/faq", priority: 0.5 },
   { path: "/stores", priority: 0.5 },
+  { path: "/developers", priority: 0.4 },
   // Shop joined the v1 surfaces 2026-12-19 (/bn/shop + /en/shop).
   { path: "/shop", priority: 0.9 },
 ];

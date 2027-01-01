@@ -21,6 +21,7 @@ import { StoreImage } from "@/storefront-ux/components/StoreImage";
 import { DEFAULT_FOOTER_MENU, type FooterMenuGroup } from "@/cms/site-content-types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { SHELL_STRINGS } from "./strings";
 import { FooterContact, type ThemeSocialLinks } from "@/themes/identity";
@@ -44,6 +45,10 @@ export interface SiteFooterProps {
    *  render the built-in default columns (DEFAULT_FOOTER_MENU) —
    *  the same links, so the footer never waits on the CMS fetch. */
   footerMenu?: ReadonlyArray<FooterMenuGroup>;
+  /** Developer credit in the bottom bar (`general.show_developer_credit`,
+   *  default ON; a client install can hide it in Admin > Settings).
+   *  Undefined = show. */
+  showDeveloperCredit?: boolean;
 }
 
 export default function SiteFooter({
@@ -57,6 +62,7 @@ export default function SiteFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: SiteFooterProps) {
   const { locale, t } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -161,6 +167,7 @@ export default function SiteFooter({
           <span>
             {interpolate(s.copyrightLine, { year, brandName })}
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-primary" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactPrompt}
           </a>

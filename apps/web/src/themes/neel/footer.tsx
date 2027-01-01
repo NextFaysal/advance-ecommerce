@@ -33,6 +33,7 @@ import {
   type FooterMenuLink,
 } from "@/cms/site-content-types";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { pick, localePath } from "@/i18n/locale";
 import { NEEL_STRINGS, type NeelStrings } from "./strings";
@@ -103,6 +104,7 @@ export default function NeelFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -204,6 +206,7 @@ export default function NeelFooter({
           <span>
             © {year} {brandName} — {s.rightsReserved}
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-white" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-white lg:min-h-0">
             {s.contactPrompt}
           </a>

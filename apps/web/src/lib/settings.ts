@@ -63,6 +63,12 @@ export const SETTING_DEFAULTS: Record<string, { category: SettingCategory; value
   "general.currency": { category: "general", value: "BDT", isPublic: true },
   "general.timezone": { category: "general", value: "Asia/Dhaka", isPublic: true },
   "general.store_name": { category: "general", value: "", isPublic: true },
+  // Footer developer credit (owner request 2027-01-01): "Design &
+  // Development: Faysal Molla" -> /developers. Default ON; only the
+  // Developer account can change it (feature_flags.activate gate in
+  // the settings API + card) — Admin/Owner get no off option. This
+  // is developer credit, not platform branding (which stays removed).
+  "general.show_developer_credit": { category: "general", value: "true", isPublic: true },
   "branding.logo_url": { category: "branding", value: "", isPublic: true },
   "branding.favicon_url": { category: "branding", value: "", isPublic: true },
   // Media Library watermark (wave M6 — src/media/watermark.ts). When

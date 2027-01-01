@@ -116,6 +116,7 @@ interface PublicSettings {
   tagline?: string;
   whatsappNumber?: string;
   tradeLicence?: string;
+  showDeveloperCredit?: boolean;
   socialLinks?: SocialLinks;
   /** Allowlisted settings map (public settings route) — presence
    *  distinguishes a real payload from the error fallback. */
@@ -310,6 +311,7 @@ export default function StorefrontShell({
     whatsappNumber: settings?.whatsappNumber || undefined,
     tradeLicence: settings?.tradeLicence || undefined,
     socialLinks: settings?.socialLinks,
+    showDeveloperCredit: settings?.showDeveloperCredit,
     footerMenu: siteContent?.configured.footerMenu ? siteContent.footerMenu : undefined,
   };
   return (

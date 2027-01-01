@@ -29,6 +29,7 @@ import { loadDeliverySlots } from "@/checkout/delivery-slots";
 import { getEmailTransportStatus } from "@/email/config";
 import { getMaintenanceConfig } from "@/privacy/maintenance";
 import { checkPagePermission } from "@/lib/page-auth";
+import { hasPermission } from "@/lib/rbac";
 import { NoPermissionPanel } from "@/admin-shell/NoPermissionPanel";
 import { getRequestLocale } from "@/i18n/server";
 import { interpolate, isLocale, pick, type Locale } from "@/i18n/locale";
@@ -36,6 +37,7 @@ import { SETTINGS_STRINGS, type SettingsStrings } from "./strings";
 import { StoreNameCard } from "./store-name-card";
 import { getBusinessIdentity } from "@/identity/business-identity";
 import { DefaultLanguageCard } from "./default-language-card";
+import { DeveloperCreditCard } from "./developer-credit-card";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { ensureDbFeatureFlags } from "@/lib/feature-flags-db";
 import { loadEmiConfigV2 } from "@/payments/emi/config";
@@ -770,6 +772,21 @@ export default async function AdminSettingsPage() {
       <div className="mb-6">
         <DefaultLanguageCard initial={isLocale(storeLocale) ? storeLocale : "bn"} dbReady={dbReady} />
       </div>
+
+      {/* Developer credit toggle is Developer-only (owner 2027-01-01):
+          Admin/Owner never see the off option. Identified by the
+          developer-only feature_flags.activate permission (Developer
+          role only — never the client's Owner; see rbac.ts
+          DEVELOPER_ONLY_PERMISSIONS). The settings API enforces the
+          same rule server-side. */}
+      {gate.user && hasPermission(gate.user.permissions, "feature_flags.activate") ? (
+        <div className="mb-6">
+          <DeveloperCreditCard
+            initial={publicSettings["general.show_developer_credit"] !== "false"}
+            dbReady={dbReady}
+          />
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((card) => (

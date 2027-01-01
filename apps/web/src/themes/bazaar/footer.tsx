@@ -30,6 +30,7 @@
 import { usePathname } from "next/navigation";
 import { EnabledCourierMarks, EnabledPaymentMarks } from "@/components/enabled-brand-marks";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { interpolate, pick, localePath, stripLocalePrefix } from "@/i18n/locale";
 import { BAZAAR_STRINGS } from "./strings";
@@ -106,6 +107,7 @@ export default function BazaarFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -228,6 +230,7 @@ export default function BazaarFooter({
           <span>
             {interpolate(s.copyrightLine, { year, brand: brandName })}
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-primary" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactHint}
           </a>

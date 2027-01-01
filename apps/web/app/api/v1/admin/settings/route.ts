@@ -34,6 +34,10 @@
  *   - key must pass isKnownSettingKey; secret keys (isSecretSettingKey) are
  *     encrypted by setSetting (AES-256-GCM) and audited as "changed" only.
  *   - reason is REQUIRED: settings.update is a sensitive audited action.
+ *   - general.show_developer_credit additionally requires the
+ *     developer-only feature_flags.activate permission (403
+ *     DEVELOPER_ONLY_SETTING otherwise) — Admin/Owner cannot hide
+ *     the footer developer credit.
  *   - response returns { key, changed: true, valueEncrypted } — never value.
  *   - if Prisma/DB is not ready, returns 503 DB_NOT_READY and does NOT
  *     claim the setting was saved.
@@ -46,7 +50,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@advance-ecommerce/db";
 import { validateSessionToken } from "@/lib/auth";
-import { requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
+import { hasPermission, requirePermission, RbacError, type PermissionKey } from "@/lib/rbac";
 import {
   COURIER_PROVIDERS,
   EMAIL_PROVIDERS,
@@ -201,6 +205,21 @@ export async function POST(req: Request) {
 
   if (!isKnownSettingKey(parsed.data.key)) {
     return err("UNKNOWN_SETTING_KEY", `Unknown setting key: ${parsed.data.key}`, 400);
+  }
+  // Developer credit toggle is Developer-only (owner 2027-01-01):
+  // Admin/Owner must not hide the footer credit, not even via a
+  // direct API call. Developer identified by the developer-only
+  // feature_flags.activate permission (Developer role only — never
+  // the client's Owner; see DEVELOPER_ONLY_PERMISSIONS in rbac.ts).
+  if (
+    parsed.data.key === "general.show_developer_credit" &&
+    !hasPermission(auth.session.user.permissions, "feature_flags.activate")
+  ) {
+    return err(
+      "DEVELOPER_ONLY_SETTING",
+      "The developer credit setting can only be changed by the platform Developer account (feature_flags.activate permission required).",
+      403,
+    );
   }
   // Doc 30: the store default language only ever holds a real locale —
   // anything else would silently fall back at render time and confuse

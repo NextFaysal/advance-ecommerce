@@ -543,6 +543,18 @@ const bn = {
   shipFBaseUrl: "Base URL",
   shipFPackageCode: "Package Code",
   shipOptional: "ঐচ্ছিক",
+  // ---- developer credit card ----
+  devCreditTitle: "ডেভেলপার ক্রেডিট (Footer)",
+  devCreditBody: "Footer-এর নিচে \"ডিজাইন ও ডেভেলপমেন্ট: Faysal Molla\" লেখা থাকবে, চাপ দিলে /developers পেজ খুলবে (ডেভেলপারের পরিচিতি + API ডকুমেন্টেশন)। এই অপশন শুধু Developer অ্যাকাউন্টে দেখা যায় — Admin/Owner বন্ধ করতে পারবেন না। সেটিং কী {key}।",
+  devCreditShow: "Footer-এ ডেভেলপার ক্রেডিট দেখান",
+  devCreditReasonPlaceholder: "যেমন: ক্লায়েন্ট ইনস্টলে ক্রেডিট লুকানো হবে",
+  devCreditSave: "সেভ করুন",
+  devCreditSaving: "সেভ হচ্ছে…",
+  devCreditNoChange: "কোনো পরিবর্তন নেই।",
+  devCreditSaveFailed: "{key} সেভ করা যায়নি: {msg}",
+  devCreditSavedOn: "সেভ হয়েছে — Footer-এ ডেভেলপার ক্রেডিট এখন দেখাবে।",
+  devCreditSavedOff: "সেভ হয়েছে — Footer-এ ডেভেলপার ক্রেডিট এখন লুকানো থাকবে।",
+  devCreditNetwork: "সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — কিছুই সেভ হয়নি।",
 };
 
 export type SettingsStrings = { [K in keyof typeof bn]: string };
@@ -1060,6 +1072,17 @@ const en: SettingsStrings = {
   shipFBaseUrl: "Base URL",
   shipFPackageCode: "Package Code",
   shipOptional: "optional",
+  devCreditTitle: "Developer credit (Footer)",
+  devCreditBody: "Shows \"Design & Development: Faysal Molla\" in the footer bottom bar, linking to the /developers page (developer profile + API documentation). This option is visible to the Developer account only — Admin/Owner cannot turn it off. Setting key {key}.",
+  devCreditShow: "Show developer credit in the footer",
+  devCreditReasonPlaceholder: "e.g. Hide the credit on the client install",
+  devCreditSave: "Save",
+  devCreditSaving: "Saving…",
+  devCreditNoChange: "No change.",
+  devCreditSaveFailed: "Could not save {key}: {msg}",
+  devCreditSavedOn: "Saved — the developer credit now shows in the footer.",
+  devCreditSavedOff: "Saved — the developer credit is now hidden from the footer.",
+  devCreditNetwork: "Could not reach the server — nothing was saved.",
 };
 
 export const SETTINGS_STRINGS: Record<Locale, SettingsStrings> = { bn, en };

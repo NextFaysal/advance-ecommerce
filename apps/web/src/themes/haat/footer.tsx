@@ -35,6 +35,7 @@ import {
 } from "@/cms/site-content-types";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { HAAT_COLORS } from "./tokens";
 import { HAAT_STRINGS, type HaatStrings } from "./strings";
@@ -118,6 +119,7 @@ export default function HaatFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -242,6 +244,7 @@ export default function HaatFooter({
           <span>
             {interpolate(s.copyrightLine, { year, brand: brandName })}
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-white" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-white hover:underline lg:min-h-0">
             {s.contactHint}
           </a>

@@ -36,6 +36,7 @@ import {
 } from "@/cms/site-content-types";
 import { pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { SHOBJI_STRINGS } from "./strings";
 import type { ThemeFooterProps } from "../slots";
@@ -106,6 +107,7 @@ export default function ShobjiFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -205,6 +207,7 @@ export default function ShobjiFooter({
           <span>
             © {year} {brandName} — {s.allRightsReserved}
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-primary" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.contactPrompt}
           </a>

@@ -39,6 +39,7 @@ import type { ThemeFooterProps } from "../slots";
 import { BrandLogo, FooterContact } from "../identity";
 import { interpolate, pick, localePath } from "@/i18n/locale";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { DeveloperCredit } from "@/storefront-shell/DeveloperCredit";
 import { displayStoreName } from "@/identity/types";
 import { DigitText } from "@/components/ui/numerals";
 import { CIRCUIT_STRINGS } from "./strings";
@@ -108,6 +109,7 @@ export default function CircuitFooter({
   tradeLicence,
   socialLinks,
   footerMenu,
+  showDeveloperCredit,
 }: ThemeFooterProps) {
   const { locale } = useLocale();
   // Merchant identity: configured store name, else the neutral
@@ -209,6 +211,7 @@ export default function CircuitFooter({
           <span>
             <DigitText text={interpolate(s.copyrightLine, { year, brand: brandName })} />
           </span>
+          <DeveloperCredit locale={locale} show={showDeveloperCredit} className="hover:text-white" />
           <a href="/contact" className="inline-flex min-h-[44px] items-center hover:text-primary lg:min-h-0">
             {s.footerContactHint}
           </a>

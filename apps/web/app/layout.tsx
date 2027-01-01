@@ -18,7 +18,7 @@ import { getStoreDefaultLocale } from "@/i18n/server";
 import { getStoreSeoDefaults, fallbackDescription } from "@/seo/store";
 import { displayStoreName } from "@/identity/types";
 import { getBusinessIdentity } from "@/identity/business-identity";
-import { getSettingsVersion } from "@/lib/settings";
+import { getSetting, getSettingsVersion } from "@/lib/settings";
 import { versionedAssetUrl } from "@/identity/asset-url";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import CustomerPreferenceSync from "@/customer-auth/preference-sync";
@@ -146,6 +146,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     tagline: identity.tagline || undefined,
     whatsappNumber: identity.whatsappNumber || undefined,
     tradeLicence: identity.tradeLicence || undefined,
+    showDeveloperCredit:
+      (await getSetting("general.show_developer_credit").catch(() => null)) !== "false",
     socialLinks: identity.socialLinks,
   };
 

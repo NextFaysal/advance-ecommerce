@@ -49,6 +49,7 @@ const PUBLIC_SETTINGS_ALLOWLIST: ReadonlySet<string> = new Set([
   "general.tagline",
   "general.whatsapp_number",
   "general.trade_licence",
+  "general.show_developer_credit",
   "social.facebook_url",
   "social.instagram_url",
   "social.youtube_url",
@@ -113,6 +114,8 @@ export async function GET() {
           whatsappNumber:
             settings["general.whatsapp_number"] || settings["general.support_phone"] || "",
           tradeLicence: settings["general.trade_licence"] || "",
+          // Default ON: only an explicit "false" hides the credit.
+          showDeveloperCredit: settings["general.show_developer_credit"] !== "false",
           socialLinks: {
             facebook: settings["social.facebook_url"] || "",
             instagram: settings["social.instagram_url"] || "",
@@ -142,6 +145,7 @@ export async function GET() {
         tagline: "",
         whatsappNumber: "",
         tradeLicence: "",
+        showDeveloperCredit: true,
         socialLinks: { facebook: "", instagram: "", youtube: "", tiktok: "" },
         currency: "BDT",
         locale: "bn",
