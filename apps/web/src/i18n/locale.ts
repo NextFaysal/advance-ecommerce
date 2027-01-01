@@ -111,6 +111,7 @@ export function isV1Surface(path: string): boolean {
     path === "/faq" ||
     path === "/stores" ||
     path === "/brands" ||
+    path === "/developers" ||
     path === "/shop" ||
     path.startsWith("/product/") ||
     path.startsWith("/category/") ||
